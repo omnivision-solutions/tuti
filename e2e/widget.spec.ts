@@ -2538,7 +2538,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
 
   // Turned off (Settings → Tuti AI → Answers, its own journey), a new message goes straight to the team.
   await api("/ai-first", { widget: false }, "PATCH");
-  await widget.getByRole("button", { name: "Messages" }).click();
+  await widget.getByRole("link", { name: "Messages" }).click();
   await widget.getByRole("button", { name: "New message" }).click();
   // Its box helps with a list: a copied list pastes as list lines, ⌘/Ctrl+Shift+7 numbers them, Enter on an item starts
   // the next, and the message shows it as a list.
@@ -4262,7 +4262,13 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(widget.getByRole("list", { name: "Files to send" })).toContainText(/screenshot\.png\s*1 KB/);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
-  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  // The conversation fills the panel, as a post or an article: Back to the list, "Messages" and Close in place of the tab's
+  // header, and no tabs.
+  const panelTabs = widget.getByRole("navigation", { name: "Widget" });
+  const toList = widget.getByRole("link", { name: "Messages" });
+  await expect(toList).toBeVisible();
+  await expect(panelTabs).toHaveCount(0);
+  await expect(tabHeader).toHaveCount(0);
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("You");
   await expect(widget.getByRole("img", { name: "screenshot.png" })).toBeVisible();
   // Its title was made from the message (shown in full below it): two lines at most.
@@ -4273,11 +4279,14 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(replyWhere).toHaveText("We'll reply here, or by email if you've left");
   // Said to screen readers as it appears: a polite live region.
   await expect(replyWhere).toHaveRole("status");
-  // The reply box at the bottom of the panel, above its tabs, though there's one short message.
+  // The reply box at the bottom of the panel, though there's one short message.
   const replyBox = (await widget.getByRole("textbox", { name: "Reply" }).boundingBox())!;
-  const panelTabs = (await widget.getByRole("navigation", { name: "Widget" }).boundingBox())!;
-  expect(panelTabs.y - (replyBox.y + replyBox.height)).toBeLessThan(80);
+  const scroller = (await widget.locator("[data-widget-scroll]").boundingBox())!;
+  expect(scroller.y + scroller.height - (replyBox.y + replyBox.height)).toBeLessThan(80);
   await checkpoint(visitor, "widget-message-sent");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-message-sent-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
   await visitor.setViewportSize({ width: 390, height: 844 });
   await checkpoint(visitor, "widget-message-sent-phone");
   await visitor.setViewportSize({ width: 1280, height: 720 });
@@ -4518,8 +4527,14 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await row.first().getByRole("button").click();
   const subject = widget.getByRole("heading", { level: 2, name: "Billing question: can we move the whole team to yearly invoices from next month?" });
   expect(await subject.evaluate((h) => [getComputedStyle(h).webkitLineClamp, h.scrollHeight <= h.clientHeight, h.clientHeight > parseFloat(getComputedStyle(h).lineHeight) * 1.5])).toEqual(["none", true, true]);
+  // Opened from the list, as one just sent: its own header, no tabs. Back: the list, under the tab's header and the tabs.
+  await expect(panelTabs).toHaveCount(0);
+  await expect(tabHeader).toHaveCount(0);
   await checkpoint(visitor, "widget-conversation-subject");
-  await widget.getByRole("button", { name: "Messages", exact: true }).click();
+  await toList.click();
+  await expect(row).toHaveCount(2);
+  await expect(panelTabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  await expect(tabHeader).toContainText("Acme");
   await widget.getByRole("button", { name: /^Olive Owner/ }).click();
   await expect(messages).toHaveCount(4);
   await expect(visitor.getByRole("button", { name: "Feedback", exact: true })).toBeAttached();
@@ -4779,6 +4794,8 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(widget.getByText("Signing you in…")).toBeVisible();
   await expect(widget.getByRole("textbox", { name: "Reply" })).toBeDisabled();
   await expect(widget.getByRole("textbox", { name: "Reply" })).toHaveValue("And for schools?");
+  // The conversation's header isn't held with it: its Close still closes the panel.
+  await expect(widget.getByRole("button", { name: "Close" })).toBeEnabled();
   await expect(siteField).toBeFocused();
 
   // Another browser has none of it.
@@ -4995,14 +5012,31 @@ test("going Back to a visitor's conversation opens it for them, not for someone 
   const address = new URL(panel.url());
   address.searchParams.set("tab", "messages");
   address.searchParams.set("conversation", "1");
+  // As the page comes, before its script has run: the conversation's header already (Back to the list), and neither the
+  // tab's header nor the tabs to swap for it.
+  const noScript = await browser.newContext({ javaScriptEnabled: false });
+  const bare = await noScript.newPage();
+  await bare.goto(address.toString());
+  await expect(bare.getByRole("link", { name: "Messages" })).toBeVisible();
+  await expect(bare.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
+  await expect(bare.locator("main > header")).toHaveCount(0);
+  await noScript.close();
+  // With it, the same, and what the page drew is what the script expects (no hydration error).
+  const errors: string[] = [];
+  visitor.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
   await panel.goto(address.toString());
   await expect(thread).toContainText("Where's my invoice?");
+  await expect(widget.getByRole("link", { name: "Messages" })).toBeVisible();
+  await expect(widget.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
+  expect(errors.filter((text) => /hydrat|Minified React error/i.test(text))).toEqual([]);
 
   // The customer's site signs Sam in now: their own Messages, not the visitor's conversation.
   ssoSecrets.set(slug, secret);
   await visitor.evaluate((project) => (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(`/token/${project}`).then((r) => r.text())), slug);
   await expect(widget.getByText("No messages yet")).toBeVisible();
   await expect(widget.getByText("Where's my invoice?")).toHaveCount(0);
+  // No conversation open any more: the tabs are back.
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
 });
 
 test("the widget's Home: Trending and In progress, up to three of Feedback's posts each, open in the panel with Back to Home", async ({ browser }, testInfo) => {
@@ -5321,8 +5355,10 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("Can I export to CSV?");
-  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
-  // The focus stays in Messages, not dropped to the panel's body as the address catches up.
+  // The focus stays in Messages, not dropped to the panel's body as the address catches up (its header is the
+  // conversation's then: Back to Messages' list, not Home).
+  const toList = widget.getByRole("link", { name: "Messages" });
+  await expect(toList).toBeVisible();
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
   // Back to Home while the next one is on its way: it's sent, and the panel stays at Home.
   let sendStarted!: () => void;
@@ -5335,6 +5371,7 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
     await sendHeld;
     await route.fallback();
   });
+  await toList.click();
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
@@ -6095,7 +6132,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     expect(await lastMove(11)).toEqual({ animations: crossfade, done: "finished" });
     expect(await rises()).toBe(rose);
     // Messages: New message into a first message, which opens its conversation. Back to the list and into the conversation
-    // again (the tab bar staying), and into a new message's screen and back out, move as Back and Into do.
+    // again, and into a new message's screen and back out, move as Back and Into do, the tab bar back and away with them.
     await tabs.getByRole("link", { name: "Messages" }).click();
     expect(await lastMove(12)).toEqual({ animations: crossfade, done: "finished" });
     const newMessage = widget.getByRole("button", { name: "New message" });
@@ -6107,20 +6144,22 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("button", { name: "Send" }).click();
     const reply = widget.getByRole("textbox", { name: "Reply" });
     await expect(reply).toBeVisible();
-    // It opens in place: as the address catches up, only the tab bar comes back; what changes within the screen in a
-    // transition of its own (the message sending) doesn't move it again.
-    expect(await lastMove(14)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
-    expect((await recorded()).moves).toHaveLength(14);
-    let count = 14;
-    const backToList = widget.getByRole("button", { name: "Messages" });
+    // It opens in place, a screen without the tab bar as the new message's was: nothing moves as the address catches up
+    // (the router settling on it), nor for what changes within the screen in a transition of its own (the message sending).
+    const caughtUp = () => expect.poll(async () => (await recorded()).replaced.at(-1)).toContain("conversation=");
+    await caughtUp();
+    expect((await recorded()).moves).toHaveLength(13);
+    let count = 13;
+    // Its header's Back, and the list's row into it again.
+    const backToList = widget.getByRole("link", { name: "Messages" });
     await backToList.click();
     await expect(newMessage).toBeVisible();
-    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
     await widget.getByRole("button", { name: /Is there a nonprofit discount\?/ }).click();
     await expect(reply).toBeVisible();
-    expect(await lastMove(++count)).toEqual({ animations: into, done: "finished" });
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
     await backToList.click();
-    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
     await newMessage.click();
     const message = widget.getByRole("textbox", { name: "Message" });
     await expect(message).toBeVisible();
@@ -6130,7 +6169,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect(newMessage).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
     // Sending a new conversation opens it at once, in the commit that empties its box (the box never shown emptied), and
-    // in place: as the address catches up, only the tab bar comes back.
+    // in place: nothing moves as the address catches up.
     await newMessage.click();
     expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
     await message.fill("And one about invoices");
@@ -6139,12 +6178,13 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeVisible();
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
-    expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
+    await caughtUp();
+    expect((await recorded()).moves).toHaveLength(count);
     // Back from it (in place), then a new message again: into it, as from the list, the page having signed nobody in
     // meanwhile (the panel's pages read again: the router settles on the address once more).
     await backToList.click();
     await expect(newMessage).toBeVisible();
-    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
     const settled = (await recorded()).replaced.length;
     await page.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
     await expect.poll(async () => (await recorded()).replaced.length).toBeGreaterThan(settled);

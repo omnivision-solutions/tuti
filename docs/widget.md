@@ -243,7 +243,8 @@ the people you sign in with `identify` (or on your portal) write to your team an
 its replies; your team answers them from the Inbox in Tuti. It shows their conversations, newest
 first, each with who last answered, its latest message's first line and whether your team has
 replied (or closed it), and a New message button; a new message's screen shows your team's faces
-and when they usually reply. The tab checks for replies
+and when they usually reply. An open conversation fills the panel, as a post or an article does: Back to the list,
+"Messages" and Close at its top in place of the tab's header, and no tabs under it. The tab checks for replies
 every 10 seconds while it's open, and Tuti's button shows a dot (and `Tuti.unseen()` is
 `true`) while a reply is waiting for them (for people you sign in). People who aren't
 signed in leave their email to write; the panel keeps a token for 30 days in its own
