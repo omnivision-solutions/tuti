@@ -272,7 +272,7 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
 
 /**
  * A collection, its own screen (WM12, as UserJot's): the shared header (Back to the collection it's in, or to Help; its
- * name; Close), its icon on a large tile and its name as the page's heading (its description under it), then its articles
+ * name, the page's heading; Close), its description under it (no icon, and its name not said again), then its articles
  * as rows (HelpRow) and the collections in it. No search and no docs tabs. One this reader may not open (or that isn't
  * there): the Help center's top level, under the header's way back.
  */
@@ -307,23 +307,14 @@ async function WidgetCollection({
         {...(parent ? { backLabel: parent.name, backLang: parent.lang ?? team } : { backLabel: w("help") })}
         title={collection.name}
         titleLang={lang}
+        headingId="collection-title"
       />
-      {/* Its hairline the panel's width, as the header's. */}
-      <div className="-mx-4 flex items-center gap-3 border-b px-4 pt-0.5 pb-3.5">
-        <span aria-hidden className={cn(HELP_TILE, "size-10 [&_svg]:size-5")}>
-          <CollectionIcon name={collection.icon} fallback="book-open" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 lang={lang} className="font-heading text-lg font-bold tracking-tight break-words">
-            {collection.name}
-          </h1>
-          {collection.description && (
-            <p lang={lang} className="text-[0.8125rem] text-muted-foreground">
-              {collection.description}
-            </p>
-          )}
-        </div>
-      </div>
+      {/* Its name is the header's: only its description here, over a hairline the panel's width, as the header's. */}
+      {collection.description && (
+        <p lang={lang} className="-mx-4 border-b px-4 pb-3.5 text-[0.8125rem] text-muted-foreground">
+          {collection.description}
+        </p>
+      )}
       {collection.locked && <LockedMessage signedIn={docs!.signedIn} />}
       {collection.articles.length > 0 && (
         // 8px under the hairline, as the mock.

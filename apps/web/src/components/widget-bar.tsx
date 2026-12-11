@@ -32,8 +32,8 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   /** The title's language where it's the team's words, not the panel's. */
   titleLang?: string;
   /**
-   * The title as the screen's heading (an h1 with this id), where it's the screen's only name (a new post); the others
-   * have their own h1 in what scrolls (a post's title, an article's, a collection's name), the bar's title only a label.
+   * The title as the screen's heading (an h1 with this id), where it's the screen's only name (a new post, a collection);
+   * the others have their own h1 in what scrolls (a post's title, an article's), the bar's title only a label.
    */
   headingId?: string;
   open?: string;
