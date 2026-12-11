@@ -264,7 +264,7 @@ export const getWidgetHome = defineOperation({
     portalReader: z
       .object({
         name: z.string().nullable(),
-        news: z.array(z.object({ title: z.string(), number: z.number(), status: z.enum(PostStatus), href: z.string(), at: z.iso.datetime() })),
+        news: z.array(z.object({ title: z.string(), number: z.number(), status: z.enum(PostStatus), voteCount: z.number(), href: z.string(), at: z.iso.datetime() })),
       })
       .nullable(),
   }),

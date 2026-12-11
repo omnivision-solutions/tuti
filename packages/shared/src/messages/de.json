@@ -676,7 +676,6 @@
     "usuallyReplies": "Antwortet meist {unit, select, minutes {in wenigen Minuten} underHour {in unter einer Stunde} hours {{count, plural, one {in einer Stunde} other {in # Stunden}}} other {{count, plural, one {in einem Tag} other {in # Tagen}}}}",
     "backAt": "{when, select, today {Zurück um {time}} tomorrow {Zurück morgen um {time}} other {Zurück am {day} um {time}}}",
     "yourIdeas": "Deine Ideen",
-    "ideaNow": "{title} ist jetzt {status}",
     "shareFeedback": "Feedback geben",
     "quickLinks": "Schnelllinks",
     "noBoards": "Noch keine Boards",

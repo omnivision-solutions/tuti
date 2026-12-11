@@ -126,7 +126,7 @@ const NEWS_DAYS = 30;
 /** The statuses worth news: the public roadmap's (Planned, In progress, Completed). */
 const NEWS_STATUSES: PostStatus[] = ROADMAP.map(({ status }) => status);
 
-export type IdeaNews = { title: string; number: number; status: PostStatus; href: string; at: string };
+export type IdeaNews = { title: string; number: number; status: PostStatus; voteCount: number; href: string; at: string };
 
 /**
  * The news of someone's ideas: posts they posted or voted on that moved to a roadmap status in the
@@ -142,8 +142,8 @@ export async function ideaNews(projectId: string, userId: string, now = new Date
   const viewer = await postViewer(projectId, userId, asReader);
   // Their ideas in a roadmap status, each with its newest move to where it is now (post_event by post and
   // time, its index; two in one millisecond by id): news if that's recent; the newest three.
-  const rows = await prisma.$queryRaw<{ title: string; number: number; status: PostStatus; board: string; at: Date }[]>`
-    SELECT p.title, p.number, p.status, b.slug AS board, e."createdAt" AS at
+  const rows = await prisma.$queryRaw<{ title: string; number: number; status: PostStatus; voteCount: number; board: string; at: Date }[]>`
+    SELECT p.title, p.number, p.status, p."voteCount", b.slug AS board, e."createdAt" AS at
     FROM post p
     JOIN board b ON b.id = p."boardId"
     CROSS JOIN LATERAL (SELECT "createdAt" FROM post_event WHERE "postId" = p.id AND "to" = p.status ORDER BY "createdAt" DESC, id DESC LIMIT 1) e
@@ -152,7 +152,7 @@ export async function ideaNews(projectId: string, userId: string, now = new Date
       AND e."createdAt" >= ${since} AND ${visiblePostsSql(viewer)}
     ORDER BY e."createdAt" DESC, p.id
     LIMIT ${NEWS}`;
-  return rows.map((row) => ({ title: row.title, number: row.number, status: row.status, href: postPath({ ...row, board: { slug: row.board } }), at: row.at.toISOString() }));
+  return rows.map((row) => ({ title: row.title, number: row.number, status: row.status, voteCount: row.voteCount, href: postPath({ ...row, board: { slug: row.board } }), at: row.at.toISOString() }));
 }
 
 /**

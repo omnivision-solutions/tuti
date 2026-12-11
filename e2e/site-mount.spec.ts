@@ -437,7 +437,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await visitor.goto("/our-app");
   const panel = visitor.frameLocator('iframe[title="Panel"]');
   await expect(panel.getByText("Hi Ada")).toBeVisible();
-  await expect(panel.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ })).toHaveAttribute(
+  await expect(panel.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode/ })).toHaveAttribute(
     "href",
     "/support/widget?tab=feedback&post=1&from=home",
   );

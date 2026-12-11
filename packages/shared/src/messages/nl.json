@@ -676,7 +676,6 @@
     "usuallyReplies": "Reageert meestal {unit, select, minutes {binnen een paar minuten} underHour {binnen een uur} hours {{count, plural, one {binnen een uur} other {binnen # uur}}} other {{count, plural, one {binnen een dag} other {binnen # dagen}}}}",
     "backAt": "{when, select, today {Terug om {time}} tomorrow {Terug morgen om {time}} other {Terug op {day} om {time}}}",
     "yourIdeas": "Jouw ideeën",
-    "ideaNow": "{title} is nu {status}",
     "shareFeedback": "Feedback geven",
     "quickLinks": "Snelle links",
     "noBoards": "Nog geen borden",
