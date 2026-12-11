@@ -5943,6 +5943,15 @@ test("on a public portal, an announcement for some reader groups lights the laun
   await expect(other.getByRole("button", { name: "Feedback" })).toHaveAttribute("aria-label", "Feedback");
 });
 
+/** A visitor nobody signed in opens the widget on the customer's site, at Feedback. */
+async function openGuestFeedback(page: Page, slug: string) {
+  await page.goto(sitePage("customer.localhost", slug));
+  await page.getByRole("button", { name: "Feedback" }).click();
+  const panel = page.frameLocator('iframe[title="Feedback"]');
+  await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  return panel;
+}
+
 test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -5952,17 +5961,9 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   // Settings → Feedback's switch is guest-settings.spec.ts's; guests' posts are held, as by default.
   await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
 
-  const openFeedback = async (page: Page) => {
-    await page.goto(sitePage("customer.localhost", slug));
-    await page.getByRole("button", { name: "Feedback" }).click();
-    const panel = page.frameLocator('iframe[title="Feedback"]');
-    await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
-    return panel;
-  };
-
   // The first vote asks for a name and email, both optional (signing in instead is in a new tab).
   const visitor = await (await browser.newContext()).newPage();
-  const panel = await openFeedback(visitor);
+  const panel = await openGuestFeedback(visitor, slug);
   const ideas = panel.getByRole("region", { name: "Ideas" });
   const darkMode = ideas.getByRole("listitem").filter({ hasText: "Dark mode" });
   await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
@@ -5977,7 +5978,9 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   expect((await voted).ok()).toBe(true);
 
-  // Known now: posting asks nothing more. Their post is held, and says so to them. (The filters' row open, for the toast.)
+  // Known now: posting asks nothing more. Their post is held, and says so to them. (The search's field and the filters'
+  // row open, for the toast.)
+  await panel.getByRole("button", { name: "Search" }).click();
   await panel.getByRole("button", { name: "Filter" }).click();
   await panel.getByRole("button", { name: "Share an idea" }).click();
   const suggest = panel.getByRole("region", { name: "New idea" });
@@ -5985,19 +5988,31 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
   await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
-  // The toast shows below the panel's header and the filters' row, so Filter, Close and the pills take clicks meanwhile.
+  // The toast shows below the panel's header and the filters' row (under the search's field here), so Filter, Close and
+  // the pills take clicks meanwhile.
   const header = await panel.locator("main > header").boundingBox();
   const pills = await panel.getByRole("group", { name: "Filter" }).boundingBox();
   // (Where the toasts start: the toast itself slides in from above.)
   const toasts = await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox();
   expect(toasts!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-  expect(toasts!.y).toBeGreaterThanOrEqual(pills!.y + pills!.height);
+  // (Under the row once the row, back with the list, has said where it ends.)
+  await expect.poll(async () => (await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox())?.y).toBeGreaterThanOrEqual(pills!.y + pills!.height);
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  // The list is back, with nothing more to render: the row says where it ends when its size changes on its own (its
+  // pills wrapping as their font comes), made taller here. (What the toasts' place is worked out from, checked above:
+  // the toast itself may be gone by now.)
+  const row = panel.getByRole("group", { name: "Filter" });
+  await row.evaluate((element) => (element.style.minHeight = "6rem"));
+  await expect
+    .poll(() => row.evaluate((element) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--widget-filters-bottom")) - element.getBoundingClientRect().bottom))
+    .toBe(0);
+  await row.evaluate((element) => (element.style.minHeight = ""));
   // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
   await expect(offline).toContainText("Offline mode");
   await expect(offline.getByRole("link")).toHaveCount(0);
   await checkpoint(visitor, "widget-held-post", { toasts: false });
+  await panel.getByRole("searchbox", { name: "Search ideas" }).press("Escape");
   // Mine: what they posted and voted for.
   await pickFilter(panel, "Sort", "Mine");
   await expect(offline).toBeVisible();
@@ -6045,61 +6060,6 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await panel.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
   await expect(post.getByRole("button", { name: "Remove vote (7 votes)" })).toBeVisible();
-
-  // Another visitor, on a phone, doesn't see it, and their first post asks for a name and email in the form.
-  const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  const otherPanel = await openFeedback(other);
-  const otherIdeas = otherPanel.getByRole("region", { name: "Ideas" });
-  await expect(otherIdeas.getByRole("link", { name: "Dark mode" })).toBeVisible();
-  await expect(otherIdeas.getByRole("link", { name: "Offline mode" })).toBeHidden();
-  await otherPanel.getByRole("button", { name: "Share an idea" }).click();
-  await otherPanel.getByLabel("Title").fill("Export to CSV");
-  await otherPanel.getByLabel("Name (optional)").fill("Riley");
-  await otherPanel.getByLabel("Email (optional)").fill("e2e-riley@example.com");
-  await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
-  // Their guest's token can't be made (the network): nothing's sent, and it says so; the next try makes it.
-  await other.route("**/api/trpc/widgetSession.guest*", (route) => route.abort());
-  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
-  await expect(otherPanel.getByText("Couldn't send it. Check your connection and try again.")).toBeVisible();
-  await other.unroute("**/api/trpc/widgetSession.guest*");
-  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
-  const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
-  await expect(exported.getByText("Waiting for approval")).toBeVisible();
-  await checkpoint(other, "widget-held-post-phone", { toasts: false });
-  // Published but private (only its author and the team see it): still no link for a guest, whom the post screen's read
-  // doesn't know (their token isn't on it).
-  await query(`UPDATE post SET "heldAt" = NULL, visibility = 'PRIVATE' WHERE title = 'Export to CSV' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
-  await pickFilter(otherPanel, "Sort", "Mine");
-  await expect(exported.getByText("Waiting for approval")).toHaveCount(0);
-  await expect(exported).toContainText("Export to CSV");
-  await expect(exported.getByRole("link")).toHaveCount(0);
-
-  // A first-time guest on a post: the box asks their name and email once it's in use, and keeps asking while it has their words.
-  const newcomer = await (await browser.newContext()).newPage();
-  const newcomerPanel = await openFeedback(newcomer);
-  await newcomerPanel.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
-  const newcomerBox = newcomerPanel.getByRole("textbox", { name: "Comment" });
-  await expect(newcomerBox).toBeVisible();
-  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeHidden();
-  await newcomerBox.fill("Same here.");
-  await newcomerPanel.getByRole("heading", { level: 1 }).click();
-  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeVisible();
-  // On a short screen (a phone turned sideways), its box with their fields and a long draft stays under the header:
-  // Back is still there to press.
-  await newcomer.setViewportSize({ width: 390, height: 360 });
-  await newcomerBox.fill(Array.from({ length: 10 }, (_, n) => `Line ${n + 1}`).join("\n"));
-  await newcomerBox.blur();
-  // At most 60% of the scroll area, however tall what's in it.
-  expect(
-    await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => {
-      const dock = element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement!;
-      return dock.getBoundingClientRect().height / element.clientHeight;
-    }),
-  ).toBeLessThanOrEqual(0.6);
-  await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => element.scrollTo(0, element.scrollHeight));
-  await newcomerPanel.getByRole("link", { name: "Back" }).click();
-  await expect(newcomerPanel.getByRole("region", { name: "Ideas" })).toBeVisible();
-  await newcomer.context().close();
 
   // Last (every visitor of the site is then signed in): the customer's page signs Sam in (single sign-on) in the same browser: their vote and held post are the account's.
   const secret = `tsso_${randomUUID()}`;
@@ -6162,7 +6122,74 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(upvote).toBeVisible();
   await upvote.click();
   await expect(askedAgain).toBeVisible();
-  await Promise.all([visitor.context().close(), other.context().close()]);
+  await visitor.context().close();
+});
+
+test("with guests on, a first-time guest on a phone posts with their name and email in the form, their held post theirs alone; another's comment box asks for theirs once it's in use", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Dark mode" });
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  // A visitor on a phone: their first post asks for a name and email in the form.
+  const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const otherPanel = await openGuestFeedback(other, slug);
+  const otherIdeas = otherPanel.getByRole("region", { name: "Ideas" });
+  await expect(otherIdeas.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await otherPanel.getByRole("button", { name: "Share an idea" }).click();
+  await otherPanel.getByLabel("Title").fill("Export to CSV");
+  await otherPanel.getByLabel("Name (optional)").fill("Riley");
+  await otherPanel.getByLabel("Email (optional)").fill("e2e-riley@example.com");
+  await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
+  // Their guest's token can't be made (the network): nothing's sent, and it says so; the next try makes it.
+  await other.route("**/api/trpc/widgetSession.guest*", (route) => route.abort());
+  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(otherPanel.getByText("Couldn't send it. Check your connection and try again.")).toBeVisible();
+  await other.unroute("**/api/trpc/widgetSession.guest*");
+  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
+  const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
+  await expect(exported.getByText("Waiting for approval")).toBeVisible();
+  await checkpoint(other, "widget-held-post-phone", { toasts: false });
+  // Held, it's theirs alone: another visitor doesn't see it.
+  const newcomer = await (await browser.newContext()).newPage();
+  const newcomerPanel = await openGuestFeedback(newcomer, slug);
+  const newcomerIdeas = newcomerPanel.getByRole("region", { name: "Ideas" });
+  await expect(newcomerIdeas.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(newcomerIdeas.getByText("Export to CSV")).toBeHidden();
+  // Published but private (only its author and the team see it): still no link for a guest, whom the post screen's read
+  // doesn't know (their token isn't on it).
+  await query(`UPDATE post SET "heldAt" = NULL, visibility = 'PRIVATE' WHERE title = 'Export to CSV' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await pickFilter(otherPanel, "Sort", "Mine");
+  await expect(exported.getByText("Waiting for approval")).toHaveCount(0);
+  await expect(exported).toContainText("Export to CSV");
+  await expect(exported.getByRole("link")).toHaveCount(0);
+
+  // A first-time guest on a post: the box asks their name and email once it's in use, and keeps asking while it has their words.
+  await newcomerIdeas.getByRole("link", { name: "Dark mode" }).click();
+  const newcomerBox = newcomerPanel.getByRole("textbox", { name: "Comment" });
+  await expect(newcomerBox).toBeVisible();
+  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeHidden();
+  await newcomerBox.fill("Same here.");
+  await newcomerPanel.getByRole("heading", { level: 1 }).click();
+  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeVisible();
+  // On a short screen (a phone turned sideways), its box with their fields and a long draft stays under the header:
+  // Back is still there to press.
+  await newcomer.setViewportSize({ width: 390, height: 360 });
+  await newcomerBox.fill(Array.from({ length: 10 }, (_, n) => `Line ${n + 1}`).join("\n"));
+  await newcomerBox.blur();
+  // At most 60% of the scroll area, however tall what's in it.
+  expect(
+    await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => {
+      const dock = element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement!;
+      return dock.getBoundingClientRect().height / element.clientHeight;
+    }),
+  ).toBeLessThanOrEqual(0.6);
+  await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await newcomerPanel.getByRole("link", { name: "Back" }).click();
+  await expect(newcomerPanel.getByRole("region", { name: "Ideas" })).toBeVisible();
+  await Promise.all([newcomer.context().close(), other.context().close()]);
 });
 
 /**
