@@ -648,6 +648,9 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(rita).toHaveURL(/[?&]board=bugs/);
   await expect(titles).toHaveText(["Crash on save"]);
   await expect(ideas).not.toContainText(/Bugs|Feature requests/);
+  // The status menu counts the board shown: Open has ideas, none on this board.
+  await choices(/^Status/, ["Not done yet1", "Planned1", "Open0"], "Not done yet1");
+  await rita.keyboard.press("Escape");
   // One board shown: the button is its own words, straight to its form, in the panel and its address, no list or tabs.
   await rita.getByRole("button", { name: "Report a bug" }).click();
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
