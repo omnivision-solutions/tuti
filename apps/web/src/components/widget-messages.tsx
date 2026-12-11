@@ -249,10 +249,12 @@ export function WidgetMessages({
   if (waiting) {
     return (
       <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
+        {/* A conversation's (the address's) is its header until then, as while it loads. Before the status, as once
+            loaded: the status keeps its place among them, so it's the same one and says "Loading" once. */}
+        {bar}
         {status}
-        {/* A new message's screen laid out as it will be, so its heading doesn't move down once it's loaded. A
-            conversation's (the address's) is its header until then, as while it loads. */}
-        {bar || (newMessage ? (
+        {/* A new message's screen laid out as it will be, so its heading doesn't move down once it's loaded. */}
+        {!bar && (newMessage ? (
           <NewMessageScreen intro={newMessage}>{NEW_MESSAGE_SKELETON}</NewMessageScreen>
         ) : (
           <>
