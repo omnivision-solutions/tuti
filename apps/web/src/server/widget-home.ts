@@ -130,7 +130,7 @@ export type IdeaNews = { title: string; number: number; status: PostStatus; vote
 
 /**
  * The news of someone's ideas: posts they posted or voted on that moved to a roadmap status in the
- * last 30 days and are still there ("Dark mode is now Planned"), newest first, one per post, three at
+ * last 30 days and are still there (Dark mode, Planned 2d ago), newest first, one per post, three at
  * most; none if they may not read the portal. Never sample posts (server/sample-content.ts): a team trying things isn't news.
  */
 export async function ideaNews(projectId: string, userId: string, now = new Date(), asReader = false): Promise<IdeaNews[]> {

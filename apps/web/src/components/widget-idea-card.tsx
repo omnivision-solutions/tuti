@@ -54,7 +54,8 @@ export function WidgetIdeaRow({
   first,
   when,
 }: {
-  idea: { status: PostStatus; title: string; voteCount: number; held?: boolean; sample?: boolean };
+  /** `voteCount`: none from an older server mid-deploy (its Your ideas news had none), and no vote box then. */
+  idea: { status: PostStatus; title: string; voteCount?: number; held?: boolean; sample?: boolean };
   href: string;
   /** The title's: its people's words, in the team's language. */
   lang: string | undefined;
@@ -81,7 +82,9 @@ export function WidgetIdeaRow({
             </span>
           </span>
           {/* Never as voted: the page's read knows only the portal's session, not whom the customer's page signs in. */}
-          <VoteTally count={idea.voteCount} voted={false} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
+          {idea.voteCount !== undefined && (
+            <VoteTally count={idea.voteCount} voted={false} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
+          )}
         </span>
       </Link>
     </li>

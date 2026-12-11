@@ -9,8 +9,8 @@ the card opens a new message on a screen of its own ("What can we help you with?
 it's sent the conversation opens in Messages; then a search of your docs, with the three articles read most across your docs in the last 30 days that
 the visitor may read; then "Share feedback", which opens Feedback; then the latest update, its cover and title ("See all" opens
 Updates). Above the cards, scrolling with them, the greeting: for people your page signs in ([Tuti.identify](sso.md#in-the-widget)), "Hi <first name>", and under the cards come the news of ideas
-they posted or voted on ("Dark mode is now Planned": moves to Planned, In progress or Completed
-in the last 30 days, three at most), then your quick links. The tabs, Home,
+they posted or voted on (moved to Planned, In progress or Completed in the last 30 days,
+three at most, each with its status, when it moved and its votes), then your quick links. The tabs, Home,
 Feedback, Updates (your changelog, a card per update), Help (your help center) and Messages, are at the bottom of the panel, with
 "Powered by tuti" under them unless your project hides it (Settings → Branding). Add one
 script tag anywhere in your pages:
