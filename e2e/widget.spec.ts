@@ -320,11 +320,12 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toHaveCount(0);
   const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
-  // At its top, under its own header: ‹ back to Updates, no title, its portal page in a new tab, Close; not the tab's
+  // At its top, under its own header: ‹ back to Updates, its title (Updates), its portal page in a new tab, Close; not the tab's
   // (the project's name) and no Back row.
   await expect(widget.getByRole("link", { name: "Updates", exact: true })).toBeInViewport();
   const entryHeader = widget.locator("header").filter({ has: widget.getByRole("link", { name: "Updates", exact: true }) });
   await expect(entryHeader.getByRole("link")).toHaveCount(2);
+  await expect(entryHeader.locator("p")).toHaveText("Updates");
   await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
   await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /\/changelog\/dark-mode-is-here$/);
   await expect(entryHeader.getByRole("button", { name: "Close" })).toBeVisible();
@@ -3053,9 +3054,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  // Its own header (Back named after the results, its page, Close; no title, and no tab header with a Close of its own) and no collection name: the title first.
-  await expect(article.getByText("Getting started")).toHaveCount(0);
-  await expect(article.locator("header p")).toBeEmpty();
+  // Its own header (Back named after the results, its collection's name as the title, its page, Close; no tab header with a Close of its own); no collection name in its text: the title first.
+  await expect(article.locator("header p")).toHaveText("Getting started");
+  await expect(article.getByText("Getting started")).toHaveCount(1);
   await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
   // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
   // shows no team faces either): nothing under its title.
@@ -5244,6 +5245,7 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   await expect(widget.getByRole("link", { name: /Write a message…/ })).toHaveAttribute("href", /tab=messages&new=1&from=home/);
   await message.click();
   const newMessage = widget.getByRole("region", { name: "What can we help you with?" });
+  await expect(widget.locator("header p")).toHaveText("New message");
   await expect(newMessage).toContainText("Usually replies in under an hour");
   await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
   await expect(tabs).toHaveCount(0);
