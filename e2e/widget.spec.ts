@@ -624,6 +624,13 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(titles).toHaveText(["Crash on save"]);
   await expect(rita).toHaveURL(/[?&]status=planned/);
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
+  // Mine lists every status, so picking it takes the status off for good: back on Trending the list isn't on Planned again.
+  await pickFilter(rita, "Sort", "Mine");
+  await expect(rita).not.toHaveURL(/[?&]status=/);
+  await pickFilter(rita, "Sort", "Trending");
+  await expect(pills).toHaveText(["Board: All boards", "Status Not done yet", "Sort Trending"]);
+  await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
+  await pickFilter(rita, "Status", /^Planned/);
   // Kept by a reload, the row open as the page is read. A status without ideas (by its address) says so, and is in the menu.
   await rita.reload();
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
@@ -715,6 +722,9 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   // On All boards "Share an idea" opens the first board's form; posted on the one picked under the box (the bugs board),
   // and back on the list with it.
   await pickFilter(rita, "Board", /^All boards/);
+  // From a list on one status: once posted, the list is off that status, so the new idea (Open) is on it.
+  await pickFilter(rita, "Status", /^Planned/);
+  await expect(titles).toHaveText(["Crash on save"]);
   await share.click();
   await expect(boardChoice.getByRole("radio", { name: "Feature requests" })).toBeChecked();
   await pill("Bugs").click();
@@ -723,6 +733,8 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(rita.getByText("Feedback posted")).toBeVisible();
   await expect(crashRow).toBeVisible();
   await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toBeVisible();
+  await expect(rita).not.toHaveURL(/[?&]status=/);
+  await expect(pills).toHaveText(["Board: All boards", "Status Not done yet", "Sort Trending"]);
   // Its board from the database: the rows don't show it.
   expect(
     await query(
@@ -5929,6 +5941,8 @@ test("on a public portal, an announcement for some reader groups lights the laun
 });
 
 test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
+  // Two visitors, a reload and a phone: more than the default limit on a slow runner.
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");

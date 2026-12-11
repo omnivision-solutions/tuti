@@ -670,7 +670,8 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
           {chevron}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-40">
-          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value })}>
+          {/* Mine lists every status: picking it takes the status off, for good (it isn't back with another order). */}
+          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value, ...(value === "mine" && { status: null }) })}>
             {SORTS.map(([key, name]) => (
               <DropdownMenuRadioItem key={key} value={key} closeOnClick>
                 {feedback(name)}
@@ -845,6 +846,10 @@ export function WidgetFeedback({
     const url = new URL(window.location.href);
     url.searchParams.delete("new");
     url.searchParams.delete("title");
+    // Posted: off any status too, so the list it comes back to has the new idea (Open, or held) on it.
+    if (!animated) {
+      url.searchParams.delete("status");
+    }
     const move = () => {
       window.history.replaceState(null, "", url);
       window.dispatchEvent(new Event(ADDRESS_CHANGED));
