@@ -17,6 +17,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { listKeyDown, listPaste } from "@/lib/list-typing";
 import { SPAM_RULE_FIELDS, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleMatcher, spamRuleValue } from "@/lib/spam-rules";
 import {
   ACTIONS,
@@ -351,6 +352,8 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
                         readOnly={locked}
                         maxLength={MAX_WORKFLOW_REPLY}
                         onChange={(event) => set({ reply: event.currentTarget.value })}
+                        onKeyDown={listKeyDown}
+                        onPaste={listPaste}
                         aria-invalid={replyError ? true : undefined}
                         aria-describedby={replyError ? "workflow-reply-error" : undefined}
                       />
