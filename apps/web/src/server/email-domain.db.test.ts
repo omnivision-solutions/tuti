@@ -277,14 +277,14 @@ test("a domain that was verified and stopped says why until it's fixed, and is n
     error: expect.stringContaining("DKIM record is no longer found"),
   });
   expect(ses.identities.has(domain)).toBe(true);
-  // SES loses it too, and its record leads elsewhere: still the lost record's error, and still kept.
+  // SES loses it too, and its record leads elsewhere: it says what to change, and is still kept.
   ses.identities.delete(domain);
   await publish(domain, "0123456789abcdef0123");
   await handlers.checkEmailDomains({}, log);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
     verifiedAt: null,
-    error: expect.stringContaining("DKIM record is no longer found"),
+    error: `It stopped sending: its record tuti._domainkey.${domain} points elsewhere: change it to the value shown`,
   });
 });
 
@@ -460,6 +460,24 @@ test("the server's own record holding another key: not given, the server's error
   await handlers.checkEmailDomains({}, log);
   expect(ses.identities.get(domain)!.tags).toEqual({ "tuti-project": project.id });
   warn.mockRestore();
+});
+
+test("a verified domain whose record is later flattened, once SES loses it, says to turn off flattening, and is kept", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  ses.identities.delete(domain);
+  // Its DNS provider now answers with what the CNAME leads to.
+  dns.cname(`tuti._domainkey.${domain}`, null);
+  dns.txt(`tuti._domainkey.${domain}`, [ses.dkimRecord]);
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  await handlers.checkEmailDomains({}, log);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
+    verifiedAt: null,
+    error: `It stopped sending: your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`,
+  });
 });
 
 test("a DNS provider that flattens the CNAME hides its token: it says so, and isn't given", async () => {

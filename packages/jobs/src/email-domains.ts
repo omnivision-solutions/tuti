@@ -9,6 +9,10 @@ import type { JobLogger, JobResult } from "./index";
 const SERVER_RECORDS_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
 /** A domain on the server's records that was verified and stopped: kept, saying why, until it's fixed (as one on a provider's records is). */
 const RECORD_LOST_ERROR = "Its DKIM record is no longer found: check it with your DNS provider";
+/** Leads what a domain that was verified is told when its record changed in a way the team can fix (flattened, elsewhere). */
+const STOPPED = "It stopped sending: ";
+/** A domain that was verified and lost its record: it keeps saying so, and is never let go as never verified. */
+const lostError = (error: string | null) => error === RECORD_LOST_ERROR || !!error?.startsWith(STOPPED);
 
 /** The `p=` of a DKIM record, whitespace dropped: two records hold the same key when theirs are the same. */
 const publicKey = (record: string) => /(?:^|;)\s*p=([^;]*)/i.exec(record)?.[1]?.replace(/\s/g, "") ?? null;
@@ -80,15 +84,17 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       if (found.dkim !== "found" || identity) {
         // Not given: its error is what the lookup found (none while the record isn't in yet), and any the release before
         // wrote (that the provider doesn't have it) is cleared, as are the provider's tokens it wrote.
-        // One that was verified keeps saying its record was lost (never let go as never verified) until it's fixed.
-        const lost = (domain.verifiedAt || domain.error === RECORD_LOST_ERROR) && found.dkim !== "found" && found.dkim !== "server";
-        const error = lost ? RECORD_LOST_ERROR : {
+        // One that was verified says its record was lost, with what to fix where the lookup knows (never let go as
+        // never verified), until it's fixed.
+        const lost = (domain.verifiedAt || lostError(domain.error)) && found.dkim !== "found" && found.dkim !== "server";
+        const said = {
           found: "This domain is set up for sending elsewhere",
           missing: null,
           elsewhere: `Its record ${DKIM_SELECTOR}._domainkey.${domain.domain} points elsewhere: change it to the value shown`,
           flattened: `Your DNS provider answers for ${DKIM_SELECTOR}._domainkey.${domain.domain} with what it points to, not the record: turn off CNAME flattening for it`,
           server: SERVER_RECORDS_ERROR,
         }[found.dkim];
+        const error = !lost ? said : said ? STOPPED + said[0]!.toLowerCase() + said.slice(1) : RECORD_LOST_ERROR;
         await keep({ verifiedAt: null, dkimTokens: [], error });
         return current();
       }
@@ -118,7 +124,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified || given ? null : domain.verifiedAt || domain.error === RECORD_LOST_ERROR ? RECORD_LOST_ERROR : null,
+      error: verified || given ? null : lostError(domain.error) ? domain.error : domain.verifiedAt ? RECORD_LOST_ERROR : null,
     });
     return current();
   }
@@ -148,7 +154,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
  * that failed says why, and one on the server's records keeps a failure that isn't its team's, or one after it was verified.
  */
 const neverVerified = (setup: EmailDomain) =>
-  !setup.verifiedAt && (setup.token ? setup.error !== SERVER_RECORDS_ERROR && setup.error !== RECORD_LOST_ERROR : !setup.error);
+  !setup.verifiedAt && (setup.token ? setup.error !== SERVER_RECORDS_ERROR && !lostError(setup.error) : !setup.error);
 
 /**
  * Runs `fn` holding these locks, one change at a time to each: a project's domain setup (adding,
