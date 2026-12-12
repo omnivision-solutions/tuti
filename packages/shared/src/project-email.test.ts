@@ -92,7 +92,7 @@ test("the server's DKIM key: unset, the server starts (teams just can't add doma
   expect(() => assertProjectEmailSettings()).not.toThrow();
   expect(projectEmailDkimKey()).toBeNull();
 
-  const pem = generateKeyPairSync("rsa", { modulusLength: 1024 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   set({ PROJECT_EMAIL_DKIM_KEY: pem });
   const key = projectEmailDkimKey()!;
   expect(key.record).toMatch(/^v=DKIM1; k=rsa; p=[A-Za-z0-9+/]+=*$/);

@@ -411,7 +411,7 @@ test("the server's own record holding another key: not given, the server's error
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   const warn = vi.spyOn(serverLog, "warn");
-  const other = generateKeyPairSync("rsa", { modulusLength: 1024 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
   dns.txt(`*.dkim.${DOMAIN}`, [`v=DKIM1; k=rsa; p=${other}`]);
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await publish(domain);
