@@ -80,10 +80,10 @@ function sesProvider(): EmailProvider {
     domains: {
       add: (domain, projectId) => api.addDomain(domain, projectId),
       get: (domain) => api.identity(domain),
-      // Off every tenant that may hold it first, the project's own and the one a release before EP4 named after it: SES
-      // won't delete an identity a tenant uses.
+      // Off every tenant that may hold it first, the one a release before EP4 named after it and the project's own: SES
+      // won't delete an identity a tenant uses. The earlier one first, so a failure there leaves the domain sending.
       forget: async (projectId, domain) => {
-        for (const tenant of [api.tenant(projectId), api.earlierTenant(projectId)]) {
+        for (const tenant of [api.earlierTenant(projectId), api.tenant(projectId)]) {
           await api.dissociate(tenant, api.identityArn(domain));
         }
         await api.removeDomain(domain);

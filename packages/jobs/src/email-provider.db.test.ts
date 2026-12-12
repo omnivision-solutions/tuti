@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { assertProjectEmailSettings } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
-import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { dropEmailDomain } from "./email-domains";
 import { emailProvider } from "./email-provider";
@@ -106,4 +106,22 @@ test("SES: a domain still in the tenant a release before named is taken out of i
   expect(ses.identities.has(own)).toBe(false);
   expect(ses.tenants.get(earlier)!.resources).toEqual(new Set());
   expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).toBeNull();
+});
+
+test("SES: removing a domain that fails to come off the earlier tenant leaves it sending under the project's own", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  const earlier = `${set}-${acme.id}`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  ses.tenants.set(earlier, { suppression: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" }, resources: new Set([arn(`identity/${own}`)]) });
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  ses.respond = (path, body) => (path === "/v2/email/tenants/resources/delete" && body.TenantName === earlier ? 500 : undefined);
+  onTestFinished(() => {
+    ses.respond = undefined;
+  });
+
+  await expect(dropEmailDomain(acme.id)).rejects.toThrow();
+  expect(ses.tenants.get(mine)!.resources).toContain(arn(`identity/${own}`));
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).not.toBeNull();
 });
