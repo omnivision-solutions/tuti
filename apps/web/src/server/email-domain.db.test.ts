@@ -25,8 +25,10 @@ const sendEmailDomainTest = async (slug: string) => said((await callerNow()).sup
  * server's own mail host (Email providers, EP3): Tuti finds them itself, then Amazon SES signs with the server's key.
  */
 
-// Domain Connect's link, as the provider would get it: where the team comes back to.
-vi.mock("./domain-connect", () => ({ oneClickDns: async (_domain: string, _template: string, _variables: unknown, returnTo: string) => ({ provider: "Fake DNS", url: returnTo }) }));
+// Domain Connect's link, as the provider would get it: where the team comes back to, and (after #) the template applied to which domain, with its variables.
+vi.mock("./domain-connect", () => ({
+  oneClickDns: async (domain: string, template: string, variables: unknown, returnTo: string) => ({ provider: "Fake DNS", url: `${returnTo}#${JSON.stringify({ domain, template, variables })}` }),
+}));
 
 const DOMAIN = "tuti.email";
 const log = { info: () => {}, warn: () => {} };
@@ -338,13 +340,21 @@ test("another address on the domain isn't forwarded yet: its Receiving starts ov
   expect((await call(setEmailDomain, team, { address: `help@${domain}` })).email!.ownDomain!.receivedAt).toBeNull();
 });
 
-test("one-click DNS brings the team back to Inbox › Email, where the address's records are checked", async () => {
-  const { owner, project } = await setup();
-  // A domain added before EP3, on SES's own three records (the server's two get a template of their own).
-  await prisma.emailDomain.create({ data: { projectId: project.id, domain: `${project.slug}.example.com`, address: `support@${project.slug}.example.com`, dkimTokens: ["a1", "b2", "c3"] } });
+test("one-click DNS adds the address's records, and brings the team back to Inbox › Email, where they're checked", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
   actAs(owner);
-  const { oneClick } = await (await callerNow()).settings.emailDomainConnect({ project: project.slug });
-  expect(new URL(oneClick!.url).pathname).toBe(`/app/${project.slug}/settings/email`);
+  const link = async () => new URL((await (await callerNow()).settings.emailDomainConnect({ project: project.slug })).oneClick!.url);
+  // The server's two records: their own template.
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  let url = await link();
+  expect(url.pathname).toBe(`/app/${project.slug}/settings/email`);
+  expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({ domain, template: "email-records", variables: { token: await tokenOf(domain), host: DOMAIN } });
+
+  // A domain added before EP3, on SES's own three records: theirs.
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { token: null, dkimTokens: ["a1", "b2", "c3"] } });
+  url = await link();
+  expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({ domain, template: "email-domain", variables: { dkim1: "a1", dkim2: "b2", dkim3: "c3" } });
 });
 
 const DAY = 24 * 60 * 60_000;

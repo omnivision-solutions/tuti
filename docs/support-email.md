@@ -237,7 +237,11 @@ needs a key of its own and two records on `SUPPORT_EMAIL_DOMAIN`; without the ke
 refused (saying so) and domains added before keep sending. Make an RSA key of 2048 bits
 (`openssl genrsa 2048`) and set it as `PROJECT_EMAIL_DKIM_KEY` on the web app and the worker: the PEM,
 its line breaks written `\n` if need be, or its base64 alone. A key that is set and can't be read stops
-the server starting. Then publish, at your DNS provider:
+the server starting. First, give any project whose mail name is `dkim` or `rp` a new one (see Mail
+names, above; `SELECT * FROM mail_subdomain WHERE subdomain IN ('dkim', 'rp') AND "projectId" IS NOT NULL`
+finds them): the records below hide the wildcard MX from `dkim.<SUPPORT_EMAIL_DOMAIN>` and
+`rp.<SUPPORT_EMAIL_DOMAIN>`, so mail to such a project's `support@` address would stop arriving. Then
+publish, at your DNS provider:
 
 - `*.dkim.<SUPPORT_EMAIL_DOMAIN>` TXT `v=DKIM1; k=rsa; p=<the public key's base64>` (from
   `openssl rsa -in key.pem -pubout`, without its first and last lines), which every team's

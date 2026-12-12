@@ -20,6 +20,7 @@ const KEY_HOST = "_dck1";
 /** Tuti's templates (infra/domain-connect/tuti.so.<service>.json), with the variables each takes. */
 type Templates = {
   "email-domain": { dkim1: string; dkim2: string; dkim3: string };
+  "email-records": { token: string; host: string };
   "custom-domain": { target: string; token: string };
 };
 

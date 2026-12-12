@@ -282,7 +282,7 @@ export const testEmailDomain = defineOperation({
 export const getEmailDomainConnect = defineOperation({
   name: "settings.emailDomainConnect",
   title: "Get the email domain's one-click DNS link",
-  summary: "Settings → Inbox › Email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
+  summary: "Settings → Inbox › Email: the own address's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -290,15 +290,22 @@ export const getEmailDomainConnect = defineOperation({
   input: z.object({}),
   output: z.object({ oneClick: z.object({ provider: z.string(), url: z.string() }).nullable() }),
   run: async ({ projectId }) => {
-    const own = (await supportSettings(projectId)).email?.ownDomain;
-    const dkim = own?.records.map((record) => record.name.split("._domainkey."));
-    if (!own?.included || own.verified || dkim?.length !== 3) {
+    const [own, row, { slug }] = await Promise.all([
+      supportSettings(projectId).then((settings) => settings.email?.ownDomain),
+      prisma.emailDomain.findUnique({ where: { projectId }, select: { domain: true, token: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
+    ]);
+    if (!own?.included || own.verified || !row) {
       return { oneClick: null };
     }
-    const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
-    return {
-      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/email`, appUrl()).href),
-    };
+    const returnTo = new URL(`/app/${slug}/settings/email`, appUrl()).href;
+    // On the server's own records (EP3): their template, beside the one for SES's own, since a DNS provider can't be asked which version of one it has.
+    const host = supportDomain();
+    if (row.token && host) {
+      return { oneClick: await oneClickDns(row.domain, "email-records", { token: row.token, host }, returnTo) };
+    }
+    const dkim = own.records.map((record) => record.name.split("._domainkey."));
+    return dkim.length === 3 ? { oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, returnTo) } : { oneClick: null };
   },
 });
 
