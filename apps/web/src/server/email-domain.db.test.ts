@@ -1,9 +1,9 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { log as serverLog, projectEmailDkimKey } from "@tuti/shared";
+import { log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -100,7 +100,8 @@ test("its two CNAMEs lead to the server's own host; SES gets the domain, with th
   expect(ses.identities.get(domain)).toMatchObject({
     tags: { "tuti-project": project.id },
     configurationSet: "tuti-test",
-    signing: { selector: "tuti", privateKey: projectEmailDkimKey()!.privateKey },
+    // The server's key, as SES takes it: base64 of its PKCS #1 form.
+    signing: { selector: "tuti", privateKey: createPrivateKey(ses.env.PROJECT_EMAIL_DKIM_KEY!).export({ type: "pkcs1", format: "der" }).toString("base64") },
     mailFrom: { domain: `rp.${domain}`, behaviorOnMxFailure: "USE_DEFAULT_VALUE" },
   });
   // Not verified yet: from the project's support address.
