@@ -42,9 +42,9 @@ export async function countEmailedLink(
   const emailHash = hashSecret(emails === "team" ? `${projectId}:${email}` : email);
   const client = await clientHash(requestHeaders);
   const since = new Date(Date.now() - 60 * 60 * 1000);
-  // Kept a day, for a blocked address's daily limit.
+  // Kept an hour; a link to a blocked address a day, for its daily limit.
   const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  await prisma.signInLink.deleteMany({ where: { createdAt: { lt: day } } });
+  await prisma.signInLink.deleteMany({ where: { OR: [{ createdAt: { lt: day } }, { createdAt: { lt: since }, blocked: false }] } });
   return prisma.$transaction(async (tx) => {
     // One at a time per site, address and visitor (always in that order), so concurrent
     // requests can't overrun the limits together.
@@ -94,7 +94,7 @@ async function blockedLinkAllowed(tx: Prisma.TransactionClient, projectId: strin
     return false;
   }
   const [byAddress, byClient] = await Promise.all([
-    tx.signInLink.count({ where: { projectId, emailHash, sent: true, createdAt: { gt: day } } }),
+    tx.signInLink.count({ where: { projectId, emailHash, blocked: true, sent: true, createdAt: { gt: day } } }),
     client ? tx.signInLink.count({ where: { projectId, clientHash: client, blocked: true, sent: true, createdAt: { gt: day } } }) : 0,
   ]);
   return byAddress < BLOCKED_ADDRESS_LINKS_PER_DAY && byClient < BLOCKED_ADDRESS_LINKS_PER_DAY;

@@ -401,10 +401,13 @@ test("an address that complained still gets a few links a day, however many peop
   expect(sentTo(email)).toBe(BLOCKED_ADDRESS_LINKS_PER_DAY);
   // Past the hour's limit, the answer any address gets: it doesn't tell that this one is blocked.
   expect(await askFrom("198.51.100.40", email)).toEqual({ error: "We've sent a lot of emails to this address in the last hour. Try again later." });
-  // A day's, not an hour's.
+  // A day's, not an hour's: a blocked address's links are kept a day, anyone else's an hour.
+  const other = newAddress();
+  await askFrom("198.51.100.60", other);
   await prisma.signInLink.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
   expect(await askFrom("198.51.100.50", email)).toEqual({ sentTo: email });
   expect(sentTo(email)).toBe(BLOCKED_ADDRESS_LINKS_PER_DAY);
+  expect(await prisma.signInLink.count({ where: { blocked: false } })).toBe(0);
 
   // A visitor's own links don't use up what they may ask for addresses that complained (an office behind one IP), but
   // a day's few of those do: then another such address gets none from them, though theirs still go.
