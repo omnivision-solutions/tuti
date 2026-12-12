@@ -10,6 +10,13 @@ const SETTINGS = {
 
 export type ProjectEmailProvider = keyof typeof SETTINGS;
 
+/**
+ * Whether a provider sends from any subdomain of a host it has verified, so from projects' old addresses
+ * (`support@<name>.<SUPPORT_EMAIL_DOMAIN>`). PostShiba verifies exact hosts only (EP8 adds it here as `false`):
+ * listing one that can't needs `PROJECT_EMAIL_ON_HOST` (EP7).
+ */
+const SENDS_FROM_SUBDOMAINS: Record<ProjectEmailProvider, boolean> = { ses: true };
+
 const NAMES = Object.keys(SETTINGS) as ProjectEmailProvider[];
 
 /** Amazon SES's tenants are named `<configuration set>-<project id>` (25 characters), and SES allows 64. */
@@ -27,6 +34,21 @@ export function projectEmailSender(): ProjectEmailProvider | null {
   const listed = projectEmailProviders();
   const named = process.env.PROJECT_EMAIL_SENDER?.trim().toLowerCase();
   return (named ? listed.find((name) => name === named) : listed[0]) ?? null;
+}
+
+/**
+ * Whether projects send from `<name>@<SUPPORT_EMAIL_DOMAIN>` and take replies at `<name>+<token>@…` (EP7), rather than
+ * `support@<name>.<SUPPORT_EMAIL_DOMAIN>`: `PROJECT_EMAIL_ON_HOST=true`, once the host has its own records (its MX, and
+ * its sending verified: docs/support-email.md).
+ */
+export function projectEmailOnHost(): boolean {
+  return process.env.PROJECT_EMAIL_ON_HOST?.trim() === "true";
+}
+
+/** Whether the sender can send from projects' old addresses, on subdomains of the host: Tuti's own SMTP_* can. */
+export function senderSendsFromSubdomains(): boolean {
+  const sender = projectEmailSender();
+  return !sender || SENDS_FROM_SUBDOMAINS[sender];
 }
 
 /** On startup: a provider half set, set but not listed, or a sender that isn't listed is a mistake, never "off". */
@@ -59,6 +81,14 @@ export function assertProjectEmailSettings() {
   const named = env.PROJECT_EMAIL_SENDER?.trim().toLowerCase();
   if (named && !listed.some((name) => name === named)) {
     throw new Error(`PROJECT_EMAIL_SENDER is ${named}, which PROJECT_EMAIL_PROVIDERS doesn't list`);
+  }
+  const onHost = env.PROJECT_EMAIL_ON_HOST?.trim();
+  if (onHost && onHost !== "true" && onHost !== "false") {
+    throw new Error(`PROJECT_EMAIL_ON_HOST is ${onHost}: it can be true or false`);
+  }
+  const hostOnly = listed.filter((name) => !SENDS_FROM_SUBDOMAINS[name]);
+  if (hostOnly.length > 0 && !projectEmailOnHost()) {
+    throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${hostOnly.join(", ")}, which can't send from projects' old addresses: set PROJECT_EMAIL_ON_HOST=true, once the host's own records are in (docs/support-email.md)`);
   }
   if (listed.includes("ses") && env.SES_CONFIGURATION_SET!.length > MAX_CONFIGURATION_SET_LENGTH) {
     throw new Error(`SES_CONFIGURATION_SET can be ${MAX_CONFIGURATION_SET_LENGTH} characters at most: projects' tenants are named after it`);

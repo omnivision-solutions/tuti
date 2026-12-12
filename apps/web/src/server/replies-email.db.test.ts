@@ -1,5 +1,6 @@
 import { prisma } from "@tuti/db";
-import { handlers, replyRecipient } from "@tuti/jobs";
+import { handlers, projectSender, replyRecipient } from "@tuti/jobs";
+import { log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -16,6 +17,10 @@ import { widgetConversation, widgetStartConversation } from "@/test/widget-messa
 
 /** Replies by email (packages/jobs send-conversation-replies): the team's replies the user hasn't seen a minute on. */
 
+// Whether the sender can send projects' old addresses: SES and SMTP_* can; one that verifies exact hosts only (PostShiba, EP8) can't.
+const sender = vi.hoisted(() => ({ sendsFromSubdomains: true }));
+vi.mock("@tuti/shared", async (original) => ({ ...(await original<object>()), senderSendsFromSubdomains: () => sender.sendsFromSubdomains }));
+
 const DOMAIN = "tuti.email";
 const log = { info: () => {}, warn: () => {} };
 const run = () => handlers.sendConversationReplies({}, log);
@@ -26,7 +31,11 @@ beforeEach(() => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  sender.sendsFromSubdomains = true;
+});
 
 async function setup() {
   const owner = await signUp("Olive Owner");
@@ -76,6 +85,66 @@ test("a reply they haven't seen a minute on is emailed from the project's addres
   // Sent once.
   await run();
   expect(emailsTo(kim)).toHaveLength(1);
+});
+
+test("with projects' addresses on the host, a reply comes from <name>@, Reply-To <name>+<token>@, its Message-ID there, and their answer joins", async () => {
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  const { project, subdomain, team, kim } = await setup();
+  await call(replyToConversation, team, { number: 1, body: "It's under Billing → Invoices." });
+  await aMinuteOn(project.id);
+  await run();
+  const [email] = emailsTo(kim);
+  const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(email!.from).toBe(`"Olive Owner at ${project.name}" <${subdomain}@${DOMAIN}>`);
+  expect(email!.replyTo).toContain(`${subdomain}+${replyToken}@${DOMAIN}`);
+  expect(email!.headers["message-id"]).toMatch(new RegExp(`^<[0-9a-f-]{36}@${DOMAIN.replace(".", "\\.")}>$`));
+  const reply = `${subdomain}+${replyToken}@${DOMAIN}`;
+  await postEmail(rawEmail({ from: kim, to: reply, subject: "Re: Invoice missing", body: "Yes, thanks!" }), { recipient: reply });
+  const [conversation, ...more] = await prisma.conversation.findMany({ where: { projectId: project.id }, include: { messages: true } });
+  expect(more).toEqual([]);
+  expect(conversation!.messages.map((m) => m.body)).toContain("Yes, thanks!");
+});
+
+test("with a sender that can't send the old form, a project still on it has its replies and other email refused and logged, never sent", async () => {
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  for (const [name, value] of Object.entries(ses.env)) {
+    vi.stubEnv(name, value);
+  }
+  const error = vi.spyOn(serverLog, "error").mockImplementation(() => {});
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  // A name given before names were cut to 31 characters: the old form only.
+  const name = `x${project.id}`.padEnd(32, "x").slice(0, 32);
+  await prisma.mailSubdomain.create({ data: { subdomain: name, projectId: project.id } });
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const kim = `e2e-kim-${project.slug}@example.com`;
+  const address = supportAddress(name, DOMAIN);
+  await postEmail(rawEmail({ from: kim, to: address, subject: "Invoice missing" }), { recipient: address });
+  await call(replyToConversation, team, { number: 1, body: "It's under Billing → Invoices." });
+  await aMinuteOn(project.id);
+  sender.sendsFromSubdomains = false;
+  // The widget and the Inbox don't promise an email that won't go (they ask without logging).
+  const { id } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(await replyRecipient(id)).toEqual({ error: expect.stringContaining("can't be sent from on this server") });
+  expect(error).not.toHaveBeenCalled();
+  await run();
+  expect(emailsTo(kim)).toEqual([]);
+  const reply = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "TEAM" } });
+  expect(reply).toMatchObject({ emailStatus: "FAILED", emailClaimedAt: null });
+  expect(reply.emailError).toContain("can't be sent from on this server");
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("refused"), { projectId: project.id, name });
+  // Sign-in links, password resets and "shipped" read the same sender: refused too.
+  await expect(projectSender(project.id)).rejects.toThrow("can't be sent from on this server");
+
+  // From the team's own domain once it's verified, nothing goes from the old address: sent.
+  const own = `${project.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: project.id, domain: own, address: `help@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": project.id }, tokens: [], configurationSet: "tuti-test", verified: true });
+  expect(await projectSender(project.id)).toMatchObject({ from: `"${project.name}" <updates@${own}>` });
+  await call(replyToConversation, team, { number: 1, body: "Found it?" });
+  await aMinuteOn(project.id);
+  await run();
+  expect(emailsTo(kim).map((email) => email.from)).toEqual([`"Olive Owner at ${project.name}" <help@${own}>`]);
 });
 
 test("a reply sent again with its requestId is emailed once, before its email and after", async () => {
