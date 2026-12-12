@@ -5,10 +5,10 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
-import { publishMx } from "./dns";
+import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -2337,7 +2337,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   await expect(paused).toHaveCount(0);
 });
 
-test("the team's own address: add it, put SES's records in DNS, check, a test email comes from it, and its forwarded emails land in the Inbox", async ({ browser }, testInfo) => {
+test("the team's own address: add it, put its two records in DNS, check, a test email comes from it, and its forwarded emails land in the Inbox", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const domain = `${slug}.example.com`;
@@ -2378,9 +2378,12 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/help/forward-from-google-workspace");
   await expect(receiving.getByText("Waiting for an email")).toBeVisible();
   const records = owner.getByRole("table", { name: `DNS records for ${domain}` }).getByRole("row").filter({ hasText: "CNAME" });
-  await expect(records).toHaveCount(3);
+  // Its DKIM record and its return path, each a CNAME into the server's own mail host.
+  await expect(records).toHaveCount(2);
+  await expect(records.nth(0)).toContainText(`tuti._domainkey.${domain}`);
+  await expect(records.nth(1)).toContainText(`rp.${domain}`);
   for (const record of await records.all()) {
-    await expect(record).toContainText(`._domainkey.${domain}`);
+    await expect(record).toContainText(`.${SUPPORT_EMAIL_DOMAIN}`);
     await expect(record).toContainText("Pending");
   }
   await checkpoint(owner, "own-address-records");
@@ -2396,6 +2399,14 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(/Not found yet/)).toBeVisible();
 
+  // The team adds them: Tuti finds them and gives SES the domain, which then finds the server's key.
+  for (const record of await records.all()) {
+    const cell = (label: string) => record.locator(`td[data-label="${label}"] code`).innerText();
+    await publishCname((await cell("Name")).replace(/\s/g, ""), (await cell("Content")).replace(/\s/g, ""));
+  }
+  const checked = owner.waitForResponse((response) => callsTrpc(response.request(), "support.checkEmailDomain"));
+  await owner.getByRole("button", { name: "Check DNS" }).click();
+  await checked;
   await verifySesDomain(domain);
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`support@${domain} is verified`)).toBeVisible();

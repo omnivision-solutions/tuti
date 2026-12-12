@@ -1671,7 +1671,10 @@ model EmailDomain {
   projectId  String    @id
   domain     String    @unique
   address    String
+  /// The provider's own DKIM tokens, on a domain added before `token`; empty on one with a token (the release before wrote its provider's selector there, which is cleared).
   dkimTokens String[]
+  /// Where the domain's two CNAMEs lead on the server's own mail host (`<token>.dkim.<host>`, `<token>.rp.<host>`; docs/plan.md, Email providers, EP3); null on a domain added before, on its provider's own records.
+  token      String?
   verifiedAt DateTime?
   checkedAt  DateTime?
   error      String?

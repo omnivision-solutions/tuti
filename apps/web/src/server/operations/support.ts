@@ -1,7 +1,9 @@
+import { randomBytes } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
 import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, withEmailDomainLocks } from "@tuti/jobs";
-import { aiEnabled, log, planIncludes, plansEnabled } from "@tuti/shared";
+import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
 import { appUrl } from "@/lib/hosts";
@@ -50,8 +52,9 @@ export const supportSettings = async (projectId: string) => {
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
                 address: own?.address ?? null,
-                // The provider's records to add (Amazon SES: Easy DKIM's CNAMEs), its verification and when it last checked; replies come from it once verified.
-                records: own ? domains.records(own.domain, own.dkimTokens) : [],
+                // The records to add (the two leading to the server's own host; a domain added before, its provider's own), its
+                // verification and when it was last checked; replies come from it once verified.
+                records: !own ? [] : own.token ? ownDomainRecords(own.domain, own.token, domain) : domains.records(own.domain, own.dkimTokens),
                 verified: !!own?.verifiedAt,
                 checkedAt: own?.checkedAt ?? null,
                 error: own?.error ?? null,
@@ -86,18 +89,18 @@ const supportEmailOutput = z
           .array(
             z.object({
               type: z.literal("CNAME").describe("The record's type").meta({ examples: ["CNAME"] }),
-              name: z.string().describe("Its name").meta({ examples: ["abc123._domainkey.example.com"] }),
-              value: z.string().describe("Its value").meta({ examples: ["abc123.dkim.amazonses.com"] }),
+              name: z.string().describe("Its name").meta({ examples: ["tuti._domainkey.example.com"] }),
+              value: z.string().describe("Its value").meta({ examples: ["k3x9q2m7d4w8b5n1c6v0.dkim.tuti.email"] }),
             }),
           )
-          .describe("The DKIM CNAMEs to add to your DNS"),
-        verified: z.boolean().describe("Whether Amazon SES has found the records: replies come from the address").meta({ examples: [false] }),
-        checkedAt: when("When SES last checked; null before it has"),
+          .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
+        verified: z.boolean().describe("Whether the records are found and the email provider has verified the domain: replies come from the address").meta({ examples: [false] }),
+        checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
         receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
       })
       .nullable()
-      .describe("Sending from your own domain, with Amazon SES; null where the server doesn't offer it"),
+      .describe("Sending from your own domain; null where the server doesn't offer it"),
   })
   .meta({ id: "SupportEmail", description: "The support inbox's email" });
 
@@ -133,7 +136,7 @@ export const setEmailDomain = defineOperation({
   name: "support.setEmailDomain",
   title: "Set the email domain",
   summary:
-    "Send replies by email from your own address: adds its domain to Amazon SES, whose 3 DKIM CNAMEs (`email.ownDomain.records`) go in your DNS. Replies come from it once SES finds them (`support.checkEmailDomain`); otherwise from the project's support address.",
+    "Send replies by email from your own address: its domain's two CNAMEs (`email.ownDomain.records`) go in your DNS. Replies come from it once they're found and the domain is verified (`support.checkEmailDomain`); otherwise from the project's support address.",
   method: "POST",
   path: "/support/email-domain",
   scope: "write",
@@ -157,6 +160,10 @@ export const setEmailDomain = defineOperation({
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
     }
     await requirePlan(projectId, "emailDomain");
+    // Every new domain signs with the server's key (docs/plan.md, Email providers, EP3); a server without it keeps the domains it has.
+    if (!projectEmailDkimKey()) {
+      throw new OperationError(409, "dkim_key_missing", "This server can't add domains until its operator sets its DKIM key (PROJECT_EMAIL_DKIM_KEY)");
+    }
     const address = given.toLowerCase();
     const domain = address.slice(address.lastIndexOf("@") + 1);
     if (!domain.includes(".") || domain === support || domain.endsWith(`.${support}`)) {
@@ -188,13 +195,8 @@ export const setEmailDomain = defineOperation({
             throw new OperationError(409, "domain_taken", "This domain is set up for sending elsewhere");
           }
         }
-        const created = await api.add(domain, projectId);
-        const existing = created ? null : await api.get(domain);
-        // Another project added it meanwhile: it's theirs.
-        if (!created && existing?.projectId !== projectId) {
-          throw new OperationError(409, "domain_taken", "Another project sends from this domain");
-        }
-        await tx.emailDomain.create({ data: { projectId, domain, address, dkimTokens: (created ?? existing)?.tokens ?? [] } });
+        // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them (checkEmailDomain).
+        await tx.emailDomain.create({ data: { projectId, domain, address, dkimTokens: [], token: randomBytes(10).toString("hex") } });
       } else {
         // Another address on the domain hasn't been forwarded yet.
         await tx.emailDomain.update({ where: { projectId }, data: { address, ...(address !== current.address && { receivedAt: null }) } });
@@ -207,7 +209,7 @@ export const setEmailDomain = defineOperation({
 export const checkEmailDomainOperation = defineOperation({
   name: "support.checkEmailDomain",
   title: "Check the email domain",
-  summary: "Ask Amazon SES now whether your domain's DKIM records are in place (it checks again daily on its own)",
+  summary: "Check now whether your domain's records are in place and it's verified (it's checked again daily on its own)",
   method: "POST",
   path: "/support/email-domain/check",
   scope: "write",
@@ -326,7 +328,7 @@ export const getEmailReceiver = defineOperation({
 export const removeEmailDomain = defineOperation({
   name: "support.removeEmailDomain",
   title: "Remove the email domain",
-  summary: "Stop sending from your own domain: replies come from the project's support address again, and Amazon SES forgets the domain",
+  summary: "Stop sending from your own domain: replies come from the project's support address again, and the email provider forgets the domain",
   method: "DELETE",
   path: "/support/email-domain",
   scope: "write",

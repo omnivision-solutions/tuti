@@ -9,7 +9,7 @@ import { startSesFake } from "@tuti/testkit/ses";
 import { startSmtpFake } from "@tuti/testkit/smtp";
 
 import { SCREENSHOTS_DIR } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudEnv, serverEnv, TRIAL_URL, trialEnv } from "./env";
+import { APP_URL, CLOUD_URL, cloudEnv, serverEnv, SUPPORT_EMAIL_DOMAIN, TRIAL_URL, trialEnv } from "./env";
 import { MAIL_DIR } from "./mail";
 
 /**
@@ -99,6 +99,8 @@ export default async function globalSetup() {
   // Amazon SES for teams' own domains; journeys say when SES finds a domain's records through /_fake/verify (e2e/ses.ts).
   const ses = await startSesFake();
   process.env.E2E_SES_URL = ses.url;
+  // The server's own DKIM record, which every team's tuti._domainkey CNAME leads to (docs/support-email.md).
+  dns.txt(`*.dkim.${SUPPORT_EMAIL_DOMAIN}`, [ses.dkimRecord]);
   // Featurebase's API, for imports: made-up contacts and admins, its key FAKE_FEATUREBASE_KEY.
   const featurebase = await startFeaturebaseFake();
   // Journeys run in other processes; they let the slow key's pages answer through the fake's /_fake/release.

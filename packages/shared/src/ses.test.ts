@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { startSesFake } from "@tuti/testkit/ses";
 
+import { DKIM_SELECTOR, projectEmailDkimKey } from "./project-email";
 import { ses } from "./ses";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -71,6 +72,31 @@ test("a call SES never answers ends at the deadline", async () => {
   } finally {
     release();
     deadline.mockRestore();
+    await fake.close();
+  }
+});
+
+test("a team's domain on the server's records: SES signs with the server's key under its selector, and sends from rp.<domain>, or its own MAIL FROM while that fails", async () => {
+  const fake = await startSesFake();
+  try {
+    for (const [name, value] of Object.entries(fake.env)) {
+      vi.stubEnv(name, value);
+    }
+    const key = projectEmailDkimKey()!;
+    const api = ses()!;
+    expect(await api.addDomain("help.example.com", "project-1", { selector: DKIM_SELECTOR, privateKey: key.privateKey })).toEqual({ tokens: [DKIM_SELECTOR] });
+    await api.setMailFrom("help.example.com", "rp.help.example.com");
+    // The fake takes a key as SES does: base64, RSA of 1024 or 2048 bits.
+    expect(fake.identities.get("help.example.com")).toMatchObject({
+      tags: { "tuti-project": "project-1" },
+      signing: { selector: "tuti", privateKey: key.privateKey },
+      mailFrom: { domain: "rp.help.example.com", behaviorOnMxFailure: "USE_DEFAULT_VALUE" },
+    });
+    expect(await api.identity("help.example.com")).toEqual({ verified: false, tokens: ["tuti"], projectId: "project-1", mailFrom: "rp.help.example.com" });
+    // A key SES wouldn't take is refused, not taken quietly.
+    await expect(api.addDomain("other.example.com", "project-1", { selector: DKIM_SELECTOR, privateKey: "not a key" })).rejects.toThrow("failed with 400");
+    await expect(api.setMailFrom("missing.example.com", "rp.missing.example.com")).rejects.toThrow("doesn't have missing.example.com");
+  } finally {
     await fake.close();
   }
 });

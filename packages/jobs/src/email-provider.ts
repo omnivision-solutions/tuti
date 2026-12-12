@@ -20,10 +20,16 @@ export type EmailProvider = {
   deliveredMessageId(response: string | null): string | null;
   /** Teams' own domains at the provider, or null: it has none (plain SMTP). */
   domains: {
-    /** Adds a domain for a project: its DKIM tokens, or null if the provider already has the domain (`get` says whose). */
-    add(domain: string, projectId: string): Promise<{ tokens: string[] } | null>;
-    /** A domain the provider has: whether it may send, its DKIM tokens and the project it was added for. */
-    get(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null } | null>;
+    /**
+     * Adds a domain for a project: signing with the server's key (`key`: its selector and private half; docs/plan.md,
+     * Email providers, EP3) or, without one, the provider's own records. Its DKIM tokens, or null if the provider
+     * already has the domain (`get` says whose).
+     */
+    add(domain: string, projectId: string, key?: { selector: string; privateKey: string }): Promise<{ tokens: string[] } | null>;
+    /** A domain the provider has: whether it may send, its DKIM tokens, the project it was added for and its return path (null: the provider's own). */
+    get(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
+    /** Has a domain's mail use `name` as its return path, and the provider's own while that isn't found. */
+    setReturnPath(domain: string, name: string): Promise<void>;
     /** Has the provider forget a domain added for a project (nothing if it doesn't have it). */
     forget(projectId: string, domain: string): Promise<void>;
     /** The DNS records a team adds for a domain with these tokens. */
@@ -49,8 +55,13 @@ function sesProvider(): EmailProvider {
     }),
     deliveredMessageId: (response) => sesMessageId(response, env.SES_REGION!),
     domains: {
-      add: (domain, projectId) => api.addDomain(domain, projectId),
-      get: (domain) => api.identity(domain),
+      add: (domain, projectId, key) => api.addDomain(domain, projectId, key),
+      get: async (domain) => {
+        const identity = await api.identity(domain);
+        return identity && { verified: identity.verified, tokens: identity.tokens, projectId: identity.projectId, returnPath: identity.mailFrom };
+      },
+      // Its MAIL FROM, falling back to SES's own while the name's MX isn't found.
+      setReturnPath: (domain, name) => api.setMailFrom(domain, name),
       // Off the project's tenant first: SES won't delete an identity a tenant uses.
       forget: async (projectId, domain) => {
         await api.dissociate(api.tenant(projectId), api.identityArn(domain));

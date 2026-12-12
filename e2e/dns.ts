@@ -33,3 +33,15 @@ export async function issueCertificate(hostname: string) {
     throw new Error(`Couldn't issue the certificate for ${hostname} (${response.status})`);
   }
 }
+
+/** Points a CNAME at `name` to `target` in the DNS fake. */
+export async function publishCname(name: string, target: string) {
+  const response = await fetch(`${process.env.E2E_DNS_URL}/_fake/cname`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, target }),
+  });
+  if (!response.ok) {
+    throw new Error(`Couldn't publish the CNAME ${name} (${response.status})`);
+  }
+}
