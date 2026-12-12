@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { assertProjectEmailSettings, projectEmailDkimKey, projectEmailProviders, projectEmailSender } from "./project-email";
+import { assertProjectEmailSettings, projectEmailDkimKey, projectEmailOnHost, projectEmailProviders, projectEmailSender, senderSendsFromSubdomains } from "./project-email";
 import { ses } from "./ses";
 
 /** Amazon SES fully set: its keys and its own SMTP login. */
@@ -24,7 +24,7 @@ const set = (env: Record<string, string>) => {
   }
 };
 // Whatever a local .env holds: nothing listed, nothing set.
-beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])) }));
+beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", PROJECT_EMAIL_ON_HOST: "", ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])) }));
 afterEach(() => vi.unstubAllEnvs());
 
 test("with no provider listed, projects' email has none: the server starts, and SES is off", () => {
@@ -108,4 +108,17 @@ test("the server's DKIM key: unset, the server starts (teams just can't add doma
   expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_DKIM_KEY can't be read");
   set({ PROJECT_EMAIL_DKIM_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }).toString() });
   expect(() => assertProjectEmailSettings()).toThrow("an RSA key of 1024 or 2048 bits");
+});
+
+test("projects' addresses on the host are off until set, and the setting is true or false, never a guess", () => {
+  expect(projectEmailOnHost()).toBe(false);
+  // SES and the server's own SMTP send the old addresses, on subdomains of the host, so neither needs it.
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(senderSendsFromSubdomains()).toBe(true);
+  set({ PROJECT_EMAIL_ON_HOST: "true" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailOnHost()).toBe(true);
+  set({ PROJECT_EMAIL_ON_HOST: "yes" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_ON_HOST is yes: it can be true or false");
 });

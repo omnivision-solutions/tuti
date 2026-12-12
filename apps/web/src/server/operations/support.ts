@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -11,7 +11,7 @@ import { mailProvider } from "@/lib/mail-providers";
 
 import { mxHosts } from "../custom-domains";
 import { oneClickDns } from "../domain-connect";
-import { mailSubdomain, supportAddress, supportDomain, supportEmailReceived } from "../inbound";
+import { mailSubdomain, supportDomain, supportEmailReceived } from "../inbound";
 import { defineOperation, OperationError } from "./define";
 import { supportContact } from "./docs-escalate";
 import { requirePlan } from "./plan";
@@ -43,7 +43,7 @@ export const supportSettings = async (projectId: string) => {
     // Email: whether this server receives it, the project's address (once it has one) and the latest email's time.
     email: domain
       ? {
-          address: subdomain ? supportAddress(subdomain.subdomain, domain) : null,
+          address: subdomain ? projectAddress(subdomain.subdomain, domain) : null,
           lastReceivedAt: last?.createdAt ?? null,
           // Paused (on a server selling plans, when its bounces or complaints went over): replies wait to be emailed till it's resumed.
           paused: plansEnabled() && project.emailPausedAt ? { at: project.emailPausedAt, reason: project.emailPausedReason ?? "" } : null,

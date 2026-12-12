@@ -153,7 +153,7 @@ uploads the Lambda's code and makes the rule set the active one: SES has one act
 region. Then add an MX record for the domain and a wildcard one, `<domain> MX 10
 inbound-smtp.<region>.amazonaws.com` and `*.<domain> MX 10 inbound-smtp.<region>.amazonaws.com`. Replies
 go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`, and from `*@<domain>`
-(the address projects will send from next).
+(the address projects send from with `PROJECT_EMAIL_ON_HOST`, below).
 
 **Updating a server that receives for `*.<domain>` only**, in this order, since the release before
 refuses `<name>@<domain>` for good and the Lambda before drops it: once every web app runs this release,
@@ -191,6 +191,21 @@ app and the worker. A release from before ignores them; this one doesn't start w
 `SMTP_*` as it is until every web app and worker runs this release: the release before still sends
 projects' email over it, naming their SES tenants, so moving it to another account first would send
 that mail where the tenants don't exist. Afterwards it may point anywhere.
+
+#### Sending from `<name>@<domain>`
+
+Projects send from `support@<name>.<domain>` until `PROJECT_EMAIL_ON_HOST=true` is set (on the web app and the
+worker alike). Then their email comes from `<name>@<domain>`, replies to a conversation go to
+`<name>+<reply token>@<domain>`, and their Message-IDs are on `<domain>`; the Inbox settings show the new
+address, and the old one keeps receiving. Set it only once the host itself receives and sends: the MX record
+for `<domain>`, the receipt rule's `<domain>` recipient and the SMTP user's `*@<domain>` (above), or on your
+own server the MX record for `<domain>`. A server that updates without them keeps sending and receiving as before.
+
+A project whose mail name is longer than 31 characters (given before names were cut) or reserved keeps the old
+form, and with the setting on the server names those projects in its log each time it starts. A provider that
+verifies exact hosts only, and so can't send from `support@<name>.<domain>`, needs the setting, and the server
+won't start without it; with such a provider, a project still on the old form has its email refused and logged,
+never sent unsigned, until its mail name is changed (as above). Amazon SES and `SMTP_*` send both forms.
 
 #### Sending under a tenant per project
 
