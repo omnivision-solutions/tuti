@@ -300,6 +300,7 @@ test("reserved names are never given; the new form takes no mail for them, even 
   // A project given `abuse` before it was reserved keeps its old address only.
   const holder = await createProject(user);
   await prisma.mailSubdomain.update({ where: { subdomain: "abuse" }, data: { projectId: holder.id } });
+  onTestFinished(() => prisma.mailSubdomain.update({ where: { subdomain: "abuse" }, data: { projectId: null } }).then(() => {}));
   const old = supportAddress("abuse", DOMAIN);
   expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: old }), { recipient: old })).toEqual({ status: 200, body: { outcome: "added" } });
   const host = `abuse@${DOMAIN}`;
@@ -314,6 +315,7 @@ test("with projects' addresses on the host, each start names in the log the proj
   const name = `e2e-${randomUUID()}`.slice(0, 32);
   await prisma.mailSubdomain.create({ data: { subdomain: name, projectId: long.id } });
   await prisma.mailSubdomain.update({ where: { subdomain: "admin" }, data: { projectId: reserved.id } });
+  onTestFinished(() => prisma.mailSubdomain.update({ where: { subdomain: "admin" }, data: { projectId: null } }).then(() => {}));
   await mailSubdomain(fits.id);
   const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
   onTestFinished(() => {
