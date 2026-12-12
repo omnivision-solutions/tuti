@@ -9,12 +9,12 @@ type SesEvent = {
   eventType?: string;
   mail?: { messageId?: string; timestamp?: string; commonHeaders?: { messageId?: string }; tags?: Record<string, string[] | undefined> };
   bounce?: { bounceType?: string; bounceSubType?: string; bouncedRecipients?: { emailAddress?: string; diagnosticCode?: string }[] };
-  complaint?: { complainedRecipients?: { emailAddress?: string }[] };
+  complaint?: { complaintSubType?: string | null; complainedRecipients?: { emailAddress?: string }[] };
 };
 
 const TYPES: Partial<Record<string, EmailEvent["type"]>> = { Send: "sent", Delivery: "delivered", Bounce: "bounced", Complaint: "complained" };
 
-/** SES's bounce for mail it didn't send: the address is on the account's suppression list, or on SES's own. */
+/** SES's bounce for mail it didn't send: the address is on the account's suppression list (a complaint can say that too), or on SES's own. */
 const SUPPRESSED = ["OnAccountSuppressionList", "Suppressed"];
 
 /** The one Tuti event in SES's (null: one Tuti doesn't use, a delay or a rendering failure). `id` is SNS's message's. */
@@ -28,7 +28,10 @@ export function sesEvent(id: string, event: SesEvent): EmailEvent | null {
   const people = type === "complained" ? event.complaint?.complainedRecipients : type === "bounced" ? event.bounce?.bouncedRecipients : [];
   return {
     id,
-    type: type === "bounced" && SUPPRESSED.includes(event.bounce?.bounceSubType ?? "") ? "suppressed" : type,
+    type:
+      (type === "bounced" && SUPPRESSED.includes(event.bounce?.bounceSubType ?? "")) || (type === "complained" && event.complaint?.complaintSubType === "OnAccountSuppressionList")
+        ? "suppressed"
+        : type,
     permanent: event.bounce?.bounceType === "Permanent",
     // SES's own id, which it puts in place of Tuti's, and the one Tuti set as it came to SES.
     messageIds: [sesMessageId(`250 Ok ${event.mail?.messageId ?? ""}`, process.env.SES_REGION ?? "us-east-1"), own && (own.startsWith("<") ? own : `<${own}>`)].filter(

@@ -17,7 +17,7 @@ import {
 import { appUrl } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { BASE_HEADER } from "@/lib/portal-base";
-import { actAs, createProject, redirectTarget, signUp } from "@/test/helpers";
+import { actAs, createProject, redirectTarget, signUp, subscribeToChangelog } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 import { recordEmailEvent } from "@/server/email-events";
@@ -436,6 +436,15 @@ test("an address that complained and then bounced for good gets no link, the sam
   const other = await createProject(await signUp("Other owner"));
   expect(await ask(email, "/", other.slug)).toEqual({ sentTo: email });
   expect(sentTo(email)).toBe(2);
+});
+
+test("an address that complained, subscribing to the changelog, gets the usual answer and no confirm link: its few links a day stay for signing in", async () => {
+  const email = newAddress();
+  await blockedBy(email, "complained");
+  expect(await subscribeToChangelog(project.slug, email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(0);
+  expect(await ask(email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(1);
 });
 
 test("bad input and unknown portals send nothing", async () => {

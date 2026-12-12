@@ -247,6 +247,12 @@ test("a send the provider dropped, the address being on its own list, is no new 
   });
   expect(await prisma.projectEmailDay.count({ where: { projectId: project.id } })).toBe(0);
   expect(await prisma.emailBlock.count({ where: { projectId: project.id } })).toBe(0);
+  // SES can say the same with a complaint: it's no complaint either.
+  const reported = { complaint: { complaintSubType: "OnAccountSuppressionList", complainedRecipients: [{ emailAddress: kim }] } };
+  expect(await post(ses.sns("Notification", event("Complaint", id(26), reported, new Date(), tagged(project.id, true))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
+  expect(await prisma.projectEmailDay.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await prisma.emailBlock.count({ where: { projectId: project.id } })).toBe(0);
   // Tuti's own list doesn't hold it: the next reply goes to the provider (whose list the operator can lift).
   vi.stubEnv("BILLING_CONFIG", "");
   expect(await replyAgain(project, team, kim)).toMatchObject({ emailed: true });
