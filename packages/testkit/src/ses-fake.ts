@@ -45,7 +45,7 @@ const SNS_SIGNED = {
 
 /**
  * A local stand-in for Amazon SES's API (v2): the calls Tuti makes. Tenants, created with their own
- * suppression list, and resources associated with them; domains (identities), with their DKIM
+ * suppression list (a name SES would refuse refused), and resources associated with them; domains (identities), with their DKIM
  * tokens and tags. A repeated create answers SES's
  * `AlreadyExistsException`. Requests must be signed; signatures themselves aren't checked. And SNS's
  * side of the events: signed messages, the certificate, and the link that confirms a subscription.
@@ -133,6 +133,10 @@ export async function startSesFake(): Promise<SesFake> {
       }
       if (req.method === "POST" && path === "/v2/email/tenants") {
         const name = String(body.TenantName);
+        // Like SES: 64 characters at most, letters, digits, `-` and `_` alone.
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
+          return answer(400, { message: `Invalid tenant name ${name}` }, "BadRequestException");
+        }
         if (tenants.has(name)) {
           return answer(400, { message: `Tenant ${name} already exists` }, "AlreadyExistsException");
         }

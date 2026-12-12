@@ -250,7 +250,7 @@ test("with Amazon SES in another region than the server's own mail, a reply is k
   });
 });
 
-test("with Amazon SES, sent under the project's own tenant, set up once before its first email", async () => {
+test("with Amazon SES, sent under the tenant projects on the default address share, set up once before the project's first email", async () => {
   for (const [name, value] of Object.entries(ses.env)) {
     vi.stubEnv(name, value);
   }
@@ -288,7 +288,7 @@ test("with Amazon SES, sent under the project's own tenant, set up once before i
   expect(emailsTo(kim)).toEqual([]);
   await run();
 
-  const tenant = `tuti-test-${project.id}`;
+  const tenant = "tuti-test_shared";
   const [email] = emailsTo(kim);
   // Over SES's own SMTP login, never the server's.
   expect(email!.login).toBe(ses.env.SES_SMTP_USERNAME);
@@ -296,11 +296,12 @@ test("with Amazon SES, sent under the project's own tenant, set up once before i
   expect(email!.headers["x-ses-configuration-set"]).toBe("tuti-test");
   // Its events name the project and that it's a reply (apps/web/src/server/email-events.ts).
   expect(email!.headers["x-ses-message-tags"]).toBe(`project=${project.id}, email=reply`);
-  // Its own suppression list, and what its mail uses associated with it (SES refuses the mail otherwise).
-  expect(ses.tenants.get(tenant)).toEqual({
-    suppression: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" },
-    resources: new Set([`arn:aws:ses:us-east-1:000000000000:identity/${DOMAIN}`, "arn:aws:ses:us-east-1:000000000000:configuration-set/tuti-test"]),
-  });
+  // The tenant every project on the default address shares (other tests' projects too), suppressing hard bounces alone, and what
+  // its mail uses associated with it (SES refuses the mail otherwise).
+  expect(ses.tenants.get(tenant)!.suppression).toEqual({ SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" });
+  expect([...ses.tenants.get(tenant)!.resources]).toEqual(
+    expect.arrayContaining([`arn:aws:ses:us-east-1:000000000000:identity/${DOMAIN}`, "arn:aws:ses:us-east-1:000000000000:configuration-set/tuti-test"]),
+  );
 
   // Set up once: the next email doesn't ask SES again.
   const calls = ses.calls.length;

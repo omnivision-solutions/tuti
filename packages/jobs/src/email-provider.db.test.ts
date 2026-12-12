@@ -1,0 +1,97 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { assertProjectEmailSettings } from "@tuti/shared";
+import { startSesFake } from "@tuti/testkit/ses";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { dropEmailDomain } from "./email-domains";
+import { emailProvider } from "./email-provider";
+
+/** The providers' contract (docs/plan.md, Email providers), each against its fake: Amazon SES's tenants by domain (EP4). */
+
+const DOMAIN = "tuti.email";
+const ses = await startSesFake();
+afterAll(() => ses.close());
+
+/** The longest configuration set a server may start with today: tenants are named after it. */
+function longestConfigurationSet() {
+  for (let length = 64; length > 0; length--) {
+    vi.stubEnv("SES_CONFIGURATION_SET", "c".repeat(length));
+    try {
+      assertProjectEmailSettings();
+      return "c".repeat(length);
+    } catch {
+      continue;
+    }
+  }
+  throw new Error("No configuration set is allowed");
+}
+
+let set: string;
+beforeEach(() => {
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
+  for (const [name, value] of Object.entries(ses.env)) {
+    vi.stubEnv(name, value);
+  }
+  set = longestConfigurationSet();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const arn = (resource: string) => `arn:aws:ses:us-east-1:000000000000:${resource}`;
+const project = () => prisma.project.create({ data: { slug: `p-${randomUUID().slice(0, 8)}`, name: "Acme" } });
+
+test("SES: the default address under one shared tenant, a project's own domain under its own, each suppressing bounces only, at the longest configuration set", async () => {
+  const [acme, globex] = await Promise.all([project(), project()]);
+  const own = `${acme.slug}.example.com`;
+
+  const shared = (await emailProvider().sending(acme.id, DOMAIN)).headers;
+  expect((await emailProvider().sending(globex.id, DOMAIN)).headers["X-SES-TENANT"]).toBe(shared["X-SES-TENANT"]);
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers;
+  // Each project's mail still names it, for its own counts and pause rules.
+  expect(mine).toEqual({ "X-SES-TENANT": `${set}_${acme.id}`, "X-SES-CONFIGURATION-SET": set, "X-SES-MESSAGE-TAGS": `project=${acme.id}, email=reply` });
+  expect(mine["X-SES-TENANT"]).toHaveLength(64);
+  expect(shared["X-SES-TENANT"]!.length).toBeLessThanOrEqual(64);
+
+  // Tuti keeps complaints itself, per project: the tenants' own lists hold hard bounces alone.
+  const bouncesOnly = { SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" };
+  expect(ses.tenants.get(shared["X-SES-TENANT"]!)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${DOMAIN}`), arn(`configuration-set/${set}`)]) });
+  expect(ses.tenants.get(mine["X-SES-TENANT"]!)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${own}`), arn(`configuration-set/${set}`)]) });
+});
+
+test("SES: a tenant a release before made (suppressing complaints too) is never sent under, even after that release sets it up again", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  const earlier = `${set}-${acme.id}`;
+  // As the release before sets a project up, before this one and while it runs beside it.
+  const setUpEarlier = async () => {
+    ses.tenants.set(earlier, {
+      suppression: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" },
+      resources: new Set([arn(`identity/${DOMAIN}`), arn(`identity/${own}`), arn(`configuration-set/${set}`)]),
+    });
+    await prisma.project.update({ where: { id: acme.id }, data: { sesTenant: [earlier, arn(`identity/${DOMAIN}`), arn(`identity/${own}`)].join(" ") } });
+  };
+  const tenants = async () => [(await emailProvider().sending(acme.id, DOMAIN)).headers["X-SES-TENANT"], (await emailProvider().sending(acme.id, DOMAIN, own)).headers["X-SES-TENANT"]];
+
+  await setUpEarlier();
+  expect(await tenants()).toEqual([`${set}_shared`, `${set}_${acme.id}`]);
+  await setUpEarlier();
+  expect(await tenants()).toEqual([`${set}_shared`, `${set}_${acme.id}`]);
+  for (const name of [`${set}_shared`, `${set}_${acme.id}`]) {
+    expect(ses.tenants.get(name)!.suppression).toEqual({ SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" });
+  }
+});
+
+test("SES: a domain still in the tenant a release before named is taken out of it when it's removed, and its identity deleted", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  const earlier = `${set}-${acme.id}`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  ses.tenants.set(earlier, { suppression: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" }, resources: new Set([arn(`identity/${own}`)]) });
+
+  await dropEmailDomain(acme.id);
+  expect(ses.identities.has(own)).toBe(false);
+  expect(ses.tenants.get(earlier)!.resources).toEqual(new Set());
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).toBeNull();
+});

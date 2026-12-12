@@ -96,7 +96,7 @@ test("from the project's updates@ address under its tenant, over the provider's 
   const before = await sendAll(owner, project, team);
   for (const email of Object.values(before)) {
     expect(email).toMatchObject({ from });
-    expect(email!.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
+    expect(email!.headers["x-ses-tenant"]).toBe("tuti-test_shared");
     expect(email!.headers["x-ses-message-tags"]).toBe(`project=${project.id}`);
     expect(email!.login).toBe(ses.env.SES_SMTP_USERNAME);
   }
@@ -140,7 +140,7 @@ test("from updates@ the team's own domain once SES has it verified", async () =>
   for (const email of Object.values(await sendAll(owner, project, team))) {
     expect(email).toMatchObject({ from: `"${project.name}" <updates@${domain}>` });
   }
-  expect(ses.tenants.get(`tuti-test-${project.id}`)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
+  expect(ses.tenants.get(`tuti-test_${project.id}`)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
 });
 
 test("the answer to mail for an Inbox that's off goes the same way: the provider's login, the project's tenant", async () => {
@@ -152,18 +152,19 @@ test("the answer to mail for an Inbox that's off goes the same way: the provider
   expect(await postEmail(rawEmail({ from: kim, to: address, subject: "Refund" }), { recipient: address })).toMatchObject({ body: { outcome: "inbox_off" } });
   const answer = await mailbox.latestTo(kim);
   expect(answer.login).toBe(ses.env.SES_SMTP_USERNAME);
-  expect(answer.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
+  expect(answer.headers["x-ses-tenant"]).toBe("tuti-test_shared");
 });
 
 test("with no provider listed, a project's email goes over the server's own SMTP, under no tenant", async () => {
   vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   const { owner, project, team } = await setup();
+  const calls = ses.calls.length;
   const subdomain = await mailSubdomain(project.id);
   for (const email of Object.values(await sendAll(owner, project, team))) {
     expect(email).toMatchObject({ from: `"${project.name}" <updates@${subdomain}.${DOMAIN}>`, login: null });
     expect(email!.headers["x-ses-tenant"]).toBeUndefined();
   }
-  expect(ses.tenants.has(`tuti-test-${project.id}`)).toBe(false);
+  expect(ses.calls).toHaveLength(calls);
 });
 
 test("without SUPPORT_EMAIL_DOMAIN, all of it comes from EMAIL_FROM as before", async () => {

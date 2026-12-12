@@ -67,7 +67,7 @@ const smtp: EmailProvider = {
   events: null,
 };
 
-/** Amazon SES: over its own SMTP login, each project under its tenant (packages/jobs/src/ses-tenant.ts). */
+/** Amazon SES: over its own SMTP login, under a tenant by the domain it's from (packages/jobs/src/ses-tenant.ts). */
 function sesProvider(): EmailProvider {
   const api = ses()!;
   const env = process.env;
@@ -80,9 +80,12 @@ function sesProvider(): EmailProvider {
     domains: {
       add: (domain, projectId) => api.addDomain(domain, projectId),
       get: (domain) => api.identity(domain),
-      // Off the project's tenant first: SES won't delete an identity a tenant uses.
+      // Off every tenant that may hold it first, the project's own and the one a release before EP4 named after it: SES
+      // won't delete an identity a tenant uses.
       forget: async (projectId, domain) => {
-        await api.dissociate(api.tenant(projectId), api.identityArn(domain));
+        for (const tenant of [api.tenant(projectId), api.earlierTenant(projectId)]) {
+          await api.dissociate(tenant, api.identityArn(domain));
+        }
         await api.removeDomain(domain);
       },
       // Easy DKIM's three CNAMEs.

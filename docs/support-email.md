@@ -192,17 +192,53 @@ app and the worker. A release from before ignores them; this one doesn't start w
 projects' email over it, naming their SES tenants, so moving it to another account first would send
 that mail where the tenants don't exist. Afterwards it may point anywhere.
 
-#### Sending under a tenant per project
+#### Sending under tenants by domain
 
-With Amazon SES as the provider, each project's email goes out under an SES
-tenant of its own (`<configuration set>-<project id>`), so SES pauses only a project whose mail
-draws bounces or complaints, and an address that complains about one project isn't suppressed for
-another (each tenant has its own suppression list). Before a project's first email, the app creates
-its tenant and associates the support domain's identity and the configuration set with it (SES
-refuses mail naming a tenant they aren't associated with); every email names both
-(`X-SES-TENANT`, `X-SES-CONFIGURATION-SET`). `infra/ses-sending/deploy.sh` makes the topic the
-configuration set's events go to (`SES_EVENTS_TOPIC_ARN`) and the user the app's key is for, which
-may only manage tenants and identities.
+With Amazon SES as the provider, projects' email goes out under SES tenants by the domain it's from:
+every project's mail from the support domain shares one tenant (`<configuration set>_shared`), and a
+project's mail from its own domain goes under a tenant of its own (`<configuration set>_<project id>`),
+made with its first domain, so SES can pause it alone. Each tenant has its own suppression list, of hard
+bounces alone: Tuti keeps complaints itself, per project (below), so a complaint about one project's mail
+never stops another's to that address. Before a tenant's first email from a domain, the app creates the
+tenant and associates the domain's identity and the configuration set with it (SES refuses mail naming a
+tenant they aren't associated with); every email names both (`X-SES-TENANT`,
+`X-SES-CONFIGURATION-SET`), and the project (`X-SES-MESSAGE-TAGS`), so its counts and pause rules stay
+its own on the shared tenant too. `infra/ses-sending/deploy.sh` makes the topic the configuration set's
+events go to (`SES_EVENTS_TOPIC_ARN`) and the user the app's key is for, which may only manage tenants
+and identities. Removing a team's domain takes it off its project's tenant, and off the one a release
+before gave the project (below), before SES deletes it.
+
+The cost, taken knowingly: if SES pauses the shared tenant, every project on the support domain stops
+sending. A server selling plans pauses the one project first, on its own counts (below); a server that
+doesn't has no such rules and no way to pause one project's email, and takes that cost as it is.
+
+**Updating a server from a tenant per project.** Releases before this one gave every project a tenant
+of its own (`<configuration set>-<project id>`, with a dash), suppressing complaints as well as bounces.
+This release never sends under those, and carries nothing over from them: whoever runs the server does,
+by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's region):
+
+1. Take the release that added `email_block`'s `reason` column first, the one before this, until
+   every web app and worker runs it: the steps below write that column, and the release
+   before it reads every row as a complaint.
+2. Before updating, for each project's tenant (`aws sesv2 list-tenants`; the project's id is after the
+   configuration set and the dash), add what it suppresses to that project's block list:
+   `aws sesv2 list-suppressed-destinations --tenant-name <tenant>` (every page), then a row in
+   `email_block` per address, lowercase, with `reason` `BOUNCE` or `COMPLAINT` as SES lists it
+   (`INSERT … ON CONFLICT ("projectId", "email") DO UPDATE SET "reason" = 'BOUNCE' WHERE EXCLUDED."reason" = 'BOUNCE'`,
+   so a bounce's row never turns back into a complaint's). Without it, the shared tenant would send
+   again to addresses that complained, and its own list starts empty.
+3. Still before updating, for each project's tenant that SES has paused (`aws sesv2 get-tenant
+   --tenant-name <tenant>`: its `SendingStatus` is `DISABLED`), pause the project in Tuti: set its
+   `emailPausedAt` to now and its `emailPausedReason` to why ("Amazon SES paused this project's email"),
+   with `emailPauseToldAt` unset so its owners and admins are told. On the shared tenant SES can't pause
+   it alone. A server that doesn't pause email (no plans sold, or no `ownPortal.owner`) can't carry a
+   pause over: Tuti ignores the columns there, so decide whether that project's mail should go out
+   from the shared tenant at all before updating.
+4. Update. Projects' mail moves to the new tenants as it's sent, each set up before its first email
+   (the release before, while it still runs beside this one, keeps using its own).
+5. Once no release before this one runs anywhere (it would make them again), delete each earlier
+   tenant: `aws sesv2 delete-tenant --tenant-name <configuration set>-<project id>`. Nothing waits on
+   it meanwhile: removing a team's domain takes it off its earlier tenant too.
 
 #### Sending from the team's own domain
 
@@ -210,7 +246,7 @@ On a Pro plan, with Amazon SES as the provider, a team can have replies come fro
 (`support@acme.com`) instead of the project's support address: Settings → Inbox › Email takes the
 address, the app adds its domain to SES (Easy DKIM, tagged with the project) and shows the 3 CNAMEs
 SES gives. Once SES finds them ("Check", and a daily check), replies come from that address under
-the project's tenant, with the domain associated with it; Reply-To stays the conversation's own
+the project's own tenant, with the domain associated with it; Reply-To stays the conversation's own
 address, so replies still come back. If SES stops finding them, replies come from the project's
 support address again, with the reason on Settings → Inbox › Email. A domain is one project's alone; one
 SES already has for anything else, or under a domain that sends for anyone else, is refused, and one
@@ -225,7 +261,7 @@ Tuti's own mail comes from verified there.
 
 With email on, what a project sends its users (portal sign-in links and password resets, "<name> gave
 you access", "it shipped") comes from the project too: `"<Project>" <updates@<subdomain>.<domain>>`,
-or `updates@` the team's own domain once it's verified, under the project's tenant, with Reply-To
+or `updates@` the team's own domain once it's verified (under the project's own tenant), with Reply-To
 its support address while the inbox is on, so answers land in the Inbox. "It shipped" waits while
 the project's email is paused, like replies do; sign-in links never wait. Tuti's own
 mail to teams (sign-up, invites, credits) stays on `EMAIL_FROM`, and without `SUPPORT_EMAIL_DOMAIN`
