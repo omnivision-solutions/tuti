@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { handlers, RESERVED_MAIL_NAMES } from "@tuti/jobs";
+import { handlers, logOldFormProjects, RESERVED_MAIL_NAMES } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -18,6 +19,9 @@ import { upsertProjectUser } from "./project-users";
 /** Receiving email (server/inbound.ts, /api/inbound/email): fixture emails as the receiver posts them. */
 
 const DOMAIN = "tuti.email";
+// Whether the sender can send projects' old addresses: SES and SMTP_* can; one that verifies exact hosts only (PostShiba, EP8) can't.
+const sender = vi.hoisted(() => ({ sendsFromSubdomains: true }));
+vi.mock("@tuti/shared", async (original) => ({ ...(await original<object>()), senderSendsFromSubdomains: () => sender.sendsFromSubdomains }));
 
 beforeEach(() => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
@@ -296,10 +300,37 @@ test("reserved names are never given; the new form takes no mail for them, even 
   // A project given `abuse` before it was reserved keeps its old address only.
   const holder = await createProject(user);
   await prisma.mailSubdomain.update({ where: { subdomain: "abuse" }, data: { projectId: holder.id } });
+  onTestFinished(() => prisma.mailSubdomain.update({ where: { subdomain: "abuse" }, data: { projectId: null } }).then(() => {}));
   const old = supportAddress("abuse", DOMAIN);
   expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: old }), { recipient: old })).toEqual({ status: 200, body: { outcome: "added" } });
   const host = `abuse@${DOMAIN}`;
   expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: host }), { recipient: host })).toMatchObject({ status: 404 });
+});
+
+test("with projects' addresses on the host, each start names in the log the projects whose names keep the old form", async () => {
+  const user = await signUp();
+  const long = await createProject(user);
+  const reserved = await createProject(user);
+  const fits = await createProject(user);
+  const name = `e2e-${randomUUID()}`.slice(0, 32);
+  await prisma.mailSubdomain.create({ data: { subdomain: name, projectId: long.id } });
+  await prisma.mailSubdomain.update({ where: { subdomain: "admin" }, data: { projectId: reserved.id } });
+  onTestFinished(() => prisma.mailSubdomain.update({ where: { subdomain: "admin" }, data: { projectId: null } }).then(() => {}));
+  await mailSubdomain(fits.id);
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  // Off: nothing to name.
+  await logOldFormProjects();
+  expect(warn).not.toHaveBeenCalled();
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  await logOldFormProjects();
+  expect(warn).toHaveBeenCalledTimes(1);
+  const { projects } = warn.mock.calls[0]![1] as { projects: { name: string; projectId: string }[] };
+  expect(projects).toEqual(expect.arrayContaining([{ name, projectId: long.id }, { name: "admin", projectId: reserved.id }]));
+  expect(projects.map((p) => p.projectId)).not.toContain(fits.id);
 });
 
 test.each(ADDRESS_FORMS)("at %s: an email in the Inbox shows the support email works; a reply to a widget conversation's address doesn't", async (_, form) => {
@@ -477,6 +508,38 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   await prisma.inboundEmail.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   await post("e2e-off-kim@example.com");
   expect(to("e2e-off-kim@example.com")).toHaveLength(2);
+});
+
+test("with projects' addresses on the host, the Inbox-off answer comes from <name>@ it", async () => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  const { project, subdomain } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const address = `${subdomain}@${DOMAIN}`;
+  expect(await postEmail(rawEmail({ from: "e2e-host-kim@example.com", to: address, subject: "Refund" }), { recipient: address })).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect((await mailbox.latestTo("e2e-host-kim@example.com")).from).toContain(`<${address}>`);
+});
+
+test("with a sender that can't send the old form, a project still on it isn't answered while its Inbox is off: logged, never sent", async () => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    sender.sendsFromSubdomains = true;
+  });
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  const error = vi.spyOn(log, "error").mockImplementation(() => {});
+  const project = await createProject(await signUp("Olive Owner"));
+  // A name given before names were cut to 31 characters: the old form only.
+  const name = `x${project.id}`.padEnd(32, "x").slice(0, 32);
+  await prisma.mailSubdomain.create({ data: { subdomain: name, projectId: project.id } });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  sender.sendsFromSubdomains = false;
+  const address = supportAddress(name, DOMAIN);
+  expect(await postEmail(rawEmail({ from: "e2e-old-kim@example.com", to: address, subject: "Refund" }), { recipient: address })).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(mailbox.emails.filter((email) => email.to.includes("e2e-old-kim@example.com"))).toEqual([]);
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("refused"), { projectId: project.id, name });
 });
 
 test("with the Inbox off, nobody the team blocked or who marked its email as spam is told, nor anyone past the day's answers", async () => {
@@ -697,6 +760,12 @@ test("turning Messages on gives the project its support address, so replies can 
   const project = await createProject(owner);
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   expect((await call(updateSupportSettings, team, { inbox: true })).email?.address).toBe(supportAddress(project.slug, DOMAIN));
+  // With projects' addresses on the host (Email providers, EP7), the one it shows is on it.
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  expect((await call(updateSupportSettings, team, { inbox: true })).email?.address).toBe(`${project.slug}@${DOMAIN}`);
 
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
   const other = await createProject(owner);

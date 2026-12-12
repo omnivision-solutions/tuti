@@ -3,14 +3,15 @@ import type { SmtpLogin } from "@tuti/email";
 import { planIncludes, plansEnabled } from "@tuti/shared";
 
 import { emailProvider } from "./email-provider";
-import { mailSubdomain } from "./mail-subdomain";
+import { mailSubdomain, oldFormRefused, onHost, projectAddress } from "./mail-subdomain";
 
 export type ProjectSender = { from?: string; replyTo?: string; headers?: Record<string, string>; smtp?: SmtpLogin };
 
 /**
  * Who a project's own emails to its users come from (docs/plan.md, Support inbox, item 13): "shipped",
- * portal sign-in links and password resets, "<name> gave you access". From `"<Project>"
- * <updates@<subdomain>.<SUPPORT_EMAIL_DOMAIN>>` (or `updates@` the team's own domain once the provider has it
+ * portal sign-in links and password resets, "<name> gave you access". From `"<Project>" <<name>@<SUPPORT_EMAIL_DOMAIN>>`
+ * where the project's address is on the host (Email providers, EP7), else `<updates@<name>.<SUPPORT_EMAIL_DOMAIN>>`
+ * (or `updates@` the team's own domain once the provider has it
  * verified, on a plan with it), over the provider's SMTP login and under the project's tenant there (`emailProvider`), Reply-To the project's support address
  * when its inbox is on and the Inbox product isn't off (so answers land there), else `replyTo` as before. Without SUPPORT_EMAIL_DOMAIN,
  * nothing changes: EMAIL_FROM and `replyTo`. Spread into sendEmail.
@@ -29,9 +30,13 @@ export async function projectSender(projectId: string, replyTo?: string): Promis
   ]);
   const provider = emailProvider();
   const own = project.emailDomain?.verifiedAt && provider.domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain.domain : null;
+  const refused = !own && oldFormRefused(projectId, subdomain);
+  if (refused) {
+    throw new Error(refused);
+  }
   return {
-    from: `"${project.name.replace(/["\\\r\n]/g, "")}" <updates@${own ?? `${subdomain}.${domain}`}>`,
-    replyTo: project.supportInbox && !project.productsOff.includes("INBOX") ? `support@${subdomain}.${domain}` : replyTo,
+    from: `"${project.name.replace(/["\\\r\n]/g, "")}" <${own ? `updates@${own}` : onHost(subdomain) ? `${subdomain}@${domain}` : `updates@${subdomain}.${domain}`}>`,
+    replyTo: project.supportInbox && !project.productsOff.includes("INBOX") ? projectAddress(subdomain, domain) : replyTo,
     ...(await provider.sending(projectId, domain, own)),
   };
 }

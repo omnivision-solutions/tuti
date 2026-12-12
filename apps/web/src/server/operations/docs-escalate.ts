@@ -1,10 +1,10 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { aiFor, emailBlocks } from "@tuti/jobs";
+import { aiFor, emailBlocks, projectAddress } from "@tuti/jobs";
 import { aiEnabled, complete, log } from "@tuti/shared";
 import { z } from "zod";
 
-import { supportAddress as inboxAddress, supportDomain } from "../inbound";
+import { supportDomain } from "../inbound";
 import { SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR, SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
 import { messagesOn } from "@/lib/portal-look";
 
@@ -104,7 +104,7 @@ export async function supportContact(projectSlug: string): Promise<{ messages: b
     : project?.emailDomain?.receivedAt
       ? inboxOn(project) ? project.emailDomain.address : null
       : answersEmail && project.mailSubdomain
-        ? inboxAddress(project.mailSubdomain.subdomain, domain)
+        ? projectAddress(project.mailSubdomain.subdomain, domain)
         : null;
   const messages = toInbox(project);
   return messages || email ? { messages, email } : null;
