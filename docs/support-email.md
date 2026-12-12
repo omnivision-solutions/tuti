@@ -235,7 +235,11 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
    pause over: Tuti ignores the columns there, so decide whether that project's mail should go out
    from the shared tenant at all before updating.
 4. Update. Projects' mail moves to the new tenants as it's sent, each set up before its first email
-   (the release before, while it still runs beside this one, keeps using its own).
+   (the release before, while it still runs beside this one, keeps using its own). Meanwhile a team's
+   domain that this release has sent from can't be removed by the release before (it doesn't know the
+   new tenant, and SES won't delete a domain a tenant uses): a removal, or the daily check letting one
+   go, fails on an old container until every web app and worker runs this release, and succeeds when
+   tried again then.
 5. Once no release before this one runs anywhere (it would make them again), delete each earlier
    tenant: `aws sesv2 delete-tenant --tenant-name <configuration set>-<project id>`. Nothing waits on
    it meanwhile: removing a team's domain takes it off its earlier tenant too.
