@@ -91,8 +91,9 @@ message is taken once). A project's mail waiting to be read is capped at 1 GB, a
 **Mail names.** A project's `<subdomain>` (its mail name) is at most 31 characters when it's given: a
 longer URL name is cut, never ending in a dash, so `<name>+<reply token>@<domain>` fits the 64
 characters mail allows. A few names are never given to a project, since the domain itself needs them:
-`abuse` and `postmaster`, and `dkim` and `rp`, which the server's DKIM and return-path records will sit
-under. `<name>@<domain>` takes no mail for any of them (answered as an address nobody has), and a
+`abuse`, `postmaster`, `hostmaster`, `webmaster`, `admin`, `administrator` and `security` (role
+addresses, and those a certificate authority may email to prove who controls the domain), and `dkim` and
+`rp`, which the server's DKIM and return-path records will sit under. `<name>@<domain>` takes no mail for any of them (answered as an address nobody has), and a
 project given one of them before they were reserved receives only at `support@<name>.<domain>`: rename
 its mail name by hand to give it the new form (its old address then ends).
 

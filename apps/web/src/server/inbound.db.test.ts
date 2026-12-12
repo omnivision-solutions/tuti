@@ -285,7 +285,7 @@ test("a name cut to 31 characters ends without a dash; a name with its first 31 
 
 test("reserved names are never given; the new form takes no mail for them, even for a project that held one before", async () => {
   const user = await signUp();
-  for (const name of ["abuse", "dkim", "postmaster", "rp"]) {
+  for (const name of ["abuse", "admin", "administrator", "dkim", "hostmaster", "postmaster", "rp", "security", "webmaster"]) {
     const project = await createProject(user);
     await prisma.project.update({ where: { id: project.id }, data: { slug: name } });
     expect(await mailSubdomain(project.id)).toBe(`${name}-2`);
