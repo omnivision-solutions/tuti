@@ -223,8 +223,9 @@ test("a complaint about any of a project's emails, or a bounce for good, blocks 
   // Then Lee's address bounces for good: a bounce's, which a complaint after doesn't turn back.
   expect(await post(ses.sns("Notification", event("Bounce", id(24), hard(lee), new Date(), tagged(project.id))))).toBe(200);
   expect(await post(ses.sns("Notification", event("Complaint", id(25), complaint(lee), new Date(), tagged(project.id))))).toBe(200);
-  // Kim's reply bounces for good.
-  expect(await post(ses.sns("Notification", event("Bounce", id(21), hard(kim), new Date(), tagged(project.id, true))))).toBe(200);
+  // Kim's reply bounces for good, the provider naming the address twice (in two cases): one row.
+  const twice = { bounce: { bounceType: "Permanent", bouncedRecipients: [{ emailAddress: kim }, { emailAddress: kim.toUpperCase() }] } };
+  expect(await post(ses.sns("Notification", event("Bounce", id(21), twice, new Date(), tagged(project.id, true))))).toBe(200);
   expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
   expect(await blocks()).toEqual([
     { email: kim, reason: "BOUNCE" },

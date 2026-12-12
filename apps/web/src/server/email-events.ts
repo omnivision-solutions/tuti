@@ -78,10 +78,10 @@ export async function recordEmailEvent(event: EmailEvent, now = Date.now()): Pro
       }
       const projectId = (marks ? await apply(tx, change!, event, now) : null) ?? event.projectId;
       if (block && projectId) {
-        // One row per address: a bounce's wins over a complaint's, never the other way. Nothing for a project that's gone.
+        // One row per address (a provider may name one twice): a bounce's wins over a complaint's, never the other way. Nothing for a project that's gone.
         await tx.$executeRaw`
           INSERT INTO "email_block" ("projectId", "email", "reason")
-          SELECT "id", unnest(${event.recipients}::text[]), ${block}::"EmailBlockReason" FROM "project" WHERE "id" = ${projectId}
+          SELECT "id", unnest(${[...new Set(event.recipients)]}::text[]), ${block}::"EmailBlockReason" FROM "project" WHERE "id" = ${projectId}
           ON CONFLICT ("projectId", "email") DO UPDATE SET "reason" = EXCLUDED."reason" WHERE EXCLUDED."reason" = 'BOUNCE'`;
       }
     });
