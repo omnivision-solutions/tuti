@@ -9,11 +9,14 @@ export const MAX_MAIL_NAME = 31;
 /**
  * Names no project gets (each kept as a `mail_subdomain` row with no project, so the release before sees them taken),
  * and `<name>@<SUPPORT_EMAIL_DOMAIN>` never takes mail for, whoever holds the row: the host's own role addresses
- * (RFC 2142), those a certificate authority may email to prove control of the domain (the CA/Browser Forum's
+ * (RFC 2142) and those mail systems send from (a project mailing from them would pass for the domain itself), those a certificate authority may email to prove control of the domain (the CA/Browser Forum's
  * Baseline Requirements, 3.2.2.4.4: whoever reads them could get a certificate for every project's address), and the
  * labels the server's DKIM and return-path records sit under (EP3).
  */
-export const RESERVED_MAIL_NAMES = ["abuse", "admin", "administrator", "dkim", "hostmaster", "postmaster", "rp", "security", "webmaster"];
+export const RESERVED_MAIL_NAMES = [
+  "abuse", "admin", "administrator", "dkim", "hostmaster", "info", "mailer-daemon", "no-reply", "noc", "noreply", "postmaster", "rp", "sales", "security",
+  "support", "webmaster",
+];
 
 /**
  * The project's mail subdomain, chosen from its slug the first time (with a number added if that's

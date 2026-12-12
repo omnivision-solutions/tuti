@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { handlers, RESERVED_MAIL_NAMES } from "@tuti/jobs";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -285,7 +285,7 @@ test("a name cut to 31 characters ends without a dash; a name with its first 31 
 
 test("reserved names are never given; the new form takes no mail for them, even for a project that held one before", async () => {
   const user = await signUp();
-  for (const name of ["abuse", "admin", "administrator", "dkim", "hostmaster", "postmaster", "rp", "security", "webmaster"]) {
+  for (const name of RESERVED_MAIL_NAMES) {
     const project = await createProject(user);
     await prisma.project.update({ where: { id: project.id }, data: { slug: name } });
     expect(await mailSubdomain(project.id)).toBe(`${name}-2`);
