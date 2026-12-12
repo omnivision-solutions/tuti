@@ -454,7 +454,7 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     expect(await subscriberCount(project.id)).toBe(emailed ? 1 : 0);
   });
 
-  test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, already sent", async () => {
+  test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, blocked, already sent", async () => {
     vi.stubEnv("BILLING_CONFIG", billingFile());
     // Every query the counts make returns a row at most: no subscriber's row leaves the database to be counted.
     const queries = vi.spyOn(prisma, "$queryRaw");
@@ -473,6 +473,10 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     const [kim, lee] = [newAddress(), newAddress()];
     await confirmed(kim);
     await confirmed(lee);
+    // On the project's block list (it complained, or bounced for good): never emailed.
+    const blocked = newAddress();
+    await confirmed(blocked);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: blocked, reason: "BOUNCE" } });
     expect(await count(subscriberCount(project.id))).toBe(2);
 
     // Paused: nobody's emailed (the resume lets what it held go), so the editor promises nobody.

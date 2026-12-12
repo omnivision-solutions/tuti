@@ -1,53 +1,31 @@
-import { log } from "@tuti/shared";
-import { ses } from "@tuti/shared/ses";
+import { emailProvider } from "@tuti/jobs";
 
-import { confirmSubscriptionUrl, type SnsMessage, snsSignatureValid } from "@/lib/sns";
 import { recordEmailEvent } from "@/server/email-events";
 import { readBody } from "@/server/read-body";
 
-/** SNS's messages are 256 KB at most. */
+/** A provider's events are small: SNS's messages are 256 KB at most. */
 const MAX_BYTES = 300_000;
 
 /**
- * Amazon SES's events for the support inbox's emails, through SNS (docs/plan.md, Support inbox,
- * item 11): signed by SNS, and only from SES_EVENTS_TOPIC_ARN (a valid signature only proves SNS
- * sent it, and anyone can point their own topic here). The subscription is confirmed for that topic
- * only. Off (404) without SES. A 500 has SNS try again.
+ * The email provider's events for projects' emails (docs/plan.md EP2): the provider reads its webhook (Amazon SES's
+ * through SNS, signed), and each of its events, in Tuti's shape, is recorded (server/email-events.ts). Off (404) where
+ * the provider has no events (plain SMTP). A 503 has the provider try again.
  */
 export async function POST(request: Request) {
-  if (!ses()) {
-    return Response.json({ error: "This server doesn't use Amazon SES" }, { status: 404 });
+  const events = emailProvider().events;
+  if (!events) {
+    return Response.json({ error: "This server's email provider sends no events" }, { status: 404 });
   }
   const raw = await readBody(request, MAX_BYTES);
   if (!raw) {
     return Response.json({ error: "Too large" }, { status: 413 });
   }
-  const text = raw.toString("utf8");
-  let message: SnsMessage;
-  try {
-    message = JSON.parse(text) as SnsMessage;
-  } catch {
-    return Response.json({ error: "Not an SNS message" }, { status: 400 });
+  const read = await events(raw.toString("utf8"));
+  if ("status" in read) {
+    return Response.json(read.error ? { error: read.error } : {}, { status: read.status });
   }
-  if (message?.TopicArn !== process.env.SES_EVENTS_TOPIC_ARN) {
-    return Response.json({ error: "Not this server's topic" }, { status: 403 });
-  }
-  if (!(await snsSignatureValid(message))) {
-    return Response.json({ error: "Bad signature" }, { status: 401 });
-  }
-  if (message.Type === "SubscriptionConfirmation") {
-    const confirmed = await fetch(confirmSubscriptionUrl(message), { signal: AbortSignal.timeout(5_000) }).catch(() => null);
-    log.info("Confirming the SES events subscription", { status: confirmed?.status });
-    return Response.json({}, { status: confirmed?.ok ? 200 : 502 });
-  }
-  if (message.Type === "Notification") {
-    let event: Parameters<typeof recordEmailEvent>[1];
-    try {
-      event = JSON.parse(message.Message) as typeof event;
-    } catch {
-      return Response.json({ error: "Not an SES event" }, { status: 400 });
-    }
-    if (!(await recordEmailEvent(message.MessageId, event))) {
+  for (const event of read.events) {
+    if (!(await recordEmailEvent(event))) {
       return Response.json({ error: "Not saved yet: try again" }, { status: 503 });
     }
   }

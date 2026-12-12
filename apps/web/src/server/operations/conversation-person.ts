@@ -1,5 +1,5 @@
 import { PostStatus, prisma } from "@tuti/db";
-import { historySince, visibleConversations } from "@tuti/jobs";
+import { emailBlocks, historySince, visibleConversations } from "@tuti/jobs";
 import { z } from "zod";
 
 import { firstLine } from "@/lib/format";
@@ -140,9 +140,9 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   // A deleted user (users.delete) has only a placeholder address.
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
-  // They marked an email from the project as spam (SES's complaint): replies aren't emailed to that address any more.
+  // On the project's block list (they marked its email as spam, or the address bounced for good): replies aren't emailed to it any more.
   const [blocked, companies] = await Promise.all([
-    shownEmail ? prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: shownEmail.toLowerCase() } }, select: { email: true } }) : null,
+    shownEmail ? emailBlocks(projectId, [shownEmail]).then((blocks) => blocks.get(shownEmail.toLowerCase()) ?? null) : null,
     // The companies they're at, as the Inbox list says (conversationCompanyRecords).
     conversationCompanyRecords(projectId, [{ id: "", userId, email, emailVerified: person.emailVerified, user }]),
   ]);
@@ -156,6 +156,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     shownEmail,
     verified,
     blocked: !!blocked,
+    bounced: blocked === "bounce",
     companies: companies.get("") ?? [],
     lookalike,
     others: others.map((c) => ({ ...c, subject: subjects.get(c.id) ?? c.subject })),
@@ -198,7 +199,11 @@ export const getConversationPerson = defineOperation({
         .boolean()
         .describe("Whether they have an account here (from your app, or the portal); false: known only by this address, and they have no posts or votes")
         .meta({ examples: [true] }),
-      blocked: z.boolean().describe("They marked your email as spam, so replies aren't emailed to them any more").meta({ examples: [false] }),
+      blocked: z
+        .boolean()
+        .describe("Replies aren't emailed to them any more: they marked your email as spam, or their address bounced for good (`bounced`)")
+        .meta({ examples: [false] }),
+      bounced: z.boolean().describe("Their address bounced for good (a mistyped one, say), so replies aren't emailed to it any more").meta({ examples: [false] }),
       maybe: z
         .object({
           name: z.string().describe("Their name").meta({ examples: ["Sam Lee"] }),
@@ -266,6 +271,7 @@ export const getConversationPerson = defineOperation({
       verified: details.verified,
       account: !!user,
       blocked: details.blocked,
+      bounced: details.bounced,
       maybe: details.lookalike,
       properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
       companies: details.companies,
@@ -307,6 +313,7 @@ export async function personPanel(
     email: details.shownEmail,
     verified: details.verified,
     blocked: details.blocked,
+    bounced: details.bounced,
     maybe: details.lookalike,
     properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, text: formatProperty(formats, key, value) })),
     groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
@@ -339,6 +346,7 @@ export const personPanelOutput = z.object({
   email: z.string().nullable(),
   verified: z.boolean(),
   blocked: z.boolean(),
+  bounced: z.boolean(),
   maybe: z.object({ name: z.string(), id: z.string().nullable() }).nullable(),
   properties: z.array(z.object({ key: z.string(), label: z.string(), text: z.string() })),
   groups: z.array(z.object({ key: z.string(), name: z.string() })),

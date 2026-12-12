@@ -94,6 +94,7 @@ test("conversations.person gives someone known only by email: their name once ve
     verified: true,
     account: false,
     blocked: true,
+    bounced: false,
     maybe: { name: "Ann from Acme", id: "ann-9" },
     properties: [],
     groups: [],
@@ -102,6 +103,9 @@ test("conversations.person gives someone known only by email: their name once ve
     conversations: [{ number: 2, line: null }],
     conversationCount: 1,
   });
+  // A bounce for good says so, apart from a complaint.
+  await prisma.emailBlock.update({ where: { projectId_email: { projectId: project.id, email: "e2e-ann@example.com" } }, data: { reason: "BOUNCE" } });
+  expect(await personOf(project, owner, 1)).toMatchObject({ blocked: true, bounced: true });
 });
 
 test("conversations.person gives a signed-out visitor by the address they typed, not verified, with no name", async () => {

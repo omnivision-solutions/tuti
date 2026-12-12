@@ -3,6 +3,8 @@ import { createHmac } from "node:crypto";
 import { type PostVisibility, Prisma, prisma } from "@tuti/db";
 import { languageLimit, liveLanguages, planIncludes, readerEntriesFor } from "@tuti/shared";
 
+import { emailBlocks } from "./email-blocks";
+
 /**
  * Someone's unsubscribe token for one project's emails: their id and a MAC of the project keyed by their own secret
  * (User.unsubscribeToken), so a link from one project's email can't turn off another project's.
@@ -138,7 +140,8 @@ export const EMAILED_AS_SQL = Prisma.sql`CASE WHEN post."heldAt" IS NOT NULL OR 
 
 /**
  * Of `ids`, who a project's email about `post` goes to (audienceReach's rule), each address once; only people who
- * may see the post (emailedAs): a private post's author, nobody about a Team only one (the team isn't emailed) or a held one.
+ * may see the post (emailedAs): a private post's author, nobody about a Team only one (the team isn't emailed) or a held one;
+ * never an address on the project's block list.
  */
 export async function postAudience(
   projectId: string,
@@ -148,9 +151,13 @@ export async function postAudience(
 ): Promise<Recipient[]> {
   const visibility = emailedAs(post);
   const seeing = visibility === "PUBLIC" ? ids : visibility === "PRIVATE" ? ids.filter((id) => id === post.authorId) : [];
-  const seen = new Set<string>();
+  const reached = await audienceReach(projectId, project, post.authorId, seeing);
+  // Never to an address on the project's block list (it complained, or bounced for good). audienceReach doesn't say that
+  // yet (a board's Get updates still reads "emailed" for it) until the portal has words for it.
+  const blocked = await emailBlocks(projectId, [...reached.values()].flatMap((reach) => (reach.status === "emailed" ? [reach.address] : [])));
+  const seen = new Set<string>(blocked.keys());
   const audience: Recipient[] = [];
-  for (const [id, reach] of await audienceReach(projectId, project, post.authorId, seeing)) {
+  for (const [id, reach] of reached) {
     if (reach.status !== "emailed" || seen.has(reach.address.toLowerCase())) {
       continue;
     }

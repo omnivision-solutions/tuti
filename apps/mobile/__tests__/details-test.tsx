@@ -47,6 +47,7 @@ const SAM: Person = {
   verified: true,
   account: true,
   blocked: false,
+  bounced: false,
   maybe: null,
   properties: [
     { key: "plan", label: "Plan", value: "Business", text: "Business" },
@@ -190,6 +191,14 @@ describe("the details sheet", () => {
     expect(screen.queryByText(/^Posts/)).toBeNull();
     expect(screen.queryByText(/^Votes/)).toBeNull();
     expect(screen.getByText("None.")).toBeTruthy();
+  });
+
+  it("says an address that bounced for good doesn't take email, not that they marked it as spam", async () => {
+    serve({ ...EMAIL_ONLY, bounced: true });
+    await render(<Details />);
+
+    expect(await screen.findByText("Their address doesn't take email, so replies aren't emailed to it any more.")).toBeTruthy();
+    expect(screen.queryByText("Marked your email as spam, so replies aren't emailed to them any more.")).toBeNull();
   });
 
   it("assigns from the team, you first, and unassigns", async () => {

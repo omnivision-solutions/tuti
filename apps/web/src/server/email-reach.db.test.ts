@@ -72,3 +72,20 @@ test("a post's email reaches a confirmed or SSO address, not the team, the unsub
     vi.unstubAllEnvs();
   }
 });
+
+test("a post's email never goes to an address on the project's block list: it complained (an earlier release's row too), or bounced for good", async () => {
+  const project = await createProject(await signUp("Owner"));
+  const people = await Promise.all(["Kept", "Complained", "Bounced", "Before"].map(async (name) => prisma.user.update({ where: { id: (await signUp(name)).id }, data: { emailVerified: true } })));
+  const [kept, complained, bounced, before] = people;
+  await prisma.emailBlock.createMany({
+    data: [
+      { projectId: project.id, email: complained!.email.toLowerCase(), reason: "COMPLAINT" },
+      { projectId: project.id, email: bounced!.email.toLowerCase(), reason: "BOUNCE" },
+      // As the release before wrote them: no reason.
+      { projectId: project.id, email: before!.email.toLowerCase() },
+    ],
+  });
+  const settings = { portalAccess: "PUBLIC" as const, plan: null };
+  const post = { authorId: null, visibility: "PUBLIC" as const, heldAt: null, board: { off: false } };
+  expect((await postAudience(project.id, settings, post, people.map((person) => person.id))).map((recipient) => recipient.id)).toEqual([kept!.id]);
+});
