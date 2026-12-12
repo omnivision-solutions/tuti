@@ -195,14 +195,11 @@ test("removed and added back, the same domain is associated with the tenant agai
   expect(ses.tenants.get(tenant)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
 });
 
-test("nobody can hold a domain they don't own: unverified for a week it's let go, and an unverified one above doesn't block", async () => {
+test("nobody can hold a domain they don't own: its record not in within a week, it's let go", async () => {
   const { project, team } = await setup();
   const other = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
-  // Someone else's subdomain of it: fine while it doesn't send.
-  await call(setEmailDomain, other.team, { address: `help@help.${domain}` });
-  await call(removeEmailDomain, other.team, {});
 
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
@@ -211,6 +208,41 @@ test("nobody can hold a domain they don't own: unverified for a week it's let go
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
   expect(ses.identities.has(domain)).toBe(false);
   await call(setEmailDomain, other.team, { address: `help@${domain}` });
+});
+
+test("a domain whose record Tuti found is its team's: an unverified one at SES doesn't block a domain under it, and isn't let go after a week", async () => {
+  const { project, team } = await setup();
+  const other = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await publish(domain);
+  await call(checkEmailDomainOperation, team, {});
+  expect(ses.identities.get(domain)!.verified).toBe(false);
+  // Someone else's subdomain of it: fine while it doesn't send.
+  await call(setEmailDomain, other.team, { address: `help@help.${domain}` });
+  await call(removeEmailDomain, other.team, {});
+
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+  expect(ses.identities.get(domain)!.tags).toEqual({ "tuti-project": project.id });
+});
+
+test("a return path SES refused to set is set again at the next check, and the domain is given meanwhile", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await publish(domain);
+  ses.failing.add(`/v2/email/identities/${domain}/mail-from`);
+  try {
+    expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: null });
+  } finally {
+    ses.failing.clear();
+  }
+  expect(ses.identities.get(domain)!.mailFrom).toBeUndefined();
+  ses.identities.get(domain)!.verified = true;
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain!.verified).toBe(true);
+  expect(ses.identities.get(domain)!.mailFrom).toEqual({ domain: `rp.${domain}`, behaviorOnMxFailure: "USE_DEFAULT_VALUE" });
 });
 
 test("a domain left in SES by a project since deleted can be taken", async () => {
@@ -430,6 +462,7 @@ test("what the release before writes on a domain with a token is cleared: SES's 
   dns.cname(`tuti._domainkey.${domain}`, null);
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { error: "Amazon SES doesn't have this domain for you any more: remove it and add it again" } });
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: null });
   await age(project.id, 8);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
