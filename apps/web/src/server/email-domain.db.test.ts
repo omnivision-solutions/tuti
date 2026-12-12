@@ -288,6 +288,34 @@ test("a domain that was verified and stopped says why until it's fixed, and is n
   });
 });
 
+test("a verified domain SES no longer has (another SES account) is given again with its record found, saying nothing's wrong", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  ses.identities.delete(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)!.tags).toEqual({ "tuti-project": project.id });
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: null, error: null });
+});
+
+test("a domain SES holds for something else when Tuti finds its record: not given, says so, and let go after a week", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  ses.identities.set(domain, { tags: {}, tokens: [], configurationSet: undefined, verified: true });
+  await publish(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
+    verifiedAt: null,
+    error: "This domain is set up for sending elsewhere",
+  });
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: project.id } })).toBeNull();
+  expect(ses.identities.get(domain)!.tags).toEqual({});
+});
+
 test("two setups of a project's domain at once: one after the other, and the domain kept", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;

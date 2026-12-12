@@ -57,6 +57,8 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
 
   if (domain.token) {
     const returnPath = `rp.${domain.domain}`;
+    // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
+    let given = false;
     if (identity?.projectId !== projectId) {
       const key = projectEmailDkimKey();
       const host = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
@@ -100,6 +102,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
           return null;
         }
         await api.add(domain.domain, projectId, { selector: DKIM_SELECTOR, privateKey: key.privateKey });
+        given = true;
         return api.get(domain.domain);
       });
       if (identity?.projectId !== projectId) {
@@ -115,7 +118,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified ? null : domain.verifiedAt || domain.error === RECORD_LOST_ERROR ? RECORD_LOST_ERROR : null,
+      error: verified || given ? null : domain.verifiedAt || domain.error === RECORD_LOST_ERROR ? RECORD_LOST_ERROR : null,
     });
     return current();
   }
