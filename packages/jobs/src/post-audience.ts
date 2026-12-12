@@ -49,11 +49,12 @@ export function provenAddress(person: { emailVerified: boolean; ssoIdentity: { p
  * `optedOut` (unsubscribed from the project's emails), `turnedOff` (turned these off in their
  * Account: the post's author by "Posts I wrote", everyone else by "Posts I voted on or follow"),
  * `notReader` (the portal is private and they aren't one of its readers), `unconfirmed` (their
- * address isn't verified yet), `noAddress` (the project's SSO gave none, or a placeholder).
+ * address isn't verified yet), `noAddress` (the project's SSO gave none, or a placeholder), `blocked` (the address is on
+ * the project's block list: it complained, or bounced for good).
  */
 export type Reach =
   | { status: "emailed"; address: string; unsubscribeToken: string; language: string | null }
-  | { status: "team" | "optedOut" | "turnedOff" | "notReader" | "unconfirmed" | "noAddress" };
+  | { status: "team" | "optedOut" | "turnedOff" | "notReader" | "unconfirmed" | "noAddress" | "blocked" };
 
 /**
  * Each of `ids` (people behind a post: its author, voters, commenters, followers) with whether a
@@ -123,7 +124,9 @@ export async function audienceReach(
       ? { status: "noAddress" }
       : { status: "emailed", address, unsubscribeToken: projectUnsubscribeToken(projectId, person), language: person.language };
   };
-  return new Map(people.map((person) => [person.id, reach(person)]));
+  const reaches = people.map((person) => [person.id, reach(person)] as const);
+  const blocked = await emailBlocks(projectId, reaches.flatMap(([, r]) => (r.status === "emailed" ? [r.address] : [])));
+  return new Map(reaches.map(([id, r]) => [id, r.status === "emailed" && blocked.has(r.address.toLowerCase()) ? { status: "blocked" } : r]));
 }
 
 /** Who sees a post outside the team: its own visibility, or Team only on a board turned off (Board.off). */
@@ -140,8 +143,7 @@ export const EMAILED_AS_SQL = Prisma.sql`CASE WHEN post."heldAt" IS NOT NULL OR 
 
 /**
  * Of `ids`, who a project's email about `post` goes to (audienceReach's rule), each address once; only people who
- * may see the post (emailedAs): a private post's author, nobody about a Team only one (the team isn't emailed) or a held one;
- * never an address on the project's block list.
+ * may see the post (emailedAs): a private post's author, nobody about a Team only one (the team isn't emailed) or a held one.
  */
 export async function postAudience(
   projectId: string,
@@ -151,13 +153,9 @@ export async function postAudience(
 ): Promise<Recipient[]> {
   const visibility = emailedAs(post);
   const seeing = visibility === "PUBLIC" ? ids : visibility === "PRIVATE" ? ids.filter((id) => id === post.authorId) : [];
-  const reached = await audienceReach(projectId, project, post.authorId, seeing);
-  // Never to an address on the project's block list (it complained, or bounced for good). audienceReach doesn't say that
-  // yet (a board's Get updates still reads "emailed" for it) until the portal has words for it.
-  const blocked = await emailBlocks(projectId, [...reached.values()].flatMap((reach) => (reach.status === "emailed" ? [reach.address] : [])));
-  const seen = new Set<string>(blocked.keys());
+  const seen = new Set<string>();
   const audience: Recipient[] = [];
-  for (const [id, reach] of reached) {
+  for (const [id, reach] of await audienceReach(projectId, project, post.authorId, seeing)) {
     if (reach.status !== "emailed" || seen.has(reach.address.toLowerCase())) {
       continue;
     }

@@ -87,5 +87,10 @@ test("a post's email never goes to an address on the project's block list: it co
   });
   const settings = { portalAccess: "PUBLIC" as const, plan: null };
   const post = { authorId: null, visibility: "PUBLIC" as const, heldAt: null, board: { off: false } };
-  expect((await postAudience(project.id, settings, post, people.map((person) => person.id))).map((recipient) => recipient.id)).toEqual([kept!.id]);
+  const ids = people.map((person) => person.id);
+  expect((await postAudience(project.id, settings, post, ids)).map((recipient) => recipient.id)).toEqual([kept!.id]);
+  // The one rule says so too, so a board's Get updates doesn't promise them email.
+  const reach = await audienceReach(project.id, settings, null, ids);
+  expect(ids.map((id) => reach.get(id)!.status)).toEqual(["emailed", "blocked", "blocked", "blocked"]);
+  expect(await emailReach(project.id, complained!.id)).toEqual({ status: "blocked" });
 });
