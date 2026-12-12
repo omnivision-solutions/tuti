@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, inboxOffEmail, sendEmail } from "@tuti/email";
-import { claimProjectEmail, emailBrand, emailProvider, lockProject, releaseProjectEmail, RESERVED_MAIL_NAMES } from "@tuti/jobs";
+import { claimProjectEmail, emailBrand, emailProvider, lockProject, oldFormRefused, projectAddress, releaseProjectEmail, RESERVED_MAIL_NAMES } from "@tuti/jobs";
 import { log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
@@ -39,7 +39,7 @@ export function supportDomain(): string | null {
   return process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase() || null;
 }
 
-/** A project's support address, and a conversation's reply address on it. */
+/** A project's old support address, and a conversation's reply address on it (projectAddress picks the form it uses). */
 export const supportAddress = (subdomain: string, domain: string, token?: string) =>
   `support${token ? `+${token}` : ""}@${subdomain}.${domain}`;
 
@@ -530,7 +530,8 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
  * auto-responders don't answer it. Counted in the project's email limits; not to an address on its block list (it complained, or bounced for good).
  */
 async function answerInboxOff(projectId: string, subdomain: string, to: string, mail: Mail) {
-  if (!emailConfigured() || (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: to } } }))) {
+  // A project left on the old form, with a sender that can't send it, isn't answered (logged): Email providers, EP7.
+  if (!emailConfigured() || oldFormRefused(projectId, subdomain) || (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: to } } }))) {
     return;
   }
   const claim = await claimProjectEmail(projectId);
@@ -543,7 +544,7 @@ async function answerInboxOff(projectId: string, subdomain: string, to: string, 
     await sendEmail({
       to,
       smtp: sending.smtp,
-      from: `"${brand.projectName.replace(/["\\\r\n]/g, "")}" <${supportAddress(subdomain, domain)}>`,
+      from: `"${brand.projectName.replace(/["\\\r\n]/g, "")}" <${projectAddress(subdomain, domain)}>`,
       headers: {
         [LOOP_HEADER]: subdomain,
         "Auto-Submitted": "auto-replied",

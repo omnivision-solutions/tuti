@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { log, projectEmailOnHost, senderSendsFromSubdomains } from "@tuti/shared";
 
 /**
  * The longest mail name given: `<name>+<32-character reply token>` must fit the 64 characters a local part may have
@@ -49,5 +50,53 @@ export async function mailSubdomain(projectId: string): Promise<string> {
         return mine.subdomain;
       }
     }
+  }
+}
+
+/** Whether a mail name takes the new form, `<name>@<SUPPORT_EMAIL_DOMAIN>`: on this server, within the limit, not reserved. */
+export const onHost = (name: string) => projectEmailOnHost() && name.length <= MAX_MAIL_NAME && !RESERVED_MAIL_NAMES.includes(name);
+
+/**
+ * A project's address on SUPPORT_EMAIL_DOMAIN (`token`: a conversation's reply address on it), as it sends and shows it:
+ * `<name>[+<token>]@<domain>` where PROJECT_EMAIL_ON_HOST is on and the name takes it (docs/plan.md, Email providers, EP7),
+ * else the old `support[+<token>]@<name>.<domain>`. Both receive (EP6).
+ */
+export function projectAddress(name: string, domain: string, token?: string): string {
+  const plus = token ? `+${token}` : "";
+  return onHost(name) ? `${name}${plus}@${domain}` : `support${plus}@${name}.${domain}`;
+}
+
+/**
+ * Why a project's email can't go from its address, or null: one left on the old form can't be sent with a sender that
+ * can't send from subdomains of the host, so it's refused, never sent unsigned, until its name is renamed
+ * by hand. Logged for the operator, unless `quiet` (a page asking whether replies will be emailed, not a send).
+ */
+export function oldFormRefused(projectId: string, name: string, { quiet = false } = {}): string | null {
+  if (senderSendsFromSubdomains() || onHost(name)) {
+    return null;
+  }
+  if (!quiet) {
+    log.error("A project's email was refused: its mail name keeps the old address, which this server's email provider can't send from: rename it (docs/support-email.md, Mail names)", { projectId, name });
+  }
+  return "This project's email address can't be sent from on this server until the server's operator gives it a new mail name";
+}
+
+/**
+ * On start, with the new form on: the projects whose mail names keep the old form (longer than MAX_MAIL_NAME, or reserved),
+ * named in the log each time until they're renamed by hand. The server still starts.
+ */
+export async function logOldFormProjects() {
+  if (!projectEmailOnHost() || !process.env.SUPPORT_EMAIL_DOMAIN?.trim()) {
+    return;
+  }
+  const names = await prisma.mailSubdomain.findMany({ where: { projectId: { not: null } }, select: { subdomain: true, projectId: true } });
+  const left = names.filter(({ subdomain }) => !onHost(subdomain));
+  if (left.length > 0) {
+    log.warn(
+      senderSendsFromSubdomains()
+        ? "These projects' mail names keep their old addresses, support@<name>.<domain>: rename them by hand (docs/support-email.md)"
+        : "These projects' mail names keep their old addresses, which this server's email provider can't send from, so their email is refused: rename them by hand (docs/support-email.md)",
+      { projects: left.map(({ subdomain, projectId }) => ({ name: subdomain, projectId })) },
+    );
   }
 }
