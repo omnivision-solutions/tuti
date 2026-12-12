@@ -7,10 +7,11 @@ import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { mailSubdomain } from "./inbound";
+import { mailSubdomain, supportAddress } from "./inbound";
 import { createPost } from "./operations/create";
 import { createInvitation } from "./operations/invitations";
 import { updatePost } from "./operations/manage";
@@ -140,6 +141,18 @@ test("from updates@ the team's own domain once SES has it verified", async () =>
     expect(email).toMatchObject({ from: `"${project.name}" <updates@${domain}>` });
   }
   expect(ses.tenants.get(`tuti-test-${project.id}`)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
+});
+
+test("the answer to mail for an Inbox that's off goes the same way: the provider's login, the project's tenant", async () => {
+  vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+  const { project } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const address = supportAddress(await mailSubdomain(project.id), DOMAIN);
+  const kim = newAddress();
+  expect(await postEmail(rawEmail({ from: kim, to: address, subject: "Refund" }), { recipient: address })).toMatchObject({ body: { outcome: "inbox_off" } });
+  const answer = await mailbox.latestTo(kim);
+  expect(answer.login).toBe(ses.env.SES_SMTP_USERNAME);
+  expect(answer.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
 });
 
 test("with no provider listed, a project's email goes over the server's own SMTP, under no tenant", async () => {

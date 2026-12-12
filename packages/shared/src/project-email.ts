@@ -1,7 +1,7 @@
 /**
  * Which provider sends projects' email (docs/plan.md, Email providers): `PROJECT_EMAIL_PROVIDERS` lists those a server
  * has set up, each with its keys and an SMTP login of its own under its name (`SES_*`), and `PROJECT_EMAIL_SENDER`
- * names the one that sends (unset: the only one listed). With none listed, projects' email goes over Tuti's own
+ * names the one that sends (unset: the only one listed). A server with one still needs `SMTP_HOST`, for its own email. With none listed, projects' email goes over Tuti's own
  * `SMTP_*`, with no tenants, own domains or events. Tuti's own email (sign-in codes, invites, billing) is always `SMTP_*`.
  */
 const SETTINGS = {
@@ -47,6 +47,10 @@ export function assertProjectEmailSettings() {
     if (!listed.includes(name) && set.length > 0) {
       throw new Error(`${set.join(", ")} ${set.length === 1 ? "is" : "are"} set, but PROJECT_EMAIL_PROVIDERS doesn't list ${name}: list it, or unset them`);
     }
+  }
+  // Without SMTP_HOST a server sends no email at all, a provider's included: it only writes them to its log.
+  if (listed.length > 0 && !env.SMTP_HOST) {
+    throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${listed.join(", ")}, but SMTP_HOST isn't set: Tuti's own email needs it, and without it no email is sent`);
   }
   const named = env.PROJECT_EMAIL_SENDER?.trim().toLowerCase();
   if (named && !listed.some((name) => name === named)) {

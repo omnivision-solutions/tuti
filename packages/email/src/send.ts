@@ -91,10 +91,11 @@ export function renamed(from: string, name: string): string {
  * us-east-1), and answers "250 Ok <id>". Null for other servers, which keep ours.
  */
 export function deliveredMessageId(response: string | null, host = process.env.SMTP_HOST ?? ""): string | null {
+  return sesMessageId(response, host.match(/^email-smtp(?:-fips)?\.([a-z0-9-]+)\.amazonaws\.com$/i)?.[1]?.toLowerCase() ?? "us-east-1");
+}
+
+/** The same, for Amazon SES in `region` (a server whose provider is SES knows it: SES_REGION). */
+export function sesMessageId(response: string | null, region: string): string | null {
   const id = response?.match(/^250 Ok ([0-9a-f]+(?:-[0-9a-f]+){5,})\s*$/i)?.[1];
-  if (!id) {
-    return null;
-  }
-  const region = host.match(/^email-smtp(?:-fips)?\.([a-z0-9-]+)\.amazonaws\.com$/i)?.[1]?.toLowerCase() ?? "us-east-1";
-  return `<${id}@${region === "us-east-1" ? "email" : region}.amazonses.com>`;
+  return id ? `<${id}@${region === "us-east-1" ? "email" : region}.amazonses.com>` : null;
 }

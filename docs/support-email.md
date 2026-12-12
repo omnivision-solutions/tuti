@@ -156,7 +156,8 @@ A server says which provider sends its projects' email (replies, "it shipped", p
 With no provider listed, projects' email goes over `SMTP_*`, with no tenants, no email from teams' own
 domains, and no bounce and complaint events. The web app and the worker take the same values, and
 neither starts with a listed provider that isn't fully set, with a provider's settings while it isn't
-listed, or with a sender that isn't listed: nothing is dropped quietly.
+listed, with a sender that isn't listed, or with a provider and no `SMTP_HOST` (a server without it
+sends no email at all, a provider's included): nothing is dropped quietly.
 
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` and the three `SES_SMTP_*` settings (the values `SMTP_HOST`,

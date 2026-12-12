@@ -234,6 +234,22 @@ test("a send that fails is tried again by the next runs, three times, then shown
   expect(emailsTo(kim)).toHaveLength(1);
 });
 
+test("with Amazon SES in another region than the server's own mail, a reply is known by that region's Message-ID", async () => {
+  for (const [name, value] of Object.entries({ ...ses.env, SES_REGION: "eu-west-1" })) {
+    vi.stubEnv(name, value);
+  }
+  const { project, team, kim } = await setup();
+  await call(replyToConversation, team, { number: 1, body: "Found it?" });
+  await aMinuteOn(project.id);
+  const id = "0100019a2b3c4d5e-1a2b3c4d-5e6f-4a1b-9c8d-0123456789ab-000001";
+  mailbox.answerNext(kim, `Ok ${id}`);
+  await run();
+  // SES's region, not what SMTP_HOST would say (the test's own mail server: us-east-1's form).
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "TEAM" } })).toMatchObject({
+    deliveredMessageId: `<${id}@eu-west-1.amazonses.com>`,
+  });
+});
+
 test("with Amazon SES, sent under the project's own tenant, set up once before its first email", async () => {
   for (const [name, value] of Object.entries(ses.env)) {
     vi.stubEnv(name, value);
@@ -274,6 +290,8 @@ test("with Amazon SES, sent under the project's own tenant, set up once before i
 
   const tenant = `tuti-test-${project.id}`;
   const [email] = emailsTo(kim);
+  // Over SES's own SMTP login, never the server's.
+  expect(email!.login).toBe(ses.env.SES_SMTP_USERNAME);
   expect(email!.headers["x-ses-tenant"]).toBe(tenant);
   expect(email!.headers["x-ses-configuration-set"]).toBe("tuti-test");
   // Its events name the project and that it's a reply (apps/web/src/server/email-events.ts).

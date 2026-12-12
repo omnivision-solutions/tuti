@@ -1,4 +1,4 @@
-import { deliveredMessageId, type SmtpLogin } from "@tuti/email";
+import { deliveredMessageId, sesMessageId, type SmtpLogin } from "@tuti/email";
 import { projectEmailSender } from "@tuti/shared";
 import { ses } from "@tuti/shared/ses";
 
@@ -42,13 +42,12 @@ const smtp: EmailProvider = {
 function sesProvider(): EmailProvider {
   const api = ses()!;
   const env = process.env;
-  const host = env.SES_SMTP_HOST!;
   return {
     sending: async (projectId, domain, ownDomain, email) => ({
-      smtp: { host, port: Number(env.SES_SMTP_PORT || 587), username: env.SES_SMTP_USERNAME, password: env.SES_SMTP_PASSWORD },
+      smtp: { host: env.SES_SMTP_HOST!, port: Number(env.SES_SMTP_PORT || 587), username: env.SES_SMTP_USERNAME, password: env.SES_SMTP_PASSWORD },
       headers: await sesTenantHeaders(api, projectId, domain, ownDomain, email),
     }),
-    deliveredMessageId: (response) => deliveredMessageId(response, host),
+    deliveredMessageId: (response) => sesMessageId(response, env.SES_REGION!),
     domains: {
       add: (domain, projectId) => api.addDomain(domain, projectId),
       get: (domain) => api.identity(domain),

@@ -224,7 +224,8 @@ test("Send a test email: from the verified address, to the admin who asked, unde
   await call(checkEmailDomainOperation, team, {});
   expect(await sendEmailDomainTest(project.slug)).toEqual({});
   const email = mailbox.emails.filter((e) => e.to.includes(owner.email)).at(-1)!;
-  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}` });
+  // Over the provider's own SMTP login, as replies go.
+  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}`, login: ses.env.SES_SMTP_USERNAME });
   expect(email.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
 });
 
