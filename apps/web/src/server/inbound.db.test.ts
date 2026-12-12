@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
@@ -5,10 +7,10 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
-import { postEmail, rawEmail } from "@/test/inbound";
+import { ADDRESS_FORMS, postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
-import { INBOX_OFF_ANSWERS_PER_DAY, mailSubdomain, supportAddress } from "./inbound";
+import { INBOX_OFF_ANSWERS_PER_DAY, mailSubdomain, supportAddress, supportEmailReceived } from "./inbound";
 import { conversationPerson } from "./operations/conversations";
 import { updateSupportSettings } from "./operations/support";
 import { upsertProjectUser } from "./project-users";
@@ -263,11 +265,63 @@ test("the subdomain is the project's for good: taken names get a number, and a r
   expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: first.address }), { recipient: first.address })).toMatchObject({ status: 404 });
 });
 
-test("a reply to the conversation's address joins it, from its own person with DMARC passed only", async () => {
-  const { project, address, subdomain } = await setup();
+test("a name cut to 31 characters ends without a dash; a name with its first 31 characters taken is cut further for its number", async () => {
+  const user = await signUp();
+  const named = async (slug: string) => {
+    const project = await createProject(user);
+    await prisma.project.update({ where: { id: project.id }, data: { slug } });
+    return mailSubdomain(project.id);
+  };
+  const start = `n${randomUUID().slice(0, 8)}`;
+  // 40 characters, the 31st a dash.
+  const dashed = `${start}${"a".repeat(21)}-${"b".repeat(9)}`;
+  expect(dashed).toHaveLength(40);
+  expect(await named(dashed)).toBe(`${start}${"a".repeat(21)}`);
+  // Two sharing their first 31: the first has them, the second 29 of them and its number.
+  const shared = `${start}${"c".repeat(22)}`;
+  expect(await named(`${shared}${"d".repeat(9)}`)).toBe(shared);
+  expect(await named(`${shared}${"e".repeat(9)}`)).toBe(`${shared.slice(0, 29)}-2`);
+});
+
+test("reserved names are never given; the new form takes no mail for them, even for a project that held one before", async () => {
+  const user = await signUp();
+  for (const name of ["abuse", "dkim", "postmaster", "rp"]) {
+    const project = await createProject(user);
+    await prisma.project.update({ where: { id: project.id }, data: { slug: name } });
+    expect(await mailSubdomain(project.id)).toBe(`${name}-2`);
+    expect(await prisma.mailSubdomain.findUnique({ where: { subdomain: name } })).toMatchObject({ projectId: null });
+    const host = `${name}@${DOMAIN}`;
+    expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: host }), { recipient: host })).toEqual({ status: 404, body: { outcome: "no such address" } });
+  }
+  // A project given `abuse` before it was reserved keeps its old address only.
+  const holder = await createProject(user);
+  await prisma.mailSubdomain.update({ where: { subdomain: "abuse" }, data: { projectId: holder.id } });
+  const old = supportAddress("abuse", DOMAIN);
+  expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: old }), { recipient: old })).toEqual({ status: 200, body: { outcome: "added" } });
+  const host = `abuse@${DOMAIN}`;
+  expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: host }), { recipient: host })).toMatchObject({ status: 404 });
+});
+
+test.each(ADDRESS_FORMS)("at %s: an email in the Inbox shows the support email works; a reply to a widget conversation's address doesn't", async (_, form) => {
+  const { project, subdomain } = await setup();
+  const widget = await prisma.conversation.create({ data: { projectId: project.id, number: 99, subject: "From the widget", origin: "WIDGET", email: "e2e-kim@example.com" } });
+  const reply = form(subdomain, DOMAIN, widget.replyToken);
+  expect(await postEmail(rawEmail({ from: "e2e-kim@example.com", to: reply }), { recipient: reply })).toEqual({ status: 200, body: { outcome: "added" } });
+  expect(await supportEmailReceived(project.id)).toBe(false);
+  // Nor once that conversation is gone (past the plan's history): the address it came to says what it was.
+  await prisma.conversation.delete({ where: { id: widget.id } });
+  expect(await supportEmailReceived(project.id)).toBe(false);
+  const address = form(subdomain, DOMAIN);
+  expect(await postEmail(rawEmail({ from: "e2e-sam@example.com", to: address }), { recipient: address })).toEqual({ status: 200, body: { outcome: "added" } });
+  expect(await supportEmailReceived(project.id)).toBe(true);
+});
+
+test.each(ADDRESS_FORMS)("at %s: a reply to the conversation's address joins it, from its own person with DMARC passed only", async (_, form) => {
+  const { project, subdomain } = await setup();
+  const address = form(subdomain, DOMAIN);
   await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address, subject: "Refund" }), { recipient: address });
   const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
-  const replyAddress = supportAddress(subdomain, DOMAIN, replyToken);
+  const replyAddress = form(subdomain, DOMAIN, replyToken);
   expect(replyToken).toMatch(/^[a-f0-9]{32}$/);
 
   await postEmail(rawEmail({ from: "e2e-kim@example.com", to: replyAddress, subject: "Re: Refund", body: "Any news?" }), { recipient: replyAddress });

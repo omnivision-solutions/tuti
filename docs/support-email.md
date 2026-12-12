@@ -2,7 +2,8 @@
 
 With email on, every project's support inbox has an address of its own: `support@<subdomain>.<domain>`,
 where `<subdomain>` comes from the project's URL name when it first gets one (with a number added if
-it's taken) and stays the project's for good. Emails to it land in the Inbox as conversations. The
+it's taken) and stays the project's for good. Emails to it land in the Inbox as conversations, and so do
+emails to `<subdomain>@<domain>`, the address projects will send from next (nothing is sent from it yet). The
 team forwards its own support address (like `support@acme.com`) there in its email provider, so its
 users keep writing to the address they know.
 
@@ -67,7 +68,7 @@ Email is on with both of these set (see `apps/web/.env.example`):
 
 | Setting | What it is |
 | --- | --- |
-| `SUPPORT_EMAIL_DOMAIN` | The domain projects' addresses are on (`<subdomain>.<domain>`). Mail for its subdomains must reach your receiver: a wildcard MX record, `*.<domain>`. |
+| `SUPPORT_EMAIL_DOMAIN` | The domain projects' addresses are on (`support@<subdomain>.<domain>`, and `<subdomain>@<domain>`). Mail for it and its subdomains must reach your receiver: an MX record for `<domain>` and a wildcard one, `*.<domain>`. |
 | `INBOUND_SECRET` | A random secret (at least 32 characters) the receiver signs each message with. |
 
 The receiver (an SMTP server, a mail provider's inbound hook, a script) posts each message to
@@ -87,17 +88,26 @@ over a limit: 500 emails an hour per project), `404` for an address no project h
 signature, `413` over 25 MB, and `500` when the receiver should try again (a redelivery of the same
 message is taken once). A project's mail waiting to be read is capped at 1 GB, and the server's at 20 GB.
 
+**Mail names.** A project's `<subdomain>` (its mail name) is at most 31 characters when it's given: a
+longer URL name is cut, never ending in a dash, so `<name>+<reply token>@<domain>` fits the 64
+characters mail allows. A few names are never given to a project, since the domain itself needs them:
+`abuse` and `postmaster`, and `dkim` and `rp`, which the server's DKIM and return-path records will sit
+under. `<name>@<domain>` takes no mail for any of them (answered as an address nobody has), and a
+project given one of them before they were reserved receives only at `support@<name>.<domain>`: rename
+its mail name by hand to give it the new form (its old address then ends).
+
 ### Your own server
 
 The worker can receive the mail itself: an SMTP server for the support domain's addresses, off unless
 `INBOUND_SMTP_PORT` is set (see `apps/worker/.env.example`).
 
-- **DNS:** point the domain's subdomains at the worker's host, `*.<domain> MX 10 <host>`, and open
-  port 25 to it (map it to `INBOUND_SMTP_PORT` if the worker listens on another).
+- **DNS:** point the domain and its subdomains at the worker's host, `<domain> MX 10 <host>` and
+  `*.<domain> MX 10 <host>`, and open port 25 to it (map it to `INBOUND_SMTP_PORT` if the worker listens on another).
 - **Settings:** the worker needs `SUPPORT_EMAIL_DOMAIN` and `INBOUND_SECRET` (the web app's values)
   and `APP_URL`. Set `INBOUND_SMTP_NAME` to the MX host's name. With `INBOUND_SMTP_TLS_KEY` and
   `INBOUND_SMTP_TLS_CERT` (PEM files), it offers STARTTLS; without them, mail arrives unencrypted.
-- **What it does:** it takes mail only for `<anything>@<subdomain>.<domain>` (it relays nothing), checks
+- **What it does:** it takes mail only for `<anything>@<subdomain>.<domain>` and `<anything>@<domain>`
+  (it relays nothing; the app refuses the addresses no project has), checks
   SPF, DKIM and DMARC itself, and posts each message to the app signed with `INBOUND_SECRET`. The
   sending server hears what the app answered: taken, refused (no project has the address, or the
   message is over 25 MB), or "try again later" while the app is down or set up wrong (its email off,
@@ -123,7 +133,8 @@ The worker can receive the mail itself: an SMTP server for the support domain's 
 On tuti.so, Amazon SES receives mail for `tuti.email`, and a small Lambda posts it
 (`infra/ses-inbound`, which works for any domain verified in SES):
 
-- **The receipt rule** matches every subdomain of the domain, scans for spam and viruses, stores each
+- **The receipt rule** matches the domain itself (its recipient `<domain>`) and every subdomain of it
+  (`.<domain>`), scans for spam and viruses, stores each
   message in a private S3 bucket and invokes the Lambda.
 - **The Lambda** (`index.mjs`) posts the message once per recipient, with SES's SPF, DKIM and DMARC
   verdicts as `Tuti-Auth`, signed with `INBOUND_SECRET`, and deletes the stored copy once the app
@@ -136,8 +147,17 @@ On tuti.so, Amazon SES receives mail for `tuti.email`, and a small Lambda posts 
 To set it up, verify the domain in SES, then run `infra/ses-inbound/deploy.sh` with AWS credentials and
 `SUPPORT_EMAIL_DOMAIN`, `APP_URL` and `INBOUND_SECRET` set. It deploys the stack (`template.yaml`),
 uploads the Lambda's code and makes the rule set the active one: SES has one active rule set per
-region. Then add a wildcard MX record, `*.<domain> MX 10 inbound-smtp.<region>.amazonaws.com`. Replies
-go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`.
+region. Then add an MX record for the domain and a wildcard one, `<domain> MX 10
+inbound-smtp.<region>.amazonaws.com` and `*.<domain> MX 10 inbound-smtp.<region>.amazonaws.com`. Replies
+go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`, and from `*@<domain>`
+(the address projects will send from next).
+
+**Updating a server that receives for `*.<domain>` only**: add the MX record for `<domain>` itself (the
+wildcard doesn't cover the domain), redeploy `infra/ses-inbound` (or add
+`<domain>` to the receipt rule's recipients by hand), and give the SMTP user's policy `*@<domain>` beside
+`*@*.<domain>`. Until then mail to `<name>@<domain>` doesn't arrive, and nothing yet sends from it. Before
+the server publishes the DKIM and return-path records, rename by hand any project whose mail name is
+`dkim` or `rp` (the reserved rows don't move a project that held one already).
 
 #### Projects' email provider
 

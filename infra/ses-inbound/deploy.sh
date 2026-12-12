@@ -4,7 +4,7 @@
 #   SUPPORT_EMAIL_DOMAIN  the support domain (e.g. tuti.email), verified in SES in AWS_REGION
 #   APP_URL               the app's origin
 #   INBOUND_SECRET        the app's INBOUND_SECRET
-# Then point a wildcard MX record for the domain's subdomains at the printed target.
+# Then point an MX record for the domain, and a wildcard one for its subdomains, at the printed target.
 set -euo pipefail
 
 : "${SUPPORT_EMAIL_DOMAIN:?}" "${APP_URL:?}" "${INBOUND_SECRET:?}" "${AWS_REGION:?}"
@@ -27,7 +27,7 @@ zip="$(mktemp -d)/function.zip"
 aws lambda update-function-code --function-name "$(output Function)" --zip-file "fileb://$zip" --query LastModified --output text
 aws lambda wait function-updated --function-name "$(output Function)"
 
-# One rule set is active per region; this one receives only the support domain's subdomains.
+# One rule set is active per region; this one receives only the support domain and its subdomains.
 aws ses set-active-receipt-rule-set --rule-set-name "$(output RuleSet)"
 
-echo "Receiving for *.$SUPPORT_EMAIL_DOMAIN. DNS: *.$SUPPORT_EMAIL_DOMAIN MX 10 $(output MxTarget)"
+echo "Receiving for $SUPPORT_EMAIL_DOMAIN and *.$SUPPORT_EMAIL_DOMAIN. DNS: $SUPPORT_EMAIL_DOMAIN MX 10 $(output MxTarget) and *.$SUPPORT_EMAIL_DOMAIN MX 10 $(output MxTarget)"

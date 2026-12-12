@@ -5,9 +5,9 @@ import { SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
 import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
-import { postEmail, rawEmail } from "@/test/inbound";
+import { ADDRESS_FORMS, postEmail, rawEmail } from "@/test/inbound";
 
-import { mailSubdomain, supportAddress } from "./inbound";
+import { mailSubdomain } from "./inbound";
 import { replyToConversation, startConversation, updateConversation } from "./operations/conversations";
 import { upsertProjectUser } from "./project-users";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
@@ -466,7 +466,7 @@ test("someone the page signs in hears live of changes to conversations from thei
   }
 });
 
-test("a signed-out visitor who types someone else's address never reads that person's emailed reply in the widget", async () => {
+test.each(ADDRESS_FORMS)("a signed-out visitor who types someone else's address never reads that person's emailed reply in the widget (at %s)", async (_, form) => {
   const { project, team } = await setup();
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
@@ -478,7 +478,7 @@ test("a signed-out visitor who types someone else's address never reads that per
 
   // The team's reply is emailed to that address; someone forges an answer from it first (DMARC fails: to Spam).
   const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, number: 1 } });
-  const replyAddress = supportAddress(subdomain, "tuti.email", replyToken);
+  const replyAddress = form(subdomain, "tuti.email", replyToken);
   const forged = rawEmail({ from: "e2e-victim@example.com", to: replyAddress, subject: "Re: Please confirm", body: "Forged" });
   expect(await postEmail(forged, { recipient: replyAddress, auth: "spf=fail dkim=fail dmarc=fail" })).toEqual({ status: 200, body: { outcome: "added" } });
   // Its owner answers it (DMARC passes: it's really from them).

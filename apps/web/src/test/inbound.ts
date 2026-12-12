@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { POST } from "@/app/api/inbound/email/route";
 import { signInbound } from "@/lib/inbound-signature";
+import { supportAddress } from "@/server/inbound";
 
 /**
  * Received mail for tests: a raw message as a mail provider would deliver it, posted to
@@ -53,3 +54,12 @@ export async function postEmail(
   );
   return { status: response.status, body: (await response.json()) as { outcome?: string; error?: string } };
 }
+
+/**
+ * A project's address in each form it receives at, by its mail name, and a conversation's reply address with the token:
+ * `support@<name>.<domain>`, and `<name>@<domain>` (docs/plan.md, Email providers, EP6).
+ */
+export const ADDRESS_FORMS: [string, (name: string, domain: string, token?: string) => string][] = [
+  ["support@<name>.<domain>", supportAddress],
+  ["<name>@<domain>", (name, domain, token) => `${name}${token ? `+${token}` : ""}@${domain}`],
+];
