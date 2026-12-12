@@ -83,7 +83,7 @@ export function PersonPanel({
   /** On their own page (Users): their avatar and name as its heading, the profile beside the activity, all of it. */
   page?: boolean;
 }) {
-  const { account: user, id, name, email: shownEmail, verified, blocked, maybe: lookalike, properties: allProperties, groups, posts, postCount, votes, voteCount } = details;
+  const { account: user, id, name, email: shownEmail, verified, blocked, bounced, maybe: lookalike, properties: allProperties, groups, posts, postCount, votes, voteCount } = details;
   const others = details.conversations;
   const otherCount = details.conversationCount;
   const postLink = (p: { number: number; title: string; status: PostStatus }) => ({
@@ -137,7 +137,11 @@ export function PersonPanel({
             {!verified && " (not verified)"}
           </p>
         )}
-        {blocked && <p className="text-xs text-muted-foreground">Marked your email as spam, so replies aren&apos;t emailed to them any more.</p>}
+        {blocked && (
+          <p className="text-xs text-muted-foreground">
+            {bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
+          </p>
+        )}
         {!user && <p className="text-xs text-muted-foreground">Known only by this address.</p>}
         {lookalike && (
           <p className="text-xs break-words text-muted-foreground">

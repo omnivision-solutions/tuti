@@ -1153,6 +1153,8 @@ model SignInLink {
   sent       Boolean  @default(true)
   /// The language of the page it was asked on, for an email sent from the row later (a password reset's); null: English.
   language   String?
+  /// To an address on the project's block list (a visitor's links to those are limited by the day).
+  blocked    Boolean  @default(false)
   createdAt  DateTime @default(now())
 
   project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -1733,17 +1735,24 @@ model ProjectEmailMonth {
   @@map("project_email_month")
 }
 
-/// An address that marked a project's email as spam: replies by email stop for it (the widget still works).
+/// An address a project's email doesn't go to (the widget still works): it marked one as spam, or it bounced for good.
 model EmailBlock {
   projectId String
   /// Lowercase.
   email     String
+  /// Null: a complaint, as the release before wrote them. A bounce's never turns back into a complaint's.
+  reason    EmailBlockReason?
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@id([projectId, email])
   @@map("email_block")
+}
+
+enum EmailBlockReason {
+  COMPLAINT
+  BOUNCE
 }
 
 /// Received: kept until it's read into a message (or ignored); a failed one for 30 days.

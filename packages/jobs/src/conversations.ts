@@ -10,6 +10,7 @@ import { mediaStorage } from "@tuti/shared/storage";
 
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { cappedProjects, claimProjectEmail, monthCappedProjects, releaseProjectEmail, tellEmailLimit } from "./email-limits";
+import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { emailProvider } from "./email-provider";
 import { emailBrand } from "./email-brand";
 
@@ -333,9 +334,10 @@ export async function replyRecipient(conversationId: string): Promise<ReplyRecip
   if (!to || !subdomain) {
     return { error: to ? "The project has no support address" : "They have no email address" };
   }
-  // They marked an email from the project as spam (SES's complaint): no more email to them from it.
-  if (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId: conversation.projectId, email: to.toLowerCase() } } })) {
-    return { error: "They marked an email from you as spam, so replies aren't emailed to them any more" };
+  // On the project's block list: they marked its email as spam, or the address bounced for good.
+  const blocked = (await emailBlocks(conversation.projectId, [to])).get(to.toLowerCase());
+  if (blocked) {
+    return { error: blocked === "bounce" ? BOUNCED_ADDRESS : "They marked an email from you as spam, so replies aren't emailed to them any more" };
   }
   return { to, subdomain };
 }

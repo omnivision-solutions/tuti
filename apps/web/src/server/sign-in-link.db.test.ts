@@ -8,6 +8,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import SignInLinkPage from "@/app/portal/[project]/(site)/sign-in/link/page";
 import { auth } from "@/server/auth/auth";
 import {
+  BLOCKED_ADDRESS_LINKS_PER_DAY,
   SIGN_IN_LINK_MINUTES,
   SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR,
   SIGN_IN_LINKS_PER_CLIENT_PER_HOUR,
@@ -16,9 +17,10 @@ import {
 import { appUrl } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { BASE_HEADER } from "@/lib/portal-base";
-import { actAs, createProject, redirectTarget, signUp } from "@/test/helpers";
+import { actAs, createProject, redirectTarget, signUp, subscribeToChangelog } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
+import { recordEmailEvent } from "@/server/email-events";
 
 import { confirmSignInLink, emailSignInLink } from "@/test/sign-in-links";
 
@@ -382,6 +384,70 @@ test("visitors are told apart only by the trusted header, and only a keyed hash 
   // Keyed: not a plain hash anyone could match against a list of addresses.
   expect(rows[0]!.clientHash).not.toBe(createHash("sha256").update("192.0.2.55").digest("hex"));
   expect(JSON.stringify(await prisma.signInLink.findMany())).not.toContain("192.0.2.55");
+});
+
+/** The project's email to `to` drew a complaint, or bounced for good, as its provider's events say. */
+const blockedBy = (to: string, type: "complained" | "bounced") =>
+  recordEmailEvent({ id: randomUUID(), type, permanent: type === "bounced", messageIds: [], sentAt: new Date(), projectId: project.id, reply: false, recipients: [to], diagnostic: null });
+
+test("an address that complained still gets a few links a day, however many people ask for it, and a visitor a few to such addresses", async () => {
+  process.env.TRUSTED_IP_HEADER = "cf-connecting-ip";
+  const email = newAddress();
+  await blockedBy(email, "complained");
+  // Someone else keeps asking for it, from a new visitor each time: the same answer, but only a few are sent.
+  for (let i = 0; i < SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR; i++) {
+    expect(await askFrom(`198.51.100.${i + 1}`, email)).toEqual({ sentTo: email });
+  }
+  expect(sentTo(email)).toBe(BLOCKED_ADDRESS_LINKS_PER_DAY);
+  // Past the hour's limit, the answer any address gets: it doesn't tell that this one is blocked.
+  expect(await askFrom("198.51.100.40", email)).toEqual({ error: "We've sent a lot of emails to this address in the last hour. Try again later." });
+  // A day's, not an hour's: a blocked address's links are kept a day, anyone else's an hour.
+  const other = newAddress();
+  await askFrom("198.51.100.60", other);
+  await prisma.signInLink.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
+  expect(await askFrom("198.51.100.50", email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(BLOCKED_ADDRESS_LINKS_PER_DAY);
+  expect(await prisma.signInLink.count({ where: { blocked: false } })).toBe(0);
+
+  // A visitor's own links don't use up what they may ask for addresses that complained (an office behind one IP), but
+  // a day's few of those do: then another such address gets none from them, though theirs still go.
+  const visitor = "203.0.113.9";
+  for (let i = 0; i < BLOCKED_ADDRESS_LINKS_PER_DAY; i++) {
+    await askFrom(visitor);
+  }
+  const complained = Array.from({ length: BLOCKED_ADDRESS_LINKS_PER_DAY + 1 }, () => newAddress());
+  for (const address of complained) {
+    await blockedBy(address, "complained");
+    expect(await askFrom(visitor, address)).toEqual({ sentTo: address });
+  }
+  expect(complained.map(sentTo)).toEqual([...Array<number>(BLOCKED_ADDRESS_LINKS_PER_DAY).fill(1), 0]);
+  const fresh = newAddress();
+  expect(await askFrom(visitor, fresh)).toEqual({ sentTo: fresh });
+  expect(sentTo(fresh)).toBe(1);
+});
+
+test("an address that complained and then bounced for good gets no link, the same answer; on another portal it does", async () => {
+  const email = newAddress();
+  await blockedBy(email, "complained");
+  expect(await ask(email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(1);
+  await blockedBy(email, "bounced");
+  // A complaint after it doesn't turn it back.
+  await blockedBy(email, "complained");
+  expect(await ask(email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(1);
+  const other = await createProject(await signUp("Other owner"));
+  expect(await ask(email, "/", other.slug)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(2);
+});
+
+test("an address that complained, subscribing to the changelog, gets the usual answer and no confirm link: its few links a day stay for signing in", async () => {
+  const email = newAddress();
+  await blockedBy(email, "complained");
+  expect(await subscribeToChangelog(project.slug, email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(0);
+  expect(await ask(email)).toEqual({ sentTo: email });
+  expect(sentTo(email)).toBe(1);
 });
 
 test("bad input and unknown portals send nothing", async () => {

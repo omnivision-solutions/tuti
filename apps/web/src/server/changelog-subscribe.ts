@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { changelogReach, projectEmailWaits, reached } from "@tuti/jobs";
+import { changelogReach, emailBlocks, projectEmailWaits, reached } from "@tuti/jobs";
 import { isLanguage } from "@tuti/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -41,7 +41,10 @@ export async function subscribeToChangelog(
   const reach = await changelogReach(project.id, { email, confirmed: !!existing?.confirmedAt });
   // Not to an address that would get nothing confirmed: a private portal's, not one of its readers.
   const forReaders = (await changelogReach(project.id, { email, confirmed: true })) !== "private";
-  const sends = !reached(reach) && forReaders && !(await projectEmailWaits(project.id));
+  // Nor to an address on the project's block list: the changelog never goes to it, so no confirm link (nor one of the few
+  // links a day it may still get) is spent on it.
+  const blocked = (await emailBlocks(project.id, [email])).size > 0;
+  const sends = !reached(reach) && forReaders && !blocked && !(await projectEmailWaits(project.id));
   const limited = await countEmailedLink(project.id, email, await headers(), sends ? "address" : "nobody");
   if ("error" in limited) {
     return { error: limited.error };

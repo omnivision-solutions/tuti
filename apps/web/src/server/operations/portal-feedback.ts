@@ -24,7 +24,7 @@ import { productsOff } from "./products";
  */
 export const POST_STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
 export const POST_VISIBILITIES = ["PUBLIC", "PRIVATE", "TEAM"] as const satisfies readonly PostVisibility[];
-const REACH = ["emailed", "team", "optedOut", "turnedOff", "notReader", "unconfirmed", "noAddress"] as const satisfies readonly Reach["status"][];
+const REACH = ["emailed", "team", "optedOut", "turnedOff", "notReader", "unconfirmed", "noAddress", "blocked"] as const satisfies readonly Reach["status"][];
 /** A date, as JSON has it. */
 export const date = z.iso.datetime();
 /** Someone as the portal shows them: a name and a face, never an id or an address. */

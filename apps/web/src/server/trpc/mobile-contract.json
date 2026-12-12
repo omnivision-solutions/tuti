@@ -1662,7 +1662,14 @@
         },
         "blocked": {
           "type": "boolean",
-          "description": "They marked your email as spam, so replies aren't emailed to them any more",
+          "description": "Replies aren't emailed to them any more: they marked your email as spam, or their address bounced for good (`bounced`)",
+          "examples": [
+            false
+          ]
+        },
+        "bounced": {
+          "type": "boolean",
+          "description": "Their address bounced for good (a mistyped one, say), so replies aren't emailed to it any more",
           "examples": [
             false
           ]
@@ -2010,6 +2017,7 @@
         "verified",
         "account",
         "blocked",
+        "bounced",
         "maybe",
         "properties",
         "companies",

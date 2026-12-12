@@ -1,6 +1,6 @@
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { BOUNCED_ADDRESS, handlers } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -14,7 +14,7 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { type InboxChange, notifyInboxNow, subscribeInbox } from "./live";
 import { replyToConversation } from "./operations/conversations";
 
-/** Amazon SES's events, through SNS to /api/email/events (docs/plan.md, Support inbox, item 11). */
+/** The email provider's events at /api/email/events (docs/plan.md EP2): Amazon SES's, through SNS. */
 
 const DOMAIN = "tuti.email";
 const log = { info: () => {}, warn: () => {} };
@@ -32,6 +32,9 @@ afterEach(() => vi.unstubAllEnvs());
 const post = async (body: unknown) => (await POST(new Request("http://localhost/api/email/events", { method: "POST", body: JSON.stringify(body) }))).status;
 const event = (eventType: string, sesId: string, extra: object = {}, sentAt = new Date(), tags?: Record<string, string[]>) =>
   JSON.stringify({ eventType, mail: { messageId: sesId, timestamp: sentAt.toISOString(), ...(tags && { tags }) }, ...extra });
+const tagged = (projectId: string, reply = false) => ({ project: [projectId], ...(reply && { email: ["reply"] }) });
+const hard = (to: string) => ({ bounce: { bounceType: "Permanent", bouncedRecipients: [{ emailAddress: to, diagnosticCode: "smtp; 550 5.1.1 user unknown" }] } });
+const complaint = (to: string) => ({ complaint: { complainedRecipients: [{ emailAddress: to }] } });
 const bounce = { bounce: { bounceType: "Permanent", bouncedRecipients: [{ emailAddress: "x", diagnosticCode: "smtp; 550 5.1.1 user unknown" }] } };
 
 /** A conversation by email with one reply emailed, which SES gave `sesId`. */
@@ -197,4 +200,70 @@ test("an event for a project's other email (a sign-in link, not a reply) isn't t
   expect(await post(ses.sns("Notification", event("Delivery", id(15), {}, new Date(), { project: [project.id] })))).toBe(200);
   // A reply's is, until the send has saved SES's id.
   expect(await post(ses.sns("Notification", event("Delivery", id(16), {}, new Date(), { project: [project.id], email: ["reply"] })))).toBe(503);
+});
+
+/** The next reply in the conversation, past its wait, sent: whether it was emailed, and its error. */
+async function replyAgain(project: { id: string }, team: Parameters<typeof call>[1], kim: string) {
+  await call(replyToConversation, team, { number: 1, body: "Anything else?" });
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${project.id}`;
+  await handlers.sendConversationReplies({}, log);
+  const { emailError } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, body: "Anything else?" } });
+  return { emailed: mailbox.emails.some((email) => email.to.includes(kim) && email.text.includes("Anything else?")), emailError };
+}
+
+test("a complaint about any of a project's emails, or a bounce for good, blocks the address for that project alone; a bounce's row stays a bounce's, and a reply says which", async () => {
+  const { project, team, kim, status } = await emailed(id(21));
+  const other = await createProject(await signUp("Other Owner"));
+  const blocks = (projectId = project.id) => prisma.emailBlock.findMany({ where: { projectId }, orderBy: { email: "asc" }, select: { email: true, reason: true } });
+  const lee = `e2e-lee-${project.slug}@example.com`;
+  // Lee complains about a sign-in link (not a reply): blocked all the same. Kim's soft bounce blocks nothing.
+  expect(await post(ses.sns("Notification", event("Complaint", id(22), complaint(lee.toUpperCase()), new Date(), tagged(project.id))))).toBe(200);
+  expect(await post(ses.sns("Notification", event("Bounce", id(23), { bounce: { bounceType: "Transient", bouncedRecipients: [{ emailAddress: kim }] } }, new Date(), tagged(project.id))))).toBe(200);
+  expect(await blocks()).toEqual([{ email: lee, reason: "COMPLAINT" }]);
+  // Then Lee's address bounces for good: a bounce's, which a complaint after doesn't turn back.
+  expect(await post(ses.sns("Notification", event("Bounce", id(24), hard(lee), new Date(), tagged(project.id))))).toBe(200);
+  expect(await post(ses.sns("Notification", event("Complaint", id(25), complaint(lee), new Date(), tagged(project.id))))).toBe(200);
+  // Kim's reply bounces for good, the provider naming the address twice (in two cases): one row.
+  const twice = { bounce: { bounceType: "Permanent", bouncedRecipients: [{ emailAddress: kim }, { emailAddress: kim.toUpperCase() }] } };
+  expect(await post(ses.sns("Notification", event("Bounce", id(21), twice, new Date(), tagged(project.id, true))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
+  expect(await blocks()).toEqual([
+    { email: kim, reason: "BOUNCE" },
+    { email: lee, reason: "BOUNCE" },
+  ]);
+  expect(await blocks(other.id)).toEqual([]);
+
+  // The next reply isn't emailed, and says the address doesn't take email, not that they marked it as spam.
+  expect(await replyAgain(project, team, kim)).toEqual({ emailed: false, emailError: BOUNCED_ADDRESS });
+});
+
+test("a send the provider dropped, the address being on its own list, is no new bounce: not counted, no block; the reply is shown as not delivered, saying why", async () => {
+  const { project, team, kim, status } = await emailed(id(26));
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const dropped = { bounce: { bounceType: "Permanent", bounceSubType: "OnAccountSuppressionList", bouncedRecipients: [{ emailAddress: kim }] } };
+  expect(await post(ses.sns("Notification", event("Bounce", id(26), dropped, new Date(), tagged(project.id, true))))).toBe(200);
+  expect(await status()).toEqual({
+    emailStatus: "BOUNCED",
+    emailError: "Not sent: the email provider won't send to this address, as it's on its suppression list (the server's operator can lift that)",
+  });
+  expect(await prisma.projectEmailDay.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await prisma.emailBlock.count({ where: { projectId: project.id } })).toBe(0);
+  // SES can say the same with a complaint: it's no complaint either.
+  const reported = { complaint: { complaintSubType: "OnAccountSuppressionList", complainedRecipients: [{ emailAddress: kim }] } };
+  expect(await post(ses.sns("Notification", event("Complaint", id(26), reported, new Date(), tagged(project.id, true))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
+  expect(await prisma.projectEmailDay.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await prisma.emailBlock.count({ where: { projectId: project.id } })).toBe(0);
+  // Tuti's own list doesn't hold it: the next reply goes to the provider (whose list the operator can lift).
+  vi.stubEnv("BILLING_CONFIG", "");
+  expect(await replyAgain(project, team, kim)).toMatchObject({ emailed: true });
+});
+
+test("an event finds its email by the Message-ID Tuti set, where the provider's own id wasn't saved", async () => {
+  const { project, status } = await emailed(id(27));
+  const ours = `<ours-${project.slug}@${DOMAIN}>`;
+  await prisma.conversationMessage.updateMany({ where: { projectId: project.id, author: "TEAM" }, data: { deliveredMessageId: null, sentMessageId: ours } });
+  const delivered = JSON.stringify({ eventType: "Delivery", mail: { messageId: id(27), timestamp: new Date().toISOString(), commonHeaders: { messageId: ours } } });
+  expect(await post(ses.sns("Notification", delivered))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "DELIVERED" });
 });

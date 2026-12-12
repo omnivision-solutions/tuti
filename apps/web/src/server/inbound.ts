@@ -527,7 +527,7 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
 
 /**
  * Tells `to` the project's Inbox is off (readEmail decides who hears), from its support address, marked automatic so
- * auto-responders don't answer it. Counted in the project's email limits; not to an address that marked its email as spam.
+ * auto-responders don't answer it. Counted in the project's email limits; not to an address on its block list (it complained, or bounced for good).
  */
 async function answerInboxOff(projectId: string, subdomain: string, to: string, mail: Mail) {
   if (!emailConfigured() || (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: to } } }))) {

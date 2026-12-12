@@ -77,6 +77,13 @@ test("readers are added by email (lowercase, once each) and emailed a link to th
   expect([...sentTo(quiet), ...sentTo(early)]).toEqual([]);
 });
 
+test("an address on the project's block list (it complained, or bounced for good) is added, not emailed", async () => {
+  const [complained, bounced] = [address(), address()];
+  await prisma.emailBlock.createMany({ data: [{ projectId: project.id, email: complained }, { projectId: project.id, email: bounced, reason: "BOUNCE" }] });
+  expect(await call(addPortalReaders, as(), { emails: [complained, bounced] })).toEqual({ added: [complained, bounced], emailed: 0 });
+  expect([...sentTo(complained), ...sentTo(bounced)]).toEqual([]);
+});
+
 test("limits: an address each, up to 20 at once and 2,000 in all", async () => {
   await expect(call(addPortalReaders, as(), { emails: ["not an address"] })).rejects.toMatchObject({ status: 400 });
   await expect(call(addPortalReaders, as(), { emails: [] })).rejects.toMatchObject({ status: 400 });

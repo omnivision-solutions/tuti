@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { aiFor } from "@tuti/jobs";
+import { aiFor, emailBlocks } from "@tuti/jobs";
 import { aiEnabled, complete, log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -164,8 +164,13 @@ export async function escalateQuestion(
         : "This server doesn't send support email, so replies couldn't reach this address",
     );
   }
-  if ("userId" in who && !who.userId && (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: input.email } } }))) {
-    throw new OperationError(409, "replies_not_emailed", "This address marked an email from you as spam, so replies couldn't reach it");
+  const blocked = "userId" in who && !who.userId ? (await emailBlocks(projectId, [input.email])).get(input.email.toLowerCase()) : undefined;
+  if (blocked) {
+    throw new OperationError(
+      409,
+      "replies_not_emailed",
+      blocked === "bounce" ? "This address doesn't take email, so replies couldn't reach it" : "This address marked an email from you as spam, so replies couldn't reach it",
+    );
   }
   const question = await prisma.docsQuestion.findFirst({
     where: { id: input.questionId, projectId, askerId, createdAt: { gt: new Date(Date.now() - ESCALATE_WITHIN_MS) } },

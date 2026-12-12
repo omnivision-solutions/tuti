@@ -272,10 +272,21 @@ everything does.
 
 SES's events (sends, deliveries, bounces, complaints) go through SNS to `/api/email/events`, subscribed
 by `infra/ses-sending/deploy.sh` run again with `APP_URL` once the app lists `ses` with its settings (it confirms the subscription). The app
-checks SNS's signature and takes only `SES_EVENTS_TOPIC_ARN`'s messages, each once. A message's
-email shows as delivered, bounced (with the receiving server's reason) or marked as spam, and its
-state only moves forward, so a late delivery never hides a bounce. Someone who marks a project's
-email as spam gets no more email from it; replies still reach them in the widget.
+checks SNS's signature and takes only `SES_EVENTS_TOPIC_ARN`'s messages, each once, and reads each as one Tuti event
+(sent, delivered, bounced, complained, or dropped as the address is on SES's suppression list), the same whichever
+provider sends. A reply's email is found by its Message-ID, Tuti's or SES's, and shows as delivered, bounced (with the
+receiving server's reason) or marked as spam; its state only moves forward, so a late delivery never hides a bounce.
+
+An address that marks any of a project's emails as spam, or bounces for good, goes on the project's own block list
+(`email_block`, saying which: a bounce's row never turns back into a complaint's), and gets no more email from the
+project, whichever provider sends; replies still reach them in the widget. One way past it: an address that
+complained still gets a sign-in, password reset or confirm-your-address link it asks for, 3 a day at most per address
+and per visitor, so a complaint never shuts them out of a portal; a bounce holds those links too. A changelog
+confirmation link is no such link: the changelog never goes to a blocked address, so subscribing, or the subscription
+page's "Email me a link", sends it none (the usual answer). A send SES dropped
+because the address is on its suppression list isn't a new bounce: it isn't counted and adds no row, and a reply shows
+that SES won't send to the address. Lifting either is the operator's, by hand: the address's row in `email_block`,
+and its suppression at SES.
 
 On a server selling plans, every email a project sends (replies, "shipped", sign-in links, …) is
 tagged with the project (`X-SES-MESSAGE-TAGS`), and its events add up per project and day: sent,
