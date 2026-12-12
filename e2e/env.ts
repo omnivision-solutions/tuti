@@ -84,6 +84,12 @@ export const serverEnv = {
   SMTP_USERNAME: "",
   SMTP_PASSWORD: "",
   // Amazon SES: the global setup points it at the fake, never a real account.
+  PROJECT_EMAIL_PROVIDERS: "",
+  PROJECT_EMAIL_SENDER: "",
+  SES_SMTP_HOST: "",
+  SES_SMTP_PORT: "",
+  SES_SMTP_USERNAME: "",
+  SES_SMTP_PASSWORD: "",
   SES_REGION: "",
   SES_ACCESS_KEY_ID: "",
   SES_SECRET_ACCESS_KEY: "",

@@ -1,0 +1,68 @@
+import { deliveredMessageId, sesMessageId, type SmtpLogin } from "@tuti/email";
+import { projectEmailSender } from "@tuti/shared";
+import { ses } from "@tuti/shared/ses";
+
+import { sesTenantHeaders } from "./ses-tenant";
+
+/**
+ * What sends projects' email (docs/plan.md, Email providers): the provider `PROJECT_EMAIL_SENDER` names, or the
+ * server's own SMTP (`SMTP_*`) where none is listed. Each sends its own way behind this, and has teams' own domains
+ * or doesn't, so nothing else asks which provider a server uses. Tuti's own email never comes through here.
+ */
+export type EmailProvider = {
+  /**
+   * What one of a project's emails goes out with: the SMTP login (unset: Tuti's own) and the headers that put it
+   * under the project's tenant, set up before its first email. `domain` is SUPPORT_EMAIL_DOMAIN, `ownDomain` the
+   * team's own when the email is from it; `email` says a reply from the inbox (its events mark the reply's message).
+   */
+  sending(projectId: string, domain: string, ownDomain?: string | null, email?: "reply" | "other"): Promise<{ smtp?: SmtpLogin; headers: Record<string, string> }>;
+  /** The Message-ID an email was delivered with, from the SMTP server's answer to it: null where ours is kept. */
+  deliveredMessageId(response: string | null): string | null;
+  /** Teams' own domains at the provider, or null: it has none (plain SMTP). */
+  domains: {
+    /** Adds a domain for a project: its DKIM tokens, or null if the provider already has the domain (`get` says whose). */
+    add(domain: string, projectId: string): Promise<{ tokens: string[] } | null>;
+    /** A domain the provider has: whether it may send, its DKIM tokens and the project it was added for. */
+    get(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null } | null>;
+    /** Has the provider forget a domain added for a project (nothing if it doesn't have it). */
+    forget(projectId: string, domain: string): Promise<void>;
+    /** The DNS records a team adds for a domain with these tokens. */
+    records(domain: string, tokens: string[]): { type: "CNAME"; name: string; value: string }[];
+  } | null;
+};
+
+/** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
+const smtp: EmailProvider = {
+  sending: async () => ({ headers: {} }),
+  deliveredMessageId: (response) => deliveredMessageId(response),
+  domains: null,
+};
+
+/** Amazon SES: over its own SMTP login, each project under its tenant (packages/jobs/src/ses-tenant.ts). */
+function sesProvider(): EmailProvider {
+  const api = ses()!;
+  const env = process.env;
+  return {
+    sending: async (projectId, domain, ownDomain, email) => ({
+      smtp: { host: env.SES_SMTP_HOST!, port: Number(env.SES_SMTP_PORT || 587), username: env.SES_SMTP_USERNAME, password: env.SES_SMTP_PASSWORD },
+      headers: await sesTenantHeaders(api, projectId, domain, ownDomain, email),
+    }),
+    deliveredMessageId: (response) => sesMessageId(response, env.SES_REGION!),
+    domains: {
+      add: (domain, projectId) => api.addDomain(domain, projectId),
+      get: (domain) => api.identity(domain),
+      // Off the project's tenant first: SES won't delete an identity a tenant uses.
+      forget: async (projectId, domain) => {
+        await api.dissociate(api.tenant(projectId), api.identityArn(domain));
+        await api.removeDomain(domain);
+      },
+      // Easy DKIM's three CNAMEs.
+      records: (domain, tokens) => tokens.map((token) => ({ type: "CNAME", name: `${token}._domainkey.${domain}`, value: `${token}.dkim.amazonses.com` })),
+    },
+  };
+}
+
+/** The provider this server sends projects' email with. */
+export function emailProvider(): EmailProvider {
+  return projectEmailSender() === "ses" ? sesProvider() : smtp;
+}

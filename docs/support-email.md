@@ -139,9 +139,38 @@ uploads the Lambda's code and makes the rule set the active one: SES has one act
 region. Then add a wildcard MX record, `*.<domain> MX 10 inbound-smtp.<region>.amazonaws.com`. Replies
 go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`.
 
+#### Projects' email provider
+
+A server says which provider sends its projects' email (replies, "it shipped", portal sign-in links):
+
+- `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it. Today that is `ses`.
+- `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed.
+- Each listed provider has its keys and an SMTP login of its own, under its name: for Amazon SES the
+  `SES_*` settings in `apps/web/.env.example`, `SES_SMTP_HOST`, `SES_SMTP_USERNAME` and
+  `SES_SMTP_PASSWORD` among them. Projects' email goes over that login, never over `SMTP_*`.
+- `SMTP_*` and `EMAIL_FROM` stay Tuti's own (sign-up, invites, billing). They can be another account
+  or another provider altogether, where nothing a project sends reaches them. Set to the same account
+  as the provider's login, the two share its standing: a project's bounces and complaints count
+  against the mail people sign in with.
+
+With no provider listed, projects' email goes over `SMTP_*`, with no tenants, no email from teams' own
+domains, and no bounce and complaint events. The web app and the worker take the same values, and
+neither starts with a listed provider that isn't fully set, with a provider's settings while it isn't
+listed, with a sender that isn't listed, or with a provider and no `SMTP_HOST` (a server without it
+sends no email at all, a provider's included) or no `SUPPORT_EMAIL_DOMAIN` (projects then have no
+address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is dropped quietly.
+
+**Updating a server that has the `SES_*` settings already**: before the update, add
+`PROJECT_EMAIL_PROVIDERS=ses` and the three `SES_SMTP_*` settings (the values `SMTP_HOST`,
+`SMTP_USERNAME` and `SMTP_PASSWORD` have today, if projects' email went through SES's SMTP) to the web
+app and the worker. A release from before ignores them; this one doesn't start without them. Leave
+`SMTP_*` as it is until every web app and worker runs this release: the release before still sends
+projects' email over it, naming their SES tenants, so moving it to another account first would send
+that mail where the tenants don't exist. Afterwards it may point anywhere.
+
 #### Sending under a tenant per project
 
-With the `SES_*` settings (see `apps/web/.env.example`), each project's email goes out under an SES
+With Amazon SES as the provider, each project's email goes out under an SES
 tenant of its own (`<configuration set>-<project id>`), so SES pauses only a project whose mail
 draws bounces or complaints, and an address that complains about one project isn't suppressed for
 another (each tenant has its own suppression list). Before a project's first email, the app creates
@@ -153,7 +182,7 @@ may only manage tenants and identities.
 
 #### Sending from the team's own domain
 
-On a Pro plan, with the `SES_*` settings, a team can have replies come from its own address
+On a Pro plan, with Amazon SES as the provider, a team can have replies come from its own address
 (`support@acme.com`) instead of the project's support address: Settings → Inbox › Email takes the
 address, the app adds its domain to SES (Easy DKIM, tagged with the project) and shows the 3 CNAMEs
 SES gives. Once SES finds them ("Check", and a daily check), replies come from that address under
@@ -181,7 +210,7 @@ everything does.
 #### Bounces and complaints
 
 SES's events (sends, deliveries, bounces, complaints) go through SNS to `/api/email/events`, subscribed
-by `infra/ses-sending/deploy.sh` run again with `APP_URL` once the app has the `SES_*` settings (it confirms the subscription). The app
+by `infra/ses-sending/deploy.sh` run again with `APP_URL` once the app lists `ses` with its settings (it confirms the subscription). The app
 checks SNS's signature and takes only `SES_EVENTS_TOPIC_ARN`'s messages, each once. A message's
 email shows as delivered, bounced (with the receiving server's reason) or marked as spam, and its
 state only moves forward, so a late delivery never hides a bounce. Someone who marks a project's

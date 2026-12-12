@@ -15,6 +15,8 @@ export type CapturedEmail = {
   headers: Record<string, string>;
   /** Files attached to it. */
   attachments: { filename: string; contentType: string; content: Buffer }[];
+  /** The username its sender signed in with (any is let in), or null: sent without signing in. */
+  login: string | null;
 };
 
 export type SmtpFake = {
@@ -61,6 +63,9 @@ export async function startSmtpFake({
   const answers = new Map<string, string>();
   const server = new SMTPServer({
     authOptional: true,
+    // Any login is let in (and kept with the email): tests tell a provider's own SMTP login from the server's by it.
+    allowInsecureAuth: true,
+    onAuth: (auth, _session, callback) => callback(null, { user: auth.username }),
     disableReverseLookup: true,
     disabledCommands: ["STARTTLS"],
     onRcptTo(address, _session, callback) {
@@ -71,7 +76,7 @@ export async function startSmtpFake({
       }
       callback();
     },
-    async onData(stream, _session, callback) {
+    async onData(stream, session, callback) {
       try {
         const mail = await simpleParser(stream);
         const to = (Array.isArray(mail.to) ? mail.to : mail.to ? [mail.to] : []).flatMap((a) =>
@@ -86,6 +91,7 @@ export async function startSmtpFake({
           html: typeof mail.html === "string" ? mail.html : "",
           headers: Object.fromEntries(mail.headerLines.map((h) => [h.key, h.line.slice(h.line.indexOf(":") + 1).trim()])),
           attachments: mail.attachments.map((a) => ({ filename: a.filename ?? "", contentType: a.contentType, content: a.content })),
+          login: typeof session.user === "string" ? session.user : null,
         };
         const refused = to.find((address) => typeof refusing.get(address) === "number");
         if (refused) {

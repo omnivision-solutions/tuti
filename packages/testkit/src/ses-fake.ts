@@ -7,7 +7,10 @@ export type SesFakeIdentity = { tags: Record<string, string>; tokens: string[]; 
 
 export type SesFake = {
   url: string;
-  /** Env vars that point the app at this fake (all of SES's settings). */
+  /**
+   * Env vars that make this fake the server's provider for projects' email (all of SES's settings). Its SMTP is the
+   * test's own mail fake (SMTP_HOST and SMTP_PORT as they are when this is read), signed in to as SES_SMTP_USERNAME.
+   */
   env: Record<string, string>;
   /** Tenants by name: their suppression settings and the ARNs associated with them. */
   tenants: Map<string, SesFakeTenant>;
@@ -195,13 +198,20 @@ export async function startSesFake(): Promise<SesFake> {
   // `respond` is read from here as each call comes in (the server above answers only after this).
   const fake: SesFake = {
     url,
-    env: {
-      SES_API_URL: url,
-      SES_REGION: "us-east-1",
-      SES_ACCESS_KEY_ID: "fake-ses-key",
-      SES_SECRET_ACCESS_KEY: "fake-ses-secret",
-      SES_CONFIGURATION_SET: "tuti-test",
-      SES_EVENTS_TOPIC_ARN: topicArn,
+    get env() {
+      return {
+        PROJECT_EMAIL_PROVIDERS: "ses",
+        SES_API_URL: url,
+        SES_REGION: "us-east-1",
+        SES_ACCESS_KEY_ID: "fake-ses-key",
+        SES_SECRET_ACCESS_KEY: "fake-ses-secret",
+        SES_CONFIGURATION_SET: "tuti-test",
+        SES_EVENTS_TOPIC_ARN: topicArn,
+        SES_SMTP_HOST: process.env.SMTP_HOST ?? "",
+        SES_SMTP_PORT: process.env.SMTP_PORT ?? "",
+        SES_SMTP_USERNAME: "fake-ses-smtp",
+        SES_SMTP_PASSWORD: "fake-ses-smtp-password",
+      };
     },
     tenants,
     identities,

@@ -7,11 +7,13 @@ import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { mailSubdomain } from "./inbound";
+import { mailSubdomain, supportAddress } from "./inbound";
 import { createPost } from "./operations/create";
+import { createInvitation } from "./operations/invitations";
 import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
 import { emailPasswordReset } from "@/test/password-resets";
@@ -20,7 +22,8 @@ import { emailSignInLink } from "@/test/sign-in-links";
 /**
  * What a project sends its users comes from the project (docs/plan.md, Support inbox, item 13):
  * sign-in links, password resets, "<name> gave you access" and "shipped", from its updates@ address
- * under its SES tenant, Reply-To its support address while its inbox is on.
+ * under its SES tenant, Reply-To its support address while its inbox is on. They go over the provider's own SMTP login
+ * (docs/plan.md, Email providers, EP1), which Tuti's own email never uses.
  */
 
 const DOMAIN = "tuti.email";
@@ -85,7 +88,7 @@ async function sendAll(owner: TestUser, project: Awaited<ReturnType<typeof creat
 
 // Inbox off and on are two tests: as one, the file's first test also paid for its cold start (the first sign-up's password
 // hashing, the first email) and ran past its time on a loaded runner.
-test("from the project's updates@ address under its tenant", async () => {
+test("from the project's updates@ address under its tenant, over the provider's own SMTP login; Tuti's own email over the server's", async () => {
   const { owner, project, team } = await setup();
   const subdomain = await mailSubdomain(project.id);
   const from = `"${project.name}" <updates@${subdomain}.${DOMAIN}>`;
@@ -95,7 +98,15 @@ test("from the project's updates@ address under its tenant", async () => {
     expect(email).toMatchObject({ from });
     expect(email!.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
     expect(email!.headers["x-ses-message-tags"]).toBe(`project=${project.id}`);
+    expect(email!.login).toBe(ses.env.SES_SMTP_USERNAME);
   }
+  // An invite to the team is Tuti's own email: over SMTP_*, under no tenant, whatever provider is listed.
+  const invited = newAddress();
+  actAs(owner);
+  await call(createInvitation, team, { email: invited, role: "MEMBER" });
+  const invite = await mailbox.latestTo(invited);
+  expect(invite).toMatchObject({ from: '"Tuti Test" <test@example.com>', login: null });
+  expect(invite.headers["x-ses-tenant"]).toBeUndefined();
   // Inbox off: as before (the reader's goes back to who added them; the rest have none).
   expect(before.reader!.replyTo).toContain(owner.email);
   expect(before.signIn!.replyTo).toBeFalsy();
@@ -130,6 +141,29 @@ test("from updates@ the team's own domain once SES has it verified", async () =>
     expect(email).toMatchObject({ from: `"${project.name}" <updates@${domain}>` });
   }
   expect(ses.tenants.get(`tuti-test-${project.id}`)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
+});
+
+test("the answer to mail for an Inbox that's off goes the same way: the provider's login, the project's tenant", async () => {
+  vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+  const { project } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const address = supportAddress(await mailSubdomain(project.id), DOMAIN);
+  const kim = newAddress();
+  expect(await postEmail(rawEmail({ from: kim, to: address, subject: "Refund" }), { recipient: address })).toMatchObject({ body: { outcome: "inbox_off" } });
+  const answer = await mailbox.latestTo(kim);
+  expect(answer.login).toBe(ses.env.SES_SMTP_USERNAME);
+  expect(answer.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
+});
+
+test("with no provider listed, a project's email goes over the server's own SMTP, under no tenant", async () => {
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
+  const { owner, project, team } = await setup();
+  const subdomain = await mailSubdomain(project.id);
+  for (const email of Object.values(await sendAll(owner, project, team))) {
+    expect(email).toMatchObject({ from: `"${project.name}" <updates@${subdomain}.${DOMAIN}>`, login: null });
+    expect(email!.headers["x-ses-tenant"]).toBeUndefined();
+  }
+  expect(ses.tenants.has(`tuti-test-${project.id}`)).toBe(false);
 });
 
 test("without SUPPORT_EMAIL_DOMAIN, all of it comes from EMAIL_FROM as before", async () => {

@@ -115,8 +115,16 @@ test("the subscription is confirmed for this server's topic only; without SES, t
   expect(await post(ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(200);
   expect(ses.confirmations).toBe(1);
 
-  vi.stubEnv("SES_REGION", "");
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect(await post(ses.sns("Notification", event("Delivery", id(4))))).toBe(404);
+});
+
+test("with Amazon SES in another region, an event finds its email by that region's Message-ID", async () => {
+  vi.stubEnv("SES_REGION", "eu-west-1");
+  const { project, status } = await emailed(id(20));
+  await prisma.conversationMessage.updateMany({ where: { projectId: project.id, author: "TEAM" }, data: { deliveredMessageId: `<${id(20)}@eu-west-1.amazonses.com>` } });
+  expect(await post(ses.sns("Notification", event("Delivery", id(20))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "DELIVERED" });
 });
 
 test("an email with several replies: all of them are marked, not the previous email's", async () => {

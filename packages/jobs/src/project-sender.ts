@@ -1,17 +1,17 @@
 import { prisma } from "@tuti/db";
+import type { SmtpLogin } from "@tuti/email";
 import { planIncludes, plansEnabled } from "@tuti/shared";
-import { ses } from "@tuti/shared/ses";
 
+import { emailProvider } from "./email-provider";
 import { mailSubdomain } from "./mail-subdomain";
-import { sesTenantHeaders } from "./ses-tenant";
 
-export type ProjectSender = { from?: string; replyTo?: string; headers?: Record<string, string> };
+export type ProjectSender = { from?: string; replyTo?: string; headers?: Record<string, string>; smtp?: SmtpLogin };
 
 /**
  * Who a project's own emails to its users come from (docs/plan.md, Support inbox, item 13): "shipped",
  * portal sign-in links and password resets, "<name> gave you access". From `"<Project>"
- * <updates@<subdomain>.<SUPPORT_EMAIL_DOMAIN>>` (or `updates@` the team's own domain once SES has it
- * verified, on a plan with it), under the project's SES tenant, Reply-To the project's support address
+ * <updates@<subdomain>.<SUPPORT_EMAIL_DOMAIN>>` (or `updates@` the team's own domain once the provider has it
+ * verified, on a plan with it), over the provider's SMTP login and under the project's tenant there (`emailProvider`), Reply-To the project's support address
  * when its inbox is on and the Inbox product isn't off (so answers land there), else `replyTo` as before. Without SUPPORT_EMAIL_DOMAIN,
  * nothing changes: EMAIL_FROM and `replyTo`. Spread into sendEmail.
  */
@@ -27,11 +27,12 @@ export async function projectSender(projectId: string, replyTo?: string): Promis
     }),
     mailSubdomain(projectId),
   ]);
-  const own = project.emailDomain?.verifiedAt && ses() && planIncludes(project.plan, "emailDomain") ? project.emailDomain.domain : null;
+  const provider = emailProvider();
+  const own = project.emailDomain?.verifiedAt && provider.domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain.domain : null;
   return {
     from: `"${project.name.replace(/["\\\r\n]/g, "")}" <updates@${own ?? `${subdomain}.${domain}`}>`,
     replyTo: project.supportInbox && !project.productsOff.includes("INBOX") ? `support@${subdomain}.${domain}` : replyTo,
-    headers: (await sesTenantHeaders(projectId, domain, own)) ?? {},
+    ...(await provider.sending(projectId, domain, own)),
   };
 }
 

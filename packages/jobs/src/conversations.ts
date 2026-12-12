@@ -4,14 +4,13 @@ import { noticeText, translationsPendingBefore } from "./conversation-translatio
 import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
-import { conversationEmail, conversationReplyEmail, deliveredMessageId, emailConfigured, sendEmail } from "@tuti/email";
+import { conversationEmail, conversationReplyEmail, emailConfigured, sendEmail } from "@tuti/email";
 import { type JobInput, planIncludes, plansEnabled } from "@tuti/shared";
-import { ses } from "@tuti/shared/ses";
 import { mediaStorage } from "@tuti/shared/storage";
 
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { cappedProjects, claimProjectEmail, monthCappedProjects, releaseProjectEmail, tellEmailLimit } from "./email-limits";
-import { sesTenantHeaders } from "./ses-tenant";
+import { emailProvider } from "./email-provider";
 import { emailBrand } from "./email-brand";
 
 /** Tuti's loop header (apps/web lib/email-noise.ts): mail that comes back with it is known as ours. */
@@ -407,9 +406,10 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
   // Who wrote it: a teammate, or the AI by the name the team gave it (Settings → Tuti AI → Answers, W14).
   const nameOf = (m: (typeof messages)[number]) => m.authorUser?.name ?? (m.author === "AI" ? conversation.project.aiName : null);
   const teammate = nameOf(messages.at(-1)!);
-  // From the team's own domain once SES has it verified (on a plan with it), else the project's support address.
+  // From the team's own domain once the provider has it verified (on a plan with it), else the project's support address.
   const own = conversation.project.emailDomain;
-  const teamDomain = own?.verifiedAt && ses() && planIncludes(conversation.project.plan, "emailDomain") ? own : null;
+  const provider = emailProvider();
+  const teamDomain = own?.verifiedAt && provider.domains && planIncludes(conversation.project.plan, "emailDomain") ? own : null;
   const from = `"${(teammate ? `${teammate} at ${conversation.project.name}` : conversation.project.name).replace(/["\\\r\n]/g, "")}" <${teamDomain?.address ?? address()}>`;
   const messageId = `<${randomUUID()}@${subdomain}.${domain}>`;
   const references = thread
@@ -425,10 +425,11 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
       throw new Error("Its attachments can't be read: this server has no file storage");
     }
     const attachments = await Promise.all(files.map(async (f) => ({ filename: f.filename, contentType: f.contentType, content: await storage!.get(f.key) })));
-    const [tenant, brand] = await Promise.all([sesTenantHeaders(conversation.projectId, domain, teamDomain?.domain, "reply"), emailBrand(conversation.projectId)]);
+    const [sending, brand] = await Promise.all([provider.sending(conversation.projectId, domain, teamDomain?.domain, "reply"), emailBrand(conversation.projectId)]);
     response = await sendEmail({
       to,
       from,
+      smtp: sending.smtp,
       replyTo: address(conversation.replyToken),
       messageId,
       attachments,
@@ -436,7 +437,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         [LOOP_HEADER]: subdomain,
         // Automated replies alone (a teammate's in the same email isn't automatic): auto-responders don't answer it (RFC 3834).
         ...(messages.every((m) => m.author === "AI") && { "Auto-Submitted": "auto-replied" }),
-        ...tenant,
+        ...sending.headers,
         ...(references.length > 0 && { "In-Reply-To": references.at(-1)!, References: references.join(" ") }),
       },
       ...conversationReplyEmail({
@@ -461,7 +462,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
     // One Message-ID per email: the last message carries it, for replies that name it.
     prisma.conversationMessage.update({
       where: { id: ids.at(-1)! },
-      data: { sentMessageId: messageId, deliveredMessageId: deliveredMessageId(response) },
+      data: { sentMessageId: messageId, deliveredMessageId: provider.deliveredMessageId(response) },
     }),
   ]);
   await notify();

@@ -132,7 +132,7 @@ test("on a server selling plans, it needs Pro; without SES it isn't offered", as
   await expect(call(setEmailDomain, team, { address: "support@pro-only.example.com" })).rejects.toMatchObject({ status: 402 });
 
   vi.stubEnv("BILLING_CONFIG", "");
-  vi.stubEnv("SES_REGION", "");
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect((await call(getSupportSettings, team, {})).email!.ownDomain).toBeNull();
   await expect(call(setEmailDomain, team, { address: "support@no-ses.example.com" })).rejects.toMatchObject({ status: 409 });
 });
@@ -224,7 +224,8 @@ test("Send a test email: from the verified address, to the admin who asked, unde
   await call(checkEmailDomainOperation, team, {});
   expect(await sendEmailDomainTest(project.slug)).toEqual({});
   const email = mailbox.emails.filter((e) => e.to.includes(owner.email)).at(-1)!;
-  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}` });
+  // Over the provider's own SMTP login, as replies go.
+  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}`, login: ses.env.SES_SMTP_USERNAME });
   expect(email.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
 });
 
