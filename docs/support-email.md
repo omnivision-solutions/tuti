@@ -95,8 +95,9 @@ characters mail allows. A few names are never given to a project, since the doma
 `info`, `sales`, `noc`, `mailer-daemon`, `noreply` and `no-reply` (role and system addresses, and those a
 certificate authority may email to prove who controls the domain), and `dkim` and
 `rp`, which the server's DKIM and return-path records will sit under. `<name>@<domain>` takes no mail for any of them (answered as an address nobody has), and a
-project given one of them before they were reserved receives only at `support@<name>.<domain>`: rename
-its mail name by hand to give it the new form (its old address then ends).
+project given one of them before they were reserved receives only at `support@<name>.<domain>`. To give it
+the new form, in one transaction set that row's project to none (the name stays reserved, and the old
+address ends) and add a row with a new name for the project.
 
 ### Your own server
 
@@ -154,12 +155,13 @@ inbound-smtp.<region>.amazonaws.com` and `*.<domain> MX 10 inbound-smtp.<region>
 go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`, and from `*@<domain>`
 (the address projects will send from next).
 
-**Updating a server that receives for `*.<domain>` only**: add the MX record for `<domain>` itself (the
-wildcard doesn't cover the domain), redeploy `infra/ses-inbound` (or add
-`<domain>` to the receipt rule's recipients by hand), and give the SMTP user's policy `*@<domain>` beside
-`*@*.<domain>`. Until then mail to `<name>@<domain>` doesn't arrive, and nothing yet sends from it. Before
-the server publishes the DKIM and return-path records, rename by hand any project whose mail name is
-`dkim` or `rp` (the reserved rows don't move a project that held one already).
+**Updating a server that receives for `*.<domain>` only**, in this order, since the release before
+refuses `<name>@<domain>` for good and the Lambda before drops it: once every web app runs this release,
+redeploy `infra/ses-inbound` (its Lambda and its receipt rule, which gains `<domain>`), then add the MX
+record for `<domain>` itself (the wildcard doesn't cover the domain), and give the SMTP user's policy
+`*@<domain>` beside `*@*.<domain>`. Until then mail to `<name>@<domain>` doesn't arrive, and nothing yet
+sends from it. Before the server publishes the DKIM and return-path records, give any project whose mail
+name is `dkim` or `rp` a new one, as above (the reserved rows don't move a project that held one already).
 
 #### Projects' email provider
 
