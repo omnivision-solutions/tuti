@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, inboxOffEmail, sendEmail } from "@tuti/email";
-import { claimProjectEmail, emailBrand, emailProvider, lockProject, releaseProjectEmail } from "@tuti/jobs";
+import { claimProjectEmail, emailBrand, emailProvider, lockProject, releaseProjectEmail, RESERVED_MAIL_NAMES } from "@tuti/jobs";
 import { log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
@@ -19,9 +19,10 @@ import { senderCounts, spamVerdict } from "./spam";
 /**
  * Receiving email in the support inbox (docs/plan.md, Support inbox, "Receiving email"): each project
  * has an address on the support domain, `support@<subdomain>.<SUPPORT_EMAIL_DOMAIN>`, its team
- * forwards its own support address to; whatever receives mail for the domain posts each message to
- * /api/inbound/email, and it's read here: stored first, then added to a conversation (or ignored, with
- * the reason), in one transaction, so a redelivery or a retry adds it once.
+ * forwards its own support address to, and `<subdomain>@<SUPPORT_EMAIL_DOMAIN>` takes its mail too (Email
+ * providers, EP6); whatever receives mail for the domain posts each message to /api/inbound/email,
+ * and it's read here: stored first, then added to a conversation (or ignored, with the reason), in
+ * one transaction, so a redelivery or a retry adds it once.
  */
 
 export const MAX_RECEIVED_BYTES = 25 * 1024 * 1024;
@@ -42,15 +43,26 @@ export function supportDomain(): string | null {
 export const supportAddress = (subdomain: string, domain: string, token?: string) =>
   `support${token ? `+${token}` : ""}@${subdomain}.${domain}`;
 
-/** The project and reply token an address on the support domain is for. */
+/**
+ * The project and reply token an address on the support domain is for: `<anything>[+<token>]@<subdomain>.<domain>`,
+ * or `<name>[+<token>]@<domain>` (docs/plan.md, Email providers, EP6), never for a reserved name.
+ */
 function recipientOf(address: string, domain: string) {
   const at = address.lastIndexOf("@");
   const host = address.slice(at + 1).toLowerCase();
-  if (at < 1 || !host.endsWith(`.${domain}`)) {
+  if (at < 1) {
+    return null;
+  }
+  const local = address.slice(0, at).toLowerCase();
+  const token = /\+([a-f0-9]{32})$/.exec(local)?.[1] ?? null;
+  if (host === domain) {
+    const subdomain = local.split("+")[0]!;
+    return subdomain && !RESERVED_MAIL_NAMES.includes(subdomain) ? { subdomain, token } : null;
+  }
+  if (!host.endsWith(`.${domain}`)) {
     return null;
   }
   const subdomain = host.slice(0, -domain.length - 1);
-  const token = /\+([a-f0-9]{32})$/i.exec(address.slice(0, at))?.[1]?.toLowerCase() ?? null;
   return subdomain.includes(".") ? null : { subdomain, token };
 }
 
@@ -58,11 +70,11 @@ export { mailSubdomain } from "@tuti/jobs";
 
 /**
  * Whether the support email works: an email to the support address went into the Inbox (not one ignored or refused, nor a
- * reply to a conversation's address, support+<token>@). Imported conversations come with no email received. Its
+ * reply to a conversation's address, support+<token>@ or <name>+<token>@). Imported conversations come with no email received. Its
  * conversation may be gone since (past the plan's history): still true. Home's and Inbox › General's setup step.
  */
 export async function supportEmailReceived(projectId: string): Promise<boolean> {
-  const [{ found }] = await prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient NOT LIKE 'support+%' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`;
+  const [{ found }] = await prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient !~ '[+][0-9a-f]{32}@' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`;
   return found;
 }
 
@@ -431,7 +443,7 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
             sender,
             dmarc: "pass",
             status: "ADDED",
-            recipient: { startsWith: `support+${found.replyToken}@` },
+            recipient: { contains: `+${found.replyToken}@` },
             conversationId: { not: found.id },
           },
           orderBy: { createdAt: "desc" },

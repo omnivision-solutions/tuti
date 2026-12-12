@@ -70,7 +70,7 @@ export { lockConflict, withLockRetries } from "./lock-retries";
 export { signWebhook } from "./webhooks";
 export { type EmailEvent, emailProvider } from "./email-provider";
 export { BOUNCED_ADDRESS, type EmailBlocked, emailBlocks } from "./email-blocks";
-export { mailSubdomain } from "./mail-subdomain";
+export { mailSubdomain, RESERVED_MAIL_NAMES } from "./mail-subdomain";
 export { projectEmailWaits, projectSender } from "./project-sender";
 export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, type Reach, readerEmailLanguage, EMAILED_AS_SQL, emailedAs, seenAs } from "./post-audience";
 export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";

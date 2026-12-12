@@ -175,11 +175,14 @@ test("mail from a server its domain doesn't allow fails SPF and DMARC, and the a
   expect(posts[0]!.headers["tuti-auth"]).toBe("spf=fail dkim=none dmarc=fail");
 });
 
-test("only the support domain's subdomain addresses are taken: the server relays nothing", async () => {
+test("only the support domain's addresses are taken, on it and its subdomains: the server relays nothing", async () => {
   const { posts, send } = await receiver();
   await expect(send("sam@example.org", ["someone@example.com"])).rejects.toMatchObject({ responseCode: 550 });
   await expect(send("sam@example.org", ["x@support.test.evil.com"])).rejects.toMatchObject({ responseCode: 550 });
+  await expect(send("sam@example.org", ["x@evilsupport.test"])).rejects.toMatchObject({ responseCode: 550 });
   expect(posts).toEqual([]);
+  await send("sam@example.org", ["Acme+tag@Support.test"]);
+  expect(posts.map((post) => post.headers["tuti-recipient"])).toEqual(["acme+tag@support.test"]);
 });
 
 test("what the app answers is what the sender hears: no project there, too large, or try again later", async () => {
