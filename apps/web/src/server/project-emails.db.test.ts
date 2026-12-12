@@ -131,6 +131,18 @@ test("Reply-To the project's support address once its inbox is on, not while the
   expect(Object.values(off).filter((email) => email!.replyTo?.includes("support@"))).toEqual([]);
 });
 
+test("with projects' addresses on the host, from and Reply-To <name>@ it", async () => {
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  const { owner, project, team } = await setup();
+  const subdomain = await mailSubdomain(project.id);
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const sent = await sendAll(owner, project, team);
+  for (const email of Object.values(sent)) {
+    expect(email).toMatchObject({ from: `"${project.name}" <${subdomain}@${DOMAIN}>` });
+    expect(email!.replyTo).toContain(`${subdomain}@${DOMAIN}`);
+  }
+});
+
 test("from updates@ the team's own domain once SES has it verified", async () => {
   const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;

@@ -109,6 +109,10 @@ test("“Contact us” is where the project answers messages: Messages in the wi
   // The project's support address (Settings → Inbox › Email).
   await prisma.mailSubdomain.create({ data: { projectId: project.id, subdomain: "acme" } });
   expect(await supportContact(project.slug)).toEqual({ messages: false, email: "support@acme.mail.tuti.example" });
+  // On the host itself, once the server sends from it (Email providers, EP7).
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "true");
+  expect(await supportContact(project.slug)).toEqual({ messages: false, email: "acme@mail.tuti.example" });
+  vi.stubEnv("PROJECT_EMAIL_ON_HOST", "");
   // The team's own address, once an email forwarded from it has come through.
   await prisma.emailDomain.create({ data: { projectId: project.id, domain: "acme.example", address: "help@acme.example", dkimTokens: [] } });
   expect(await supportContact(project.slug)).toEqual({ messages: false, email: "support@acme.mail.tuti.example" });

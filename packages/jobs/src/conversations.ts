@@ -12,6 +12,7 @@ import { enqueue, type JobLogger, type JobResult } from "./index";
 import { cappedProjects, claimProjectEmail, monthCappedProjects, releaseProjectEmail, tellEmailLimit } from "./email-limits";
 import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { emailProvider } from "./email-provider";
+import { oldFormRefused, projectAddress } from "./mail-subdomain";
 import { emailBrand } from "./email-brand";
 
 /** Tuti's loop header (apps/web lib/email-noise.ts): mail that comes back with it is known as ours. */
@@ -299,6 +300,10 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
   return { emails: sent };
 }
 
+/** The team's own domain a project's email goes from: once the provider has it verified, on a plan with it. */
+const sendingDomain = <Domain extends { verifiedAt: Date | null }>(project: { plan: Parameters<typeof planIncludes>[0]; emailDomain: Domain | null }) =>
+  project.emailDomain?.verifiedAt && emailProvider().domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain : null;
+
 /** Where the team's replies to a conversation are emailed (`to`, from the project's support address `subdomain`), or why they aren't. */
 export type ReplyRecipient = { to: string; subdomain: string } | { error: string };
 
@@ -307,9 +312,11 @@ export type ReplyRecipient = { to: string; subdomain: string } | { error: string
  * sends them there and the widget tells them so ("we'll email you at …"). Their address (someone from the project's app
  * has a placeholder account address: theirs is what the app gave), while the server sends support email, the
  * conversation isn't spam or sample content, the project has a support address and they haven't marked an email from
- * it as spam. When the project's email is paused or over its daily cap, replies wait rather than fail, so those aren't here.
+ * it as spam, and its address can be sent from (Email providers, EP7: a project left on the old form, with a sender that
+ * can't send it, is refused; logged when `sending`). When the project's email is paused or over its daily cap, replies
+ * wait rather than fail, so those aren't here.
  */
-export async function replyRecipient(conversationId: string): Promise<ReplyRecipient> {
+export async function replyRecipient(conversationId: string, { sending = false } = {}): Promise<ReplyRecipient> {
   if (!process.env.SUPPORT_EMAIL_DOMAIN?.trim() || !emailConfigured()) {
     return { error: "This server doesn't send support email" };
   }
@@ -321,7 +328,7 @@ export async function replyRecipient(conversationId: string): Promise<ReplyRecip
       sample: true,
       email: true,
       user: { select: { email: true, deletedAt: true, ssoIdentity: { select: { email: true } } } },
-      project: { select: { mailSubdomain: { select: { subdomain: true } } } },
+      project: { select: { plan: true, emailDomain: { select: { verifiedAt: true } }, mailSubdomain: { select: { subdomain: true } } } },
     },
   });
   if (conversation.spam || conversation.sample) {
@@ -339,7 +346,8 @@ export async function replyRecipient(conversationId: string): Promise<ReplyRecip
   if (blocked) {
     return { error: blocked === "bounce" ? BOUNCED_ADDRESS : "They marked an email from you as spam, so replies aren't emailed to them any more" };
   }
-  return { to, subdomain };
+  const refused = !sendingDomain(conversation.project) && oldFormRefused(conversation.projectId, subdomain, { quiet: !sending });
+  return refused ? { error: refused } : { to, subdomain };
 }
 
 async function sendReplies(conversationId: string, domain: string, now: Date, log: JobLogger): Promise<boolean> {
@@ -397,23 +405,23 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
   const settle = (data: { emailStatus?: "SENT" | "FAILED"; emailError?: string | null; emailAttempts?: { increment: number }; emailSentAt?: Date }) =>
     prisma.conversationMessage.updateMany({ where: { id: { in: ids }, emailClaimedAt: claimedAt }, data: { ...data, emailClaimedAt: null } });
 
-  const recipient = await replyRecipient(conversationId);
+  const recipient = await replyRecipient(conversationId, { sending: true });
   if ("error" in recipient) {
     await settle({ emailStatus: "FAILED", emailError: recipient.error });
     await notify();
     return false;
   }
   const { to, subdomain } = recipient;
-  const address = (token?: string) => `support${token ? `+${token}` : ""}@${subdomain}.${domain}`;
+  // `<name>@<domain>` where the project's address is on the host (docs/plan.md, Email providers, EP7), else `support@<name>.<domain>`.
+  const address = (token?: string) => projectAddress(subdomain, domain, token);
   // Who wrote it: a teammate, or the AI by the name the team gave it (Settings → Tuti AI → Answers, W14).
   const nameOf = (m: (typeof messages)[number]) => m.authorUser?.name ?? (m.author === "AI" ? conversation.project.aiName : null);
   const teammate = nameOf(messages.at(-1)!);
   // From the team's own domain once the provider has it verified (on a plan with it), else the project's support address.
-  const own = conversation.project.emailDomain;
   const provider = emailProvider();
-  const teamDomain = own?.verifiedAt && provider.domains && planIncludes(conversation.project.plan, "emailDomain") ? own : null;
+  const teamDomain = sendingDomain(conversation.project);
   const from = `"${(teammate ? `${teammate} at ${conversation.project.name}` : conversation.project.name).replace(/["\\\r\n]/g, "")}" <${teamDomain?.address ?? address()}>`;
-  const messageId = `<${randomUUID()}@${subdomain}.${domain}>`;
+  const messageId = `<${randomUUID()}@${address().split("@")[1]}>`;
   const references = thread
     .map((m) => m.deliveredMessageId ?? m.sentMessageId ?? m.emailMessageId)
     .filter((id): id is string => !!id)
