@@ -378,6 +378,13 @@ describe("subscribing", () => {
     const sent = emailsTo(ada.email).length;
     expect((await emailsOn(adaToken)).status).toBe(403);
     expect(emailsTo(ada.email)).toHaveLength(sent);
+    // Opted out and on the project's block list (it marked an email as spam): the usual answer, nothing sent, and none
+    // of its few links a day spent, as the changelog never goes to it.
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
+    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}&sent=1`);
+    expect(emailsTo(ada.email)).toHaveLength(sent);
+    expect(await prisma.signInLink.count({ where: { projectId: project.id, sent: true, blocked: true } })).toBe(0);
   });
 
   test("a bad address, or another project's token, are refused", async () => {
