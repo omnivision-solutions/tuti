@@ -131,7 +131,10 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
     error: verified
       ? null
       : !identity || identity.projectId !== projectId
-        ? "Amazon SES doesn't have this domain for you any more: remove it and add it again"
+        ? projectEmailDkimKey()
+          ? "Amazon SES doesn't have this domain for you any more: remove it and add it again"
+          : // Removed, it couldn't be added back on this server (a new domain needs the server's key).
+            "Amazon SES doesn't have this domain for you any more, and this server can't add domains until its operator sets its DKIM key"
         : domain.verifiedAt || domain.error
           ? "Amazon SES no longer finds its DKIM records: check them with your DNS provider"
           : null,

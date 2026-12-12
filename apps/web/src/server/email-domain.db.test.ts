@@ -416,7 +416,10 @@ test("a server without its DKIM key refuses new domains, and keeps sending from 
   expect((await reply("Still")).from).toContain(`<support@${domain}>`);
   // Its address can still change: no new domain, so no key needed.
   await call(setEmailDomain, team, { address: `help@${domain}` });
-  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ address: `help@${domain}` });
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ address: `help@${domain}` });  // SES loses it: it isn't told to remove it and add it again, which this server couldn't.
+  ses.identities.delete(domain);
+  await call(checkEmailDomainOperation, team, {});
+  expect((await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).error).toContain("until its operator sets its DKIM key");
 });
 
 test("a record another project's removed domain left behind, at its token, isn't this one's: SES never gets the domain", async () => {
