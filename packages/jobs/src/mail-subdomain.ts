@@ -68,11 +68,11 @@ export function projectAddress(name: string, domain: string, token?: string): st
 
 /**
  * Why a project's email can't go from its address, or null: one left on the old form can't be sent with a sender that
- * can't send from subdomains of the host (`subdomains`), so it's refused, never sent unsigned, until its name is renamed
+ * can't send from subdomains of the host, so it's refused, never sent unsigned, until its name is renamed
  * by hand. Logged for the operator, unless `quiet` (a page asking whether replies will be emailed, not a send).
  */
-export function oldFormRefused(projectId: string, name: string, { subdomains = senderSendsFromSubdomains(), quiet = false } = {}): string | null {
-  if (subdomains || onHost(name)) {
+export function oldFormRefused(projectId: string, name: string, { quiet = false } = {}): string | null {
+  if (senderSendsFromSubdomains() || onHost(name)) {
     return null;
   }
   if (!quiet) {

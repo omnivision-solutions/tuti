@@ -43,6 +43,8 @@ test("with jobs inline, the exports the server was building when it stopped are 
 
 test("each start names in the log the projects whose mail names keep the old address (Email providers, EP7), and still starts", async () => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("JOBS_DRIVER", "inline");
+  vi.stubEnv("AUTOPILOT_TIMER", "");
   logOldFormProjects.mockClear();
   logOldFormProjects.mockRejectedValueOnce(new Error("database down"));
   await expect(register()).resolves.toBeUndefined();
