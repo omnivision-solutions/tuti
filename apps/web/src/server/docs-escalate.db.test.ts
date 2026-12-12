@@ -304,6 +304,12 @@ describe("asking a person", () => {
       status: 409,
       message: "This address marked an email from you as spam, so replies couldn't reach it",
     });
+    // Nor to one that bounced for good, which says so rather than that it complained.
+    await prisma.emailBlock.update({ where: { projectId_email: { projectId: project.id, email: visitor } }, data: { reason: "BOUNCE" } });
+    await expect(call(escalateOperation, key("key-1"), { questionId: question.id, email: visitor })).rejects.toMatchObject({
+      status: 409,
+      message: "This address doesn't take email, so replies couldn't reach it",
+    });
     await prisma.emailBlock.delete({ where: { projectId_email: { projectId: project.id, email: visitor } } });
     await expect(call(escalateOperation, key("key-2"), { questionId: question.id, email: visitor })).rejects.toMatchObject({ status: 404 });
     model.reply("They want to pay in crypto.");

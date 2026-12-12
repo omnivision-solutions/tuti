@@ -18,6 +18,8 @@ export const SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR = 5;
 export const SIGN_IN_LINKS_PER_CLIENT_PER_HOUR = 10;
 // ponytail: fixed for every portal; a per-project setting if a big portal ever needs more.
 export const SIGN_IN_LINKS_PER_PORTAL_PER_HOUR = 200;
+// A day's links to an address on a project's block list that complained (docs/plan.md EP2): per address, and per visitor to such addresses on its portal.
+export const BLOCKED_ADDRESS_LINKS_PER_DAY = 3;
 
 /**
  * What `emailSignInLink` hands the plugin, for the email. `prefix`: the language address it was asked at ("/de", or ""

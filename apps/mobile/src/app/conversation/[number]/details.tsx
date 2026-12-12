@@ -243,7 +243,11 @@ export default function Details() {
         )}
         {person && (
           <View style={styles.notes}>
-            {person.blocked && <Note colors={colors}>Marked your email as spam, so replies aren&apos;t emailed to them any more.</Note>}
+            {person.blocked && (
+              <Note colors={colors}>
+                {person.bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
+              </Note>
+            )}
             {!person.account && <Note colors={colors}>Known only by this address.</Note>}
             {person.maybe && (
               <Note colors={colors}>

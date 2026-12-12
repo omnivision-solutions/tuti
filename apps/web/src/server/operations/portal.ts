@@ -1,6 +1,6 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, portalReaderEmail, sendEmail } from "@tuti/email";
-import { emailBrand, lockProject, projectSender, readerEmailLanguage } from "@tuti/jobs";
+import { emailBlocks, emailBrand, lockProject, projectSender, readerEmailLanguage } from "@tuti/jobs";
 import { log, planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
@@ -231,8 +231,9 @@ export const addPortalReaders = defineOperation({
       }
       const addedById = actingUserId(actor);
       await tx.portalReader.createMany({ data: fresh.map((email) => ({ projectId, email, addedById })) });
-      // A domain has nobody to email.
-      return { added: fresh, toEmail: notify ? await claimReaderEmails(tx, projectId, fresh.filter((entry) => !isDomain(entry))) : [] };
+      // A domain has nobody to email, nor has an address on the project's block list (it complained, or bounced for good).
+      const blocked = notify ? await emailBlocks(projectId, fresh, tx) : new Map();
+      return { added: fresh, toEmail: notify ? await claimReaderEmails(tx, projectId, fresh.filter((entry) => !isDomain(entry) && !blocked.has(entry.toLowerCase()))) : [] };
     });
 
     let emailed = 0;

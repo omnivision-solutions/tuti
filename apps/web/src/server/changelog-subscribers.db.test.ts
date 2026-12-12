@@ -378,6 +378,13 @@ describe("subscribing", () => {
     const sent = emailsTo(ada.email).length;
     expect((await emailsOn(adaToken)).status).toBe(403);
     expect(emailsTo(ada.email)).toHaveLength(sent);
+    // Opted out and on the project's block list (it marked an email as spam): the usual answer, nothing sent, and none
+    // of its few links a day spent, as the changelog never goes to it.
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
+    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}&sent=1`);
+    expect(emailsTo(ada.email)).toHaveLength(sent);
+    expect(await prisma.signInLink.count({ where: { projectId: project.id, sent: true, blocked: true } })).toBe(0);
   });
 
   test("a bad address, or another project's token, are refused", async () => {
@@ -454,7 +461,7 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     expect(await subscriberCount(project.id)).toBe(emailed ? 1 : 0);
   });
 
-  test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, already sent", async () => {
+  test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, blocked, already sent", async () => {
     vi.stubEnv("BILLING_CONFIG", billingFile());
     // Every query the counts make returns a row at most: no subscriber's row leaves the database to be counted.
     const queries = vi.spyOn(prisma, "$queryRaw");
@@ -473,6 +480,10 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     const [kim, lee] = [newAddress(), newAddress()];
     await confirmed(kim);
     await confirmed(lee);
+    // On the project's block list (it complained, or bounced for good): never emailed.
+    const blocked = newAddress();
+    await confirmed(blocked);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: blocked, reason: "BOUNCE" } });
     expect(await count(subscriberCount(project.id))).toBe(2);
 
     // Paused: nobody's emailed (the resume lets what it held go), so the editor promises nobody.

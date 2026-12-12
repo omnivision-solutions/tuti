@@ -169,7 +169,9 @@ const inGroupsSql = (projectId: string, groups: GroupRule[]) => Prisma.sql`EXIST
 
 /**
  * SQL: who an entry goes to, as `s`: the project's subscribers confirmed by the time it was published with Email
- * subscribers (`emailedAt`) that changelogReach reaches, who may read the portal (readsPortalSql, `readers` its plan's) and not opted out (paused still counts here:
+ * subscribers (`emailedAt`) that changelogReach reaches, who may read the portal (readsPortalSql, `readers` its plan's), not opted out and not on
+ * the project's block list (it complained, or bounced for good: email-blocks.ts; changelogReach doesn't say that yet, so a
+ * page still reads "gets" for such an address until pages have words for it) (paused still counts here:
  * the job waits while the project's email is paused, and the editor's counts are 0 then). `unsentOf`: of those, the ones with no email of that
  * entry sent yet. `groups`: the entry's (entryGroups), whose subscribers only it goes to. The sender reads its rows and
  * the editor counts them, both from this.
@@ -179,6 +181,7 @@ const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsen
   WHERE s."projectId" = ${projectId} AND s."confirmedAt" IS NOT NULL AND s."confirmedAt" <= ${emailedAt}
     AND ${readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
     AND NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}
+    AND NOT EXISTS (SELECT 1 FROM "email_block" b WHERE b."projectId" = ${projectId} AND b."email" = lower(s."email"))
     ${unsentOf ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM "changelog_email" e WHERE e."entryId" = ${unsentOf} AND e."subscriberId" = s."id" AND e."sentAt" IS NOT NULL)` : Prisma.empty}
     ${groups ? Prisma.sql`AND ${inGroupsSql(projectId, groups)}` : Prisma.empty}`;
 

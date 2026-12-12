@@ -316,6 +316,13 @@ test("the notice for a reset asked on a portal is the portal's: its name, and Po
   expect((await changed()).text).not.toContain("Powered by");
 });
 
+test("an address that complained about the portal's email gets the reset link it asks for, but no notice after", async () => {
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: user.email.toLowerCase(), reason: "COMPLAINT" } });
+  await ask(user.email, portalHost());
+  await setPassword(await linkTo(user.email));
+  expect(mailbox.emails.filter((email) => email.to.includes(user.email)).map((email) => email.subject)).not.toContain("Your password was changed");
+});
+
 test("asked at a portal's language address, the reset and its notice are in that language; the app's stay English", async () => {
   // German, live (written by the team: nothing to translate).
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });

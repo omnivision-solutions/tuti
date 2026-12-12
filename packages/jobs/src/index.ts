@@ -68,7 +68,8 @@ export { addCompanyMembers, COMPANY_DOMAIN, companyWithId, type CompanyDetails, 
 import { moveTextCompanies } from "./companies";
 export { lockConflict, withLockRetries } from "./lock-retries";
 export { signWebhook } from "./webhooks";
-export { emailProvider } from "./email-provider";
+export { type EmailEvent, emailProvider } from "./email-provider";
+export { BOUNCED_ADDRESS, type EmailBlocked, emailBlocks } from "./email-blocks";
 export { mailSubdomain, RESERVED_MAIL_NAMES } from "./mail-subdomain";
 export { projectEmailWaits, projectSender } from "./project-sender";
 export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, type Reach, readerEmailLanguage, EMAILED_AS_SQL, emailedAs, seenAs } from "./post-audience";

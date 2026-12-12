@@ -73,6 +73,11 @@ test("someone who marked the project's email as spam says so: replies aren't ema
   expect(await panel(project, ids[0]!, false)).toContain(notice);
   // Only that project's.
   expect(await panel(other, ids[1]!, true)).not.toContain(notice);
+  // An address that bounced for good (mistyped, say) isn't shown as one that complained.
+  await prisma.emailBlock.create({ data: { projectId: other.id, email: "e2e-ann@example.com", reason: "BOUNCE" } });
+  const bounced = await panel(other, ids[1]!, false);
+  expect(bounced).toContain("Their address doesn&#x27;t take email, so replies aren&#x27;t emailed to it any more.");
+  expect(bounced).not.toContain(notice);
 });
 
 test("Inbox shows every property in its customer card, with no Company section, while Users shows them all", async () => {

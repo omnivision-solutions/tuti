@@ -2,7 +2,33 @@ import { deliveredMessageId, sesMessageId, type SmtpLogin } from "@tuti/email";
 import { projectEmailSender } from "@tuti/shared";
 import { ses } from "@tuti/shared/ses";
 
+import { sesEvents } from "./ses-events";
 import { sesTenantHeaders } from "./ses-tenant";
+
+/**
+ * What became of one of a project's emails, in Tuti's one shape whichever provider says it (docs/plan.md EP2). `suppressed`:
+ * the provider didn't send it, since the address is on its own suppression list (not a new bounce).
+ */
+export type EmailEvent = {
+  /** The provider's id for the event: each counts once, however often it comes. */
+  id: string;
+  type: "sent" | "delivered" | "bounced" | "complained" | "suppressed";
+  /** A bounce for good (the address doesn't take email), not one for now (a full mailbox). */
+  permanent: boolean;
+  /** The email's Message-IDs the provider knows: the one Tuti set, its own. */
+  messageIds: string[];
+  sentAt: Date | null;
+  /** The project its tags name (null: Tuti's own email), and whether it was a reply from the inbox. */
+  projectId: string | null;
+  reply: boolean;
+  /** Who it bounced for, or who complained (lowercase). */
+  recipients: string[];
+  /** The receiving server's words, for a bounce. */
+  diagnostic: string | null;
+};
+
+/** A provider's webhook, read: Tuti's events to record, or an answer for the provider now (refused, a subscription confirmed). */
+export type EmailEvents = { events: EmailEvent[] } | { status: number; error?: string };
 
 /**
  * What sends projects' email (docs/plan.md, Email providers): the provider `PROJECT_EMAIL_SENDER` names, or the
@@ -29,6 +55,8 @@ export type EmailProvider = {
     /** The DNS records a team adds for a domain with these tokens. */
     records(domain: string, tokens: string[]): { type: "CNAME"; name: string; value: string }[];
   } | null;
+  /** Reads the provider's webhook for its emails' events (/api/email/events), or null: it has none (plain SMTP). */
+  events: ((body: string) => Promise<EmailEvents>) | null;
 };
 
 /** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
@@ -36,6 +64,7 @@ const smtp: EmailProvider = {
   sending: async () => ({ headers: {} }),
   deliveredMessageId: (response) => deliveredMessageId(response),
   domains: null,
+  events: null,
 };
 
 /** Amazon SES: over its own SMTP login, each project under its tenant (packages/jobs/src/ses-tenant.ts). */
@@ -59,6 +88,8 @@ function sesProvider(): EmailProvider {
       // Easy DKIM's three CNAMEs.
       records: (domain, tokens) => tokens.map((token) => ({ type: "CNAME", name: `${token}._domainkey.${domain}`, value: `${token}.dkim.amazonses.com` })),
     },
+    // Through SNS.
+    events: sesEvents,
   };
 }
 
