@@ -76,9 +76,9 @@ export function oldFormRefused(projectId: string, name: string, { quiet = false 
     return null;
   }
   if (!quiet) {
-    log.error("A project's email was refused: its mail name keeps the old address, which this server's email provider can't send from", { projectId, name });
+    log.error("A project's email was refused: its mail name keeps the old address, which this server's email provider can't send from: rename it (docs/support-email.md, Mail names)", { projectId, name });
   }
-  return `This project's address, on ${name}, can't be sent from on this server: its mail name needs renaming (docs/support-email.md)`;
+  return "This project's email address can't be sent from on this server until the server's operator gives it a new mail name";
 }
 
 /**
