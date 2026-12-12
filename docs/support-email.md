@@ -157,7 +157,8 @@ With no provider listed, projects' email goes over `SMTP_*`, with no tenants, no
 domains, and no bounce and complaint events. The web app and the worker take the same values, and
 neither starts with a listed provider that isn't fully set, with a provider's settings while it isn't
 listed, with a sender that isn't listed, or with a provider and no `SMTP_HOST` (a server without it
-sends no email at all, a provider's included): nothing is dropped quietly.
+sends no email at all, a provider's included) or no `SUPPORT_EMAIL_DOMAIN` (projects then have no
+address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is dropped quietly.
 
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` and the three `SES_SMTP_*` settings (the values `SMTP_HOST`,

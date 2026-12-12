@@ -52,6 +52,10 @@ export function assertProjectEmailSettings() {
   if (listed.length > 0 && !env.SMTP_HOST) {
     throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${listed.join(", ")}, but SMTP_HOST isn't set: Tuti's own email needs it, and without it no email is sent`);
   }
+  // Without SUPPORT_EMAIL_DOMAIN a project has no address of its own: its email is Tuti's, from EMAIL_FROM, and a provider goes unused.
+  if (listed.length > 0 && !env.SUPPORT_EMAIL_DOMAIN?.trim()) {
+    throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${listed.join(", ")}, but SUPPORT_EMAIL_DOMAIN isn't set: projects have no address to send from, so nothing would go through it`);
+  }
   const named = env.PROJECT_EMAIL_SENDER?.trim().toLowerCase();
   if (named && !listed.some((name) => name === named)) {
     throw new Error(`PROJECT_EMAIL_SENDER is ${named}, which PROJECT_EMAIL_PROVIDERS doesn't list`);

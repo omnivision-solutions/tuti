@@ -14,8 +14,8 @@ const SES = {
   SES_SMTP_USERNAME: "smtp-user",
   SES_SMTP_PASSWORD: "smtp-password",
 };
-/** The server's own mail server, which one with a provider needs too. */
-const OWN = { SMTP_HOST: "smtp.example.com" };
+/** The server's own mail server and the host projects' addresses are on, which one with a provider needs too. */
+const OWN = { SMTP_HOST: "smtp.example.com", SUPPORT_EMAIL_DOMAIN: "tuti.email" };
 const set = (env: Record<string, string>) => {
   for (const [name, value] of Object.entries(env)) {
     vi.stubEnv(name, value);
@@ -49,11 +49,14 @@ test("a listed provider that isn't fully set stops the server, naming what's mis
   expect(() => assertProjectEmailSettings()).toThrow("missing SES_SECRET_ACCESS_KEY, SES_SMTP_PASSWORD");
 });
 
-test("a provider listed on a server with no mail server of its own stops it: nothing would be sent, only logged", () => {
+test("a provider listed on a server with no mail server of its own, or no host for projects' addresses, stops it", () => {
   set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", SMTP_HOST: "" });
   expect(() => assertProjectEmailSettings()).toThrow("SMTP_HOST isn't set");
-  // With none listed, a server without email starts as it always did.
-  set({ ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])), PROJECT_EMAIL_PROVIDERS: "" });
+  // So does one on a server whose projects have no address of their own: nothing would go through it.
+  set({ ...OWN, SUPPORT_EMAIL_DOMAIN: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("SUPPORT_EMAIL_DOMAIN isn't set");
+  // With none listed, a server without either starts as it always did.
+  set({ ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])), PROJECT_EMAIL_PROVIDERS: "", SMTP_HOST: "" });
   expect(() => assertProjectEmailSettings()).not.toThrow();
 });
 
