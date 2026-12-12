@@ -33,8 +33,9 @@ export async function deliver(record, { appUrl, secret, domain, getRaw, deleteRa
     await deleteRaw(mail.messageId);
     return { delivered: 0 };
   }
-  const suffix = `.${domain.toLowerCase()}`;
-  const recipients = receipt.recipients.map((r) => r.toLowerCase()).filter((r) => r.endsWith(suffix));
+  // `<anything>@<subdomain>.<domain>` and `<name>@<domain>`: the app says which of them a project has.
+  const host = domain.toLowerCase();
+  const recipients = receipt.recipients.map((r) => r.toLowerCase()).filter((r) => r.endsWith(`.${host}`) || r.endsWith(`@${host}`));
   const auth = `spf=${verdict(receipt.spfVerdict)} dkim=${verdict(receipt.dkimVerdict)} dmarc=${verdict(receipt.dmarcVerdict)}`;
   const raw = await getRaw(mail.messageId);
   if (!raw) {

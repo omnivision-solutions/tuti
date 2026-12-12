@@ -182,8 +182,9 @@ Resources:
         Enabled: true
         ScanEnabled: true
         TlsPolicy: Optional
-        # A leading dot: every subdomain of the support domain (projects' addresses are <subdomain>.<domain>).
+        # The domain itself (`<name>@<domain>`), and with a leading dot every subdomain of it (`support@<name>.<domain>`).
         Recipients:
+          - !Ref Domain
           - !Sub ".${Domain}"
         Actions:
           - S3Action:
@@ -204,5 +205,5 @@ Outputs:
     Description: Mail the app never took after a day of tries (the stored copy expires after 7 days).
     Value: !Ref DeadLetterQueue
   MxTarget:
-    Description: Point a wildcard MX record for the domain's subdomains here.
+    Description: Point an MX record for the domain, and a wildcard one for its subdomains, here.
     Value: !Sub "inbound-smtp.${AWS::Region}.amazonaws.com"

@@ -2133,14 +2133,15 @@ test("with an address for the project, an email to it lands in the inbox without
 
 test("a long project slug's support address wraps beside its label, which stays on one line", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
-  // 40 characters: its address is wider than the room beside the label on a tablet with the sidebar open.
+  // 40 characters, cut to the longest mail name (31): its address is wider than the room beside the label on a tablet
+  // with the sidebar open.
   const slug = `e2e-${randomUUID().slice(0, 8)}-a-rather-long-project-slugs`;
   expect(slug).toHaveLength(40);
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
-  const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  const address = `support@${slug.slice(0, 31)}.${SUPPORT_EMAIL_DOMAIN}`;
   const row = owner.locator('[data-slot="setting-row"]').filter({ hasText: "Support address" });
   await expect(row.getByText(address)).toBeVisible();
   const label = row.getByText("Support address", { exact: true });

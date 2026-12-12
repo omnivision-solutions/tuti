@@ -69,7 +69,7 @@ import { moveTextCompanies } from "./companies";
 export { lockConflict, withLockRetries } from "./lock-retries";
 export { signWebhook } from "./webhooks";
 export { emailProvider } from "./email-provider";
-export { mailSubdomain } from "./mail-subdomain";
+export { mailSubdomain, RESERVED_MAIL_NAMES } from "./mail-subdomain";
 export { projectEmailWaits, projectSender } from "./project-sender";
 export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, type Reach, readerEmailLanguage, EMAILED_AS_SQL, emailedAs, seenAs } from "./post-audience";
 export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";

@@ -60,8 +60,8 @@ test("each message goes to the app signed the way the app checks, with SES's res
 
 test("only the support domain's addresses are posted, each on its own", async () => {
   const { posts, options } = fakes();
-  await deliver(record({ recipients: ["Support@Acme.Tuti.Email", "support@beta.tuti.email", "someone@example.com", "x@tuti.email.evil.com"] }), options);
-  expect(posts.map((post) => post.headers["tuti-recipient"])).toEqual(["support@acme.tuti.email", "support@beta.tuti.email"]);
+  await deliver(record({ recipients: ["Support@Acme.Tuti.Email", "Gamma+tag@Tuti.Email", "support@beta.tuti.email", "someone@example.com", "x@tuti.email.evil.com", "x@eviltuti.email"] }), options);
+  expect(posts.map((post) => post.headers["tuti-recipient"])).toEqual(["support@acme.tuti.email", "gamma+tag@tuti.email", "support@beta.tuti.email"]);
 });
 
 test("an answer to try again throws, keeping the stored copy; one that won't change is done with", async () => {

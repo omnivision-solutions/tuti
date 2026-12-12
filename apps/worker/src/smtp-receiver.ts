@@ -11,7 +11,7 @@ import { SMTPServer, type SMTPServerSession } from "smtp-server";
 
 /**
  * Receiving the support domain's mail on a self-hosted server (docs/support-email.md, "Your own
- * server"): an SMTP server in the worker, the MX for the domain's subdomains, that takes mail for those
+ * server"): an SMTP server in the worker, the MX for the domain and its subdomains, that takes mail for those
  * addresses only, checks SPF, DKIM and DMARC itself (nothing in front of it did) and posts each message
  * to the app's /api/inbound/email signed with INBOUND_SECRET, like tuti.so's SES Lambda does. What the
  * app answers is what the sending server hears: taken, refused (no such address, too large), or "try
@@ -311,8 +311,9 @@ export function startSmtpReceiver(options: ReceiverOptions): Promise<SMTPServer>
         return;
       }
       const recipient = address.address.toLowerCase();
-      // Only the projects' addresses, `<anything>@<subdomain>.<domain>`: this server relays nothing.
-      callback(recipient.endsWith(`.${domain}`) ? undefined : answer(550, "No such address here"));
+      // Only the projects' addresses, `<anything>@<subdomain>.<domain>` and `<name>@<domain>`: this server relays
+      // nothing. The app says which of them a project has (a reserved name's none).
+      callback(recipient.endsWith(`.${domain}`) || recipient.endsWith(`@${domain}`) ? undefined : answer(550, "No such address here"));
     },
     onData(stream, session, answered) {
       // It has a while to arrive, at a minimum rate; none while it's delivered; and is idle again once it's answered.
