@@ -302,7 +302,7 @@ export const getEmailDomainConnect = defineOperation({
     // On the server's own records (EP3): their template, beside the one for SES's own, since a DNS provider can't be asked which version of one it has.
     const host = supportDomain();
     if (row.token && host) {
-      return { oneClick: await oneClickDns(row.domain, "email-records", { token: row.token, host }, returnTo) };
+      return { oneClick: await oneClickDns(row.domain, "email-records", { token: row.token, mailhost: host }, returnTo) };
     }
     const dkim = own.records.map((record) => record.name.split("._domainkey."));
     return dkim.length === 3 ? { oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, returnTo) } : { oneClick: null };

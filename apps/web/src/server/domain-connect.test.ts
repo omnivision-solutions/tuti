@@ -54,6 +54,12 @@ test("an address at its zone's apex has no host; a custom domain there has no li
   expect(await oneClickDns("acme.co.uk", "custom-domain", variables, returnTo)).toBeNull();
 });
 
+test("the server's two records go on the address's own domain, Tuti's mail host only in where they point", async () => {
+  web.set("https://api.cloudflare.com/client/v4/dns/domainconnect/v2/domainTemplates/providers/tuti.so/services/email-records", '{"version":1}');
+  const params = new URL((await oneClickDns("help.acme.co.uk", "email-records", { token: "abc", mailhost: "tuti.email" }, returnTo))!.url).searchParams;
+  expect(Object.fromEntries(["domain", "host", "token", "mailhost"].map((name) => [name, params.get(name)]))).toEqual({ domain: "acme.co.uk", host: "help", token: "abc", mailhost: "tuti.email" });
+});
+
 test("no link without the key, Domain Connect, the template, or an https provider", async () => {
   expect(await oneClickDns("help.acme.co.uk", "email-domain", { dkim1: "a", dkim2: "b", dkim3: "c" }, returnTo)).toBeNull();
 

@@ -349,7 +349,7 @@ test("one-click DNS adds the address's records, and brings the team back to Inbo
   await call(setEmailDomain, team, { address: `support@${domain}` });
   let url = await link();
   expect(url.pathname).toBe(`/app/${project.slug}/settings/email`);
-  expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({ domain, template: "email-records", variables: { token: await tokenOf(domain), host: DOMAIN } });
+  expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({ domain, template: "email-records", variables: { token: await tokenOf(domain), mailhost: DOMAIN } });
 
   // A domain added before EP3, on SES's own three records: theirs.
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { token: null, dkimTokens: ["a1", "b2", "c3"] } });
