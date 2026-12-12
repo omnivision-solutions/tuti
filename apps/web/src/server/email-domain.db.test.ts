@@ -477,7 +477,29 @@ test("a verified domain whose record is later flattened, once SES loses it, says
   expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
     verifiedAt: null,
     error: `It stopped sending: your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`,
+  });  // SES has it for this project again, not yet verified: the lookup is skipped, so the old diagnosis isn't carried on.
+  ses.identities.set(domain, { tags: { "tuti-project": project.id }, tokens: [], configurationSet: undefined, verified: false });
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
+    verifiedAt: null,
+    error: expect.stringContaining("DKIM record is no longer found"),
   });
+});
+
+test("a verified domain SES now holds for something else (another account), its record still right: says so, and is kept", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  ses.identities.set(domain, { tags: {}, tokens: [], configurationSet: undefined, verified: true });
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  await handlers.checkEmailDomains({}, log);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
+    verifiedAt: null,
+    error: "It stopped sending: this domain is set up for sending elsewhere",
+  });
+  expect(ses.identities.get(domain)!.tags).toEqual({});
 });
 
 test("a DNS provider that flattens the CNAME hides its token: it says so, and isn't given", async () => {

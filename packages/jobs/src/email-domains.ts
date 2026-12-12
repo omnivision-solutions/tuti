@@ -86,7 +86,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
         // wrote (that the provider doesn't have it) is cleared, as are the provider's tokens it wrote.
         // One that was verified says its record was lost, with what to fix where the lookup knows (never let go as
         // never verified), until it's fixed.
-        const lost = (domain.verifiedAt || lostError(domain.error)) && found.dkim !== "found" && found.dkim !== "server";
+        const lost = (domain.verifiedAt || lostError(domain.error)) && found.dkim !== "server";
         const said = {
           found: "This domain is set up for sending elsewhere",
           missing: null,
@@ -124,7 +124,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified || given ? null : lostError(domain.error) ? domain.error : domain.verifiedAt ? RECORD_LOST_ERROR : null,
+      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? RECORD_LOST_ERROR : null,
     });
     return current();
   }
