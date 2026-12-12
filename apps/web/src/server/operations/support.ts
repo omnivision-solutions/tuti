@@ -160,10 +160,6 @@ export const setEmailDomain = defineOperation({
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
     }
     await requirePlan(projectId, "emailDomain");
-    // Every new domain signs with the server's key (docs/plan.md, Email providers, EP3); a server without it keeps the domains it has.
-    if (!projectEmailDkimKey()) {
-      throw new OperationError(409, "dkim_key_missing", "This server can't add domains until its operator sets its DKIM key (PROJECT_EMAIL_DKIM_KEY)");
-    }
     const address = given.toLowerCase();
     const domain = address.slice(address.lastIndexOf("@") + 1);
     if (!domain.includes(".") || domain === support || domain.endsWith(`.${support}`)) {
@@ -176,6 +172,11 @@ export const setEmailDomain = defineOperation({
         throw new OperationError(409, "domain_set", `Remove ${current.domain} first`);
       }
       if (!current) {
+        // Every new domain signs with the server's key (docs/plan.md, Email providers, EP3); a server without it keeps the
+        // domains it has, and their addresses can still change.
+        if (!projectEmailDkimKey()) {
+          throw new OperationError(409, "dkim_key_missing", "This server can't add domains until its operator sets its DKIM key (PROJECT_EMAIL_DKIM_KEY)");
+        }
         if (await tx.emailDomain.findUnique({ where: { domain } })) {
           throw new OperationError(409, "domain_taken", "Another project sends from this domain");
         }

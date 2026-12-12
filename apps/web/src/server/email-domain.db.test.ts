@@ -277,6 +277,15 @@ test("a domain that was verified and stopped says why until it's fixed, and is n
     error: expect.stringContaining("DKIM record is no longer found"),
   });
   expect(ses.identities.has(domain)).toBe(true);
+  // SES loses it too, and its record leads elsewhere: still the lost record's error, and still kept.
+  ses.identities.delete(domain);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
+    verifiedAt: null,
+    error: expect.stringContaining("DKIM record is no longer found"),
+  });
 });
 
 test("two setups of a project's domain at once: one after the other, and the domain kept", async () => {
@@ -377,6 +386,9 @@ test("a server without its DKIM key refuses new domains, and keeps sending from 
   const own = (await call(checkEmailDomainOperation, team, {})).email!.ownDomain!;
   expect(own).toMatchObject({ verified: true, records: ["a1", "b2", "c3"].map((t) => ({ type: "CNAME", name: `${t}._domainkey.${domain}`, value: `${t}.dkim.amazonses.com` })) });
   expect((await reply("Still")).from).toContain(`<support@${domain}>`);
+  // Its address can still change: no new domain, so no key needed.
+  await call(setEmailDomain, team, { address: `help@${domain}` });
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ address: `help@${domain}` });
 });
 
 test("a record another project's removed domain left behind, at its token, isn't this one's: SES never gets the domain", async () => {
@@ -443,6 +455,8 @@ test("a lookup with no clear answer changes nothing", async () => {
     expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain!.verified).toBe(true);
     await call(removeEmailDomain, team, {});
     await call(setEmailDomain, team, { address: `support@${domain}` });
+    // Past its week: a check with no answer doesn't let it go either.
+    await age(project.id, 8);
     const before = await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } });
     await handlers.checkEmailDomains({}, log);
     expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toEqual(before);

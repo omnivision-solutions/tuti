@@ -78,7 +78,9 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       if (found.dkim !== "found" || identity) {
         // Not given: its error is what the lookup found (none while the record isn't in yet), and any the release before
         // wrote (that the provider doesn't have it) is cleared, as are the provider's tokens it wrote.
-        const error = {
+        // One that was verified keeps saying its record was lost (never let go as never verified) until it's fixed.
+        const lost = (domain.verifiedAt || domain.error === RECORD_LOST_ERROR) && found.dkim !== "found" && found.dkim !== "server";
+        const error = lost ? RECORD_LOST_ERROR : {
           found: "This domain is set up for sending elsewhere",
           missing: null,
           elsewhere: `Its record ${DKIM_SELECTOR}._domainkey.${domain.domain} points elsewhere: change it to the value shown`,
@@ -211,7 +213,9 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   let dropped = 0;
   for (const { projectId } of domains) {
     try {
-      const checked = await checkEmailDomain(projectId, now);
+      // Only a check that got its answer (one with no clear DNS answer, or without the server's key, changed nothing) lets a domain go.
+      const answered = await checkEmailDomain(projectId, now);
+      const checked = answered?.checkedAt?.getTime() === now.getTime() ? answered : null;
       // Never verified (one that was and stopped says why, and stays for the team to fix).
       const expired = (setup: EmailDomain) => neverVerified(setup) && now.getTime() - setup.createdAt.getTime() > UNVERIFIED_FOR_MS;
       // One on the server's records that the provider has was found at its token: its team showed it's theirs.
