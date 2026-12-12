@@ -1,20 +1,20 @@
 import { type EmailDomain, type Prisma, prisma } from "@tuti/db";
-import { ses } from "@tuti/shared/ses";
-
+import { emailProvider } from "./email-provider";
 import type { JobLogger, JobResult } from "./index";
 
 /**
- * Asks SES whether a project's own domain may send (docs/plan.md, Support inbox, item 11), and keeps
+ * Asks the provider (Amazon SES) whether a project's own domain may send (docs/plan.md, Support inbox, item 11), and keeps
  * the answer: verified once SES finds its DKIM records, and no longer when it stops (replies come from
- * the project's support address meanwhile, with why on Settings → Inbox › Email). Null without SES or a domain.
+ * the project's support address meanwhile, with why on Settings → Inbox › Email). Null without a provider that has
+ * teams' domains, or without a domain.
  */
 export async function checkEmailDomain(projectId: string, now = new Date()) {
-  const api = ses();
+  const api = emailProvider().domains;
   const domain = await prisma.emailDomain.findUnique({ where: { projectId } });
   if (!api || !domain) {
     return null;
   }
-  const identity = await api.identity(domain.domain);
+  const identity = await api.get(domain.domain);
   // Only the identity added for this project: SES has one per domain.
   const verified = !!identity && identity.verified && identity.projectId === projectId;
   // Kept only for the domain asked about: one removed and replaced meanwhile isn't this answer's.
@@ -55,29 +55,21 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
   );
 }
 
-/** Has SES forget a domain added for a project: off the project's tenant first (SES won't delete one a tenant uses). */
-export async function forgetIdentity(projectId: string, domain: string) {
-  const api = ses();
-  if (api) {
-    await api.dissociate(api.tenant(projectId), api.identityArn(domain));
-    await api.removeDomain(domain);
-  }
-}
-
 /**
- * After its project is deleted: SES forgets the domain it sent from, if SES still has it as that project's. Under the
+ * After its project is deleted: the provider forgets the domain it sent from, if it still has it as that project's. Under the
  * domain's lock, so another project adding the domain meanwhile either finds it gone or has it, untouched.
  */
 export async function forgetDeletedProjectDomain(projectId: string, domain: string) {
+  const api = emailProvider().domains;
   await withEmailDomainLocks([projectId, domain], async () => {
-    if ((await ses()?.identity(domain))?.projectId === projectId) {
-      await forgetIdentity(projectId, domain);
+    if ((await api?.get(domain))?.projectId === projectId) {
+      await api!.forget(projectId, domain);
     }
   });
 }
 
 /**
- * Stops a project sending from its own domain: SES forgets it (if it's still the project's), and the
+ * Stops a project sending from its own domain: the provider forgets it (if it's still the project's), and the
  * project's tenant is set up again before its next email, so the same domain added back is associated anew.
  */
 export async function dropEmailDomain(projectId: string, only: (setup: EmailDomain) => boolean = () => true) {
@@ -85,14 +77,15 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
   if (!first) {
     return;
   }
+  const api = emailProvider().domains;
   await withEmailDomainLocks([projectId, first.domain], async (tx) => {
     // Still the setup it was meant for (`only`), not one changed or added meanwhile.
     const own = await tx.emailDomain.findUnique({ where: { projectId } });
     if (!own || own.domain !== first.domain || own.createdAt.getTime() !== first.createdAt.getTime() || !only(own)) {
       return;
     }
-    if ((await ses()?.identity(own.domain))?.projectId === projectId) {
-      await forgetIdentity(projectId, own.domain);
+    if ((await api?.get(own.domain))?.projectId === projectId) {
+      await api!.forget(projectId, own.domain);
     }
     await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
     await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
@@ -104,8 +97,8 @@ export const UNVERIFIED_FOR_MS = 7 * 24 * 60 * 60_000;
 
 /** Every team's domain checked again, daily; one never verified in UNVERIFIED_FOR_MS is let go. */
 export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Date()): Promise<JobResult> {
-  if (!ses()) {
-    return { skipped: "Amazon SES isn't set up" };
+  if (!emailProvider().domains) {
+    return { skipped: "This server's email provider has no teams' domains" };
   }
   const domains = await prisma.emailDomain.findMany({ select: { projectId: true } });
   let failed = 0;

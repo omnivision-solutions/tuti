@@ -1,10 +1,9 @@
-import { assertEnv, billingConfig, checkAiProvider, checkConfig, log } from "@tuti/shared";
-import { assertSesSettings } from "@tuti/shared/ses";
+import { assertEnv, assertProjectEmailSettings, billingConfig, checkAiProvider, checkConfig, log } from "@tuti/shared";
 
 // Runs once when the server starts (not during `next build`).
 export async function register() {
   assertEnv(["DATABASE_URL", "BETTER_AUTH_SECRET", "APP_URL", "PORTAL_URL_TEMPLATE"]);
-  assertSesSettings();
+  assertProjectEmailSettings();
   // Once, where the server's code runs (not again for the edge runtime): a bad value stops start-up, the values are logged.
   if (process.env.NEXT_RUNTIME === "nodejs") {
     checkConfig();

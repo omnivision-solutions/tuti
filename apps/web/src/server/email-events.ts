@@ -52,7 +52,7 @@ function counted(event: SesEvent): { projectId: string; column: "sent" | "bounce
 /** False when SNS should try again later. */
 export async function recordEmailEvent(snsMessageId: string, event: SesEvent, now = Date.now()): Promise<boolean> {
   const change = FORWARD[event.eventType ?? ""];
-  const id = deliveredMessageId(`250 Ok ${event.mail?.messageId ?? ""}`);
+  const id = deliveredMessageId(`250 Ok ${event.mail?.messageId ?? ""}`, process.env.SES_SMTP_HOST);
   const count = counted(event);
   // Another of a project's emails (not a reply) never has a message to mark.
   const reply = !event.mail?.tags?.project || event.mail.tags.email?.[0] === "reply";

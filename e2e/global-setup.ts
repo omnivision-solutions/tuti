@@ -145,6 +145,9 @@ export default async function globalSetup() {
     DNS_LOOKUP_URL: dns.url,
     ...cloudflare.env,
     ...ses.env,
+    // SES's own SMTP login, at the journeys' mail server.
+    SES_SMTP_HOST: smtp.host,
+    SES_SMTP_PORT: String(smtp.port),
     ...featurebase.env,
     ...intercom.env,
     ...ferndesk.env,

@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { assertProjectEmailSettings, projectEmailProviders, projectEmailSender } from "./project-email";
+import { ses } from "./ses";
+
+/** Amazon SES fully set: its keys and its own SMTP login. */
+const SES = {
+  SES_REGION: "us-east-1",
+  SES_ACCESS_KEY_ID: "key",
+  SES_SECRET_ACCESS_KEY: "secret",
+  SES_CONFIGURATION_SET: "tuti-support",
+  SES_EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:000000000000:tuti-ses-events",
+  SES_SMTP_HOST: "email-smtp.us-east-1.amazonaws.com",
+  SES_SMTP_USERNAME: "smtp-user",
+  SES_SMTP_PASSWORD: "smtp-password",
+};
+const set = (env: Record<string, string>) => {
+  for (const [name, value] of Object.entries(env)) {
+    vi.stubEnv(name, value);
+  }
+};
+// Whatever a local .env holds: nothing listed, nothing set.
+beforeEach(() => set({ PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])) }));
+afterEach(() => vi.unstubAllEnvs());
+
+test("with no provider listed, projects' email has none: the server starts, and SES is off", () => {
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailProviders()).toEqual([]);
+  expect(projectEmailSender()).toBeNull();
+  expect(ses()).toBeNull();
+});
+
+test("a listed provider that is fully set sends projects' email, named as the sender or not", () => {
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: " SES " });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailSender()).toBe("ses");
+  expect(ses()).toMatchObject({ configurationSet: "tuti-support", configurationSetArn: "arn:aws:ses:us-east-1:000000000000:configuration-set/tuti-support" });
+  expect(ses()!.identityArn("tuti.email")).toBe("arn:aws:ses:us-east-1:000000000000:identity/tuti.email");
+
+  set({ PROJECT_EMAIL_SENDER: "ses" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailSender()).toBe("ses");
+});
+
+test("a listed provider that isn't fully set stops the server, naming what's missing", () => {
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", SES_SECRET_ACCESS_KEY: "", SES_SMTP_PASSWORD: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("missing SES_SECRET_ACCESS_KEY, SES_SMTP_PASSWORD");
+});
+
+test("a provider's settings without it listed stop the server: they'd be dropped quietly", () => {
+  set(SES);
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_PROVIDERS doesn't list ses");
+  // And SES stays off meanwhile, whatever is set.
+  expect(ses()).toBeNull();
+
+  set({ ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])), SES_REGION: "us-east-1" });
+  expect(() => assertProjectEmailSettings()).toThrow("SES_REGION is set, but PROJECT_EMAIL_PROVIDERS doesn't list ses");
+});
+
+test("a sender that isn't listed, or a provider Tuti doesn't have, stops the server", () => {
+  set({ PROJECT_EMAIL_SENDER: "ses" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_SENDER is ses, which PROJECT_EMAIL_PROVIDERS doesn't list");
+
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses, mailpigeon", PROJECT_EMAIL_SENDER: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_PROVIDERS lists mailpigeon");
+});
+
+test("a configuration set too long to name tenants after stops the server", () => {
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", SES_CONFIGURATION_SET: "c".repeat(38) });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  set({ SES_CONFIGURATION_SET: "c".repeat(39) });
+  expect(() => assertProjectEmailSettings()).toThrow("38 characters at most");
+});

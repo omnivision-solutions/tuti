@@ -68,7 +68,7 @@ export { addCompanyMembers, COMPANY_DOMAIN, companyWithId, type CompanyDetails, 
 import { moveTextCompanies } from "./companies";
 export { lockConflict, withLockRetries } from "./lock-retries";
 export { signWebhook } from "./webhooks";
-export { sesTenantHeaders } from "./ses-tenant";
+export { emailProvider } from "./email-provider";
 export { mailSubdomain } from "./mail-subdomain";
 export { projectEmailWaits, projectSender } from "./project-sender";
 export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, type Reach, readerEmailLanguage, EMAILED_AS_SQL, emailedAs, seenAs } from "./post-audience";
@@ -76,7 +76,7 @@ export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";
 export { resumePause, resumeToken, tellPaused } from "./email-pause";
 export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
-export { checkEmailDomain, dropEmailDomain, forgetDeletedProjectDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
+export { checkEmailDomain, dropEmailDomain, forgetDeletedProjectDomain, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
 export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";
 export { ANNOUNCEMENT_WAITS_MS, applyGlossaryChanges, behindOf, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, languageTranslationSize, planGlossaryChanges, type BehindList, type Draft, entryTranslationsPending, languageTranslationsDone, lostAfterMs, markProductSettingBehind, nameBatch, nameVersion, otherReasons, PRODUCT_SETTING_CHANGED, queueArticleTranslations, removedChanged, queueChangelogTranslations, queueEntryVersion, queueLanguageTranslations, queueVersion, retryBatch, retryDelay, sourceAdded, sourceChanged, translateArticle, translateChangelogEntry, TRANSLATION_WAITS, translationInstructions, translationSource, versionPublished } from "./article-translation";

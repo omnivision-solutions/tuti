@@ -1,6 +1,5 @@
-import { assertEnv, billingConfig, checkAiProvider, checkConfig, jobs, log, type JobKey } from "@tuti/shared";
+import { assertEnv, assertProjectEmailSettings, billingConfig, checkAiProvider, checkConfig, jobs, log, type JobKey } from "@tuti/shared";
 import { getHatchet, withRunLogs } from "@tuti/shared/hatchet";
-import { assertSesSettings } from "@tuti/shared/ses";
 
 import { waitForMigration } from "./migrations";
 import { receiverFromEnv, startSmtpReceiver } from "./smtp-receiver";
@@ -8,7 +7,7 @@ import { stopSignal, taskFn, taskOptions } from "./tasks";
 
 // HATCHET_CLIENT_TOKEN is checked by the Hatchet client itself when tasks are declared.
 assertEnv(["DATABASE_URL", "PORTAL_URL_TEMPLATE"]);
-assertSesSettings();
+assertProjectEmailSettings();
 checkConfig();
 // An invalid billing file stops start-up, rather than selling the wrong thing.
 billingConfig();

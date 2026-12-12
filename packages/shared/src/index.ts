@@ -16,5 +16,6 @@ export * from "./collections";
 export * from "./provider";
 export * from "./ai-levels";
 export * from "./billing";
+export * from "./project-email";
 export * from "./languages";
 export * from "./office-hours";

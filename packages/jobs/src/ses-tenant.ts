@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { ses } from "@tuti/shared/ses";
+import type { Ses } from "@tuti/shared/ses";
 
 import { withEmailDomainLocks } from "./email-domains";
 
@@ -7,21 +7,18 @@ import { withEmailDomainLocks } from "./email-domains";
  * The headers that send a project's email under its Amazon SES tenant (docs/plan.md, Support inbox,
  * item 11), set up before its first email: the tenant (so SES pauses only the project whose mail
  * draws bounces or complaints), with the support domain's identity and the configuration set
- * associated, since SES refuses mail naming a tenant they aren't associated with. Null on a server
- * without SES. Each step is safe to repeat, so a setup that failed halfway is finished by the next email.
+ * associated, since SES refuses mail naming a tenant they aren't associated with. Reached through
+ * `emailProvider` (email-provider.ts). Each step is safe to repeat, so a setup that failed halfway is finished by the next email.
  * Its tags come back on SES's events: the project (for its rates, apps/web/src/server/email-events.ts)
  * and, on a reply from the support inbox, `email=reply` (the events that mark the reply's message).
  */
 export async function sesTenantHeaders(
+  api: Ses,
   projectId: string,
   domain: string,
   teamDomain?: string | null,
   email: "reply" | "other" = "other",
-): Promise<Record<string, string> | null> {
-  const api = ses();
-  if (!api) {
-    return null;
-  }
+): Promise<Record<string, string>> {
   const tenant = api.tenant(projectId);
   // The support domain's identity, and the team's own domain's once it sends from it. Kept with the
   // identities it has (their ARNs name the account and region too): another domain, or another SES

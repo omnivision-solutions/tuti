@@ -132,7 +132,7 @@ test("on a server selling plans, it needs Pro; without SES it isn't offered", as
   await expect(call(setEmailDomain, team, { address: "support@pro-only.example.com" })).rejects.toMatchObject({ status: 402 });
 
   vi.stubEnv("BILLING_CONFIG", "");
-  vi.stubEnv("SES_REGION", "");
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect((await call(getSupportSettings, team, {})).email!.ownDomain).toBeNull();
   await expect(call(setEmailDomain, team, { address: "support@no-ses.example.com" })).rejects.toMatchObject({ status: 409 });
 });

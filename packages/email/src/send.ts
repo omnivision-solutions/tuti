@@ -3,17 +3,18 @@ import nodemailer, { type Transporter } from "nodemailer";
 import type { ReactElement } from "react";
 import { log } from "@tuti/shared";
 
-/** SMTP from SMTP_HOST, SMTP_PORT (default 587; 465 means TLS from the start), SMTP_USERNAME, SMTP_PASSWORD. */
-function smtp(): Transporter {
-  const port = Number(process.env.SMTP_PORT || 587);
-  return nodemailer.createTransport({
+/** An SMTP server and who signs in to it (port 465 means TLS from the start). */
+export type SmtpLogin = { host: string; port: number; username?: string; password?: string };
+
+/** `login`, or Tuti's own: SMTP_HOST, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD. */
+function smtp(login?: SmtpLogin): Transporter {
+  const { host, port, username, password } = login ?? {
     host: process.env.SMTP_HOST,
-    port,
-    secure: port === 465,
-    auth: process.env.SMTP_USERNAME
-      ? { user: process.env.SMTP_USERNAME, pass: process.env.SMTP_PASSWORD }
-      : undefined,
-  });
+    port: Number(process.env.SMTP_PORT || 587),
+    username: process.env.SMTP_USERNAME,
+    password: process.env.SMTP_PASSWORD,
+  };
+  return nodemailer.createTransport({ host, port, secure: port === 465, auth: username ? { user: username, pass: password } : undefined });
 }
 
 /** Whether emails really go out (without SMTP_HOST they're only logged). */
@@ -25,7 +26,8 @@ export const emailConfigured = () => !!process.env.SMTP_HOST;
  * `replyTo` is where replies go (e.g. the person who sent an invite); `headers` are
  * extra headers (e.g. List-Unsubscribe); `from` replaces EMAIL_FROM (a project's support
  * address, which the SMTP provider must also let it send from); `fromName` names EMAIL_FROM's sender
- * for what it's about ("Tuti AI"). Returns the SMTP server's answer to the message (with its
+ * for what it's about ("Tuti AI"); `smtp` is the login it goes over when it isn't Tuti's own (a project's email,
+ * over its provider's: `emailProvider` in @tuti/jobs). Returns the SMTP server's answer to the message (with its
  * id there, e.g. Amazon SES's).
  */
 export async function sendEmail({
@@ -38,6 +40,7 @@ export async function sendEmail({
   fromName,
   messageId,
   attachments,
+  smtp: login,
 }: {
   to: string;
   subject: string;
@@ -50,6 +53,7 @@ export async function sendEmail({
   messageId?: string;
   /** Files sent with it, as attachments. */
   attachments?: { filename: string; contentType: string; content: Uint8Array }[];
+  smtp?: SmtpLogin;
 }): Promise<string | null> {
   const [html, text] = await Promise.all([render(body), render(body, { plainText: true })]);
   if (!emailConfigured()) {
@@ -61,7 +65,7 @@ export async function sendEmail({
   if (!from) {
     throw new Error('EMAIL_FROM is not set (e.g. "Acme Feedback <feedback@example.com>")');
   }
-  const info = (await smtp().sendMail({
+  const info = (await smtp(login).sendMail({
     from: !sender && fromName ? renamed(from, fromName) : from,
     to,
     subject,

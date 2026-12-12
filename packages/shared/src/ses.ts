@@ -1,25 +1,14 @@
 import { AwsClient } from "aws4fetch";
 
+import { projectEmailProviders } from "./project-email";
+
 /**
  * Amazon SES's API (docs/plan.md, Support inbox, item 11), for what its SMTP interface can't do: a
- * tenant per project (and teams' own domains). Sending still goes over `SMTP_*`. On with all five
- * settings; `SES_API_URL` points tests at the SES fake (`@tuti/testkit`).
+ * tenant per project (and teams' own domains). Sending goes over SES's own SMTP login (`SES_SMTP_*`). On where
+ * `PROJECT_EMAIL_PROVIDERS` lists `ses` (its settings are checked at startup, `assertProjectEmailSettings`);
+ * `SES_API_URL` points tests at the SES fake (`@tuti/testkit`). Projects' email reaches it through `emailProvider`
+ * (@tuti/jobs), never by asking here whether SES is on.
  */
-const SETTINGS = ["SES_REGION", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY", "SES_CONFIGURATION_SET", "SES_EVENTS_TOPIC_ARN"] as const;
-
-/** Tenants are named `<configuration set>-<project id>` (25 characters), and SES allows 64. */
-const MAX_CONFIGURATION_SET_LENGTH = 38;
-
-/** On startup: some SES settings but not all is a mistake, not "off". */
-export function assertSesSettings() {
-  const missing = SETTINGS.filter((name) => !process.env[name]);
-  if (missing.length > 0 && missing.length < SETTINGS.length) {
-    throw new Error(`Amazon SES needs all of ${SETTINGS.join(", ")}: missing ${missing.join(", ")}`);
-  }
-  if ((process.env.SES_CONFIGURATION_SET?.length ?? 0) > MAX_CONFIGURATION_SET_LENGTH) {
-    throw new Error(`SES_CONFIGURATION_SET can be ${MAX_CONFIGURATION_SET_LENGTH} characters at most: projects' tenants are named after it`);
-  }
-}
 
 export type Ses = {
   /** The configuration set every support email names (its events go to SES_EVENTS_TOPIC_ARN). */
@@ -51,10 +40,10 @@ const PROJECT_TAG = "tuti-project";
 /** The most an SES call (with its retries) may take. */
 const SES_TIMEOUT_MS = 20_000;
 
-/** The configured SES API, or null without the settings. */
+/** The SES API, or null on a server that doesn't list it. */
 export function ses(): Ses | null {
   const env = process.env;
-  if (SETTINGS.some((name) => !env[name])) {
+  if (!projectEmailProviders().includes("ses")) {
     return null;
   }
   const region = env.SES_REGION!;

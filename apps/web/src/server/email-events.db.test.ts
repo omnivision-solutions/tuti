@@ -115,7 +115,7 @@ test("the subscription is confirmed for this server's topic only; without SES, t
   expect(await post(ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(200);
   expect(ses.confirmations).toBe(1);
 
-  vi.stubEnv("SES_REGION", "");
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect(await post(ses.sns("Notification", event("Delivery", id(4))))).toBe(404);
 });
 

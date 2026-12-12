@@ -1,7 +1,7 @@
 # Sending support email with Amazon SES (docs/support-email.md, "Amazon SES"): the topic the
 # configuration set's events go to (SES_EVENTS_TOPIC_ARN), subscribed by the app's /api/email/events
 # (which confirms it), the user whose key the app manages tenants and identities with
-# (SES_ACCESS_KEY_ID), and the SMTP user it sends with (SMTP_USERNAME). Both may act on any identity
+# (SES_ACCESS_KEY_ID), and the SMTP user it sends projects' email with (SES_SMTP_USERNAME). Both may act on any identity
 # in the region (teams' domains can be anything), so deploy it in a region whose SES has only
 # Tuti's identities: SES keeps identities, quotas and production access per region. The configuration set and the SMTP user are the
 # account's own. Deployed by deploy.sh.

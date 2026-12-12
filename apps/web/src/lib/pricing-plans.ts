@@ -1,5 +1,4 @@
-import { articleLimit, articleVersionsKept, badgePerMonth, boardLimit, creditsEnabled, creditsPerUsageDollar, defaultPlanKey, emailsPerMonth, freeCredits, historyDays, listedPlans, planCredits, planDisplay, type PlanFeature, planIncludes, type PlanKey, planTerms, reportingDays, teamLimit, topupsEnabled, trialTerms } from "@tuti/shared";
-import { ses } from "@tuti/shared/ses";
+import { articleLimit, articleVersionsKept, badgePerMonth, boardLimit, creditsEnabled, creditsPerUsageDollar, defaultPlanKey, emailsPerMonth, freeCredits, historyDays, listedPlans, planCredits, planDisplay, type PlanFeature, planIncludes, type PlanKey, planTerms, projectEmailSender, reportingDays, teamLimit, topupsEnabled, trialTerms } from "@tuti/shared";
 
 import { appUrl } from "@/lib/hosts";
 import type { PlanLine, PricingPlan } from "@tuti/ui/plan-line";
@@ -108,9 +107,9 @@ const reporting = (plan: PlanKey): PlanLine[] => {
   return [{ text: days === null ? "Reporting, every range" : days === 31 ? "Reporting, up to a month" : `Reporting, up to ${days} days` }];
 };
 
-/** A feature's line where the plan includes it. Email from the team's domain only where the server has support email and Amazon SES (as Settings → Inbox › Email offers it). */
+/** A feature's line where the plan includes it. Email from the team's domain only where the server has support email and a provider for projects' email (as Settings → Inbox › Email offers it). */
 const feature = (plan: PlanKey, name: PlanFeature, text: string): PlanLine[] =>
-  planIncludes(plan, name) && (name !== "emailDomain" || (process.env.SUPPORT_EMAIL_DOMAIN?.trim() && ses())) ? [{ text }] : [];
+  planIncludes(plan, name) && (name !== "emailDomain" || (process.env.SUPPORT_EMAIL_DOMAIN?.trim() && projectEmailSender())) ? [{ text }] : [];
 
 // The plans shown: a hidden one (a default nobody picks) is left off, and the first shown lists everything.
 const shownPlans = () => listedPlans().filter((plan) => !planTerms(plan).hidden);

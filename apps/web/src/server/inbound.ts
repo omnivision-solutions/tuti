@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, inboxOffEmail, sendEmail } from "@tuti/email";
-import { claimProjectEmail, emailBrand, lockProject, releaseProjectEmail, sesTenantHeaders } from "@tuti/jobs";
+import { claimProjectEmail, emailBrand, emailProvider, lockProject, releaseProjectEmail } from "@tuti/jobs";
 import { log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
@@ -527,14 +527,15 @@ async function answerInboxOff(projectId: string, subdomain: string, to: string, 
   }
   const domain = supportDomain()!;
   try {
-    const [tenant, brand] = await Promise.all([sesTenantHeaders(projectId, domain), emailBrand(projectId)]);
+    const [sending, brand] = await Promise.all([emailProvider().sending(projectId, domain), emailBrand(projectId)]);
     await sendEmail({
       to,
+      smtp: sending.smtp,
       from: `"${brand.projectName.replace(/["\\\r\n]/g, "")}" <${supportAddress(subdomain, domain)}>`,
       headers: {
         [LOOP_HEADER]: subdomain,
         "Auto-Submitted": "auto-replied",
-        ...tenant,
+        ...sending.headers,
         ...(mail.messageId && { "In-Reply-To": mail.messageId, References: mail.messageId }),
       },
       ...inboxOffEmail({ ...brand, subject: mail.subject ?? "" }),

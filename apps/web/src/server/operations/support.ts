@@ -1,8 +1,7 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, forgetIdentity, languageCode, sesTenantHeaders, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, planIncludes, plansEnabled } from "@tuti/shared";
-import { ses } from "@tuti/shared/ses";
 import { z } from "zod";
 
 import { appUrl } from "@/lib/hosts";
@@ -22,6 +21,7 @@ export const MAX_DRAFT_INSTRUCTIONS = 2000;
 
 export const supportSettings = async (projectId: string) => {
   const domain = supportDomain();
+  const domains = emailProvider().domains;
   const [project, subdomain, last, own] = await Promise.all([
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, supportDraftInstructions: true, language: true, teamLanguage: true, translateConversations: true, emailPausedAt: true, emailPausedReason: true, plan: true },
     }),
@@ -45,13 +45,13 @@ export const supportSettings = async (projectId: string) => {
           lastReceivedAt: last?.createdAt ?? null,
           // Paused (on a server selling plans, when its bounces or complaints went over): replies wait to be emailed till it's resumed.
           paused: plansEnabled() && project.emailPausedAt ? { at: project.emailPausedAt, reason: project.emailPausedReason ?? "" } : null,
-          // Sending from the team's own domain: offered with Amazon SES (`included`: on the project's plan).
-          ownDomain: ses()
+          // Sending from the team's own domain: offered where the server's email provider has teams' domains (`included`: on the project's plan).
+          ownDomain: domains
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
                 address: own?.address ?? null,
-                // The CNAMEs to add (Easy DKIM), SES's verification and when it last checked; replies come from it once verified.
-                records: (own?.dkimTokens ?? []).map((token) => ({ type: "CNAME" as const, name: `${token}._domainkey.${own!.domain}`, value: `${token}.dkim.amazonses.com` })),
+                // The provider's records to add (Amazon SES: Easy DKIM's CNAMEs), its verification and when it last checked; replies come from it once verified.
+                records: own ? domains.records(own.domain, own.dkimTokens) : [],
                 verified: !!own?.verifiedAt,
                 checkedAt: own?.checkedAt ?? null,
                 error: own?.error ?? null,
@@ -151,7 +151,7 @@ export const setEmailDomain = defineOperation({
   example: { address: "support@example.com" },
   output: settingsOutput,
   run: async ({ projectId }, { address: given }) => {
-    const api = ses();
+    const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
@@ -174,13 +174,13 @@ export const setEmailDomain = defineOperation({
         }
         // SES has one identity per domain, and a domain sends as a verified domain above it allows.
         for (const name of domainAndParents(domain)) {
-          const identity = await api.identity(name);
+          const identity = await api.get(name);
           if (!identity || identity.projectId === projectId) {
             continue;
           }
           // Left by a project since deleted: free again.
           if (identity.projectId && !(await tx.project.findUnique({ where: { id: identity.projectId }, select: { id: true } }))) {
-            await forgetIdentity(identity.projectId, name);
+            await api.forget(identity.projectId, name);
             continue;
           }
           // The server's own (no project), the domain itself, or a domain above it that sends.
@@ -188,8 +188,8 @@ export const setEmailDomain = defineOperation({
             throw new OperationError(409, "domain_taken", "This domain is set up for sending elsewhere");
           }
         }
-        const created = await api.addDomain(domain, projectId);
-        const existing = created ? null : await api.identity(domain);
+        const created = await api.add(domain, projectId);
+        const existing = created ? null : await api.get(domain);
         // Another project added it meanwhile: it's theirs.
         if (!created && existing?.projectId !== projectId) {
           throw new OperationError(409, "domain_taken", "Another project sends from this domain");
@@ -240,7 +240,8 @@ export const testEmailDomain = defineOperation({
   run: async ({ actor, projectId }) => {
     const userId = person(actor, "sends a test email");
     const domain = supportDomain();
-    if (!ses() || !domain) {
+    const provider = emailProvider();
+    if (!provider.domains || !domain) {
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
     }
     await requirePlan(projectId, "emailDomain");
@@ -260,7 +261,7 @@ export const testEmailDomain = defineOperation({
       await sendEmail({
         to: user.email,
         from: `"${project.name.replace(/["\\\r\n]/g, "")}" <${own.address}>`,
-        headers: (await sesTenantHeaders(projectId, domain, own.domain)) ?? {},
+        ...(await provider.sending(projectId, domain, own.domain)),
         ...emailDomainTestEmail({ projectName: project.name, address: own.address }),
       });
     } catch (error) {
