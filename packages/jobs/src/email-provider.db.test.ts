@@ -59,6 +59,18 @@ test("SES: the default address under one shared tenant, a project's own domain u
   expect(ses.tenants.get(mine["X-SES-TENANT"]!)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${own}`), arn(`configuration-set/${set}`)]) });
 });
 
+test("SES: mail switching between the shared tenant and the project's own sets each up once", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await emailProvider().sending(acme.id, DOMAIN, own);
+  await emailProvider().sending(acme.id, DOMAIN);
+  const calls = ses.calls.length;
+  // Replies from its own domain, and inbox-off answers from the default address, in turn.
+  expect((await emailProvider().sending(acme.id, DOMAIN, own)).headers["X-SES-TENANT"]).toBe(`${set}_${acme.id}`);
+  expect((await emailProvider().sending(acme.id, DOMAIN)).headers["X-SES-TENANT"]).toBe(`${set}_shared`);
+  expect(ses.calls).toHaveLength(calls);
+});
+
 test("SES: a tenant a release before made (suppressing complaints too) is never sent under, even after that release sets it up again", async () => {
   const acme = await project();
   const own = `${acme.slug}.example.com`;

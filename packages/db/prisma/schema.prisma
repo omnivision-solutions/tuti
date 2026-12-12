@@ -268,8 +268,8 @@ model Project {
   /// and when it was last resumed (its rates count from then).
   emailPauseToldAt               DateTime?
   emailResumedAt                 DateTime?
-  /// Its Amazon SES tenant and the support domain's identity associated with it (`<tenant> <identity ARN>`), once set up for its
-  /// email (packages/jobs/src/ses-tenant.ts); null on a server without SES.
+  /// The Amazon SES tenants its email was set up under, a line each: the tenant and the identity associated with it
+  /// (`<tenant> <identity ARN>`; packages/jobs/src/ses-tenant.ts); null on a server without SES.
   sesTenant                      String?
   /// How the team's changelog reads, for AI drafts: tone notes, and up to 3
   /// published entries as examples (ids; deleted or unpublished ones are skipped).

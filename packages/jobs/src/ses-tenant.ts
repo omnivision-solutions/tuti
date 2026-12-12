@@ -21,16 +21,19 @@ export async function sesTenantHeaders(
   email: "reply" | "other" = "other",
 ): Promise<Record<string, string>> {
   const tenant = api.tenant(teamDomain ? projectId : null);
-  // The identity of the domain it's from. Kept, on the project, with the tenant and identities set up for its last email
-  // (their ARNs name the account and region too): another domain or tenant, or another SES account or region, sets it
-  // up again, and so does a value a release before EP4 wrote (its tenant has another name).
+  // The identity of the domain it's from, kept on the project with its tenant (their ARNs name the account and region
+  // too): another domain, or another SES account or region, sets it up again, and so does a value a release before EP4
+  // wrote (its tenant has another name). A line per tenant the project sends under, the shared one and its own, so mail
+  // switching between them (an inbox-off answer from the default address between replies from its own domain) sets each up once.
   const identities = [api.identityArn(teamDomain ?? domain)];
   const setUp = [tenant, ...identities].join(" ");
-  const current = async (db: Prisma.TransactionClient) => (await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { sesTenant: true } })).sesTenant;
-  if ((await current(prisma)) !== setUp) {
+  const current = async (db: Prisma.TransactionClient) =>
+    ((await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { sesTenant: true } })).sesTenant ?? "").split("\n");
+  if (!(await current(prisma)).includes(setUp)) {
     // Not while the team's domain is being removed (SES won't delete an identity a tenant uses).
     await withEmailDomainLocks([projectId], async (tx) => {
-      if ((await current(tx)) === setUp) {
+      const lines = await current(tx);
+      if (lines.includes(setUp)) {
         return;
       }
       await api.createTenant(tenant);
@@ -40,7 +43,10 @@ export async function sesTenantHeaders(
       if (failed) {
         throw failed.reason;
       }
-      await tx.project.update({ where: { id: projectId }, data: { sesTenant: setUp } });
+      // The other of this release's two tenants kept; this one's earlier setup, and any a release before wrote, replaced.
+      const other = api.tenant(teamDomain ? null : projectId);
+      const kept = lines.filter((line) => line.split(" ")[0] === other);
+      await tx.project.update({ where: { id: projectId }, data: { sesTenant: [...kept, setUp].join("\n") } });
     });
   }
   return {
