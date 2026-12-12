@@ -163,7 +163,10 @@ address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is 
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` and the three `SES_SMTP_*` settings (the values `SMTP_HOST`,
 `SMTP_USERNAME` and `SMTP_PASSWORD` have today, if projects' email went through SES's SMTP) to the web
-app and the worker. A release from before ignores them; this one doesn't start without them.
+app and the worker. A release from before ignores them; this one doesn't start without them. Leave
+`SMTP_*` as it is until every web app and worker runs this release: the release before still sends
+projects' email over it, naming their SES tenants, so moving it to another account first would send
+that mail where the tenants don't exist. Afterwards it may point anywhere.
 
 #### Sending under a tenant per project
 
