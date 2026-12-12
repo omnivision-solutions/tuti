@@ -86,7 +86,13 @@ function sesProvider(): EmailProvider {
         for (const tenant of [api.earlierTenant(projectId), api.tenant(projectId)]) {
           await api.dissociate(tenant, api.identityArn(domain));
         }
-        await api.removeDomain(domain);
+        try {
+          await api.removeDomain(domain);
+        } catch (error) {
+          // Kept (the removal rolls back): back on the project's own tenant, which its next email takes as set up.
+          await api.associate(api.tenant(projectId), api.identityArn(domain)).catch(() => {});
+          throw error;
+        }
       },
       // Easy DKIM's three CNAMEs.
       records: (domain, tokens) => tokens.map((token) => ({ type: "CNAME", name: `${token}._domainkey.${domain}`, value: `${token}.dkim.amazonses.com` })),

@@ -125,3 +125,24 @@ test("SES: removing a domain that fails to come off the earlier tenant leaves it
   expect(ses.tenants.get(mine)!.resources).toContain(arn(`identity/${own}`));
   expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).not.toBeNull();
 });
+
+test("SES: removing a domain whose identity SES then fails to delete leaves it on the project's own tenant", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  // The identity's DELETE fails: the call to its path after it came off the project's own tenant.
+  let dissociated = false;
+  ses.respond = (path, body) => {
+    dissociated ||= path === "/v2/email/tenants/resources/delete" && body.TenantName === mine;
+    return dissociated && path === `/v2/email/identities/${own}` ? 500 : undefined;
+  };
+  onTestFinished(() => {
+    ses.respond = undefined;
+  });
+
+  await expect(dropEmailDomain(acme.id)).rejects.toThrow();
+  expect(ses.tenants.get(mine)!.resources).toContain(arn(`identity/${own}`));
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).not.toBeNull();
+});
