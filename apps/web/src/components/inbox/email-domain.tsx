@@ -161,7 +161,7 @@ export function EmailDomainSettings({
       </SettingsCard>
       {/* Senders only go from a verified domain: with none, every email comes from the support address. */}
       {own.included && own.domains.some((domain) => domain.verified) && (
-        <Senders projectSlug={projectSlug} projectName={projectName} own={own} supportAddress={supportAddress} />
+        <Senders projectSlug={projectSlug} projectName={projectName} own={own} />
       )}
     </>
   );
@@ -169,20 +169,6 @@ export function EmailDomainSettings({
 
 function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first: boolean; upgrade?: UpgradePrompt | null }) {
   const [open, setOpen] = useState(false);
-  const trpc = useTRPCClient();
-  const router = useRouter();
-  const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
-    try {
-      // The first alone: a stale form never adds a domain beside one another admin added meanwhile as a first.
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), ...(first && { first: true }) });
-    } catch (error) {
-      return { error: errorMessage(error) };
-    }
-    // Closed with the refresh that lists it.
-    setOpen(false);
-    router.refresh();
-    return {};
-  }, {});
   return (
     <>
       {upgrade && (
@@ -196,29 +182,50 @@ function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first
       {upgrade ? (
         <UpgradeDialog prompt={upgrade} open={open} onOpenChange={setOpen} />
       ) : (
-        <Dialog open={open} onOpenChange={(next) => (next || !pending) && setOpen(next)}>
+        <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>
-            <form {...keepingFields(action)} className="flex flex-col gap-4">
-              <DialogHeader>
-                <DialogTitle>Add a domain</DialogTitle>
-                <DialogDescription>{first ? "Replies come from this address once its domain is verified." : "An address on the domain to send from."}</DialogDescription>
-              </DialogHeader>
-              <Field data-invalid={state.error ? true : undefined}>
-                <FieldLabel htmlFor="email-domain-address">Your company&apos;s address</FieldLabel>
-                <Input id="email-domain-address" name="address" autoFocus type="email" required maxLength={254} placeholder="support@yourcompany.com" autoComplete="off" aria-invalid={state.error ? true : undefined} />
-                {state.error && <FieldError>{state.error}</FieldError>}
-              </Field>
-              <DialogFooter>
-                <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
-                <Button type="submit" disabled={pending}>
-                  {pending ? "Adding…" : "Add domain"}
-                </Button>
-              </DialogFooter>
-            </form>
+            {/* Its own component, unmounted with the dialog: opened again, it starts empty, without the last error. */}
+            <AddDomainForm projectSlug={projectSlug} first={first} onAdded={() => setOpen(false)} />
           </DialogContent>
         </Dialog>
       )}
     </>
+  );
+}
+
+function AddDomainForm({ projectSlug, first, onAdded }: { projectSlug: string; first: boolean; onAdded: () => void }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
+    try {
+      // The first alone: a stale form never adds a domain beside one another admin added meanwhile as a first.
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), ...(first && { first: true }) });
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    // Closed with the refresh that lists it.
+    onAdded();
+    router.refresh();
+    return {};
+  }, {});
+  return (
+    <form {...keepingFields(action)} className="flex flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle>Add a domain</DialogTitle>
+        <DialogDescription>{first ? "Replies come from this address once its domain is verified." : "An address on the domain to send from."}</DialogDescription>
+      </DialogHeader>
+      <Field data-invalid={state.error ? true : undefined}>
+        <FieldLabel htmlFor="email-domain-address">Your company&apos;s address</FieldLabel>
+        <Input id="email-domain-address" name="address" autoFocus type="email" required maxLength={254} placeholder="support@yourcompany.com" autoComplete="off" aria-invalid={state.error ? true : undefined} />
+        {state.error && <FieldError>{state.error}</FieldError>}
+      </Field>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Adding…" : "Add domain"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -457,19 +464,26 @@ const KINDS: { kind: Exclude<SenderKind, "default">; label: string; description:
   { kind: "signIn", label: "Sign-in links", description: "Sign-in links, password resets and invites" },
 ];
 
-/** A kind left to the default: the default sender's address, else (none set) the first domain's, as ownSender sends. */
-export function defaultAddress(own: OwnDomain, kind: Exclude<SenderKind, "default">, supportAddress: string) {
+/**
+ * What a kind left to the default comes from, as ownSender sends it: the default sender's address, else (none set) the
+ * first domain's while it sends; past that, the changelog isn't emailed (changelogEmailNeeds), and the rest come from
+ * the project's Tuti address.
+ */
+export function defaultAddress(own: OwnDomain, kind: Exclude<SenderKind, "default">) {
   const sends = (address: string) => own.domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
   const fallback = own.senders.find((sender) => sender.kind === "default");
   if (fallback && sends(fallback.address)) {
     return fallback.address;
   }
   const first = own.domains[0];
-  return first?.verified && first.address ? (kind === "conversations" ? first.address : `updates@${first.domain}`) : supportAddress;
+  if (first?.verified && first.address) {
+    return kind === "conversations" ? first.address : `updates@${first.domain}`;
+  }
+  return kind === "changelog" ? "not sent" : "your Tuti address";
 }
 
 /** Who each kind of email comes from: the default sender, then each kind's own, or "Use default". */
-function Senders({ projectSlug, projectName, own, supportAddress }: { projectSlug: string; projectName: string; own: OwnDomain; supportAddress: string }) {
+function Senders({ projectSlug, projectName, own }: { projectSlug: string; projectName: string; own: OwnDomain }) {
   // Offered: each verified domain's address and its updates@ (what emails came from before senders), and any set.
   const addresses = [
     ...new Set([
@@ -483,11 +497,11 @@ function Senders({ projectSlug, projectName, own, supportAddress }: { projectSlu
       <SettingRow
         label="Senders"
         description="Choose who each kind of email comes from on a verified domain."
-        info="Replies to every email still come back to your support address. A sender whose domain is removed or stops being verified gives way to the default."
+        info="A sender whose domain is removed or stops being verified gives way to the default."
       />
-      <SenderRow projectSlug={projectSlug} kind="default" label="Default sender" description="For any kind without its own" own={own} addresses={addresses} named={named} projectName={projectName} supportAddress={supportAddress} />
+      <SenderRow projectSlug={projectSlug} kind="default" label="Default sender" description="For any kind without its own" own={own} addresses={addresses} named={named} projectName={projectName} />
       {KINDS.map((kind) => (
-        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} addresses={addresses} named={named} projectName={projectName} supportAddress={supportAddress} />
+        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} addresses={addresses} named={named} projectName={projectName} />
       ))}
     </SettingsCard>
   );
@@ -505,7 +519,6 @@ function SenderRow({
   addresses,
   named,
   projectName,
-  supportAddress,
 }: {
   projectSlug: string;
   kind: SenderKind;
@@ -515,7 +528,6 @@ function SenderRow({
   addresses: string[];
   named: (address: string) => string | null;
   projectName: string;
-  supportAddress: string;
 }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -523,7 +535,7 @@ function SenderRow({
   const id = `sender-${kind}`;
   const current = own.senders.find((sender) => sender.kind === kind);
   const items: Record<string, string> = {
-    [USE_DEFAULT]: kind === "default" ? "None" : `Use default (${defaultAddress(own, kind, supportAddress)})`,
+    [USE_DEFAULT]: kind === "default" ? "None" : `Use default (${defaultAddress(own, kind)})`,
     ...Object.fromEntries(addresses.map((address) => [address, `${(current?.address === address ? current.name : named(address)) ?? projectName} <${address}>`])),
   };
   return (

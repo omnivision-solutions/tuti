@@ -2456,7 +2456,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await checkpoint(owner, "own-domain-verified-phone");
   await owner.setViewportSize(desktop);
 
-  // A test email, from the domain's ⋯ menu, comes from its address, as replies are sent.
+  // A test of the domain, from its ⋯ menu: it comes from the domain's own address, whatever the senders say.
   const sent = trpcRequest(owner, "support.testEmailDomain");
   await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
   await owner.getByRole("menuitem", { name: "Send a test email" }).click();

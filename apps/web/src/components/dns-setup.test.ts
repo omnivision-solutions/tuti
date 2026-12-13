@@ -131,16 +131,17 @@ test("removing a domain says what comes next: for the first, the support address
 });
 
 test("senders show once a domain is verified, on the plan; a kind left to the default says what that is, as ownSender sends it", () => {
-  const support = "e2e-inbox@example.com";
   expect(screen([at("a.example.com")])).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })], { included: false })).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })])).toContain("Default sender");
   const own = (verified: boolean, senders: { kind: "default"; name: null; address: string }[] = []) => ({ included: true, senders, domains: [at("a.example.com", { verified }), at("b.example.com", { verified: true })] });
   // None set: replies from the first's address, the rest from updates@ it.
-  expect(defaultAddress(own(true), "conversations", support)).toBe("e2e-support@a.example.com");
-  expect(defaultAddress(own(true), "changelog", support)).toBe("updates@a.example.com");
-  expect(defaultAddress(own(false), "changelog", support)).toBe(support);
+  expect(defaultAddress(own(true), "conversations")).toBe("e2e-support@a.example.com");
+  expect(defaultAddress(own(true), "changelog")).toBe("updates@a.example.com");
+  // The first not sending: the changelog isn't emailed (another verified domain doesn't stand in), the rest go from the project's Tuti address.
+  expect(defaultAddress(own(false), "changelog")).toBe("not sent");
+  expect(defaultAddress(own(false), "feedback")).toBe("your Tuti address");
   // A default sender on a verified domain, else past it.
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@b.example.com" }]), "conversations", support)).toBe("news@b.example.com");
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@c.example.com" }]), "conversations", support)).toBe("e2e-support@a.example.com");
+  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@b.example.com" }]), "conversations")).toBe("news@b.example.com");
+  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@c.example.com" }]), "conversations")).toBe("e2e-support@a.example.com");
 });
