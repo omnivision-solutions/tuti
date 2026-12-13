@@ -81,8 +81,8 @@ export type PostShibaFake = {
   webhook(events: Record<string, unknown>[], options?: { secret?: string; at?: number }): { body: string; headers: Headers };
   /** Received messages' raw MIME, by `<inbox id>/<message id>` (`GET /inboxes/{inbox}/inbound_messages/{id}`); null: as a key not a team admin's sees it (no raw, still to be delivered). */
   received: Map<string, string | null>;
-  /** Received messages whose webhook delivered or gave up: answered with no raw, `drain_status` delivered. */
-  drained: Set<string>;
+  /** Received messages whose webhook delivered or gave up, by how: answered with no raw and that `drain_status`. */
+  drained: Map<string, "delivered" | "dead">;
   /**
    * The inbox webhook's request for a received message (its JSON format, which carries no raw MIME: that's kept in
    * `received`), signed with the inbox's secret as PostShiba signs it. `plusTag`: given apart from `to`, as PostShiba may.
@@ -179,9 +179,9 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       const receivedPath = /^\/inboxes\/([^/]+)\/inbound_messages\/([^/]+)$/.exec(path);
       if (receivedPath && method === "GET") {
         const key = `${receivedPath[1]}/${receivedPath[2]}`;
-        const drained = fake.drained.has(key);
+        const drained = fake.drained.get(key);
         return fake.received.has(key)
-          ? answer(200, { id: receivedPath[2], inbox_id: receivedPath[1], raw: drained ? null : fake.received.get(key), drain_status: drained ? "delivered" : "pending" })
+          ? answer(200, { id: receivedPath[2], inbox_id: receivedPath[1], raw: drained ? null : fake.received.get(key), drain_status: drained ?? "pending" })
           : refuse(404, "not_found");
       }
       const teamPath = /^\/teams\/([^/]+)(\/.*)$/.exec(path);
@@ -436,7 +436,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       return { body, headers: new Headers({ "content-type": "application/json", "x-capsule-timestamp": String(at), "x-capsule-signature": `sha256=${signature}` }) };
     },
     received: new Map(),
-    drained: new Set(),
+    drained: new Map(),
     inbound: ({ to, raw, plusTag, auth = {} }, { secret = FAKE_POSTSHIBA_INBOUND_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
       const messageId = id();
       fake.received.set(`${INBOX}/${messageId}`, raw);

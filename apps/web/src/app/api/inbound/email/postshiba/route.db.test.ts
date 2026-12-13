@@ -62,8 +62,11 @@ test("its webhook is taken as the signed POST is: the raw message fetched by its
   expect(await post(gone)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
   // One PostShiba keeps but no longer holds the raw of (its webhook delivered or gave up): gone too.
   const delivered = postShiba.inbound({ to, raw: first });
-  postShiba.drained.add([...postShiba.received.keys()].at(-1)!);
+  postShiba.drained.set([...postShiba.received.keys()].at(-1)!, "delivered");
   expect(await post(delivered)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
+  const dead = postShiba.inbound({ to, raw: first });
+  postShiba.drained.set([...postShiba.received.keys()].at(-1)!, "dead");
+  expect(await post(dead)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
   // A key that isn't a team admin's gets no raw message while it's still to be delivered: logged as the key, not as mail gone.
   const unread = postShiba.inbound({ to, raw: first });
   postShiba.received.set([...postShiba.received.keys()].at(-1)!, null);
