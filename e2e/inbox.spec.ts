@@ -2400,7 +2400,7 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await expect(owner.getByText(/Not found yet/)).toBeVisible();
   // That check wrote a miss: the step says when the domain is removed unless its records go in (support.get's fixBy), and
   // the longer line still fits a phone.
-  const deadline = owner.getByText(new RegExp(`Add them before .+ UTC, or ${domain.replace(/\./g, "\\.")} is removed\\.`));
+  const deadline = owner.getByText("Add them before", { exact: false }).filter({ hasText: ` UTC, or ${domain} is removed.` });
   await expect(deadline).toBeVisible();
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
