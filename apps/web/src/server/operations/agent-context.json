@@ -200,6 +200,7 @@
   "support.get": ["address","conversation","drafted","draftinstructions","email","inbox","instructions","messages","null","person","receive","replies","server","settings","starts","support","team","whether","widget"],
   "support.removeEmailDomain": ["address","come","domain","forgets","project","replies","sending","stop","support"],
   "support.setEmailDomain": ["address","alone","checkemaildomain","cnames","come","dkim","domain","email","otherwise","owndomain","plan","plans","project","records","replies","send","sold","support","yourcompany"],
+  "support.setEmailSender": ["address","back","choose","come","comes","default","domain","domains","email","goes","kind","name","project","removed","replies","sender","still","stops","support","verified","whose"],
   "support.update": ["address","answer","conversations","docs","drafted","draftinstructions","email","escalate","give","gives","good","inbox","instructions","person","project","receives","replies","server","suggestreply","support","takes","team","true","turn","turning"],
   "tabs.create": ["access","articles","collection","comes","default","docs","every","everyone","first","groups","hidden","hide","inherit","level","lock","name","noaccess","nothing","people","portal","read","says","signed","slug","tabs","takes"],
   "tabs.delete": ["access","another","collections","delete","deleted","deleting","docs","everything","first","home","keep","last","leaves","move","read","references","restricted","tabs","unpublished"],

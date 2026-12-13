@@ -18,7 +18,7 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { createChangelogEntry } from "./operations/changelog";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { replyToConversation } from "./operations/conversations";
-import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
+import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain, setEmailSender } from "./operations/support";
 
 /** Settings → Inbox › Email's "Send a test email" (support.testEmailDomain), as the person acting. */
 const sendEmailDomainTest = async (slug: string) => said((await callerNow()).support.testEmailDomain({ project: slug }));
@@ -829,6 +829,10 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   const letGo = formatDeadline(fixMoment((await row(project.id)).missedAt!.getTime() + 7 * DAY));
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(1);
+  // Its only domain, every kind going from it: "your emails", still sent for now, and stopping if it's let go.
+  const told = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject === `Turn off CNAME flattening for ${domain}`)!;
+  expect(told.text).toContain(`Your emails still come from ${domain} for now.`);
+  expect(told.text).toContain(`Otherwise ${domain} is removed from ${project.name}, and your emails stop coming from it.`);
   expect(flattenedEmails(member.email, domain)).toEqual([]);
   expect(mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!.text).toContain(letGo);
 
@@ -902,7 +906,7 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
 });
 
-test("on a plan without its own address, the flattened domain's email says replies already come from the support address", async () => {
+test("on a plan without its own address, the flattened domain's email doesn't say anything comes from it", async () => {
   const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
@@ -912,8 +916,7 @@ test("on a plan without its own address, the flattened domain's email says repli
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
   const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  expect(sent.text).toContain("Replies come from your support address until it's fixed.");
-  expect(sent.text).not.toContain("Replies still come from");
+  expect(sent.text).not.toContain("come from");
 });
 
 test("such a domain whose flattened TXT holds a key the server doesn't sign with is no longer sent from, and sends again once it holds the server's", async () => {
@@ -928,8 +931,9 @@ test("such a domain whose flattened TXT holds a key the server doesn't sign with
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
   // Its admins are told it doesn't send.
   const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  expect(email.text).toContain("Replies come from your support address until it's fixed.");
-  expect(email.text).not.toContain("Replies still come from");
+  // The changelog goes only from a team's own domain: it isn't sent meanwhile, never from the support address.
+  expect(email.text).toContain("Replies, feedback updates, and sign-in emails come from your support address until it's fixed. Changelog emails aren't sent until it's fixed.");
+  expect(email.text).not.toContain("still come from");
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
   expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: expect.stringContaining("turn off CNAME flattening") });
@@ -1081,7 +1085,7 @@ test("a change of key: given only once the server's record holds it; while its s
   expect(signsWith(domain)).not.toBe(next.ses);
   // It keeps its verifiedAt, and nothing goes from it: sign-in links and replies from the support address, changelog emails wait.
   expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
-  expect((await projectSender(project.id)).from).not.toContain(`@${domain}`);
+  expect((await projectSender(project.id, "FEEDBACK")).from).not.toContain(`@${domain}`);
   expect((await reply("During")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
   actAs(owner);
   expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again later" });
@@ -1885,6 +1889,97 @@ test("one of its other domains answered flattened: its admins' email doesn't say
   const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
   expect(sent.subject).toBe(`Turn off CNAME flattening for ${b}`);
   expect(sent.text).not.toContain("Replies");
+});
+
+test("one of its other domains answered flattened while the changelog goes from it: its admins' email says so, and that it stops", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  flatten(b);
+  await handlers.checkEmailDomains({}, log);
+  const first = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(first.text).toContain(`Changelog emails still come from ${b} for now.`);
+  expect(first.text).toContain(`Otherwise ${b} is removed from ${project.name}, and changelog emails stop coming from it.`);
+
+  // A day or less before it's let go: the second email says it stops sending.
+  await prisma.$executeRaw`UPDATE "project_email_domain" SET "missedAt" = "missedAt" - interval '6 days', "missedMailedAt" = "missedMailedAt" - interval '6 days' WHERE "domain" = ${b}`;
+  await handlers.checkEmailDomains({}, log);
+  const missed = await rowOf(b);
+  const tomorrow = day(removingRun(Math.max(missed.missedAt!.getTime() + 7 * DAY, missed.missedWarnedAt!.getTime() + DAY)));
+  expect(flattenedEmails(owner.email, b).at(-1)).toBe(`${b} stops sending on ${tomorrow}`);
+});
+
+test("another domain's flattened TXT holding a key the server doesn't sign with: the changelog it sent moves to the first domain, and its admins' email says it doesn't come from there until it's fixed", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  flatten(b, `v=DKIM1; k=rsa; p=${other}`);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).toContain(`Changelog emails don't come from ${b} until it's fixed.`);
+  expect(sent.text).not.toContain("support address");
+});
+
+test("the changelog's domain stopped while the only other one is taking a new key: its admins are told the changelog moves, not that it waits", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  // The first's key step standing: the changelog waits it out, then goes from there.
+  await prisma.emailDomainKey.updateMany({ where: { domain: a }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  flatten(b, `v=DKIM1; k=rsa; p=${other}`);
+  // B's daily check alone (the first's would end its step first).
+  await checkEmailDomain(project.id, new Date(), "daily", b);
+  expect(await prisma.emailDomainKey.findFirst({ where: { domain: a } })).toMatchObject({ openedAt: expect.any(Date) });
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).toContain(`Changelog emails don't come from ${b} until it's fixed.`);
+  expect(sent.text).not.toContain("Changelog emails aren't sent");
+});
+
+test("a further domain answered flattened while its own key step stands: its admins aren't told its mail still comes from it", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "conversations", address: `help@${b}` });
+  // B taking a new key, which the provider hasn't checked yet: replies go from the first meanwhile.
+  ses.identities.get(b)!.verified = false;
+  await prisma.projectEmailDomainKey.updateMany({ where: { domain: b }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  expect(await prisma.projectEmailDomainKey.count({ where: { domain: b, openedAt: { not: null } } })).toBe(1);
+  flatten(b);
+  await checkEmailDomain(project.id, new Date(), "daily", b);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).not.toMatch(/still come from/);
+});
+
+test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "conversations", address: `help@${b}` });
+  flatten(a);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(a))!;
+  expect(sent.text).toContain(`Changelog emails, feedback updates, and sign-in emails still come from ${a} for now.`);
+  expect(sent.text).not.toMatch(/replies/i);
 });
 
 test("the short job works the key step of a domain added after the first", async () => {

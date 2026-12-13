@@ -134,13 +134,13 @@ test("with a sender that can't send the old form, a project still on it has its 
   expect(reply.emailError).toContain("can't be sent from on this server");
   expect(error).toHaveBeenCalledWith(expect.stringContaining("refused"), { projectId: project.id, name });
   // Sign-in links, password resets and "shipped" read the same sender: refused too.
-  await expect(projectSender(project.id)).rejects.toThrow("can't be sent from on this server");
+  await expect(projectSender(project.id, "FEEDBACK")).rejects.toThrow("can't be sent from on this server");
 
   // From the team's own domain once it's verified, nothing goes from the old address: sent.
   const own = `${project.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId: project.id, domain: own, address: `help@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": project.id }, tokens: [], configurationSet: "tuti-test", verified: true });
-  expect(await projectSender(project.id)).toMatchObject({ from: `"${project.name}" <updates@${own}>` });
+  expect(await projectSender(project.id, "FEEDBACK")).toMatchObject({ from: `"${project.name}" <updates@${own}>` });
   await call(replyToConversation, team, { number: 1, body: "Found it?" });
   await aMinuteOn(project.id);
   await run();

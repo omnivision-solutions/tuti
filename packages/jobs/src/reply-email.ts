@@ -162,7 +162,7 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
   await prisma.replyEmail.deleteMany({ where: { commentId, sentAt: null, claimedAt: { lt: late() }, userId: { notIn: people.map((person) => person.id) } } });
 
   const origin = await portalAddress(project.slug);
-  const [sender, brand] = await Promise.all([projectSender(projectId), emailBrand(projectId)]);
+  const [sender, brand] = await Promise.all([projectSender(projectId, "FEEDBACK"), emailBrand(projectId)]);
   // Each voter's email in their language (readerEmailLanguage), its links at that language's address (a prefix on the
   // portal's: still the portal's address).
   const emailLanguage = await readerEmailLanguage(projectId);

@@ -14,7 +14,7 @@ import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { sendsFrom, stepsAtSender } from "./email-domains";
 import { emailProvider } from "./email-provider";
 import { oldFormRefused, projectAddress } from "./mail-subdomain";
-import { sendingDomain, sendingDomainSelect } from "./project-sender";
+import { fromName, ownSender, ownSenderSelect } from "./project-sender";
 import { emailBrand } from "./email-brand";
 
 /** Tuti's loop header (apps/web lib/email-noise.ts): mail that comes back with it is known as ours. */
@@ -326,7 +326,7 @@ export async function replyRecipient(conversationId: string, { sending = false }
       sample: true,
       email: true,
       user: { select: { email: true, deletedAt: true, ssoIdentity: { select: { email: true } } } },
-      project: { select: { plan: true, emailDomain: { select: sendingDomainSelect() }, mailSubdomain: { select: { subdomain: true } } } },
+      project: { select: { ...ownSenderSelect(), mailSubdomain: { select: { subdomain: true } } } },
     },
   });
   if (conversation.spam || conversation.sample) {
@@ -344,7 +344,7 @@ export async function replyRecipient(conversationId: string, { sending = false }
   if (blocked) {
     return { error: blocked === "bounce" ? BOUNCED_ADDRESS : "They marked an email from you as spam, so replies aren't emailed to them any more" };
   }
-  const refused = !sendingDomain(conversation.project) && oldFormRefused(conversation.projectId, subdomain, { quiet: !sending });
+  const refused = !ownSender(conversation.project, "CONVERSATIONS") && oldFormRefused(conversation.projectId, subdomain, { quiet: !sending });
   return refused ? { error: refused } : { to, subdomain };
 }
 
@@ -365,7 +365,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         email: true,
         subject: true,
         replyToken: true,
-        project: { select: { name: true, aiName: true, plan: true, brandColor: true, emailDomain: { select: { ...sendingDomainSelect(), address: true } } } },
+        project: { select: { name: true, aiName: true, brandColor: true, ...ownSenderSelect() } },
       },
     }),
     prisma.conversationMessage.findMany({
@@ -415,10 +415,12 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
   // Who wrote it: a teammate, or the AI by the name the team gave it (Settings → Tuti AI → Answers, W14).
   const nameOf = (m: (typeof messages)[number]) => m.authorUser?.name ?? (m.author === "AI" ? conversation.project.aiName : null);
   const teammate = nameOf(messages.at(-1)!);
-  // From the team's own domain once the provider has it verified (on a plan with it), else the project's support address.
+  // From the team's own domain once the provider has it verified (on a plan with it): conversations' sender, else the
+  // project's default one (EP9); else the project's support address. Under the sender's name, the project's if it has none.
   const provider = emailProvider();
-  const teamDomain = sendingDomain(conversation.project);
-  const from = `"${(teammate ? `${teammate} at ${conversation.project.name}` : conversation.project.name).replace(/["\\\r\n]/g, "")}" <${teamDomain?.address ?? address()}>`;
+  const teamDomain = ownSender(conversation.project, "CONVERSATIONS");
+  const name = teamDomain?.name ?? conversation.project.name;
+  const from = `"${fromName(teammate ? `${teammate} at ${name}` : name)}" <${teamDomain?.address ?? address()}>`;
   const messageId = `<${randomUUID()}@${address().split("@")[1]}>`;
   const references = thread
     .map((m) => m.deliveredMessageId ?? m.sentMessageId ?? m.emailMessageId)

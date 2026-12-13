@@ -247,7 +247,7 @@ export const addPortalReaders = defineOperation({
       // Each in their language: one they chose on a portal (an account with that address) while this portal serves it,
       // else the portal's default; its sign-in page at that language's address.
       const setup = Promise.all([
-        projectSender(projectId, inviter?.email),
+        projectSender(projectId, "SIGN_IN", inviter?.email),
         emailBrand(projectId),
         readerEmailLanguage(projectId),
         prisma.user

@@ -115,7 +115,7 @@ export async function commentsEmailed({ postId }: JobInput<"commentsEmailed">, l
   // Read before anything is claimed or counted: one failing here leaves no claim to go stale and takes none of the
   // project's emails.
   const origin = await portalAddress(project.slug);
-  const [sender, brand, emailLanguage] = await Promise.all([projectSender(projectId), emailBrand(projectId), readerEmailLanguage(projectId)]);
+  const [sender, brand, emailLanguage] = await Promise.all([projectSender(projectId, "FEEDBACK"), emailBrand(projectId), readerEmailLanguage(projectId)]);
   // In the author's language (readerEmailLanguage), its links at that language's address (a prefix on the portal's: still
   // the portal's address).
   const { language, prefix } = emailLanguage(author.language);
