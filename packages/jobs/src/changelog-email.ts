@@ -235,9 +235,8 @@ export async function subscribersLeft(entryId: string): Promise<number> {
 }
 
 /**
- * Whether one subscriber is still to get the entry, read in `tx` with their rows locked (claim's checks, and a bulk
- * row's again as it's charged, just before its call: changelog-bulk.ts). "stop": the entry is unpublished or its emails
- * let go, for nobody else.
+ * Whether one subscriber is still to get the entry, read in `tx` with their rows locked (claim's checks). "stop": the
+ * entry is unpublished or its emails let go, for nobody else.
  */
 async function stillFor(tx: Prisma.TransactionClient, entry: { id: string; projectId: string; emailedAt: Date }, subscriberId: string): Promise<boolean | "stop"> {
   // The project's row first, then the entry's, as publishing takes them (lockProject, then the entry), so the two
@@ -254,6 +253,24 @@ async function stillFor(tx: Prisma.TransactionClient, entry: { id: string; proje
   await tx.$queryRaw`SELECT 1 FROM "changelog_subscriber" WHERE "id" = ${subscriberId} FOR UPDATE`;
   const groups = await entryGroups(entry.id, tx);
   return (await audience(entry.projectId, entry.emailedAt, { only: subscriberId, groups }, tx)).length > 0;
+}
+
+/**
+ * Of these subscribers, those still to get the entry (stillFor's checks, in one query, no rows locked): a bulk batch's,
+ * read again just before its charges (changelog-bulk.ts). "stop": the entry is unpublished or its emails let go. None:
+ * the entry's state alone.
+ */
+async function stillAmong(entry: { id: string; projectId: string; emailedAt: Date }, subscriberIds: string[]): Promise<Set<string> | "stop"> {
+  const current = await prisma.changelogEntry.findUnique({ where: { id: entry.id }, select: { publishedAt: true, subscribersEmailDueAt: true } });
+  if (!current?.publishedAt || !current.subscribersEmailDueAt) {
+    return "stop";
+  }
+  if (subscriberIds.length === 0) {
+    return new Set();
+  }
+  const sql = audienceSql(entry.projectId, entry.emailedAt, await hasReaders(entry.projectId), undefined, await entryGroups(entry.id));
+  const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT s."id" ${sql} AND s."id" = ANY(${subscriberIds}::text[])`;
+  return new Set(rows.map((row) => row.id));
 }
 
 /**
@@ -611,7 +628,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       projectId,
       entryId,
       claim: (subscriberId) => claim({ id: entryId, projectId, emailedAt }, subscriberId),
-      still: (tx, subscriberId) => stillFor(tx, { id: entryId, projectId, emailedAt }, subscriberId),
+      still: (subscriberIds) => stillAmong({ id: entryId, projectId, emailedAt }, subscriberIds),
       send: (email) => {
         called = true;
         return bulkSend(email);

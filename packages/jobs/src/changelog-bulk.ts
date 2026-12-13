@@ -14,10 +14,12 @@ import { changelogWindows, type LimitWindow, type LongCounts, takeBackUncalled, 
  * exactly once though the call takes no idempotency key.
  *
  * - A row is claimed (changelog-email.ts), given its room in the sending limits (takeSendSlots, the call sized to the
- *   smallest room any window counting copies has left), then charged (chargeProjectEmail) in one short transaction per row that also
- *   reads the claim's checks again (consent, the entry published and due, its groups: an unsubscribe or an unpublish
- *   during a wait counts) and puts it in flight: the call's `reference` and `sentAt` written on it, with the charge's month and credits. So the
- *   release before, which knows only `sentAt`, never takes a row in flight, and a row it can take never carries a charge.
+ *   smallest room any window counting copies has left), its claim's checks read again for the whole batch (consent, the
+ *   entry published and due, its groups: an unsubscribe or an unpublish during a wait counts), then charged
+ *   (chargeProjectEmail) in one short transaction per row that puts it in flight: the call's `reference` and `sentAt`
+ *   written on it, with the charge's month and credits. So the release before, which knows only `sentAt`, never takes a
+ *   row in flight, and a row it can take never carries a charge. The entry's state is read once more before the call:
+ *   unpublished meanwhile, the call isn't made.
  * - Each call, a split's halves and a call sent again after a Retry-After among them, first takes its room in the windows
  *   counting the API's requests (takeRequestSlot): one a call, whatever its copies. Its row there, with its reference, is
  *   written just before it goes out, so a call with no row was never made.
@@ -207,8 +209,8 @@ export function bulkRun(run: {
   projectId: string;
   entryId: string;
   claim: (subscriberId: string) => Promise<Date | null | "stop">;
-  /** The claim's checks read again in the charge's transaction: whether they're still to get it; "stop": nobody is. */
-  still: (tx: Prisma.TransactionClient, subscriberId: string) => Promise<boolean | "stop">;
+  /** The claim's checks read again for these subscribers: those still to get it; "stop": nobody is (the entry's state alone for none). */
+  still: (subscriberIds: string[]) => Promise<Set<string> | "stop">;
   send: (email: BulkEmail) => Promise<BulkAnswer>;
   windows: () => LimitWindow[];
   counts: () => LongCounts;
@@ -405,15 +407,21 @@ export function bulkRun(run: {
       }
       const reference = randomUUID();
       const rows: BulkPerson[] = [];
-      for (const person of fit.filter((person) => taken.has(person.id))) {
-        if (out.held || out.stopped || broken) {
+      const slotted = fit.filter((person) => taken.has(person.id));
+      // The claim's checks read again in one query just before the charges, outside the project's lock: a subscriber
+      // who unsubscribed or left its groups since the claim (a wait for a window or a Retry-After among them) is let go,
+      // and an unpublished entry stops the run. An unsubscribe in the moments between this and the call goes unseen, as
+      // it does between a claim and its send one at a time.
+      const still = slotted.length > 0 ? await run.still(slotted.map((person) => person.id)) : new Set<string>();
+      if (still === "stop") {
+        out.stopped = true;
+      }
+      for (const person of slotted) {
+        if (out.held || out.stopped || broken || (still !== "stop" && !still.has(person.id))) {
           await letGo(person.id);
           continue;
         }
         try {
-          // Not still to get it: they unsubscribed, left its groups, or the entry was unpublished, since the claim
-          // (a wait for a window or a Retry-After among them).
-          const not: { still?: false | "stop" } = {};
           const charged = await serial(async () => {
             // Read here, after any renewal before it: a claim another run took meanwhile is gone from `held`, and
             // its row (that run's now) is never charged or sent by this one.
@@ -422,11 +430,6 @@ export function bulkRun(run: {
               return "lost" as const;
             }
             return chargeProjectEmail(projectId, new Date(), async (tx, claim) => {
-              const still = await run.still(tx, person.id);
-              if (still !== true) {
-                not.still = still;
-                return false;
-              }
               const { count } = await tx.changelogEmail.updateMany({
                 where: { entryId, subscriberId: person.id, claimedAt, sentAt: null },
                 data: { reference, sentAt: new Date(), chargeMonth: claim.month, chargePaid: claim.paid },
@@ -436,9 +439,6 @@ export function bulkRun(run: {
           });
           if (charged === "held") {
             out.held = true;
-            await letGo(person.id);
-          } else if (not.still !== undefined) {
-            out.stopped = not.still === "stop";
             await letGo(person.id);
           } else if (charged === "lost") {
             held.delete(person.id);
@@ -450,6 +450,16 @@ export function bulkRun(run: {
           broken = error;
           await letGo(person.id).catch(() => {});
         }
+      }
+      // Unpublished (or its emails let go) while the batch was charged: no call. Its rows are let go, their charges
+      // given back, and the entry stays due, as one at a time leaves it.
+      if (rows.length > 0 && (await run.still([])) === "stop") {
+        out.stopped = true;
+        await releaseCall(projectId, entryId, reference, false);
+        for (const row of rows) {
+          held.delete(row.id);
+        }
+        break;
       }
       if (rows.length > 0) {
         const done = counted.emailed + counted.dropped;

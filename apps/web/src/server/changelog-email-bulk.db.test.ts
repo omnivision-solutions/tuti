@@ -757,6 +757,45 @@ test.each([
   }
 });
 
+test("an entry unpublished while its batch is charged, after the first row's charge: no call made, nobody emailed or charged, and the entry still due", async () => {
+  const { got, run, months, dueAt, rows, unpublish } = await due(3, { billing: billingFile() });
+  const before = bulkCalls();
+  let charges = 0;
+  // As the second row's charge starts, the first's done.
+  charging.hook = async () => {
+    if (++charges === 2) {
+      charging.hook = null;
+      await unpublish();
+    }
+  };
+  expect(await run()).toEqual({ emailed: 0, waiting: "the entry was unpublished" });
+  expect(bulkCalls() - before).toBe(0);
+  expect(got()).toEqual([0, 0, 0]);
+  expect(await months()).toEqual([{ emails: 0, paid: 0 }]);
+  expect(await rows()).toEqual([]);
+  // Still due, as one at a time leaves it: published again, they go.
+  expect(await dueAt()).not.toBeNull();
+});
+
+test("a run whose call's rows the safety net takes back as it takes its room in PostShiba's requests a minute (its claims looked abandoned): it makes no call, and the next run emails everyone once, charged once", async () => {
+  const { got, run, age, months } = await due(3, { billing: billingFile() });
+  const before = bulkCalls();
+  // Its rows charged and in flight, its renewals failing meanwhile: its claims age past a claim's age, and the safety
+  // net's lookup finds the call never made and moves its rows off its reference.
+  requesting.hook = async () => {
+    requesting.hook = null;
+    await age(11);
+    await jobs.handlers.resubmitChangelogEmails({}, log);
+  };
+  expect(await run()).toMatchObject({ emailed: 0 });
+  expect(bulkCalls() - before).toBe(0);
+  expect(got()).toEqual([0, 0, 0]);
+
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
 test("a call left in flight whose entry isn't due any more (a resume cleared it) is looked up by the safety net: not taken, its rows let go and their charges given back, and the entry left as the resume left it", async () => {
   const { project, entryId, run, age, rows, months, dueAt } = await due(3, { billing: billingFile() });
   onBulk(() => ({ status: 504, error: "gateway_timeout" }));
