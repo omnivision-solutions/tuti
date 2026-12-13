@@ -713,12 +713,15 @@ a key change.
    `printf %s '<the new TXT's p= value>' | sha256sum | cut -c1-32`):
 
    ```sql
-   SELECT provider, domain FROM email_domain_key WHERE "openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>'
-   UNION ALL SELECT provider, domain FROM project_email_domain_key
-     WHERE "openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>';
+   SELECT provider, domain FROM email_domain_key WHERE provider IN ('ses', 'postshiba')
+     AND ("openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>')
+   UNION ALL SELECT provider, domain FROM project_email_domain_key WHERE provider IN ('ses', 'postshiba')
+     AND ("openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>');
    ```
 
-   Then raise the TXT's TTL again.
+   List the providers in `PROJECT_EMAIL_PROVIDERS`: one no longer listed keeps its rows and never takes the key. A
+   domain whose record Tuti doesn't find stays on the list too, until its team fixes the record; once only those are
+   left, the change is done. Then raise the TXT's TTL again.
 
 **A team's domain moving between Tuti servers** (from Tuti's cloud to a self-hosted server, say). The names in a
 team's zone (`tuti._domainkey`, `rp`) are the same on every Tuti server, so a domain is on one server at a time:
