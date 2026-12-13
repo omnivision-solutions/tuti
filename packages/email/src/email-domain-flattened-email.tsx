@@ -11,36 +11,42 @@ type FlattenedProps = {
   date: string;
   /** The second email: a day or less before it's let go. */
   last: boolean;
+  /** Whether it still sends: its flattened record holds the server's key. */
+  sending: boolean;
   /** The project's Settings → Inbox › Email. */
   url: string;
 };
 
 /**
  * To a project's owners and admins: its domain's DKIM record is answered flattened, so Tuti can't see whose it is
- * (packages/jobs/src/email-domains.ts). It still sends, and nothing else tells them, so they're told when it's first
+ * (packages/jobs/src/email-domains.ts). It may still send, and nothing else tells them, so they're told when it's first
  * found and again a day or less before the domain is let go.
  */
-export function EmailDomainFlattenedEmail({ projectName, domain, record, date, last, url }: FlattenedProps) {
+export function EmailDomainFlattenedEmail({ projectName, domain, record, date, last, sending, url }: FlattenedProps) {
   return (
     <Layout
       preview={`Turn off CNAME flattening for ${record} by ${date}.`}
       footer={<>You get this as an owner or admin of {projectName}, twice at most.</>}
     >
       <Eyebrow>{projectName} · Email</Eyebrow>
-      <Title>{last ? `${domain} stops sending on ${date}` : `Turn off CNAME flattening for ${domain}`}</Title>
+      <Title>{subject({ domain, date, last, sending })}</Title>
       <Text style={textStyle}>
-        Your DNS provider answers for <strong>{record}</strong> with what it points to, not the record, so we can&apos;t check it&apos;s yours. Replies still come from{" "}
-        {domain} for now.
+        Your DNS provider answers for <strong>{record}</strong> with what it points to, not the record, so we can&apos;t check it&apos;s yours.{" "}
+        {sending ? `Replies still come from ${domain} for now.` : "Replies come from your support address until it's fixed."}
       </Text>
       <Note kind="warn">
-        Turn off CNAME flattening for that record by <strong>{date}</strong>. Otherwise {domain} is removed from {projectName}, and replies come from your support address.
+        Turn off CNAME flattening for that record by <strong>{date}</strong>. Otherwise {domain} is removed from {projectName}
+        {sending && ", and replies come from your support address"}.
       </Note>
       <Buttons href={url} label="Open settings" />
     </Layout>
   );
 }
 
+const subject = ({ domain, date, last, sending }: Pick<FlattenedProps, "domain" | "date" | "last" | "sending">) =>
+  !last ? `Turn off CNAME flattening for ${domain}` : sending ? `${domain} stops sending on ${date}` : `${domain} is removed on ${date}`;
+
 export const emailDomainFlattenedEmail = (props: FlattenedProps) => ({
-  subject: props.last ? `${props.domain} stops sending on ${props.date}` : `Turn off CNAME flattening for ${props.domain}`,
+  subject: subject(props),
   body: <EmailDomainFlattenedEmail {...props} />,
 });

@@ -686,8 +686,8 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   await handlers.checkEmailDomains({}, log);
   await call(checkEmailDomainOperation, team, {});
   await handlers.checkEmailDomains({}, log);
-  // Its date: 7 days after the first miss, now a day on.
-  const tomorrow = new Date(Date.now() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
+  // Its date: 7 days after the first miss, now a day on from when it went.
+  const tomorrow = new Date((await row(project.id)).missedWarnedAt!.getTime() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`, `${domain} stops sending on ${tomorrow}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(2);
   expect(await row(project.id)).toMatchObject({ verifiedAt });
@@ -739,7 +739,7 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
   await handlers.checkEmailDomains({}, log);
   expect(flattenedEmails(owner.email, domain)).toHaveLength(2);
   // The date it says is the real one: a day on.
-  const tomorrow = new Date(Date.now() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
+  const tomorrow = new Date((await row(project.id)).missedWarnedAt!.getTime() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
   expect(flattenedEmails(owner.email, domain).at(-1)).toBe(`${domain} stops sending on ${tomorrow}`);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
 
@@ -749,7 +749,7 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
 });
 
 test("such a domain whose flattened TXT holds a key the server doesn't sign with is no longer sent from, and sends again once it holds the server's", async () => {
-  const { project, team } = await setup();
+  const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await verify(domain, team);
@@ -758,6 +758,10 @@ test("such a domain whose flattened TXT holds a key the server doesn't sign with
 
   await handlers.checkEmailDomains({}, log);
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
+  // Its admins are told it doesn't send.
+  const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
+  expect(email.text).toContain("Replies come from your support address until it's fixed.");
+  expect(email.text).not.toContain("Replies still come from");
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
   expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: expect.stringContaining("turn off CNAME flattening") });
@@ -803,4 +807,23 @@ test("a domain without its return path record still sends, shows the return path
   await handlers.checkEmailDomains({}, log);
   expect((await call(getSupportSettings, team, {})).email!.ownDomain!.returnPathMissing).toBe(false);
   info.mockRestore();
+});
+
+test("a flattened sending domain whose record then goes is a miss like any other: its emails don't hold it, let go 7 days after its first miss", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
+
+  dns.txt(`tuti._domainkey.${domain}`, []);
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: null, error: expect.stringContaining("DKIM record is no longer found") });
+  await rewind(project.id, 6);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
 });

@@ -46,6 +46,12 @@ type Found = Awaited<ReturnType<typeof lookUpRecords>>;
 /** Any clear answer without a CNAME to its own token: the day it was first missed is written down. */
 const MISSES: Found["dkim"][] = ["elsewhere", "flattened", "missing"];
 
+/**
+ * A miss that isn't (any more) a flattened domain that was sending: the emails about it no longer apply, so they don't
+ * hold its let-go, and a later flattened answer is a miss like any other.
+ */
+const NOT_TOLD = { missedMailedAt: null, missedWarnedAt: null };
+
 const flattenedError = (domain: string) =>
   `Your DNS provider answers for ${DKIM_SELECTOR}._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`;
 
@@ -122,7 +128,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       if (found!.dkim !== "found" || identity) {
         // Not given: its error is what the lookup found, and any the release before wrote (that the provider doesn't
         // have it) is cleared, as are the provider's tokens it wrote.
-        await keep({ verifiedAt: null, dkimTokens: [], error: lookupError(domain, found!.dkim), ...looked });
+        await keep({ verifiedAt: null, dkimTokens: [], error: lookupError(domain, found!.dkim), ...looked, ...(miss && NOT_TOLD) });
         return current();
       }
       identity = await withEmailDomainLocks([projectId, domain.domain], async (tx) => {
@@ -152,12 +158,13 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
           error: sending ? flattenedError(domain.domain) : lookupError(domain, found!.dkim),
           ...looked,
           ...(first && { missedMailedAt: now }),
+          ...(!flattened && NOT_TOLD),
         },
         // Its first email goes once: only from the run that writes down the day.
         first ? { missedAt: null } : {},
       );
       if (flattened && count > 0) {
-        await tellFlattened(projectId, domain.domain, first, now);
+        await tellFlattened(projectId, domain.domain, { first, sending }, now);
       }
       return current();
     }
@@ -224,7 +231,7 @@ const missedTooLong = (setup: EmailDomain, now: Date) =>
  * when it's first missed, and once when a run finds it a day or less from being let go, each once per first-missed day.
  * Tried is enough (nobody to send it to, or no way to send, is logged): the domain is let go a day after either way.
  */
-async function tellFlattened(projectId: string, domain: string, first: boolean, now: Date) {
+async function tellFlattened(projectId: string, domain: string, { first, sending }: { first: boolean; sending: boolean }, now: Date) {
   const setup = await prisma.emailDomain.findUnique({ where: { projectId } });
   if (!setup?.missedAt || setup.domain !== domain) {
     return;
@@ -258,6 +265,7 @@ async function tellFlattened(projectId: string, domain: string, first: boolean, 
     // The real date: the second email holds it a day at least.
     date: new Date(first ? letGo : Math.max(letGo, now.getTime() + DAY_MS)).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
     last: !first,
+    sending,
     url: `${new URL(process.env.APP_URL).origin}/app/${project.slug}/settings/email`,
   });
   const sent = await Promise.allSettled(project.team.map(({ user }) => sendEmail({ to: user.email, ...email })));
