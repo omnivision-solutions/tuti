@@ -40,9 +40,15 @@ export function EmailSettings({
   const client = useTRPCClient();
   const router = useRouter();
   const [settings, setSettings] = useState(saved);
-  // While the project can't email its changelog, its switch only turns it off (emailPreferences.update refuses on): off
-  // when the page opened, it can't be used. Kept as it opened, so turning it off doesn't take it away under the keyboard.
-  const [changelogLocked] = useState(changelogWaiting && !saved.changelog);
+  // While the project can't email its changelog, its switch only turns it off (emailPreferences.update refuses on): one
+  // that hasn't shown on since the page opened can't be used. One that has stays usable (turning it off doesn't take it
+  // away under the keyboard, and a reader whose Email me nothing is off again gets it back), and the lock goes once the
+  // page reads that the project can email.
+  const [changelogWasOn, setChangelogWasOn] = useState(saved.changelog);
+  if (settings.changelog && !settings.unsubscribed && !changelogWasOn) {
+    setChangelogWasOn(true);
+  }
+  const changelogLocked = !!changelogWaiting && !changelogWasOn;
   // What the switches show, what the server has, and the saves, one after another: each sends the latest choice
   // when its turn comes, so the last click is what's saved. Clicks per switch, so a failed save knows if one came since.
   const latest = useRef(saved);

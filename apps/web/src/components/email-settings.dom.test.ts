@@ -83,3 +83,30 @@ test("while the project can't email its changelog, the switch of someone not get
   );
   expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(true);
 });
+
+test("while the project can't email its changelog, a subscriber with Email me nothing on gets their switch back when they turn that off", async () => {
+  // The server reaches them again: their changelog subscription is back on.
+  update.mockImplementation(async (input: { unsubscribed?: boolean }) => ({ changelog: input.unsubscribed === false }));
+  const box = document.body.appendChild(document.createElement("div"));
+  const saved = { ownPosts: true, followedPosts: true, unsubscribed: true, changelog: false };
+  await act(async () =>
+    createRoot(box).render(h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved, changelogWaiting: true }) })),
+  );
+  await act(async () => box.querySelector<HTMLElement>("#email-unsubscribed")!.click());
+  await vi.waitFor(() => expect(box.querySelector<HTMLInputElement>("#email-changelog")!.checked).toBe(true));
+  // On, so theirs to turn off.
+  expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(false);
+});
+
+test("a switch locked while the project couldn't email its changelog unlocks once the page reads that it can", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  const saved = { ownPosts: true, followedPosts: true, unsubscribed: false, changelog: false };
+  const page = (changelogWaiting: boolean) =>
+    root.render(h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved, changelogWaiting }) }));
+  await act(async () => page(true));
+  expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(true);
+  // A save's refresh, the project's domain verified meanwhile.
+  await act(async () => page(false));
+  expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(false);
+});
