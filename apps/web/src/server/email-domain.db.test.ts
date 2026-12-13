@@ -927,8 +927,8 @@ test("such a domain whose flattened TXT holds a key the server doesn't sign with
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
   // Its admins are told it doesn't send.
   const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  // The changelog goes only from a team's own domain: it waits, never from the support address.
-  expect(email.text).toContain("Replies, feedback updates, and sign-in emails come from your support address until it's fixed. Changelog emails wait until it's fixed.");
+  // The changelog goes only from a team's own domain: it isn't sent meanwhile, never from the support address.
+  expect(email.text).toContain("Replies, feedback updates, and sign-in emails come from your support address until it's fixed. Changelog emails aren't sent until it's fixed.");
   expect(email.text).not.toContain("still come from");
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
@@ -1942,7 +1942,7 @@ test("the changelog's domain stopped while the only other one is taking a new ke
   expect(await prisma.emailDomainKey.findFirst({ where: { domain: a } })).toMatchObject({ openedAt: expect.any(Date) });
   const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
   expect(sent.text).toContain(`Changelog emails don't come from ${b} until it's fixed.`);
-  expect(sent.text).not.toContain("Changelog emails wait");
+  expect(sent.text).not.toContain("Changelog emails aren't sent");
 });
 
 test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {

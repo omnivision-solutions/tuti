@@ -25,7 +25,7 @@ type FlattenedProps = {
   /** The kinds of mail that go from it while it sends (EP9's senders); none: the email doesn't say what comes from it. */
   kinds: FlattenedKind[];
   /** Of `kinds`, those another of the team's domains carries while it doesn't send; the rest go from the support address,
-   * but the changelog, which goes only from a team's own domain, waits. */
+   * but the changelog, which goes only from a team's own domain, isn't sent. */
   moved: FlattenedKind[];
   /** The project's Settings → Inbox › Email. */
   url: string;
@@ -38,12 +38,12 @@ type FlattenedProps = {
  */
 export function EmailDomainFlattenedEmail({ projectName, domain, record, date, fixBy, last, sending, kinds, moved, url }: FlattenedProps) {
   const what = kindsOf(kinds);
-  // While it doesn't send: what another domain carries, what goes from the support address, and the changelog, waiting.
+  // While it doesn't send: what another domain carries, what goes from the support address, and the changelog, not sent.
   const support = kinds.filter((kind) => !moved.includes(kind) && kind !== "CHANGELOG");
   const meanwhile = [
     moved.length > 0 && `${capital(kindsOf(moved))} don't come from ${domain} until it's fixed.`,
     support.length > 0 && `${capital(kindsOf(support))} come from your support address until it's fixed.`,
-    kinds.includes("CHANGELOG") && !moved.includes("CHANGELOG") && "Changelog emails wait until it's fixed.",
+    kinds.includes("CHANGELOG") && !moved.includes("CHANGELOG") && "Changelog emails aren't sent until it's fixed.",
   ].filter(Boolean);
   return (
     <Layout
