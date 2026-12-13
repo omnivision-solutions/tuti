@@ -54,42 +54,28 @@ const licenseGrants = (licenseId: string, now: Date) => Prisma.sql`
 const spendsCredits = (project: Sender) => emailsSpendCredits(project.plan);
 
 /**
- * Pays for one email past the included ones with the project's credits (spendsCredits), counted apart (paidEmails): the
- * credits it was charged, or null when it can't pay.
+ * Pays for one email past the included ones with the project's credits (spendsCredits), counted apart (paidEmails), in
+ * `tx` under the project's lock (chargeIn's): the credits it was charged and the balance left, or null when it can't pay.
  */
-async function payForEmail(projectId: string, project: Sender, now: Date): Promise<number | null> {
+async function payForEmail(tx: Prisma.TransactionClient, projectId: string, project: Sender, now: Date): Promise<{ credits: number; after: number } | null> {
   if (!spendsCredits(project)) {
     return null;
   }
   const credits = toCredits(creditsPerEmail());
-  // The balance after the charge, or null when it can't pay.
-  const after = await prisma.$transaction(async (tx) => {
-    // Under the project's lock (chargeCredits'), so two emails at once can't both spend the last credits.
-    await lockProject(tx, projectId);
-    // Its free credits first, if it hasn't had them (the same row, in this transaction).
-    await giveFreeCreditsIn(tx, projectId);
-    const balance = await balanceIn(tx, projectId);
-    if (balance.lt(credits)) {
-      return null;
-    }
-    await chargeCredits(tx, projectId, credits);
-    await tx.$executeRaw`
-      INSERT INTO "project_email_month" ("projectId", "month", "paidEmails", "paidCredits")
-      VALUES (${projectId}, ${monthOf(now)}, 1, ${credits})
-      ON CONFLICT ("projectId", "month") DO UPDATE SET "paidEmails" = "project_email_month"."paidEmails" + 1,
-        "paidCredits" = "project_email_month"."paidCredits" + EXCLUDED."paidCredits"`;
-    // It covered any debt too (the balance is net of it): what's left is the balance less the charge.
-    return balance.minus(credits).toNumber();
-  });
-  if (after === null) {
+  // Its free credits first, if it hasn't had them (the same row, in this transaction).
+  await giveFreeCreditsIn(tx, projectId);
+  const balance = await balanceIn(tx, projectId);
+  if (balance.lt(credits)) {
     return null;
   }
-  // Only once it's out or under credits.low: a batch's every email above it skips emailIfCreditsLow's reads (which
-  // still emails once, by its own claim).
-  if (after <= 0 || after < lowCreditsAt()) {
-    await emailIfCreditsLow(projectId).catch((error: unknown) => log.error("Emailing that credits are low failed", { projectId, error }));
-  }
-  return credits.toNumber();
+  await chargeCredits(tx, projectId, credits);
+  await tx.$executeRaw`
+    INSERT INTO "project_email_month" ("projectId", "month", "paidEmails", "paidCredits")
+    VALUES (${projectId}, ${monthOf(now)}, 1, ${credits})
+    ON CONFLICT ("projectId", "month") DO UPDATE SET "paidEmails" = "project_email_month"."paidEmails" + 1,
+      "paidCredits" = "project_email_month"."paidCredits" + EXCLUDED."paidCredits"`;
+  // It covered any debt too (the balance is net of it): what's left is the balance less the charge.
+  return { credits: credits.toNumber(), after: balance.minus(credits).toNumber() };
 }
 
 /**
@@ -113,12 +99,12 @@ async function canPayForEmails(projectIds: string[], now: Date): Promise<Set<str
   return new Set(rows.filter((row) => emailsSpendCredits(row.plan) && row.balance >= perEmail).map(({ id }) => id));
 }
 
-/** Takes one of the license's email credits, from one grant (its soonest-expiring with one left): false when none is left. */
-async function takeEmailCredit(licenseId: string, now: Date): Promise<boolean> {
-  // A claim at once may take the last of the grant picked: then the next is tried, while any has credits left (each miss
-  // is a grant another claim emptied, so it ends).
+/** Takes one of the license's email credits, from one grant (its soonest-expiring with one left), in `tx`: false when none is left. */
+async function takeEmailCredit(tx: Prisma.TransactionClient, licenseId: string, now: Date): Promise<boolean> {
+  // A take at once may empty the grant picked: then the next is tried, while any has credits left (each miss is a grant
+  // another emptied, so it ends).
   for (;;) {
-    const taken = await prisma.$queryRaw<unknown[]>`
+    const taken = await tx.$queryRaw<unknown[]>`
       UPDATE "credit_grant" SET "remaining" = "remaining" - 1
       WHERE "remaining" >= 1 AND "id" = (
         SELECT "id" FROM "credit_grant" WHERE ${licenseGrants(licenseId, now)} AND "remaining" >= 1
@@ -127,7 +113,7 @@ async function takeEmailCredit(licenseId: string, now: Date): Promise<boolean> {
     if (taken.length > 0) {
       return true;
     }
-    if ((await prisma.creditGrant.count({ where: { planLicenseId: licenseId, kind: "EMAIL", remaining: { gte: 1 }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } })) === 0) {
+    if ((await tx.creditGrant.count({ where: { planLicenseId: licenseId, kind: "EMAIL", remaining: { gte: 1 }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } })) === 0) {
       return false;
     }
   }
@@ -144,6 +130,10 @@ async function licenseEmails(licenseId: string, through: Date | null, limit: num
   const due = through && through > now ? Math.max(0, limit - given) : limit;
   return { left, due };
 }
+
+/** Whether the license's month gives email credits now (licenseEmails' `due`): its month over or not started, or more owed after an upgrade. */
+const monthDue = async (license: NonNullable<ReturnType<typeof licenseOf>>, limit: number, now: Date, db: Prisma.TransactionClient = prisma) =>
+  !license.creditsThrough || license.creditsThrough <= now || (await licenseEmails(license.id, license.creditsThrough, limit, now, db)).due > 0;
 
 /** Gives the license's project its month's email credits (licenseEmails' `due`), under the license's lock. */
 async function grantLicenseEmails(projectId: string, licenseId: string, now: Date) {
@@ -164,82 +154,193 @@ async function grantLicenseEmails(projectId: string, licenseId: string, now: Dat
   });
 }
 
-/**
- * Takes one of a project's emails to its users from its limits, before it's sent: false when none is left (it waits
- * until more come), or the project's email is paused. The limits are for what a project sends its users (support
- * replies, "shipped" and changelog emails; sign-in links, invitations and the team's own email never wait), on a server
- * selling plans: its month's emails (above), and in its first week NEW_PROJECT_EMAILS_PER_DAY a day, so a new project's
- * spam reaches only so many before its bounces and complaints show. Each taken in one statement, so sends at once can't
- * pass it together. Every email is counted in its calendar month (Billing shows it). The first email the month's limit
- * holds tells the project's owners and admins. What it took (`included`, or `paid` with credits: payForEmail), for
- * releaseProjectEmail; null when it waits.
- */
-export async function claimProjectEmail(projectId: string, now = new Date()): Promise<EmailClaim | null> {
-  if (!plansEnabled()) {
-    return { month: monthOf(now), paid: null };
+/** The license's month's email credits, given at `now` (its month started first where it's over or hasn't begun), license-first and outside any charge's transaction. */
+async function grantLicenseMonth(projectId: string, license: NonNullable<ReturnType<typeof licenseOf>>, now: Date) {
+  if (!license.creditsThrough || license.creditsThrough <= now) {
+    await grantLicenseCredits(license.id, now);
   }
-  const { createdAt, emailPausedAt, ...sender } = await prisma.project.findUniqueOrThrow({
+  await grantLicenseEmails(projectId, license.id, now);
+}
+
+/**
+ * How long a charge or give-back waits (its transaction under the project's lock): a project's go one at a time, so a
+ * burst of its emails (a changelog's rows, replies and comment emails at once) queues behind the lock, longer than
+ * Prisma's defaults (2 s for a connection, 5 s in all) allow.
+ */
+const CHARGE_WAIT = { maxWait: 10_000, timeout: 30_000 };
+
+/** A charge's transaction rolled back: the email waits (`held`, `limit`: the month's limit, whose team is told), its row was lost, or the license's month is due first (`grant`). */
+class Undone extends Error {
+  constructor(readonly why: "held" | "limit" | "lost" | "grant") {
+    super(why);
+  }
+}
+
+/**
+ * One email's charge, in `tx`: the project's lock first, before its month's row or any credit grant (every charge and
+ * give-back takes it so, so a project's go one at a time and never wait on each other the other way round). Throws
+ * Undone to roll the transaction back: nothing is charged then (the daily cap's refusal included). `granted`: the
+ * license's month was given just before, so its being due again doesn't roll back twice.
+ */
+async function chargeIn(tx: Prisma.TransactionClient, projectId: string, now: Date, granted: boolean): Promise<{ claim: EmailClaim; low: boolean }> {
+  await lockProject(tx, projectId);
+  const { createdAt, emailPausedAt, ...sender } = await tx.project.findUniqueOrThrow({
     where: { id: projectId },
     select: { createdAt: true, emailPausedAt: true, ...SENDER },
   });
   // Paused since the run began (it checks each email, so one paused mid-run stops there).
   if (capping() && emailPausedAt) {
-    return null;
+    throw new Undone("held");
   }
   const limit = monthlyEmailLimit(sender, now);
   const license = limit === null ? null : licenseOf(sender);
   const month = monthOf(now);
   // Paid with the project's credits (payForEmail, counted there), past the included ones.
-  let paid: number | null = null;
-  if (license) {
-    if (!(await takeEmailCredit(license.id, now))) {
-      // None left: the license's month's credits come now if they're due (given once, whichever claim at once gets there
-      // first), its month started first where it hasn't (as license-credits would, within the hour).
-      if (!license.creditsThrough || license.creditsThrough <= now) {
-        await grantLicenseCredits(license.id, now);
-      }
-      await grantLicenseEmails(projectId, license.id, now);
-      if (!(await takeEmailCredit(license.id, now))) {
-        paid = await payForEmail(projectId, sender, now);
-        if (paid === null) {
-          await tellEmailLimit(projectId, now);
-          return null;
-        }
-      }
+  let paid: { credits: number; after: number } | null = null;
+  if (license && !(await takeEmailCredit(tx, license.id, now))) {
+    // None left while the license's month is due (read at this transaction's time, never an earlier check's): its
+    // month comes first, so neither purchased credits nor a held run stand in for it.
+    if (!granted && (await monthDue(license, limit!, now, tx))) {
+      throw new Undone("grant");
+    }
+    paid = await payForEmail(tx, projectId, sender, now);
+    if (!paid) {
+      throw new Undone("limit");
     }
   }
   // Counted on every plan (Billing shows it); limited here where there's a limit and no license (whose credits limit it).
   const countLimit = license ? null : limit;
-  const counted = paid !== null ? [{ emails: 0 }] : await prisma.$queryRaw<{ emails: number }[]>`
+  const counted = paid ? [{ emails: 0 }] : await tx.$queryRaw<{ emails: number }[]>`
     INSERT INTO "project_email_month" ("projectId", "month", "emails")
     SELECT ${projectId}, ${month}, 1 WHERE ${countLimit}::int IS NULL OR ${countLimit}::int > 0
     ON CONFLICT ("projectId", "month") DO UPDATE SET "emails" = "project_email_month"."emails" + 1
     WHERE ${countLimit}::int IS NULL OR "project_email_month"."emails" < ${countLimit}::int
     RETURNING "emails"`;
   if (counted.length === 0) {
-    paid = await payForEmail(projectId, sender, now);
+    paid = await payForEmail(tx, projectId, sender, now);
+    if (!paid) {
+      // None left, nor credits to pay for it: this email waits, and the team hears (once a month). Never on the claim that
+      // takes the last one, which the daily cap or its send may still give back.
+      throw new Undone("limit");
+    }
   }
-  if (counted.length === 0 && paid === null) {
-    // None left, nor credits to pay for it: this email waits, and the team hears (once a month). Never on the claim that
-    // takes the last one, which the daily cap or its send may still give back.
-    await tellEmailLimit(projectId, now);
-    return null;
+  if (capping() && now.getTime() - createdAt.getTime() < NEW_FOR_MS) {
+    const claimed = await tx.$queryRaw<unknown[]>`
+      INSERT INTO "project_email_day" ("projectId", "day", "claimed") VALUES (${projectId}, ${today(now)}, 1)
+      ON CONFLICT ("projectId", "day") DO UPDATE SET "claimed" = "project_email_day"."claimed" + 1
+      WHERE "project_email_day"."claimed" < ${NEW_PROJECT_EMAILS_PER_DAY}
+      RETURNING 1`;
+    // Not sent after all: rolled back, the month's count and the license's credit with it.
+    if (claimed.length === 0) {
+      throw new Undone("held");
+    }
   }
-  const taken: EmailClaim = { month, paid };
-  if (!capping() || now.getTime() - createdAt.getTime() >= NEW_FOR_MS) {
-    return taken;
+  // Only once it's out or under credits.low: a batch's every email above it skips emailIfCreditsLow's reads.
+  return { claim: { month, paid: paid?.credits ?? null }, low: !!paid && (paid.after <= 0 || paid.after < lowCreditsAt()) };
+}
+
+/**
+ * Takes one of a project's emails to its users from its limits, before it's sent: false when none is left (it waits
+ * until more come), or the project's email is paused. The limits are for what a project sends its users (support
+ * replies, "shipped" and changelog emails; sign-in links, invitations and the team's own email never wait), on a server
+ * selling plans: its month's emails (above), and in its first week NEW_PROJECT_EMAILS_PER_DAY a day, so a new project's
+ * spam reaches only so many before its bounces and complaints show. Taken in one transaction under the project's lock
+ * (chargeIn), so sends at once can't pass it together. Every email is counted in its calendar month (Billing shows it).
+ * The first email the month's limit holds tells the project's owners and admins. What it took (`included`, or `paid`
+ * with credits: payForEmail), for releaseProjectEmail; null when it waits. `now`: a time, or a clock read once before
+ * the charge's transaction and once in it (chargeProjectEmail).
+ */
+export async function claimProjectEmail(projectId: string, now: Date | (() => Date) = () => new Date()): Promise<EmailClaim | null> {
+  const charged = await chargeProjectEmail(projectId, now);
+  return typeof charged === "string" ? null : charged;
+}
+
+/**
+ * claimProjectEmail, with `within` run in the charge's own transaction once it's charged (a changelog row put in flight
+ * with its charge stored, EP8): false from it rolls the charge back ("lost"). "held" when the email waits.
+ * A license's month due (its credits run to a date past, or a grant owed after an upgrade) is given before the
+ * transaction and outside it, license-first; one found due only in the transaction (its time read there) rolls it back
+ * without charging, is given then, outside any transaction, and the charge is tried again once, at that same time. The
+ * owners' limit and low-credits emails go after the commit.
+ */
+export async function chargeProjectEmail(
+  projectId: string,
+  now: Date | (() => Date) = () => new Date(),
+  within?: (tx: Prisma.TransactionClient, claim: EmailClaim) => Promise<boolean>,
+): Promise<EmailClaim | "held" | "lost"> {
+  const clock = typeof now === "function" ? now : () => now;
+  if (!plansEnabled()) {
+    const claim = { month: monthOf(clock()), paid: null };
+    if (!within) {
+      return claim;
+    }
+    // As with a charge: false from it rolls back what it wrote.
+    return prisma
+      .$transaction(async (tx) => {
+        if (!(await within(tx, claim))) {
+          throw new Undone("lost");
+        }
+      })
+      .then(
+        () => claim,
+        (error: unknown) => {
+          if (error instanceof Undone) {
+            return "lost" as const;
+          }
+          throw error;
+        },
+      );
   }
-  const claimed = await prisma.$queryRaw<unknown[]>`
-    INSERT INTO "project_email_day" ("projectId", "day", "claimed") VALUES (${projectId}, ${today(now)}, 1)
-    ON CONFLICT ("projectId", "day") DO UPDATE SET "claimed" = "project_email_day"."claimed" + 1
-    WHERE "project_email_day"."claimed" < ${NEW_PROJECT_EMAILS_PER_DAY}
-    RETURNING 1`;
-  if (claimed.length === 0) {
-    // Not sent after all: back to the month's count, and the license's credit back.
-    await releaseProjectEmail(projectId, taken);
-    return null;
+  const sender = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER });
+  const before = clock();
+  const limit = monthlyEmailLimit(sender, before);
+  const license = limit === null ? null : licenseOf(sender);
+  if (license && (await licenseEmails(license.id, license.creditsThrough, limit!, before)).left === 0 && (await monthDue(license, limit!, before))) {
+    await grantLicenseMonth(projectId, license, before);
   }
-  return taken;
+  let at: Date | null = null;
+  const attempt = (granted: boolean) =>
+    prisma.$transaction(async (tx) => {
+      at ??= clock();
+      const charged = await chargeIn(tx, projectId, at, granted);
+      if (within && !(await within(tx, charged.claim))) {
+        throw new Undone("lost");
+      }
+      return charged;
+    }, CHARGE_WAIT);
+  let charged: { claim: EmailClaim; low: boolean } | Undone;
+  try {
+    charged = await attempt(false);
+  } catch (error) {
+    if (!(error instanceof Undone)) {
+      throw error;
+    }
+    charged = error;
+  }
+  if (charged instanceof Undone && charged.why === "grant") {
+    const fresh = licenseOf(await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER }));
+    if (fresh) {
+      await grantLicenseMonth(projectId, fresh, at!);
+    }
+    try {
+      charged = await attempt(true);
+    } catch (error) {
+      if (!(error instanceof Undone)) {
+        throw error;
+      }
+      charged = error;
+    }
+  }
+  if (charged instanceof Undone) {
+    if (charged.why === "limit") {
+      await tellEmailLimit(projectId, at!);
+    }
+    return charged.why === "lost" ? "lost" : "held";
+  }
+  if (charged.low) {
+    await emailIfCreditsLow(projectId).catch((error: unknown) => log.error("Emailing that credits are low failed", { projectId, error }));
+  }
+  return charged.claim;
 }
 
 /**
@@ -249,63 +350,60 @@ export async function claimProjectEmail(projectId: string, now = new Date()): Pr
  */
 export type EmailClaim = { month: Date; paid: number | null };
 
-/** Gives back what a paid email was charged (releaseProjectEmail) to the month it was charged in, whatever the rate is now. */
-async function refundPaidEmail(projectId: string, paid: number, month: Date) {
-  const credits = toCredits(paid);
-  await prisma.$transaction(async (tx) => {
-    await lockProject(tx, projectId);
-    const row = await tx.projectEmailMonth.findUnique({ where: { projectId_month: { projectId, month } }, select: { paidEmails: true, paidCredits: true } });
-    if (!row || row.paidEmails === 0 || row.paidCredits.lt(credits)) {
-      return;
-    }
-    await tx.projectEmailMonth.update({
-      where: { projectId_month: { projectId, month } },
-      data: { paidEmails: { decrement: 1 }, paidCredits: { decrement: credits } },
-    });
-    await giveBackCredits(tx, projectId, credits);
-  });
-}
-
 /**
- * Gives back an email claimProjectEmail took (`claim`: counted in its month, even once the next has begun) when it wasn't sent after all (nobody to send it to, sent by
- * another run, or the send failed): the month's count is what was sent, and on a license, its email credit comes back
- * (to a grant of the license's that took one, so never one a refund emptied). The first week's daily cap keeps it (it
- * errs low). A paid one (`claim`, from claimProjectEmail) gives its credits back instead (giveBackCredits).
+ * Gives back an email claimProjectEmail took (`claim`: counted in its month, even once the next has begun) when it wasn't
+ * sent after all (nobody to send it to, sent by another run, or the send failed): the month's count is what was sent, and
+ * on a license, its email credit comes back (to a grant of the license's that took one, so never one a refund emptied).
+ * The first week's daily cap keeps it (it errs low). A paid one gives its credits back to the month it was charged in,
+ * whatever the rate is now (giveBackCredits). Under the project's lock, taken first, as every charge takes it; in `tx`
+ * where given (a changelog row's release, its stored charge cleared in the same transaction), else its own.
  */
-export async function releaseProjectEmail(projectId: string, claim: EmailClaim) {
+export async function releaseProjectEmail(projectId: string, claim: EmailClaim, tx?: Prisma.TransactionClient) {
   if (!plansEnabled()) {
     return;
   }
-  if (claim.paid !== null) {
-    await refundPaidEmail(projectId, claim.paid, claim.month);
-    return;
-  }
-  await prisma.projectEmailMonth.updateMany({ where: { projectId, month: claim.month, emails: { gt: 0 } }, data: { emails: { decrement: 1 } } });
-  // A license's credit goes back to a grant that still counts now (one that's ended since gives nothing).
-  const now = new Date();
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER });
-  const license = monthlyEmailLimit(project, now) === null ? null : licenseOf(project);
-  if (license?.creditsThrough) {
+  const giveBack = async (tx: Prisma.TransactionClient) => {
+    await lockProject(tx, projectId);
+    if (claim.paid !== null) {
+      const credits = toCredits(claim.paid);
+      const month = claim.month;
+      const row = await tx.projectEmailMonth.findUnique({ where: { projectId_month: { projectId, month } }, select: { paidEmails: true, paidCredits: true } });
+      if (!row || row.paidEmails === 0 || row.paidCredits.lt(credits)) {
+        return;
+      }
+      await tx.projectEmailMonth.update({ where: { projectId_month: { projectId, month } }, data: { paidEmails: { decrement: 1 }, paidCredits: { decrement: credits } } });
+      await giveBackCredits(tx, projectId, credits);
+      return;
+    }
+    await tx.projectEmailMonth.updateMany({ where: { projectId, month: claim.month, emails: { gt: 0 } }, data: { emails: { decrement: 1 } } });
+    // A license's credit goes back to a grant that still counts now (one that's ended since gives nothing).
+    const now = new Date();
+    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER });
+    const license = monthlyEmailLimit(project, now) === null ? null : licenseOf(project);
+    if (!license?.creditsThrough) {
+      return;
+    }
     // To the license's month's grant first, else its last month's (in the hour both count, the email may have taken one
-    // of that's); never what a refund took back. A give-back at once may fill the grant picked: then the next is tried, while any has
-    // room (each miss is a grant another filled, so it ends).
+    // of that's); never what a refund took back. A give-back at once may fill the grant picked: then the next is tried,
+    // while any has room (each miss is a grant another filled, so it ends).
     for (;;) {
-      const given = await prisma.$executeRaw`
+      const given = await tx.$executeRaw`
         UPDATE "credit_grant" SET "remaining" = "remaining" + 1
         WHERE "remaining" + 1 <= "credits" - "takenBack" AND "id" = (
           SELECT "id" FROM "credit_grant"
           WHERE ${licenseGrants(license.id, now)} AND "remaining" + 1 <= "credits" - "takenBack"
           ORDER BY CASE WHEN "expiresAt" = ${license.creditsThrough} THEN 0 ELSE 1 END, "expiresAt" ASC NULLS LAST, "id" ASC LIMIT 1 FOR UPDATE)`;
       if (given > 0) {
-        break;
+        return;
       }
-      const room = await prisma.$queryRaw<unknown[]>`
+      const room = await tx.$queryRaw<unknown[]>`
         SELECT 1 FROM "credit_grant" WHERE ${licenseGrants(license.id, now)} AND "remaining" + 1 <= "credits" - "takenBack" LIMIT 1`;
       if (room.length === 0) {
-        break;
+        return;
       }
     }
-  }
+  };
+  await (tx ? giveBack(tx) : prisma.$transaction(giveBack, CHARGE_WAIT));
 }
 
 /**
