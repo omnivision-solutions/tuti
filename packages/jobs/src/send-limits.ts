@@ -70,6 +70,10 @@ export async function changelogWindows(now: number): Promise<SendWindow[]> {
 /** A window less the share left for other mail: under one email, one in as much longer a window. */
 function lessShare(window: SendWindow, share: number): SendWindow {
   const max = window.max * (1 - share);
+  // None at all (an SES account whose sending is paused reports a day of 0): always full.
+  if (max <= 0) {
+    return { ...window, max: 0 };
+  }
   return max >= 1 ? { ...window, max: Math.floor(max) } : { ...window, max: 1, ms: Math.ceil(window.ms / max) };
 }
 
@@ -82,7 +86,8 @@ export const ratePerSecond = (windows: SendWindow[]) => Math.min(...windows.filt
  */
 const counted = (start: Date, end: Date, rolling: boolean) => {
   const after = Prisma.raw(rolling ? ">" : ">=");
-  return Prisma.sql`(("slotAt" ${after} ${start} AND "slotAt" <= ${end}) OR ("slotAt" IS NULL AND "sentAt" ${after} ${start} AND "sentAt" <= ${end}))`;
+  // One expression, which the migration indexes (a day's count reads the index, not every row sent that day).
+  return Prisma.sql`(coalesce("slotAt", "sentAt") ${after} ${start} AND coalesce("slotAt", "sentAt") <= ${end})`;
 };
 
 /** A slot further ahead than this is from a clock that's wrong (or was set back): never counted, so it can't hold a window shut. */
@@ -115,6 +120,10 @@ export async function takeSendSlot(
     for (const window of [...windows].sort((a, b) => a.ms - b.ms)) {
       if (wait > 0 && window.ms > WAIT_WINDOW_MS) {
         break;
+      }
+      // A window with no room at all never has any to wait for.
+      if (window.max <= 0) {
+        return "full";
       }
       const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
       const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, window.rolling)}`;

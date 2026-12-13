@@ -2474,7 +2474,8 @@ model ChangelogEmail {
 
   @@id([entryId, subscriberId])
   @@index([subscriberId])
-  /// The sending limits' windows count by these (a row without a slot, sent before them, by when it was sent).
+  /// The sending limits' windows count by these (a row without a slot, sent before them, by when it was sent). Also
+  /// indexed as coalesce("slotAt", "sentAt"), what they count by (a migration's index Prisma can't express).
   @@index([sentAt])
   @@index([slotAt])
   @@map("changelog_email")

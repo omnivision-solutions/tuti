@@ -45,9 +45,16 @@ test("SES's limits are read from its API again every few minutes: before any rea
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
   clock += 5 * 60_000;
   expect(await changelogWindows(clock)).toEqual([{ max: 1, ms: 4000, rolling: true }, { max: 100, ...day }]);
+  // An account whose sending is paused reports a day of 0: a window with no room, not one stretched without end.
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 0 };
+  clock += 5 * 60_000;
+  expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
 });
 
 test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys are changelog emails' limits until the section is set", async () => {
+  // Whatever this machine has set: no provider, and a config without email limits.
+  ["PROJECT_EMAIL_PROVIDERS", "PROJECT_EMAIL_SENDER", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY", "SES_REGION", "SES_CONFIGURATION_SET"].forEach((name) => vi.stubEnv(name, ""));
+  vi.stubEnv("TUTI_CONFIG", configFile({}));
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 36000, ...day }]);
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 4, perHour: 1000, otherMailShare: 0 } } }));
   expect(await changelogWindows(0)).toEqual([{ max: 4, ...second }, { max: 1000, ms: 60 * 60_000, rolling: true }, { max: 40000, ...day }]);

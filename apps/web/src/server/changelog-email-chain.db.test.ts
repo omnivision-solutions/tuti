@@ -188,6 +188,8 @@ test("a fixed window counts from the clock's own second or hour: a short one ful
   expect(await takeSendSlot(claim(2), fixed, second + 700)).toEqual({ wait: 300 });
   // The next second is a new window, though the other two were less than a second ago.
   expect(await takeSendSlot(claim(2), fixed, second + 1000)).toBe("ok");
+  // A window with no room at all (SES's day of 0, its sending paused) is full, never a wait.
+  expect(await takeSendSlot(claim(2), [{ max: 0, ms: 1000, rolling: true }], second + 1000)).toBe("full");
   const unslot = () => prisma.changelogEmail.update({ where: { entryId_subscriberId: { entryId, subscriberId: subscribers[2]!.id } }, data: { slotAt: null } });
   await unslot();
   // A caller whose time is behind a slot already taken (it read its clock before waiting for the lock, or its clock is
