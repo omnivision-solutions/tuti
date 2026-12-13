@@ -352,7 +352,12 @@ test("parsing imported HTML requests nothing: no stylesheet, iframe or script it
   const window = inertWindow();
   try {
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    window.document.body.innerHTML = `<link rel="stylesheet" href="${origin}/style.css"><iframe src="${origin}/frame"></iframe><script src="${origin}/script.js"></script><p>Hi</p>`;
+    const html = `<link rel="stylesheet" href="${origin}/style.css"><iframe src="${origin}/frame"></iframe><script src="${origin}/script.js"></script><p>Hi</p>`;
+    // The window's own document, and one its DOMParser makes, as htmlText and htmlToContent parse in (inInertDocument):
+    // the inert settings hold in both.
+    window.document.body.innerHTML = html;
+    const parsed = new window.DOMParser().parseFromString("<!DOCTYPE html><html><body></body></html>", "text/html");
+    parsed.body.innerHTML = html;
     // Resolves once every load the HTML started has finished: a request it made has reached the server.
     await window.happyDOM.waitUntilComplete();
     expect(requested).toEqual([]);
