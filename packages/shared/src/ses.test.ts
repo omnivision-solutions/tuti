@@ -5,10 +5,29 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { startSesFake } from "@tuti/testkit/ses";
 
+import { log } from "./log";
 import { DKIM_SELECTOR, projectEmailDkimKey } from "./project-email";
 import { ses } from "./ses";
 
 afterEach(() => vi.unstubAllEnvs());
+
+test("a send SES refuses fails with a message of Tuti's own: SES's answer, which can name the server's AWS account, goes to the log only", async () => {
+  const fake = await startSesFake();
+  const error = vi.spyOn(log, "error").mockImplementation(() => {});
+  try {
+    for (const [name, value] of Object.entries(fake.env)) {
+      vi.stubEnv(name, value);
+    }
+    await ses()!.createTenant("tuti-support-project-3");
+    fake.respond = (path) => (path === "/v2/email/outbound-emails" ? 403 : undefined);
+    const sent = ses()!.sendEmail(Buffer.from("Hi"), ["e2e-kim@example.com"], "tuti-support-project-3", { project: "p" });
+    await expect(sent).rejects.toThrow(/^SES didn't send the email under tuti-support-project-3$/);
+    expect(error).toHaveBeenCalledWith("SES didn't send an email", expect.objectContaining({ error: expect.stringContaining("Internal failure") }));
+  } finally {
+    error.mockRestore();
+    await fake.close();
+  }
+});
 
 test("an answer cut off partway fails the call, not reads as an empty answer", async () => {
   const fake = await startSesFake();

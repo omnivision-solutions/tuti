@@ -129,7 +129,7 @@ test("SES: a send SES fails (5xx) isn't sent again by the client, since SES may 
 
   answers = [500];
   const before = sends();
-  await expect(send!(raw, ["e2e-kim@example.com"])).rejects.toThrow(/failed with 500/);
+  await expect(send!(raw, ["e2e-kim@example.com"])).rejects.toThrow(/SES didn.t send the email/);
   expect(sends() - before).toBe(1);
 
   answers = [429];

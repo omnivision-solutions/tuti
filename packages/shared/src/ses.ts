@@ -1,5 +1,6 @@
 import { AwsClient } from "aws4fetch";
 
+import { log } from "./log";
 import { projectEmailProviders } from "./project-email";
 
 /**
@@ -176,18 +177,26 @@ export function ses(): Ses | null {
       await call("DELETE", `/identities/${encodeURIComponent(domain)}`);
     },
     sendEmail: async (raw, to, tenant, tags) => {
-      const answer = await call(
-        "POST",
-        "/outbound-emails",
-        {
-          Destination: { ToAddresses: to },
-          Content: { Raw: { Data: raw.toString("base64") } },
-          ConfigurationSetName: env.SES_CONFIGURATION_SET,
-          TenantName: tenant,
-          EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value })),
-        },
-        true,
-      );
+      let answer: Awaited<ReturnType<typeof call>>;
+      try {
+        answer = await call(
+          "POST",
+          "/outbound-emails",
+          {
+            Destination: { ToAddresses: to },
+            Content: { Raw: { Data: raw.toString("base64") } },
+            ConfigurationSetName: env.SES_CONFIGURATION_SET,
+            TenantName: tenant,
+            EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value })),
+          },
+          true,
+        );
+      } catch (error) {
+        // SES's own words go to the server's log only: a refusal names the server's AWS account and user, and the error
+        // reaches the team (a message's "Couldn't email it", the API, the test email).
+        log.error("SES didn't send an email", { tenant, error: error instanceof Error ? error.message : String(error) });
+        throw new Error(`SES didn't send the email under ${tenant}`);
+      }
       if (answer === "missing" || answer === "exists" || typeof answer.MessageId !== "string") {
         throw new Error(`SES didn't send the email under ${tenant}${answer === "missing" ? ": it has no such tenant" : ""}`);
       }
