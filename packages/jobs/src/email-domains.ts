@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 
 import { type EmailDomain, type EmailDomainKey, type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainFlattenedEmail, sendEmail } from "@tuti/email";
-import { config, DKIM_SELECTOR, jobs, log, planIncludes, projectEmailDkimKey, projectEmailSender } from "@tuti/shared";
+import { config, DKIM_SELECTOR, jobs, log, projectEmailDkimKey, projectEmailSender } from "@tuti/shared";
 import { formatDeadline } from "@tuti/shared/dates";
 import { cnameTargets, txtRecords } from "@tuti/shared/dns";
 
 import { emailProvider } from "./email-provider";
 import type { JobLogger, JobResult } from "./index";
+import { type EmailKind, ownSender, ownSenderSelect } from "./project-sender";
 
 /** A domain on the server's records whose own record is right, while the server's `*.dkim` record doesn't lead to its key: nothing for its team to fix. */
 const SERVER_RECORDS_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
@@ -643,6 +644,8 @@ export const fixBy = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "
   return letGo && fixByOf(letGo.getTime());
 };
 
+const EMAIL_KINDS: EmailKind[] = ["CONVERSATIONS", "CHANGELOG", "FEEDBACK", "SIGN_IN"];
+
 /**
  * Emails a project's owners and admins that its domain's record is answered flattened (it keeps sending meanwhile):
  * when it's first missed, and once when a run finds it a day or less from being let go, each once per first-missed day.
@@ -665,8 +668,17 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
   }
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
-    select: { name: true, slug: true, plan: true, team: { where: { role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } }, select: { user: { select: { email: true } } } } },
+    select: { name: true, slug: true, team: { where: { role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } }, select: { user: { select: { email: true } } } }, ...ownSenderSelect() },
   });
+  // What goes from it while it sends (its senders' kinds, as ownSender picks them), and whether all of that goes from the
+  // support address while it doesn't, rather than from another of the team's domains.
+  const withIt =
+    (sends: boolean) =>
+    <Domain extends { domain: string; verifiedAt: Date | null; keys: unknown[] }>(own: Domain) =>
+    own.domain === domain ? { ...own, verifiedAt: sends ? (own.verifiedAt ?? now) : null, keys: [] } : own;
+  const senderOf = (sends: boolean, kind: EmailKind) =>
+    ownSender({ ...project, emailDomain: project.emailDomain && withIt(sends)(project.emailDomain), emailDomains: project.emailDomains.map(withIt(sends)) }, kind);
+  const kinds = EMAIL_KINDS.filter((kind) => senderOf(true, kind)?.domain === domain);
   if (!emailConfigured() || !process.env.APP_URL) {
     log.warn("A team's email domain is answered flattened, and this server can't email its admins (SMTP_HOST or APP_URL isn't set)", { projectId, domain });
     return;
@@ -684,9 +696,9 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     date: new Date(removed).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
     fixBy: formatDeadline(fixByOf(removed)),
     last: !first,
-    // Replies come from the domain only on a plan that includes it, as every sender has it, and only from the first.
-    sending: sending && setup.first && planIncludes(project.plan, "emailDomain"),
-    further: !setup.first,
+    sending: sending && kinds.length > 0,
+    kinds,
+    toSupport: kinds.every((kind) => !senderOf(false, kind)),
     url: `${new URL(process.env.APP_URL).origin}/app/${project.slug}/settings/email`,
   });
   const sent = await Promise.allSettled(project.team.map(({ user }) => sendEmail({ to: user.email, ...email })));

@@ -397,3 +397,25 @@ test("a sender's address must be on one of the project's verified domains; null 
   expect((await call(setEmailSender, team, { kind: "changelog", address: `news@${domain}`, name: "" })).email!.ownDomain!.senders).toEqual([{ kind: "changelog", name: null, address: `news@${domain}` }]);
   expect((await call(setEmailSender, team, { kind: "changelog", address: null })).email!.ownDomain!.senders).toEqual([]);
 });
+
+test("an address on another project's verified domain is refused", async () => {
+  const { owner, team } = await setup();
+  const other = await setup();
+  const theirs = `${other.project.slug}.example.com`;
+  await verifiedDomain(other.project.id, theirs, true);
+  actAs(owner);
+  await expect(call(setEmailSender, team, { kind: "changelog", address: `news@${theirs}` })).rejects.toMatchObject({ status: 409, code: "not_verified" });
+});
+
+test("a sender stored on another project's domain (it moved there since) is never sent from: its changelog goes from the project's first domain", async () => {
+  vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+  const { owner, project, team } = await setup();
+  const first = `${project.slug}.example.com`;
+  await verifiedDomain(project.id, first, true);
+  const other = await setup();
+  const theirs = `${other.project.slug}.example.com`;
+  await verifiedDomain(other.project.id, theirs, true);
+  await prisma.projectEmailSender.create({ data: { projectId: project.id, kind: "CHANGELOG", address: `news@${theirs}` } });
+  actAs(owner);
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"${project.name}" <updates@${first}>` });
+});

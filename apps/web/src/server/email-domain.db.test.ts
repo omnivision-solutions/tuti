@@ -18,7 +18,7 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { createChangelogEntry } from "./operations/changelog";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { replyToConversation } from "./operations/conversations";
-import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
+import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain, setEmailSender } from "./operations/support";
 
 /** Settings → Inbox › Email's "Send a test email" (support.testEmailDomain), as the person acting. */
 const sendEmailDomainTest = async (slug: string) => said((await callerNow()).support.testEmailDomain({ project: slug }));
@@ -902,7 +902,7 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
 });
 
-test("on a plan without its own address, the flattened domain's email says replies already come from the support address", async () => {
+test("on a plan without its own address, the flattened domain's email doesn't say anything comes from it", async () => {
   const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
@@ -912,8 +912,7 @@ test("on a plan without its own address, the flattened domain's email says repli
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
   const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  expect(sent.text).toContain("Replies come from your support address until it's fixed.");
-  expect(sent.text).not.toContain("Replies still come from");
+  expect(sent.text).not.toContain("come from");
 });
 
 test("such a domain whose flattened TXT holds a key the server doesn't sign with is no longer sent from, and sends again once it holds the server's", async () => {
@@ -928,8 +927,8 @@ test("such a domain whose flattened TXT holds a key the server doesn't sign with
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
   // Its admins are told it doesn't send.
   const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  expect(email.text).toContain("Replies come from your support address until it's fixed.");
-  expect(email.text).not.toContain("Replies still come from");
+  expect(email.text).toContain("Your emails come from your support address until it's fixed.");
+  expect(email.text).not.toContain("still come from");
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
   expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: expect.stringContaining("turn off CNAME flattening") });
@@ -1885,6 +1884,43 @@ test("one of its other domains answered flattened: its admins' email doesn't say
   const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
   expect(sent.subject).toBe(`Turn off CNAME flattening for ${b}`);
   expect(sent.text).not.toContain("Replies");
+});
+
+test("one of its other domains answered flattened while the changelog goes from it: its admins' email says so, and that it stops", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  flatten(b);
+  await handlers.checkEmailDomains({}, log);
+  const first = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(first.text).toContain(`Changelog emails still come from ${b} for now.`);
+  expect(first.text).toContain(`Otherwise ${b} is removed from ${project.name}, and changelog emails stop coming from it.`);
+
+  // A day or less before it's let go: the second email says it stops sending.
+  await prisma.$executeRaw`UPDATE "project_email_domain" SET "missedAt" = "missedAt" - interval '6 days', "missedMailedAt" = "missedMailedAt" - interval '6 days' WHERE "domain" = ${b}`;
+  await handlers.checkEmailDomains({}, log);
+  const missed = await rowOf(b);
+  const tomorrow = day(removingRun(Math.max(missed.missedAt!.getTime() + 7 * DAY, missed.missedWarnedAt!.getTime() + DAY)));
+  expect(flattenedEmails(owner.email, b).at(-1)).toBe(`${b} stops sending on ${tomorrow}`);
+});
+
+test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "conversations", address: `help@${b}` });
+  flatten(a);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(a))!;
+  expect(sent.text).toContain(`Changelog emails, feedback updates, and sign-in emails still come from ${a} for now.`);
+  expect(sent.text).not.toMatch(/replies/i);
 });
 
 test("the short job works the key step of a domain added after the first", async () => {

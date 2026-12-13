@@ -145,7 +145,7 @@ const supportEmailOutput = z
         ...ownDomainFields,
         domains: z
           .array(z.object({ domain: z.string().describe("The domain").meta({ examples: ["example.com"] }), ...ownDomainFields }))
-          .describe("Every domain of your own the project has, its first (the one above, which replies come from) first"),
+          .describe("Every domain of your own the project has, its first (the one above) first. Without `senders`, replies come from the first's address and other emails from `updates@` it"),
         senders: z
           .array(
             z.object({
