@@ -2360,9 +2360,11 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(adding.getByLabel("Your company's address")).toBeFocused();
   await checkpoint(owner, "own-domain-add");
   // An address it refuses says why; opened again, the form starts empty, without it.
-  await adding.getByLabel("Your company's address").fill(`help@${SUPPORT_EMAIL_DOMAIN}`);
+  await adding.getByLabel("Your company's address").fill(`e2e-help@${SUPPORT_EMAIL_DOMAIN}`);
   await adding.getByRole("button", { name: "Add domain" }).click();
   await expect(adding.getByText("Use an address on your own domain")).toBeVisible();
+  // It kept focus while it was pending, so the keyboard's place isn't lost.
+  await expect(adding.getByRole("button", { name: "Add domain" })).toBeFocused();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
   await add.click();
@@ -2444,7 +2446,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(domainRow.getByRole("button", { name: `Actions for ${domain}` })).toBeFocused();
   // Another address on it isn't another domain: refused, so where replies come from doesn't change unseen.
   await add.click();
-  await adding.getByLabel("Your company's address").fill(`news@${domain}`);
+  await adding.getByLabel("Your company's address").fill(`e2e-news@${domain}`);
   await adding.getByRole("button", { name: "Add domain" }).click();
   await expect(adding.getByText(`${domain} is already added`)).toBeVisible();
   await adding.getByRole("button", { name: "Cancel" }).click();

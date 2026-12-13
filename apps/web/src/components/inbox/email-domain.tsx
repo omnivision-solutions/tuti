@@ -100,12 +100,19 @@ export function domainStatus(domain: Domain, included: boolean): { label: string
 }
 
 /**
- * Each record's own state (docs/plan.md, EP10). On the server's two records: the DKIM record verified with the
- * domain, none while an error says what's wrong (its text is above them), and the return path as Tuti's last lookup
- * found it. A domain on its provider's own records: each as the domain is.
+ * The errors whose record is right (the provider checking it again or its check not passing, the server's own records
+ * not set up): packages/jobs email-domains.ts's texts.
  */
-export function recordStatuses(domain: Domain): (DnsStatus | undefined)[] {
-  const dkim: DnsStatus | undefined = domain.error ? undefined : domain.verified ? "verified" : "pending";
+// ponytail: matched on the jobs' error texts; a code beside the error when a third such text comes.
+const RECORD_RIGHT = /^Its record is right|nothing to change on your side/;
+
+/**
+ * Each record's own state (docs/plan.md, EP10). On the server's two records: the DKIM record verified with the
+ * domain, failed while an error says it's wrong (lost, flattened, pointing elsewhere), and the return path as Tuti's
+ * last lookup found it. A domain on its provider's own records: each as the domain is.
+ */
+export function recordStatuses(domain: Domain): DnsStatus[] {
+  const dkim: DnsStatus = domain.error ? (RECORD_RIGHT.test(domain.error) ? "verified" : "failed") : domain.verified ? "verified" : "pending";
   if (!serverRecords(domain)) {
     return domain.records.map(() => dkim);
   }
@@ -116,13 +123,19 @@ export function recordStatuses(domain: Domain): (DnsStatus | undefined)[] {
 /** On the server's own two records (its DKIM record and its return path), not its provider's. */
 const serverRecords = (domain: Domain) => domain.records.length === 2 && domain.records[1]!.name === `rp.${domain.domain}`;
 
-/** The line under a domain's row: when it's removed unless fixed, else what's wrong. Nothing for one that's fine. */
-function domainLine(domain: Domain, included: boolean) {
+/** The line under a domain's row: when it's removed unless fixed, else what's wrong (on the plan or not). Nothing for one that's fine. */
+function domainLine(domain: Domain) {
   const deadline = domain.fixBy ? formatDeadline(new Date(domain.fixBy)) : null;
   if (deadline) {
     return domain.error || domain.verified ? `Fix it before ${deadline}, or it's removed.` : `Add its records before ${deadline}, or it's removed.`;
   }
-  return included && domain.error ? `${domain.error}.` : null;
+  return domain.error ? `${domain.error}.` : null;
+}
+
+/** Atop a domain's records: off the plan, that first; then what's wrong, else what to do. */
+export function recordsNote(domain: Domain, included: boolean) {
+  const wrong = [!included && "Your plan doesn't include sending from your own domain.", domain.error && `${domain.error}.`].filter(Boolean).join(" ");
+  return wrong || `Add ${domain.records.length === 1 ? "this record" : `these ${domain.records.length} records`} at your domain's DNS provider, then check.`;
 }
 
 /**
@@ -241,7 +254,7 @@ function AddDomainDialog({ projectSlug, first, open, onOpenChange }: { projectSl
           </Field>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending} focusableWhenDisabled>
               {pending ? "Adding…" : "Add domain"}
             </Button>
           </DialogFooter>
@@ -271,7 +284,7 @@ function DomainRow({
   const [removing, setRemoving] = useState(false);
   const stands = domainStatus(domain, included);
   return (
-    <SettingRow label={<span className="wrap-anywhere">{domain.domain}</span>} description={domainLine(domain, included)}>
+    <SettingRow label={<span className="wrap-anywhere">{domain.domain}</span>} description={domainLine(domain)}>
       {/* One child: on phones its state and buttons go under its name, as a row. */}
       <div className="flex items-center gap-2">
         <Badge variant={stands.variant}>{stands.label}</Badge>
@@ -343,13 +356,7 @@ function RecordsDialog({
             <DialogTitle className="leading-snug wrap-anywhere">DNS records for {domain.domain}</DialogTitle>
             <Badge variant={stands.variant}>{stands.label}</Badge>
           </div>
-          <DialogDescription>
-            {!included
-              ? "Your plan doesn't include sending from your own domain."
-              : domain.error
-                ? `${domain.error}.`
-                : `Add ${domain.records.length === 1 ? "this record" : `these ${domain.records.length} records`} at your domain's DNS provider, then check.`}
-          </DialogDescription>
+          <DialogDescription>{recordsNote(domain, included)}</DialogDescription>
         </DialogHeader>
         <DnsRecordList records={domain.records.map((record, i) => ({ ...record, status: statuses[i] }))} label={`DNS records for ${domain.domain}`} />
         {returnPathTaken && (
@@ -536,9 +543,9 @@ function Senders({ projectSlug, projectName, own: given }: { projectSlug: string
         description="Choose who each kind of email comes from on a verified domain."
         info="A sender whose domain is removed or stops being verified gives way to the default."
       />
-      <SenderRow projectSlug={projectSlug} kind="default" label="Default sender" description="For any kind without its own" own={own} addresses={addresses} named={named} projectName={projectName} />
+      <SenderRow projectSlug={projectSlug} kind="default" label="Default sender" description="For any kind without its own" own={own} stored={given.senders} addresses={addresses} named={named} projectName={projectName} />
       {KINDS.map((kind) => (
-        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} addresses={addresses} named={named} projectName={projectName} />
+        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} stored={given.senders} addresses={addresses} named={named} projectName={projectName} />
       ))}
     </SettingsCard>
   );
@@ -553,6 +560,7 @@ function SenderRow({
   label,
   description,
   own,
+  stored,
   addresses,
   named,
   projectName,
@@ -562,6 +570,8 @@ function SenderRow({
   label: string;
   description: string;
   own: OwnDomain;
+  /** Every sender set, used or not: one not used stays set (it's used again once its domain sends) until cleared here. */
+  stored: OwnDomain["senders"];
   addresses: string[];
   named: (address: string) => string | null;
   projectName: string;
@@ -571,15 +581,18 @@ function SenderRow({
   const [pending, startTransition] = useTransition();
   const id = `sender-${kind}`;
   const current = own.senders.find((sender) => sender.kind === kind);
+  // Set, but its domain doesn't send: shown as such, so choosing the default clears it.
+  const unused = current ? null : stored.find((sender) => sender.kind === kind);
   const items: Record<string, string> = {
     [USE_DEFAULT]: kind === "default" ? "None" : `Use default (${defaultAddress(own, kind)})`,
     ...Object.fromEntries(addresses.map((address) => [address, `${(current?.address === address ? current.name : named(address)) ?? projectName} <${address}>`])),
+    ...(unused && { [unused.address]: `${unused.name ?? projectName} <${unused.address}> (not in use)` }),
   };
   return (
     <SettingRow label={label} description={description} htmlFor={id}>
       <Select
         items={items}
-        value={current?.address ?? USE_DEFAULT}
+        value={(current ?? unused)?.address ?? USE_DEFAULT}
         // Read-only while it saves, not disabled: the trigger keeps keyboard focus.
         readOnly={pending}
         onValueChange={(value) =>

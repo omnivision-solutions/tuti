@@ -7,7 +7,7 @@ vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
 const { DnsRecordList } = await import("./dns-setup");
-const { checkedToast, defaultAddress, EmailDomainSettings, recordStatuses, removedNote } = await import("./inbox/email-domain");
+const { checkedToast, defaultAddress, EmailDomainSettings, recordStatuses, recordsNote, removedNote } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
@@ -68,9 +68,17 @@ test("each domain is a row with its state on the right; only one waiting or need
     ["c.example.com", "Waiting for DNS", "", true],
     ["d.example.com", "Return path missing", "", true],
   ]);
-  // Never verified, and let go: not verified. Off the plan: the plan is what's missing, not DNS, and its error isn't the line.
+  // Never verified, and let go: not verified. Off the plan: the plan first, and what's wrong still said, as it's still removed on its deadline.
   expect(rows(screen([at("a.example.com", { error: "It stopped sending: its record points elsewhere" })]))[0]!.slice(1, 3)).toEqual(["Not verified", "It stopped sending: its record points elsewhere."]);
-  expect(rows(screen([at("a.example.com", { verified: true, error: "Its DKIM record is no longer found" })], { included: false }))[0]!.slice(1, 3)).toEqual(["Not on your plan", ""]);
+  expect(rows(screen([at("a.example.com", { verified: true, error: "Its DKIM record is no longer found" })], { included: false }))[0]!.slice(1, 3)).toEqual(["Not on your plan", "Its DKIM record is no longer found."]);
+});
+
+test("a domain's records say what's wrong, off the plan too (it's still removed on its deadline), else what to do", () => {
+  const flattened = at("a.example.com", { verified: true, error: "Your DNS provider answers flattened: turn off CNAME flattening for it", fixBy: new Date() });
+  expect(recordsNote(flattened, false)).toBe("Your plan doesn't include sending from your own domain. Your DNS provider answers flattened: turn off CNAME flattening for it.");
+  expect(recordsNote(flattened, true)).toBe("Your DNS provider answers flattened: turn off CNAME flattening for it.");
+  expect(recordsNote(at("a.example.com"), false)).toBe("Your plan doesn't include sending from your own domain.");
+  expect(recordsNote(at("a.example.com"), true)).toBe("Add these 2 records at your domain's DNS provider, then check.");
 });
 
 test("a domain whose record is missed says when to fix it by, with its hour in UTC, sending or stopped", () => {
@@ -89,8 +97,11 @@ test("each record has its own state: the return path as Tuti last found it, the 
   expect(recordStatuses(at("a.example.com", { returnPathMissing: true }))).toEqual(["pending", "pending"]);
   expect(recordStatuses(at("a.example.com", { verified: true }))).toEqual(["verified", "verified"]);
   expect(recordStatuses(at("a.example.com", { verified: true, returnPathMissing: true }))).toEqual(["verified", "missing"]);
-  // An error says what's wrong above them, which may not be the record (the provider checking it again): no state for it.
-  expect(recordStatuses(at("a.example.com", { verified: true, error: "Its record is right: the email provider is checking it again" }))).toEqual([undefined, "verified"]);
+  // An error about the record fails it; one saying the record is right (the provider checking it again, the server's records) doesn't.
+  expect(recordStatuses(at("a.example.com", { verified: true, error: "Your DNS provider answers for tuti._domainkey.a.example.com with what it points to, not the record: turn off CNAME flattening for it" }))).toEqual(["failed", "verified"]);
+  expect(recordStatuses(at("a.example.com", { verified: true, error: "Its DKIM record is no longer found: check it with your DNS provider" }))).toEqual(["failed", "verified"]);
+  expect(recordStatuses(at("a.example.com", { verified: true, error: "Its record is right: the email provider is checking it again" }))).toEqual(["verified", "verified"]);
+  expect(recordStatuses(at("a.example.com", { error: "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily" }))[0]).toBe("verified");
   const provider = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.a.example.com`, value: `t${n}.dkim.amazonses.com` }));
   expect(recordStatuses(at("a.example.com", { records: provider, returnPathMissing: true }))).toEqual(["pending", "pending", "pending"]);
   expect(recordStatuses(at("a.example.com", { records: provider, verified: true }))).toEqual(["verified", "verified", "verified"]);
@@ -116,7 +127,7 @@ test("checking by hand says what it found: set up; still sending with its DNS to
 });
 
 test("removing a domain says where replies come from next, as ownSender works it out without it: a sender still sending, the first (the next taking its place), or the support address", () => {
-  const support = "support@acme.tuti.email";
+  const support = "e2e-inbox@example.com";
   type Sender = { kind: "default" | "conversations"; name: null; address: string };
   const own = (next: boolean | null, { included = true, senders = [] as Sender[] } = {}) => ({
     included,
@@ -131,18 +142,19 @@ test("removing a domain says where replies come from next, as ownSender works it
   // Another domain: the first stays.
   expect(removedNote(own(true), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
   // The replies' sender, else the default one, where its domain still sends; never one on the domain removed.
-  expect(removedNote(own(true, { senders: [{ kind: "conversations", name: null, address: "help@b.example.com" }] }), "a.example.com", support)).toBe("Replies come from help@b.example.com.");
-  expect(removedNote(own(true, { senders: [{ kind: "default", name: null, address: "news@b.example.com" }] }), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
+  expect(removedNote(own(true, { senders: [{ kind: "conversations", name: null, address: "e2e-help@b.example.com" }] }), "a.example.com", support)).toBe("Replies come from e2e-help@b.example.com.");
+  expect(removedNote(own(true, { senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }] }), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
 });
 
 test("senders show once a domain is verified, on the plan; a kind left to the default says what that is, as ownSender sends it", () => {
   expect(screen([at("a.example.com")])).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })], { included: false })).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })])).toContain("Default sender");
-  // A sender whose domain doesn't send (not verified, or removed) isn't used: its row shows the default it gives way to.
-  const unsent = screen([at("a.example.com", { verified: true }), at("b.example.com")], { senders: [{ kind: "changelog", name: null, address: "news@b.example.com" }] });
+  // A sender whose domain doesn't send (not verified, or removed) isn't used: it's shown as such, so choosing the default
+  // clears it, and the kinds following the default sender name what they fall back to.
+  const unsent = screen([at("a.example.com", { verified: true }), at("b.example.com")], { senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }] });
+  expect(unsent).toContain("Acme &lt;e2e-news@b.example.com&gt; (not in use)");
   expect(unsent).toContain("Use default (updates@a.example.com)");
-  expect(unsent).not.toContain("news@b.example.com");
   const own = (verified: boolean, senders: { kind: "default"; name: null; address: string }[] = []) => ({ included: true, senders, domains: [at("a.example.com", { verified }), at("b.example.com", { verified: true })] });
   // None set: replies from the first's address, the rest from updates@ it.
   expect(defaultAddress(own(true), "conversations")).toBe("e2e-support@a.example.com");
@@ -151,6 +163,6 @@ test("senders show once a domain is verified, on the plan; a kind left to the de
   expect(defaultAddress(own(false), "changelog")).toBe("not sent");
   expect(defaultAddress(own(false), "feedback")).toBe("your Tuti address");
   // A default sender on a verified domain, else past it.
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@b.example.com" }]), "conversations")).toBe("news@b.example.com");
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "news@c.example.com" }]), "conversations")).toBe("e2e-support@a.example.com");
+  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "e2e-news@b.example.com" }]), "conversations")).toBe("e2e-news@b.example.com");
+  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "e2e-news@c.example.com" }]), "conversations")).toBe("e2e-support@a.example.com");
 });

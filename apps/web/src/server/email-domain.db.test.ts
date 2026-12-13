@@ -1840,14 +1840,14 @@ test("Settings' form adds a first domain alone, and a new domain only: once anot
   await expect(call(setEmailDomain, team, { address: `support@${b}`, first: true })).rejects.toMatchObject({ status: 409, code: "domain_set", message: `Remove ${a} first` });
   expect(await prisma.projectEmailDomain.count({ where: { projectId: project.id } })).toBe(0);
   // Another address on the first still changes.
-  expect((await call(setEmailDomain, team, { address: `help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `help@${a}` });
+  expect((await call(setEmailDomain, team, { address: `e2e-help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `e2e-help@${a}` });
   expect((await call(setEmailDomain, team, { address: `support@${b}` })).email!.ownDomain!.domains.map((own) => own.domain)).toEqual([a, b]);
   // Its "Add domain" adds one: an address on a domain the project has is refused, that domain's address unchanged.
   for (const first of [true, undefined]) {
-    await expect(call(setEmailDomain, team, { address: `news@${a}`, adding: true, first })).rejects.toMatchObject({ status: 409, code: "domain_added", message: `${a} is already added` });
+    await expect(call(setEmailDomain, team, { address: `e2e-news@${a}`, adding: true, first })).rejects.toMatchObject({ status: 409, code: "domain_added", message: `${a} is already added` });
   }
-  await expect(call(setEmailDomain, team, { address: `news@${b}`, adding: true })).rejects.toMatchObject({ status: 409, code: "domain_added" });
-  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`help@${a}`, `support@${b}`]);
+  await expect(call(setEmailDomain, team, { address: `e2e-news@${b}`, adding: true })).rejects.toMatchObject({ status: 409, code: "domain_added" });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-help@${a}`, `support@${b}`]);
 });
 
 test("moving the next domain in waits for the release before giving that domain to another project as its first: never both projects'", async () => {
