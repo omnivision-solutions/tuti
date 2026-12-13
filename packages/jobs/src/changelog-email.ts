@@ -484,7 +484,10 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       }
       if (room !== "full" && Date.now() + room.wait <= until && !held && !stopped && !full && broken.length === 0 && !stop()) {
         await CHANGELOG_RUN.wait(room.wait);
-        continue;
+        // The run may be ending since (stopping, held, or another send broke): its claim let go, not a slot taken.
+        if (!(held || stopped || full || broken.length > 0 || stop())) {
+          continue;
+        }
       }
       await prisma.changelogEmail.deleteMany({ where: { entryId, subscriberId: id, claimedAt } });
       if (room === "full") {

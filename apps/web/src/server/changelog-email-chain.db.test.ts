@@ -175,6 +175,21 @@ test("a run waits only for room that comes back within its time; past it, the on
   expect(got()).toEqual([1, 1]);
 });
 
+test("asked to stop while it waits for room, a run sends nothing more: the one waiting is let go for the next run", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1, otherMailShare: 0 } } }));
+  const { entryId, got } = await due(2);
+  // One a second: the first goes, and the second waits for its room, the worker stopping meanwhile.
+  let stopping = false;
+  CHANGELOG_RUN.wait = async (ms: number) => {
+    stopping = true;
+    clock += ms;
+  };
+  expect(await changelogEmailed({ entryId }, log, () => stopping)).toMatchObject({ emailed: 1 });
+  expect(sum(got())).toBe(1);
+  // The second's claim let go, not kept by a run that's ending.
+  expect(await prisma.changelogEmail.count({ where: { entryId } })).toBe(1);
+});
+
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
   const { entryId, got, dueAt, next } = await due(3);
