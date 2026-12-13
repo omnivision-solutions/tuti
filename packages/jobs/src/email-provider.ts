@@ -35,9 +35,10 @@ export type EmailEvent = {
 
 /**
  * One of a provider's sending limits (docs/plan.md, Email providers, EP14): at most `max` emails in `ms`, the window
- * rolling (any `ms`) or fixed (the clock's second, hour or day, UTC).
+ * rolling (any `ms`) or fixed (the clock's second, hour or day, UTC). `requests`: it counts its API's requests, not
+ * emails, so a bulk call is one however many copies it has (EP8), and the bulk send leaves it out.
  */
-export type SendWindow = { max: number; ms: number; rolling: boolean };
+export type SendWindow = { max: number; ms: number; rolling: boolean; requests?: boolean };
 
 export const SECOND_MS = 1000;
 export const HOUR_MS = 3_600_000;
@@ -189,7 +190,10 @@ function sesProvider(): EmailProvider {
   };
 }
 
-/** PostShiba's API sends at most this many emails a minute per key (`POST /emails`), whatever its cluster takes. */
+/**
+ * PostShiba's API takes at most this many sends a minute per key (`POST /emails`), whatever its cluster takes; a bulk
+ * call is one, whatever its copies (they count against the cluster's caps).
+ */
 const POSTSHIBA_SENDS_PER_MINUTE = 300;
 
 /**
@@ -274,7 +278,7 @@ function postShibaProvider(): EmailProvider {
     limits: async () => {
       const { perHour, perDay } = await api.cluster();
       const windows = [
-        { max: POSTSHIBA_SENDS_PER_MINUTE, ms: 60_000, rolling: true },
+        { max: POSTSHIBA_SENDS_PER_MINUTE, ms: 60_000, rolling: true, requests: true },
         { max: perHour, ms: HOUR_MS, rolling: false },
         { max: perDay, ms: DAY_MS, rolling: true },
       ];

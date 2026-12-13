@@ -393,3 +393,46 @@ test("a run held longer than a claim's age before its next call renews its claim
   expect(other).toMatchObject({ emailed: 0 });
   expect(got()).toEqual([1, 1]);
 });
+
+test("a list past PostShiba's 300 requests a minute goes in one call: a bulk call is one request, its copies counted against the cluster's caps", async () => {
+  const { got, run } = await due(320);
+  const before = bulkCalls();
+  expect(await run()).toEqual({ emailed: 320 });
+  expect(bulkCalls() - before).toBe(1);
+  expect(fake.bulk.at(-1)!.total).toBe(320);
+  expect(got().every((n) => n === 1)).toBe(true);
+});
+
+test("a call PostShiba refuses with a short Retry-After is sent again after it: everyone emailed once and charged once", async () => {
+  const { got, run, months } = await due(3, { billing: billingFile() });
+  const started = clock;
+  let refused = 0;
+  onBulk(() => (refused++ === 0 ? { status: 429, error: "rate_limited", retryAfter: 5 } : undefined));
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(clock - started).toBeGreaterThanOrEqual(5_000);
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
+test("a split half refused with a short Retry-After: the whole call's rows wait and go again, the refused address alone dropped, everyone else emailed once and charged once", async () => {
+  const { emails, got, run, months } = await due(8, { billing: billingFile() });
+  fake.invalid.add(emails[6]!);
+  let refused = 0;
+  // The first half, once split off, is refused once with a wait.
+  onBulk((body) => (recipients(body).length === 4 && recipients(body).includes(emails[0]!) && refused++ === 0 ? { status: 429, error: "rate_limited", retryAfter: 5 } : undefined));
+  expect(await run()).toEqual({ emailed: 7 });
+  expect(got()).toEqual([1, 1, 1, 1, 1, 1, 0, 1]);
+  expect(await months()).toEqual([{ emails: 7, paid: 0 }]);
+});
+
+test("a call left in flight whose entry isn't due any more (a resume cleared it) is looked up by the safety net: not taken, its rows let go and their charges given back", async () => {
+  const { entryId, run, age, rows, months } = await due(3, { billing: billingFile() });
+  onBulk(() => ({ status: 504, error: "gateway_timeout" }));
+  expect(await run()).toMatchObject({ inFlight: 3 });
+  fake.respond = undefined;
+  await prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: null } });
+  await age(11);
+  await jobs.handlers.resubmitChangelogEmails({}, log);
+  expect(await rows()).toEqual([]);
+  expect(await months()).toEqual([{ emails: 0, paid: 0 }]);
+});

@@ -122,7 +122,7 @@ export async function dropCopy(entryId: string, subscriberId: string, reason: st
 }
 
 /**
- * Looks up an entry's calls in flight whose claims are older than `before` (a run that died before or after its call, or
+ * Looks up an entry's calls in flight whose claims are older than `before` (each run, and the safety net for every entry) (a run that died before or after its call, or
  * whose answer was lost), by their references: accepted, kept as sent; not accepted, released (their claims let go,
  * their charges given back); can't tell, kept in flight (logged), but no longer than EXPIRES_MS after the call, then
  * kept as sent (logged), so the entry finishes.

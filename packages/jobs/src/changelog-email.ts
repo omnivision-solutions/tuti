@@ -607,7 +607,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
         called = true;
         return bulkSend(email);
       },
-      windows: () => windows,
+      // A call is one request: the windows counting requests don't size it.
+      windows: () => windows.filter((window) => !window.requests),
       counts: () => counts,
       clock: CHANGELOG_RUN.clock,
       wait: CHANGELOG_RUN.wait,
@@ -785,6 +786,21 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
 
 /** The safety net: an entry whose emails are still due after a while gets its job again. Claims keep that from emailing anyone twice. */
 export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelogEmails">, log: JobLogger): Promise<JobResult> {
+  // Bulk calls in flight whose claims are old are looked up whatever their entry's due time (a resume clears it, and a
+  // paused project's entries wait), so none stays in flight for good, uncounted, its charges held (changelog-bulk.ts).
+  const flying = await prisma.changelogEmail.findMany({
+    where: { reference: { not: null }, acceptedAt: null, droppedAt: null, claimedAt: { lt: late() } },
+    distinct: ["entryId"],
+    select: { entryId: true, entry: { select: { projectId: true } } },
+    take: 100,
+  });
+  for (const { entryId, entry } of flying) {
+    try {
+      await lookUpInFlight(entry.projectId, entryId, late(), log);
+    } catch (error) {
+      log.warn(`couldn't look up changelog entry ${entryId}'s bulk calls in flight: ${(error as Error).message}`);
+    }
+  }
   // Not a paused project's: it'd wait again. The longest due first.
   // A project whose month is full: what's due now waits for next month, where these find it (a job that never ran
   // would otherwise leave it here, past the look-back, for good).

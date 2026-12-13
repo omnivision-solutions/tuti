@@ -67,11 +67,11 @@ test("PostShiba's limits are its cluster's (the clock's hour and rolling 24 hour
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { perDay: 20000, otherMailShare: 0 } } }));
   postShiba.cluster = { emails_per_hour: 4000, emails_per_day: 24000 };
   const hour = { ms: 60 * 60_000, rolling: false };
-  expect(await changelogWindows(0)).toEqual([{ max: 300, ms: 60_000, rolling: true }, { max: 4000, ...hour }, { max: 24000, ...day }, { max: 20000, ...day }]);
+  expect(await changelogWindows(0)).toEqual([{ max: 300, ms: 60_000, rolling: true, requests: true }, { max: 4000, ...hour }, { max: 24000, ...day }, { max: 20000, ...day }]);
   // A boost raises the cluster's: read again after a few minutes, less the share left for other mail.
   postShiba.cluster = { emails_per_hour: 8000, emails_per_day: 48000 };
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.5 } } }));
-  expect(await changelogWindows(5 * 60_000)).toEqual([{ max: 150, ms: 60_000, rolling: true }, { max: 4000, ...hour }, { max: 24000, ...day }]);
+  expect(await changelogWindows(5 * 60_000)).toEqual([{ max: 150, ms: 60_000, rolling: true, requests: true }, { max: 4000, ...hour }, { max: 24000, ...day }]);
 });
 
 test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys are changelog emails' limits until the section is set", async () => {
