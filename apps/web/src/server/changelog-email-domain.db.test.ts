@@ -5,20 +5,32 @@ import { prisma } from "@tuti/db";
 import { changelogEmailNeeds, handlers, subscribersLeft } from "@tuti/jobs";
 import { planNeeded } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
-import { addMember, createProject, signUp, subscribeToChangelog } from "@/test/helpers";
+import AccountPage from "@/app/portal/[project]/(site)/account/page";
+import { actAs, addMember, createProject, onPortal, onPortalHost, signUp, subscribeToChangelog } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
 import { getPortalChangelogByEmail } from "./operations/changelog-portal";
+import { updateEmailPreferences } from "./operations/email-preferences";
+import { getPortalAccount } from "./operations/portal-account";
 import { getChangelogEditor } from "./operations/changelog-editor-page";
 
 /**
  * Changelog emails need an own domain the project sends from, where a provider is set (docs/plan.md, Email providers,
  * EP5): a list the team can fill itself goes from the team's domain or not at all. Its subscribers are kept.
  */
+
+// The portal Account page's forms' router.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/account",
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+}));
 
 const ses = await startSesFake();
 afterAll(() => ses.close());
@@ -254,6 +266,31 @@ test("the portal's Get updates by email: none while the project can't email its 
   expect(await call(getPortalChangelogByEmail, visitor, {})).toMatchObject({ configured: true });
   expect(await subscribeToChangelog(project.slug, address)).toEqual({ sentTo: address });
   expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: address } })).toBe(1);
+});
+
+test("a reader's Account: the changelog turned on only once the project can email it, and off any time", async () => {
+  const { project } = await setup();
+  const reader = await signUp("Reader");
+  await onPortal(reader, project);
+  actAs(reader);
+  onPortalHost(project.slug);
+  // Whether the page shows the changelog's switch.
+  const changelogSwitch = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never)).includes(">The changelog<");
+  const as = { actor: { kind: "user" as const, userId: reader.id }, projectId: project.id };
+  expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: false });
+  expect(await changelogSwitch()).toBe(false);
+  await expect(call(updateEmailPreferences, as, { changelog: true })).rejects.toMatchObject({ status: 403, code: "unavailable" });
+  expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toBe(0);
+  await ownDomain(project.id, project.slug);
+  expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: true });
+  expect(await changelogSwitch()).toBe(true);
+  expect(await call(updateEmailPreferences, as, { changelog: true })).toMatchObject({ changelog: true });
+  // The domain gone: their switch stays, to turn it off; then it goes.
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
+  expect(await changelogEmailNeeds(project.id)).toBe("verify");
+  expect(await changelogSwitch()).toBe(true);
+  expect(await call(updateEmailPreferences, as, { changelog: false })).toMatchObject({ changelog: false });
+  expect(await changelogSwitch()).toBe(false);
 });
 
 test("a server with no provider (plain SMTP) emails them as before", async () => {

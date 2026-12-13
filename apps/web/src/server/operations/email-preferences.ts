@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { reached } from "@tuti/jobs";
+import { changelogEmailNeeds, reached } from "@tuti/jobs";
 import { LANGUAGE_CODES } from "@tuti/shared";
 import { z } from "zod";
 
@@ -100,8 +100,9 @@ export const updateEmailPreferences = defineOperation({
     if (changelog && !changelog.proven) {
       throw new OperationError(403, "unconfirmed", input.unsubscribed ? "Confirm your email address to stop these emails" : "Confirm your email address first");
     }
-    // As the changelog's own box has it: not where no email is sent, to a private portal's readers, nor without an address.
-    if (input.changelog && (!emailConfigured() || !changelog?.email || changelog.reach === "private")) {
+    // As the changelog's own box has it: not where no email is sent, nor while the project can't email its changelog
+    // (changelogEmailNeeds; turning it off still works), to a private portal's readers, nor without an address.
+    if (input.changelog && (!emailConfigured() || !changelog?.email || changelog.reach === "private" || (await changelogEmailNeeds(context.projectId)))) {
       throw new OperationError(403, "unavailable", "Updates by email aren't available here.");
     }
     // An address on the project's block list (it complained, or bounced for good) gets nothing, the changelog included.
