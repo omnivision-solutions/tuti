@@ -99,18 +99,18 @@ test("Pro lists Reporting up to a month, Business every range, Free none", () =>
   expect(["Free", "Pro", "Business"].map((plan) => line(plan, "Reporting")?.text)).toEqual([undefined, "Reporting, up to a month", "Reporting, every range"]);
 });
 
-test("Pro lists email from your own domain where the server offers it (support email and a provider for projects' email)", () => {
+test("Pro lists support and changelog emails from your own domain where the server offers it (support email and a provider for projects' email)", () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   for (const name of ["PROJECT_EMAIL_PROVIDERS", "PROJECT_EMAIL_SENDER", "SUPPORT_EMAIL_DOMAIN"]) {
     vi.stubEnv(name, "");
   }
   const texts = (plan: string) => lines(plan).map(({ text }) => text);
-  expect(texts("Pro")).not.toContain("Email from your own domain");
+  expect(texts("Pro")).not.toContain("Support and changelog emails from your own domain");
 
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "mail.example.com");
   vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "ses");
-  expect(texts("Pro")).toContain("Email from your own domain");
-  expect(texts("Free")).not.toContain("Email from your own domain");
+  expect(texts("Pro")).toContain("Support and changelog emails from your own domain");
+  expect(texts("Free")).not.toContain("Support and changelog emails from your own domain");
 });
 
 test("names, prices and team sizes come from the billing file", () => {

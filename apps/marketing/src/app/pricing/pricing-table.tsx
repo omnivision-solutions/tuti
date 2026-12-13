@@ -142,7 +142,7 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Tuti AI answers", facts.aiAnswers],
   ["Code changes", facts.features.codeChanges],
   ["Fine-tune Code changes", facts.features.aiTuning],
-  ["Email from your domain", facts.features.emailDomain],
+  ["Support and changelog emails from your domain", facts.features.emailDomain],
   ...facts.extras.map((extra): [string, boolean] => [extra, true]),
 ];
 
@@ -266,7 +266,13 @@ function groups(plans: Plan[]): { title: string; icon: ReactNode; rows: Row[] }[
     {
       title: "Feedback",
       icon: <LightbulbIcon aria-hidden className={icon} />,
-      rows: [row("Boards", (facts) => number(facts.boards)), row("Posts and votes", () => "Unlimited"), row("Roadmap and changelog", () => true)],
+      rows: [
+        row("Boards", (facts) => number(facts.boards)),
+        row("Posts and votes", () => "Unlimited"),
+        row("Roadmap and changelog", () => true),
+        // Changelog emails go only from the team's own domain where the server offers one (EP5).
+        row(<WithExample label="Changelog emails" example="updates@yoursite.com" />, (facts) => facts.features.emailDomain),
+      ],
     },
     {
       title: "Team",

@@ -43,7 +43,7 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Tuti AI answers", facts.aiAnswers],
   ["Code changes", facts.features.codeChanges],
   ["Fine-tune Code changes", facts.features.aiTuning],
-  ["Email from your domain", facts.features.emailDomain],
+  ["Support and changelog emails from your domain", facts.features.emailDomain],
   ...facts.extras.map((extra): [string, boolean] => [extra, true]),
 ];
 
