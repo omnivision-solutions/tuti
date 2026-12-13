@@ -379,7 +379,7 @@ With `postshiba` listed and sending, projects' email goes through PostShiba's AP
 parts as Tuti composed them, with every header Tuti sets), under PostShiba tenants by the domain it's from, as on SES:
 
 - **Settings** (web app and worker): `POSTSHIBA_API_KEY` (a Full access key: the server makes tenants, logins and
-  domains), `POSTSHIBA_TEAM_ID` and `POSTSHIBA_CLUSTER_ID` (both on PostShiba's API keys page), and
+  domains; a team admin's when `PROJECT_EMAIL_RECEIVER=postshiba`, which reads each received email's raw message), `POSTSHIBA_TEAM_ID` and `POSTSHIBA_CLUSTER_ID` (both on PostShiba's API keys page), and
   `POSTSHIBA_WEBHOOK_SECRET` (below). PostShiba verifies exact hosts only, so it needs `PROJECT_EMAIL_ON_HOST=true`.
 - **Tenants**: every project's mail from the default address goes under `tuti-projects`, which holds the server's
   own mail host (`SUPPORT_EMAIL_DOMAIN`); a project's mail from its own domains under `project-<project id>`, made

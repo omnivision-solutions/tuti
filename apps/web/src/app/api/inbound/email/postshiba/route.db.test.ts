@@ -56,10 +56,14 @@ test("its webhook is taken as the signed POST is: the raw message fetched by its
 
   // An address nobody has: PostShiba took the mail already, so it isn't asked to try again.
   expect(await post(postShiba.inbound({ to: `nobody-${name}@${DOMAIN}`, raw: first }))).toEqual({ status: 200, body: { outcome: "no such address" } });
-  // A message PostShiba no longer keeps: tried again, and logged.
+  // A message PostShiba no longer keeps (404): tried again, and logged as gone.
   const gone = postShiba.inbound({ to, raw: first });
+  postShiba.received.delete([...postShiba.received.keys()].at(-1)!);
+  expect(await post(gone)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
+  // A key that isn't a team admin's gets no raw message: logged as the key, not as mail gone.
+  const unread = postShiba.inbound({ to, raw: first });
   postShiba.received.set([...postShiba.received.keys()].at(-1)!, null);
-  expect((await post(gone)).status).toBe(500);
+  expect(await post(unread)).toMatchObject({ status: 500, body: { error: "POSTSHIBA_API_KEY isn't a team admin's" } });
 });
 
 test("only PostShiba's own requests, and only while it's the receiver; the signed POST stays open beside it", async () => {

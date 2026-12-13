@@ -39,9 +39,14 @@ export async function postShibaInbound(body: string, headers: Headers): Promise<
   const plus = message.envelope?.plus_tag?.trim().toLowerCase();
   const recipient = plus && !to.split("@")[0]!.includes("+") ? to.replace("@", `+${plus}@`) : to;
   const raw = await postShiba()!.inboundRaw(message.inbox_id, message.id);
-  if (raw === null) {
+  if (raw === "gone") {
     log.error("PostShiba no longer has a received email's raw message: it can't be taken", { id: message.id });
     return { status: 500, error: "PostShiba no longer has its raw message" };
+  }
+  // Tried again once the key's fixed: none of the mail PostShiba takes can be read till then.
+  if (raw === "notAdmin") {
+    log.error("POSTSHIBA_API_KEY isn't a team admin's: received mail can't be read", { id: message.id });
+    return { status: 500, error: "POSTSHIBA_API_KEY isn't a team admin's" };
   }
   const auth = message.authentication;
   return {
