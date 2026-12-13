@@ -347,7 +347,7 @@ async function spentLicense(emails: number) {
   for (let n = 0; n < emails; n++) {
     expect(await claimProjectEmail(project.id)).toEqual(included());
   }
-  return { project, license, pro, before: await balance(project.id) };
+  return { owner, project, license, pro, before: await balance(project.id) };
 }
 
 // docs/plan.md EP8: a charge's transaction reads its own time; the license's month found due there (never at the check
@@ -386,7 +386,7 @@ test("a grant owed after an upgrade that appears between the check before an ema
 });
 
 test("a charge whose write in its own transaction fails rolls back whole: a license's credit and purchased credits stay; a give-back in a transaction that rolls back gives nothing", async () => {
-  const { project, license, before } = await spentLicense(1);
+  const { owner, project, license, before } = await spentLicense(1);
   const emailCredits = async () => (await prisma.creditGrant.findMany({ where: { planLicenseId: license.id, kind: "EMAIL" } })).reduce((sum, grant) => sum + grant.remaining.toNumber(), 0);
   const name = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).name;
   const named = await name();
@@ -396,10 +396,12 @@ test("a charge whose write in its own transaction fails rolls back whole: a lice
     return false;
   };
 
-  // Paid with purchased credits (the license's spent): nothing taken.
+  // Paid with purchased credits (the license's spent): nothing taken, and the owner isn't told credits are low (the
+  // charge would leave them under credits.low), since nothing was charged.
   expect(await chargeProjectEmail(project.id, new Date(), within)).toBe("lost");
   expect(await balance(project.id)).toBe(before);
   expect(await name()).toBe(named);
+  expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"))).toEqual([]);
   expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
 
   // One of the license's: its credit stays.
