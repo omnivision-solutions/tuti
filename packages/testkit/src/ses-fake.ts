@@ -10,6 +10,8 @@ export type SesFakeIdentity = {
   verified: boolean;
   /** A key of one's own (SES's EXTERNAL signing): its selector and the private key given, base64. */
   signing?: { selector: string; privateKey: string };
+  /** Its DKIM status where it isn't what `verified` gives (SUCCESS or PENDING): e.g. TEMPORARY_FAILURE. */
+  dkimStatus?: string;
   /** Its MAIL FROM domain and what SES does while that domain's MX isn't found. */
   mailFrom?: { domain: string; behaviorOnMxFailure: string };
 };
@@ -251,7 +253,7 @@ export async function startSesFake(): Promise<SesFake> {
           IdentityType: "DOMAIN",
           VerifiedForSendingStatus: identity.verified,
           DkimAttributes: {
-            Status: identity.verified ? "SUCCESS" : "PENDING",
+            Status: identity.dkimStatus ?? (identity.verified ? "SUCCESS" : "PENDING"),
             Tokens: identity.tokens,
             SigningAttributesOrigin: identity.signing ? "EXTERNAL" : "AWS_SES",
           },

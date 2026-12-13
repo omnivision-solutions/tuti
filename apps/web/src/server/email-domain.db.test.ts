@@ -1046,7 +1046,7 @@ const minutes = (n: number, from = Date.now()) => new Date(from + n * 60_000);
 const SERVER_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
 
 test("a change of key: given only once the server's record holds it; while its step stands nothing goes from the domain, a refused key is given again the next minute, and it sends once verified", async () => {
-  const { project, subdomain, team, reply } = await setup();
+  const { owner, project, subdomain, team, reply } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await verify(domain, team);
@@ -1076,6 +1076,9 @@ test("a change of key: given only once the server's record holds it; while its s
   expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
   expect((await projectSender(project.id)).from).not.toContain(`@${domain}`);
   expect((await reply("During")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  actAs(owner);
+  expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again in an hour" });
+  actAs(null);
   const subscriber = `e2e-sub-${project.slug}@example.com`;
   await call(addChangelogSubscribers, team, { emails: [subscriber] });
   const entry = await call(createChangelogEntry, team, { title: "New key news", body: "Hi." });
@@ -1363,4 +1366,28 @@ test("a flattened sending domain checked between its record's change and SES tak
   ses.findable.delete(domain);
   expect(await row(project.id)).toMatchObject({ verifiedAt });
   expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
+});
+
+test("while a step stands, a changelog entry on a plan without the team's own address doesn't wait: it goes from the default address as always", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await changeKey(newKey(), domain);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+
+  const subscriber = `e2e-sub-${project.slug}@example.com`;
+  await call(addChangelogSubscribers, team, { emails: [subscriber] });
+  const entry = await call(createChangelogEntry, team, { title: "Plan news", body: "Hi." });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
+  await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
+  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
 });

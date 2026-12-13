@@ -118,6 +118,11 @@ test("a change of key: SES signs a domain it has with the new key and checks it 
     expect(fake.identities.get("help.example.com")).toMatchObject({ signing: { selector: "tuti", privateKey: next } });
     expect(await api.identity("help.example.com")).toMatchObject({ verified: false, tokens: ["tuti"] });
     await expect(api.setDkimKey("help.example.com", { selector: DKIM_SELECTOR, privateKey: "not a key" })).rejects.toThrow("failed with 400");
+    // Verified for sending while its DKIM is checked again: not verified; through SES's own DNS trouble, still verified.
+    Object.assign(fake.identities.get("help.example.com")!, { verified: true, dkimStatus: "PENDING" });
+    expect(await api.identity("help.example.com")).toMatchObject({ verified: false });
+    fake.identities.get("help.example.com")!.dkimStatus = "TEMPORARY_FAILURE";
+    expect(await api.identity("help.example.com")).toMatchObject({ verified: true });
     await expect(api.setDkimKey("missing.example.com", { selector: DKIM_SELECTOR, privateKey: next })).rejects.toThrow("doesn't have missing.example.com");
   } finally {
     await fake.close();

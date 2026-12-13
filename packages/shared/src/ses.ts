@@ -151,8 +151,10 @@ export function ses(): Ses | null {
       }
       const tags = (answer.Tags as { Key: string; Value: string }[] | undefined) ?? [];
       return {
-        // Its DKIM found too: after a key is replaced SES checks it again, and may still call the domain verified meanwhile.
-        verified: answer.VerifiedForSendingStatus === true && ((answer.DkimAttributes as { Status?: string } | undefined)?.Status ?? "SUCCESS") === "SUCCESS",
+        // Its DKIM not being checked again or failed: after a key is replaced SES checks it again, and may still call the
+        // domain verified meanwhile (a TEMPORARY_FAILURE, SES's own DNS trouble, keeps it sending).
+        verified:
+          answer.VerifiedForSendingStatus === true && !["PENDING", "FAILED", "NOT_STARTED"].includes((answer.DkimAttributes as { Status?: string } | undefined)?.Status ?? "SUCCESS"),
         tokens: tokens(answer),
         projectId: tags.find((tag) => tag.Key === PROJECT_TAG)?.Value ?? null,
         mailFrom: (answer.MailFromAttributes as { MailFromDomain?: string } | undefined)?.MailFromDomain || null,

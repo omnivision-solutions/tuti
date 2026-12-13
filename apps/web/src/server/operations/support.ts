@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, projectAddress, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -262,12 +262,16 @@ export const testEmailDomain = defineOperation({
     }
     await requirePlan(projectId, "emailDomain");
     const [own, project, user] = await Promise.all([
-      prisma.emailDomain.findUnique({ where: { projectId } }),
+      prisma.emailDomain.findUnique({ where: { projectId }, include: { keys: stepsAtSender() } }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } }),
       prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
     ]);
     if (!own?.verifiedAt) {
       throw new OperationError(409, "not_verified", "Your address isn't verified yet: check it first");
+    }
+    // Its provider is checking it again with the server's new key (EP3): replies come from the support address meanwhile.
+    if (!sendsFrom(own)) {
+      throw new OperationError(409, "key_step", "Your address is being checked again with a new key: try again in an hour");
     }
     // Without a mail server, sendEmail only logs it: not a test of anything.
     if (!emailConfigured()) {

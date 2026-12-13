@@ -408,7 +408,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     return { waiting: "the project's email is paused" };
   }
   // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default address meanwhile.
-  if (await prisma.emailDomainKey.count({ where: { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where } })) {
+  if (planIncludes(project.plan, "emailDomain") && (await prisma.emailDomainKey.count({ where: { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where } }))) {
     return { waiting: "its email domain is taking a new key" };
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
