@@ -432,6 +432,12 @@ export const jobs = {
     input: z.object({}),
     cron: "23 5 * * *",
   },
+  /** Each minute: the steps giving teams' own email domains a key, in their first hour (docs/plan.md, Email providers, EP3). */
+  workEmailKeySteps: {
+    name: "work-email-key-steps",
+    input: z.object({}),
+    cron: "* * * * *",
+  },
   /** Removes docs searches' counts and failed searches older than a year (SEARCHES_KEPT_DAYS, Reporting's longest range). */
   pruneDocsSearches: {
     name: "prune-docs-searches",

@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import type { SmtpLogin } from "@tuti/email";
 import { planIncludes, plansEnabled } from "@tuti/shared";
 
+import { sendsFrom, stepsAtSender } from "./email-domains";
 import { emailProvider } from "./email-provider";
 import { mailSubdomain, oldFormRefused, onHost, projectAddress } from "./mail-subdomain";
 
@@ -24,12 +25,12 @@ export async function projectSender(projectId: string, replyTo?: string): Promis
   const [project, subdomain] = await Promise.all([
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
-      select: { name: true, plan: true, supportInbox: true, productsOff: true, emailDomain: { select: { domain: true, verifiedAt: true } } },
+      select: { name: true, plan: true, supportInbox: true, productsOff: true, emailDomain: { select: { domain: true, verifiedAt: true, keys: stepsAtSender() } } },
     }),
     mailSubdomain(projectId),
   ]);
   const provider = emailProvider();
-  const own = project.emailDomain?.verifiedAt && provider.domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain.domain : null;
+  const own = sendsFrom(project.emailDomain) && provider.domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain!.domain : null;
   const refused = !own && oldFormRefused(projectId, subdomain);
   if (refused) {
     throw new Error(refused);

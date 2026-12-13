@@ -14,6 +14,7 @@ import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
 import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
+import { stepsAtSender } from "./email-domains";
 import { projectEmailWaits, projectSender } from "./project-sender";
 
 /** An unsent claim (or a due entry) this old belongs to a run that died or never started. */
@@ -405,6 +406,10 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // The project's email is paused: still due, till the resume drops it (apps/web/src/server/email-pause.ts).
   if (await projectEmailWaits(projectId)) {
     return { waiting: "the project's email is paused" };
+  }
+  // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default address meanwhile.
+  if (await prisma.emailDomainKey.count({ where: { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where } })) {
+    return { waiting: "its email domain is taking a new key" };
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
   // the translate job queues this again once none is on its way, and past the wait the safety net (resubmitChangelogEmails)

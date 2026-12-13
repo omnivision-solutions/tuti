@@ -50,6 +50,8 @@ export type Ses = {
   identity(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null; mailFrom: string | null } | null>;
   /** Has a domain's mail go out with `mailFrom` as its return path (MAIL FROM), and SES's own while its MX isn't found. */
   setMailFrom(domain: string, mailFrom: string): Promise<void>;
+  /** Replaces the key a domain signs with (a key of one's own): SES checks the domain again, unverified till it finds the key's record. */
+  setDkimKey(domain: string, key: { selector: string; privateKey: string }): Promise<void>;
   /** Removes a domain (nothing if SES doesn't have it). */
   removeDomain(domain: string): Promise<void>;
 };
@@ -149,7 +151,8 @@ export function ses(): Ses | null {
       }
       const tags = (answer.Tags as { Key: string; Value: string }[] | undefined) ?? [];
       return {
-        verified: answer.VerifiedForSendingStatus === true,
+        // Its DKIM found too: after a key is replaced SES checks it again, and may still call the domain verified meanwhile.
+        verified: answer.VerifiedForSendingStatus === true && ((answer.DkimAttributes as { Status?: string } | undefined)?.Status ?? "SUCCESS") === "SUCCESS",
         tokens: tokens(answer),
         projectId: tags.find((tag) => tag.Key === PROJECT_TAG)?.Value ?? null,
         mailFrom: (answer.MailFromAttributes as { MailFromDomain?: string } | undefined)?.MailFromDomain || null,
@@ -157,6 +160,12 @@ export function ses(): Ses | null {
     },
     setMailFrom: async (domain, mailFrom) => {
       if ((await call("PUT", `/identities/${encodeURIComponent(domain)}/mail-from`, { MailFromDomain: mailFrom, BehaviorOnMxFailure: "USE_DEFAULT_VALUE" })) === "missing") {
+        throw new Error(`SES doesn't have ${domain}`);
+      }
+    },
+    setDkimKey: async (domain, key) => {
+      const body = { SigningAttributesOrigin: "EXTERNAL", SigningAttributes: { DomainSigningSelector: key.selector, DomainSigningPrivateKey: key.privateKey } };
+      if ((await call("PUT", `/identities/${encodeURIComponent(domain)}/dkim/signing`, body)) === "missing") {
         throw new Error(`SES doesn't have ${domain}`);
       }
     },

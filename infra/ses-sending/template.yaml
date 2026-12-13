@@ -81,6 +81,8 @@ Resources:
                   - ses:DeleteEmailIdentity
                   # Teams' domains send from rp.<their domain> (docs/support-email.md).
                   - ses:PutEmailIdentityMailFromAttributes
+                  # A change of the server's DKIM key is given to teams' domains (docs/support-email.md).
+                  - ses:PutEmailIdentityDkimSigningAttributes
                   # Teams' domains are tagged with their project when added.
                   - ses:TagResource
                 Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:*"

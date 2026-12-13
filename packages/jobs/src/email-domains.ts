@@ -1,6 +1,8 @@
-import { type EmailDomain, type Prisma, prisma } from "@tuti/db";
+import { createHash } from "node:crypto";
+
+import { type EmailDomain, type EmailDomainKey, type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainFlattenedEmail, sendEmail } from "@tuti/email";
-import { DKIM_SELECTOR, jobs, log, planIncludes, projectEmailDkimKey } from "@tuti/shared";
+import { config, DKIM_SELECTOR, jobs, log, planIncludes, projectEmailDkimKey, projectEmailSender } from "@tuti/shared";
 import { formatDeadline } from "@tuti/shared/dates";
 import { cnameTargets, txtRecords } from "@tuti/shared/dns";
 
@@ -19,27 +21,32 @@ const lostError = (error: string | null) => error === RECORD_LOST_ERROR || !!err
 /** The `p=` of a DKIM record, whitespace dropped: two records hold the same key when theirs are the same. */
 const publicKey = (record: string) => /(?:^|;)\s*p=([^;]*)/i.exec(record)?.[1]?.replace(/\s/g, "") ?? null;
 
+/** A key's fingerprint, from its public half (a DKIM record's `p=`): what's written down for the key a provider took. */
+const fingerprint = (p: string) => createHash("sha256").update(p).digest("hex").slice(0, 32);
+
 /**
  * Tuti's own lookup of a team's records (docs/plan.md, Email providers, EP3): whether `tuti._domainkey.<domain>` is a
  * CNAME to its token's name on the server's host and that name's TXT holds the server's key (`found`), leads elsewhere,
  * answers with a DKIM key and no CNAME (its DNS provider flattens CNAMEs, hiding the token), isn't there, or is right
- * while the server's own `*.dkim` record doesn't hold the key (`server`); and whether `rp.<domain>` leads to its token.
- * Throws when DNS gives no clear answer.
+ * while the server's own `*.dkim` record doesn't hold the key (`server`); whether `rp.<domain>` leads to its token; and
+ * whether the server's own record at its token holds the key (`keyReady`: a change of key may be given). `keys`: the
+ * fingerprints of the keys a flattened answer holds. Throws when DNS gives no clear answer.
  */
 async function lookUpRecords(domain: string, token: string, host: string, keyRecord: string) {
   const target = `${token}.dkim.${host}`;
-  const [dkim, rp] = await Promise.all([cnameTargets(`${DKIM_SELECTOR}._domainkey.${domain}`), cnameTargets(`rp.${domain}`)]);
+  const [dkim, rp, server] = await Promise.all([cnameTargets(`${DKIM_SELECTOR}._domainkey.${domain}`), cnameTargets(`rp.${domain}`), txtRecords(target)]);
   const returnPath = rp.includes(`${token}.rp.${host}`);
+  const key = publicKey(keyRecord);
+  const keyReady = server.some((record) => publicKey(record) === key);
   if (dkim.includes(target)) {
-    const key = publicKey(keyRecord);
-    return { dkim: (await txtRecords(target)).some((record) => publicKey(record) === key) ? ("found" as const) : ("server" as const), returnPath };
+    return { dkim: keyReady ? ("found" as const) : ("server" as const), returnPath, keyReady, keys: [] };
   }
   if (dkim.length > 0) {
-    return { dkim: "elsewhere" as const, returnPath };
+    return { dkim: "elsewhere" as const, returnPath, keyReady, keys: [] };
   }
-  const keys = (await txtRecords(`${DKIM_SELECTOR}._domainkey.${domain}`)).map(publicKey).filter(Boolean);
-  // Flattened, whichever key it holds; `keyMatches`: the server's own, so its mail's DKIM still passes.
-  return { dkim: keys.length > 0 ? ("flattened" as const) : ("missing" as const), returnPath, keyMatches: keys.includes(publicKey(keyRecord)) };
+  const keys = (await txtRecords(`${DKIM_SELECTOR}._domainkey.${domain}`)).map(publicKey).filter((p): p is string => !!p);
+  // Flattened, whichever key it holds.
+  return { dkim: keys.length > 0 ? ("flattened" as const) : ("missing" as const), returnPath, keyReady, keys: keys.map(fingerprint) };
 }
 
 type Found = Awaited<ReturnType<typeof lookUpRecords>>;
@@ -72,6 +79,30 @@ function lookupError(domain: EmailDomain, found: Found["dkim"]) {
   return !lost ? said : said ? STOPPED + said[0]!.toLowerCase() + said.slice(1) : RECORD_LOST_ERROR;
 }
 
+/** Who checks a domain: its team (Check DNS), the daily check, or the short job working the steps in their hour. */
+export type CheckedBy = "team" | "daily" | "minute";
+
+const HOUR_MS = 60 * 60_000;
+/** A step's calls the provider's hourly limit held back: the step waits, its hour with it (`heldSince`). */
+const HELD = Symbol("held");
+
+/**
+ * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`): a step's or the
+ * daily check's, or a team's own check's, from a tenth kept for those alone, so teams checking can't use up what a change
+ * of key and the daily check need. False when this hour's are spent.
+ */
+async function spend(provider: string, now: Date, team: boolean) {
+  const limit = config().email.domainCallsPerHour;
+  const share = Math.floor(limit / 10);
+  const hour = new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
+  const rows = await prisma.$queryRaw<unknown[]>`
+    INSERT INTO "email_provider_hour" ("provider", "hour", "calls", "teamCalls") VALUES (${provider}, ${hour}, ${team ? 0 : 1}, ${team ? 1 : 0})
+    ON CONFLICT ("provider", "hour") DO UPDATE SET "calls" = "email_provider_hour"."calls" + EXCLUDED."calls", "teamCalls" = "email_provider_hour"."teamCalls" + EXCLUDED."teamCalls"
+    WHERE CASE WHEN ${team} THEN "email_provider_hour"."teamCalls" < ${share} ELSE "email_provider_hour"."calls" < ${limit - share} END
+    RETURNING 1`;
+  return rows.length > 0;
+}
+
 /**
  * Asks the provider whether a project's own domain may send (docs/plan.md, Support inbox, item 11), and keeps the
  * answer: verified once it finds the domain's DKIM records, and no longer when it stops (replies come from the
@@ -79,8 +110,15 @@ function lookupError(domain: EmailDomain, found: Found["dkim"]) {
  * with a token, EP3) is given to the provider, with the server's key and its return path, only once Tuti's own lookup
  * finds its record at its token: every domain's record leads to the same key, so the provider's check alone would pass
  * a record another project's removed domain left behind. Null without a provider that has teams' domains, or without a domain.
+ *
+ * Giving a provider the key, the first or after a change of key, is a step written down before any call (`email_domain_key`):
+ * the key given until a call takes it, then the provider's state read until it's verified, which ends the step. While it
+ * stands nothing is sent from the domain (`sendsFrom`), which keeps its `verifiedAt`; still unverified at the step's hour
+ * (minutes the provider's hourly limit held its calls back don't count), it moves off its own address. The short job
+ * (`by` "minute") works steps in their hour, the daily check after; the team's check calls no provider in a step's hour,
+ * and after it once an hour at most, from the teams' share of the limit.
  */
-export async function checkEmailDomain(projectId: string, now = new Date()) {
+export async function checkEmailDomain(projectId: string, now = new Date(), by: CheckedBy = "team") {
   const api = emailProvider().domains;
   const domain = await prisma.emailDomain.findUnique({ where: { projectId } });
   if (!api || !domain) {
@@ -95,12 +133,54 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       data: { checkedAt: now, ...data },
     });
   const current = () => prisma.emailDomain.findUnique({ where: { projectId } });
-  let identity = await api.get(domain.domain);
 
   if (domain.token) {
     const returnPath = `rp.${domain.domain}`;
     const key = projectEmailDkimKey();
     const host = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
+    const provider = projectEmailSender()!;
+    const where = { domain_provider: { domain: domain.domain, provider } };
+    const row = await prisma.emailDomainKey.findUnique({ where });
+    // The step standing, as last written; its hour runs while it hasn't ended or the hourly limit holds its calls back
+    // (`sendsFrom`: nothing is sent from the domain while one stands at the sender).
+    let step: EmailDomainKey | null = row?.openedAt ? row : null;
+    const inHour = (at: EmailDomainKey) => !!at.heldSince || now < at.hourEndsAt!;
+    // The short job: a step in its hour, and once more after it, to move a domain still unverified off its own address.
+    if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!))) {
+      return domain;
+    }
+    // The team's check during a step shows what the last run stored: no call in its hour, and after it one (a read) an
+    // hour at most, from the teams' share.
+    const teamCall = !!step && by === "team";
+    if (step && teamCall) {
+      if (inHour(step) || (step.teamCalledAt && now.getTime() - step.teamCalledAt.getTime() < HOUR_MS) || !(await spend(provider, now, true))) {
+        return domain;
+      }
+      const { count } = await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt, teamCalledAt: step.teamCalledAt }, data: { teamCalledAt: now } });
+      if (count === 0) {
+        return domain;
+      }
+    }
+    // A call the step makes, from the hourly limit: held back, the step waits for the short job, its hour with it.
+    const call = async <T>(fn: () => Promise<T>): Promise<T | typeof HELD> => {
+      if (!step || teamCall) {
+        return fn();
+      }
+      if (!(await spend(provider, now, false))) {
+        await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt, heldSince: null }, data: { heldSince: now } });
+        return HELD;
+      }
+      if (step.heldSince) {
+        // Held back no more: the minutes it was, within its hour, don't count.
+        const hourEndsAt = step.heldSince < step.hourEndsAt! ? new Date(step.hourEndsAt!.getTime() + now.getTime() - step.heldSince.getTime()) : step.hourEndsAt;
+        step = await prisma.emailDomainKey.update({ where, data: { heldSince: null, hourEndsAt } });
+      }
+      return fn();
+    };
+    let identity = await call(() => api.get(domain.domain));
+    if (identity === HELD) {
+      return domain;
+    }
     // Without the key there's no lookup: one the provider holds keeps the provider's state.
     let found: Found | null = null;
     if (!key || !host) {
@@ -131,39 +211,105 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
         log.info("A team's email domain has no return path record at its token: it sends on DKIM alone", { projectId, domain: domain.domain });
       }
     }
+    // The key the provider signs with: the one it took, or for a domain it took before steps were written down (the
+    // release before gave it), the current one, the only one there was. None where it doesn't have the domain.
+    const currentKey = key && fingerprint(publicKey(key.record)!);
+    let taken = identity?.projectId !== projectId ? null : row ? row.taken : currentKey;
+    if (found && currentKey && identity?.projectId === projectId && !row) {
+      await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, taken: currentKey }], skipDuplicates: true });
+    }
+    // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
+    let given = false;
+    let refused = false;
+    if (found && currentKey && taken !== currentKey && !teamCall) {
+      const ours = identity?.projectId === projectId;
+      // Given only once Tuti finds the record: a new domain's own, at its token; a change of key, the server's `*.dkim`
+      // holding it (until then the providers keep the key they have, which the record may still hold).
+      const ready = ours ? found.keyReady : !identity && found.dkim === "found";
+      if (ours && !found.keyReady) {
+        log.warn(`PROJECT_EMAIL_DKIM_KEY changed and the server's DKIM record (*.dkim.${host}) doesn't hold it yet: the provider keeps the key it has`, { projectId, domain: domain.domain });
+      }
+      if (ready && !step) {
+        // Written down before anything is called.
+        const opened = { openedAt: now, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, teamCalledAt: null };
+        step = await prisma.emailDomainKey.upsert({ where, create: { domain: domain.domain, provider, ...opened }, update: opened });
+      }
+      if (ready) {
+        const outcome = await call(() =>
+          withEmailDomainLocks([projectId, domain.domain], async (tx) => {
+            // Still the domain it was meant for, not one removed (or replaced) meanwhile, and the key not taken meanwhile:
+            // a provider checks a domain again when given one, so one taken is never given again.
+            const still = await tx.emailDomain.findUnique({ where: { projectId } });
+            if (still?.domain !== domain.domain || still.createdAt.getTime() !== domain.createdAt.getTime()) {
+              return "gone" as const;
+            }
+            const latest = await tx.emailDomainKey.findUnique({ where });
+            if (!latest?.openedAt || (ours && latest.taken === currentKey)) {
+              return "taken" as const;
+            }
+            const signing = { selector: DKIM_SELECTOR, privateKey: key!.privateKey };
+            if (ours) {
+              await api.setKey(domain.domain, signing);
+            } else if (!(await api.add(domain.domain, projectId, signing))) {
+              return "elsewhere" as const;
+            }
+            // Its hour starts again from the key taken.
+            return tx.emailDomainKey.update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null } });
+          }).catch((error: unknown) => {
+            log.warn("The email provider refused a team's domain's key: given again at the next run", { projectId, domain: domain.domain, provider, error });
+            return "refused" as const;
+          }),
+        );
+        if (outcome === "gone") {
+          return current();
+        }
+        refused = outcome === "refused";
+        if (typeof outcome === "object") {
+          step = outcome;
+          taken = currentKey;
+          given = !ours;
+        }
+        if (typeof outcome === "object" || outcome === "taken" || outcome === "elsewhere") {
+          // Then its state, as the provider has it now.
+          const read = await call(() => api.get(domain.domain));
+          identity = read !== HELD ? read : identity && { ...identity, verified: false };
+          if (outcome === "taken") {
+            step = await prisma.emailDomainKey.findUnique({ where });
+            taken = step?.taken ?? taken;
+          }
+        }
+      }
+    }
+    // Verified with the key it took: the step ends.
+    if (step && step.taken === currentKey && identity?.projectId === projectId && identity.verified) {
+      await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
+      step = null;
+    }
+    // Its hour over and still unverified (the key refused, or the provider's check not passed): off its own address.
+    const hourOver = !!step?.openedAt && !inHour(step);
     const miss = !!found && MISSES.includes(found.dkim);
     const looked: Prisma.EmailDomainUpdateManyMutationInput = !found
       ? {}
       : // Missed: the day it first was, kept; a lookup that passes clears it, and the emails sent for it.
         { returnPathMissing: !found.returnPath, ...(miss ? { missedAt: domain.missedAt ?? now } : { missedAt: null, missedMailedAt: null, missedWarnedAt: null }) };
-    // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
-    let given = false;
     if (identity?.projectId !== projectId) {
-      if (found!.dkim !== "found" || identity) {
-        // Not given: its error is what the lookup found, and any the release before wrote (that the provider doesn't
-        // have it) is cleared, as are the provider's tokens it wrote.
-        await keep({ verifiedAt: null, dkimTokens: [], error: lookupError(domain, found!.dkim), ...looked, ...(miss && NOT_TOLD) });
-        return current();
+      // Not given: its error is what the lookup found (any the release before wrote, that the provider doesn't have it, is
+      // cleared, as are the provider's tokens it wrote); its record found and its key not taken yet, none, until the
+      // step's hour is over: then the server's (nothing for its team to fix).
+      const waiting = !identity && found!.dkim === "found";
+      if (waiting && hourOver) {
+        log.warn("A team's domain's step ended its hour without the email provider taking the key", { projectId, domain: domain.domain, provider });
       }
-      identity = await withEmailDomainLocks([projectId, domain.domain], async (tx) => {
-        // Still the domain it was meant for, not one removed (or replaced) meanwhile.
-        const still = await tx.emailDomain.findUnique({ where: { projectId } });
-        if (still?.domain !== domain.domain || still.createdAt.getTime() !== domain.createdAt.getTime()) {
-          return null;
-        }
-        await api.add(domain.domain, projectId, { selector: DKIM_SELECTOR, privateKey: key!.privateKey });
-        given = true;
-        return api.get(domain.domain);
-      });
-      if (identity?.projectId !== projectId) {
-        return current();
-      }
+      await keep({ verifiedAt: null, dkimTokens: [], error: waiting ? (hourOver ? SERVER_RECORDS_ERROR : null) : lookupError(domain, found!.dkim), ...looked, ...(miss && NOT_TOLD) });
+      return current();
     }
     if (miss) {
       // Held and missed: nothing is sent from it, except a flattened one that was sending when first missed that way,
-      // while its TXT holds the server's key (its DKIM still passes). Its admins are told, since nothing else tells them.
+      // while its TXT holds the key its provider signs with, or the current one while a step gives it (its DKIM still
+      // passes). Its admins are told, since nothing else tells them.
       const flattened = found!.dkim === "flattened" && (domain.missedAt ? !!domain.missedMailedAt : !!domain.verifiedAt);
-      const sending = flattened && !!found!.keyMatches && identity.verified;
+      const keyMatches = found!.keys.some((k) => k === taken || (!!step && k === currentKey));
+      const sending = flattened && keyMatches && identity.verified;
       const first = flattened && !domain.missedAt;
       const { count } = await keep(
         {
@@ -193,6 +339,15 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       await keep(domain.verifiedAt && !identity.verified ? { verifiedAt: null, error: RECORD_LOST_ERROR } : {});
       return current();
     }
+    if (step) {
+      // A step standing: the domain keeps its `verifiedAt` (nothing's sent from it meanwhile) till its hour is over; then,
+      // its record right, the error is the server's, never the team's.
+      if (hourOver) {
+        log.warn("A team's domain is still unverified at its step's hour: it sends from the support address till the provider verifies it", { projectId, domain: domain.domain, provider, refused });
+      }
+      await keep({ verifiedAt: hourOver ? null : domain.verifiedAt, dkimTokens: [], error: hourOver || found?.dkim === "server" ? SERVER_RECORDS_ERROR : null, ...looked });
+      return current();
+    }
     const verified = identity.verified;
     await keep({
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
@@ -205,6 +360,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
   }
 
   // Only the identity added for this project: SES has one per domain.
+  const identity = await api.get(domain.domain);
   const verified = !!identity && identity.verified && identity.projectId === projectId;
   await keep({
     verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
@@ -346,6 +502,15 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
   }
 }
 
+/** A domain's steps standing at the sender (select them as its `keys`, for `sendsFrom`). */
+export const stepsAtSender = () => ({ where: { provider: projectEmailSender() ?? "", openedAt: { not: null } }, select: { provider: true } });
+
+/**
+ * Whether a project's own domain sends: verified, and no step giving its sender a key standing (EP3; it keeps its
+ * `verifiedAt` meanwhile, and its mail goes from the default address, as the provider may refuse it while it checks again).
+ */
+export const sendsFrom = (domain: { verifiedAt: Date | null; keys: unknown[] } | null | undefined) => !!domain?.verifiedAt && domain.keys.length === 0;
+
 /**
  * Runs `fn` holding these locks, one change at a time to each: a project's domain setup (adding,
  * removing, its tenant's associations) and each domain, whichever project it's for. SES calls
@@ -431,7 +596,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   for (const { projectId } of domains) {
     try {
       // Only a check that got its answer (one with no clear DNS answer, or without the server's key, changed nothing) lets a domain go.
-      const answered = await checkEmailDomain(projectId, now);
+      const answered = await checkEmailDomain(projectId, now, "daily");
       const checked = answered?.checkedAt?.getTime() === now.getTime() ? answered : null;
       // A domain with a token: still missed 7 days after its first miss. One on a provider's records: never verified
       // (one that was and stopped says why, and stays for the team to fix).
@@ -447,5 +612,32 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
       log.warn(`Checking a project's email domain failed: ${String(error)}`);
     }
   }
+  // The hourly limit's counts, a day on.
+  await prisma.emailProviderHour.deleteMany({ where: { hour: { lt: new Date(now.getTime() - DAY_MS) } } });
   return { checked: domains.length - failed, dropped, failed };
+}
+
+/**
+ * The short job (each minute): works the steps giving teams' domains a key (`checkEmailDomain`) in their hour, once
+ * more when it's over, and those whose calls the provider's hourly limit held back, once it lets them through. The daily
+ * check works the rest.
+ */
+export async function workEmailKeySteps(_: unknown, log: JobLogger, now = new Date()): Promise<JobResult> {
+  const provider = projectEmailSender();
+  if (!emailProvider().domains || !provider) {
+    return { skipped: "This server's email provider has no teams' domains" };
+  }
+  const steps = await prisma.emailDomainKey.findMany({
+    // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it).
+    where: { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] },
+    select: { emailDomain: { select: { projectId: true } } },
+  });
+  let failed = 0;
+  for (const { emailDomain } of steps) {
+    await checkEmailDomain(emailDomain.projectId, now, "minute").catch((error: unknown) => {
+      failed++;
+      log.warn(`Working a team's domain's key step failed: ${String(error)}`);
+    });
+  }
+  return { worked: steps.length - failed, failed };
 }

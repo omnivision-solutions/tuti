@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, callsTrpc, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -2408,14 +2408,12 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await checkpoint(owner, "own-address-deadline-phone");
   await owner.setViewportSize(desktop);
 
-  // The team adds them: Tuti finds them and gives SES the domain, which then finds the server's key.
+  // The team adds them: Tuti finds them and gives SES the domain with the server's key, and SES finds the key as soon
+  // as it has it (the team's own checks don't call SES again in the hour after, the short job does).
   for (const record of await records.all()) {
     const cell = (label: string) => record.locator(`td[data-label="${label}"] code`).innerText();
     await publishCname((await cell("Name")).replace(/\s/g, ""), (await cell("Content")).replace(/\s/g, ""));
   }
-  const checked = owner.waitForResponse((response) => callsTrpc(response.request(), "support.checkEmailDomain"));
-  await owner.getByRole("button", { name: "Check DNS" }).click();
-  await checked;
   await verifySesDomain(domain);
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`support@${domain} is verified`)).toBeVisible();

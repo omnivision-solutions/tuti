@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
@@ -96,6 +97,28 @@ test("a team's domain on the server's records: SES signs with the server's key u
     // A key SES wouldn't take is refused, not taken quietly.
     await expect(api.addDomain("other.example.com", "project-1", { selector: DKIM_SELECTOR, privateKey: "not a key" })).rejects.toThrow("failed with 400");
     await expect(api.setMailFrom("missing.example.com", "rp.missing.example.com")).rejects.toThrow("doesn't have missing.example.com");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a change of key: SES signs a domain it has with the new key and checks it again, unverified till it finds it", async () => {
+  const fake = await startSesFake();
+  try {
+    for (const [name, value] of Object.entries(fake.env)) {
+      vi.stubEnv(name, value);
+    }
+    const api = ses()!;
+    await api.addDomain("help.example.com", "project-1", { selector: DKIM_SELECTOR, privateKey: projectEmailDkimKey()!.privateKey });
+    fake.identities.get("help.example.com")!.verified = true;
+    expect(await api.identity("help.example.com")).toMatchObject({ verified: true });
+
+    const next = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "der" }).toString("base64");
+    await api.setDkimKey("help.example.com", { selector: DKIM_SELECTOR, privateKey: next });
+    expect(fake.identities.get("help.example.com")).toMatchObject({ signing: { selector: "tuti", privateKey: next } });
+    expect(await api.identity("help.example.com")).toMatchObject({ verified: false, tokens: ["tuti"] });
+    await expect(api.setDkimKey("help.example.com", { selector: DKIM_SELECTOR, privateKey: "not a key" })).rejects.toThrow("failed with 400");
+    await expect(api.setDkimKey("missing.example.com", { selector: DKIM_SELECTOR, privateKey: next })).rejects.toThrow("doesn't have missing.example.com");
   } finally {
     await fake.close();
   }
