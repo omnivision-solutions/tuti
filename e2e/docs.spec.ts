@@ -290,12 +290,26 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Roles", level: 2 })).toBeInViewport();
   // The section being read is marked.
   await expect(onThisPage.getByRole("link", { name: "Roles" })).toHaveAttribute("aria-current", "location");
-  // Its dot slides beside it (waiting out the slide).
-  const dotBeside = async (name: string) => {
+  // The sections whose headings are on screen are in the accent (both, the article being short), and the line's accent stretch ends in a dot
+  // beside the last of them (waiting out the slide).
+  const onScreen = onThisPage.locator("a[data-on-screen]");
+  const dotEnds = async (name: string) => {
     const [dot, link] = await Promise.all([onThisPage.locator("[data-toc-dot]").boundingBox(), onThisPage.getByRole("link", { name }).boundingBox()]);
-    return !!dot && !!link && dot.y > link.y && dot.y + dot.height < link.y + link.height;
+    return !!dot && !!link && Math.abs(dot.y + dot.height / 2 - (link.y + link.height - 4)) < 1;
   };
-  await expect.poll(() => dotBeside("Roles")).toBe(true);
+  await expect(onScreen).toHaveText(["Who can invite", "Roles"]);
+  await expect.poll(() => dotEnds("Roles")).toBe(true);
+  // In a short window only the first heading is on screen at the top of the page; at its end none is, and the section being
+  // read (the last) is in the accent, the dot sliding from one to the other.
+  const tall = visitor.viewportSize()!;
+  await visitor.setViewportSize({ width: tall.width, height: 300 });
+  await visitor.evaluate(() => window.scrollTo(0, 0));
+  await expect(onScreen).toHaveText(["Who can invite"]);
+  await expect.poll(() => dotEnds("Who can invite")).toBe(true);
+  await visitor.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(onScreen).toHaveText(["Roles"]);
+  await expect.poll(() => dotEnds("Roles")).toBe(true);
+  await visitor.setViewportSize(tall);
   // The header stays at the top, and the heading picked shows below it, not under it.
   const banner = visitor.getByRole("banner");
   await expect(banner).toBeInViewport();
@@ -307,8 +321,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
-  await expect.poll(() => dotBeside("Who can invite")).toBe(true);
-  // Moving on while "On this page" is hidden (a narrower window): shown again, the dot is beside the section picked.
+  // Moving on while "On this page" is hidden (a narrower window): shown again, the stretch is in place.
   const wide = visitor.viewportSize()!;
   await visitor.setViewportSize({ width: 1024, height: wide.height });
   await expect(onThisPage).toBeHidden();
@@ -319,7 +332,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // (Hidden, so out of reach of role queries.)
   await expect(visitor.locator('nav[aria-label="On this page"] a[aria-current="location"]')).toHaveText("Roles");
   await visitor.setViewportSize(wide);
-  await expect.poll(() => dotBeside("Roles")).toBe(true);
+  await expect.poll(() => dotEnds("Roles")).toBe(true);
   // The footer is under the page, beside the tree's column: under that column, it would push the tree up as it came into view.
   const treeColumn = (await visitor.locator("aside", { has: tree }).boundingBox())!;
   expect((await visitor.getByRole("contentinfo").boundingBox())!.y).toBeLessThan(treeColumn.y + treeColumn.height);
