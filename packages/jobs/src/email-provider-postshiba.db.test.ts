@@ -76,6 +76,22 @@ test("PostShiba: an email from the default address goes out under the shared ten
   expect(fake.sent.at(-1)).toMatchObject({ tenant: "tuti-projects", uniqueArgs: { project: globex.id } });
 });
 
+test("PostShiba: the server's host changed (SUPPORT_EMAIL_DOMAIN), the new one is added to the shared tenant and verified, without a second login", async () => {
+  const acme = await project();
+  await sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  const shared = tenantId("tuti-projects")!;
+  const next = "mail.example.org";
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", next);
+  fake.findable.add(next);
+  await sendEmail({ to: `e2e-lee-${acme.slug}@example.com`, from: `${acme.slug}@${next}`, ...(await emailProvider().sending(acme.id, next)), ...body });
+  expect([...fake.domains.values()].map((domain) => [domain.name, domain.tenantId, domain.verified])).toEqual([
+    [DOMAIN, shared, true],
+    [next, shared, true],
+  ]);
+  expect(fake.logins).toEqual([shared]);
+  expect(fake.sent.at(-1)).toMatchObject({ tenant: "tuti-projects", from: `${acme.slug}@${next}` });
+});
+
 test("PostShiba: a shared tenant and host made by hand are taken as they are, with a login of the server's own", async () => {
   const acme = await project();
   // As tuti.so's were made (2026-12-12): the tenant, and the host on it, verified.

@@ -26,18 +26,25 @@ export const tenantProject = (slug: string) => /^project-([a-z0-9]+)$/.exec(slug
  */
 export async function postShibaTenant(api: PostShiba, slug: string, host?: string): Promise<string> {
   const name = `${process.env.POSTSHIBA_TEAM_ID}/${process.env.POSTSHIBA_CLUSTER_ID}/${slug}`;
-  if (await prisma.emailTenant.findUnique({ where: { provider_name: { provider: "postshiba", name } } })) {
+  // The host it carries is written down apart from the tenant (and its login): a server whose host changes
+  // (SUPPORT_EMAIL_DOMAIN) has the new one added and verified, without a second login.
+  const hostName = host && `${name}@${host}`;
+  const done = async (record: string) => !!(await prisma.emailTenant.findUnique({ where: { provider_name: { provider: "postshiba", name: record } } }));
+  const made = await done(name);
+  if (made && (!hostName || (await done(hostName)))) {
     return slug;
   }
   const id = await api.tenant(slug, slug === SHARED_TENANT ? "Projects on the default address" : `Project ${tenantProject(slug) ?? slug}`);
   if (host) {
     await hostReady(api, host, id);
   }
-  if (!(await spend("postshiba", new Date(), false))) {
-    throw new Error(`PostShiba's API calls for this hour are spent: the tenant ${slug} gets its login next hour`);
+  if (!made) {
+    if (!(await spend("postshiba", new Date(), false))) {
+      throw new Error(`PostShiba's API calls for this hour are spent: the tenant ${slug} gets its login next hour`);
+    }
+    await api.createLogin(id);
   }
-  await api.createLogin(id);
-  await prisma.emailTenant.createMany({ data: [{ provider: "postshiba", name }], skipDuplicates: true });
+  await prisma.emailTenant.createMany({ data: [{ provider: "postshiba", name }, ...(hostName ? [{ provider: "postshiba", name: hostName }] : [])], skipDuplicates: true });
   return slug;
 }
 
