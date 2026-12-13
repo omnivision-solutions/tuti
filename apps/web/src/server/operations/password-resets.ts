@@ -149,7 +149,7 @@ export const completePasswordReset = defineOperation({
     try {
       // From the portal it was asked on, as the reset link was; the app's from Tuti.
       const [brand, sender, languages, blocked] = reset.projectId
-        ? await Promise.all([emailBrand(reset.projectId), projectSender(reset.projectId), portalLanguages(reset.projectId), emailBlocks(reset.projectId, [reset.email])])
+        ? await Promise.all([emailBrand(reset.projectId), projectSender(reset.projectId, "SIGN_IN"), portalLanguages(reset.projectId), emailBlocks(reset.projectId, [reset.email])])
         : [null, {}, null, new Map()];
       // In the reset's language while the portal still offers it (it may have gone offline since), else the portal's default;
       // English as its email was, where it had none (asked on the app).

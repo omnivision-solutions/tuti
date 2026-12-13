@@ -21,11 +21,31 @@ import { person } from "./team";
 
 export const MAX_DRAFT_INSTRUCTIONS = 2000;
 
+/** The kinds of a project's mail with a sender each (docs/plan.md, Email providers, EP9), as the API names them. */
+const SENDER_KIND = { default: "DEFAULT", conversations: "CONVERSATIONS", changelog: "CHANGELOG", feedback: "FEEDBACK", signIn: "SIGN_IN" } as const;
+const SENDER_KINDS = Object.keys(SENDER_KIND) as (keyof typeof SENDER_KIND)[];
+const senderKindInput = z
+  .enum(SENDER_KINDS)
+  .describe("Which email: `default` (every kind without its own), `conversations` (replies), `changelog`, `feedback` (status changes and comments) or `signIn` (sign-in links, password resets and invites)")
+  .meta({ examples: ["changelog"] });
+
 export const supportSettings = async (projectId: string) => {
   const domain = supportDomain();
   const domains = emailProvider().domains;
   const [project, subdomain, last, owns] = await Promise.all([
-    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, supportDraftInstructions: true, language: true, teamLanguage: true, translateConversations: true, emailPausedAt: true, emailPausedReason: true, plan: true },
+    prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: {
+        supportInbox: true,
+        supportDraftInstructions: true,
+        language: true,
+        teamLanguage: true,
+        translateConversations: true,
+        emailPausedAt: true,
+        emailPausedReason: true,
+        plan: true,
+        emailSenders: { select: { kind: true, name: true, address: true } },
+      },
     }),
     prisma.mailSubdomain.findUnique({ where: { projectId }, select: { subdomain: true } }),
     prisma.inboundEmail.findFirst({ where: { projectId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
@@ -66,6 +86,10 @@ export const supportSettings = async (projectId: string) => {
                 included: planIncludes(project.plan, "emailDomain"),
                 ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
                 domains: owns.map((own) => ({ domain: own.domain, ...view(own) })),
+                senders: SENDER_KINDS.flatMap((kind) => {
+                  const sender = project.emailSenders.find((stored) => stored.kind === SENDER_KIND[kind]);
+                  return sender ? [{ kind, name: sender.name, address: sender.address }] : [];
+                }),
               }
             : null,
         }
@@ -122,6 +146,15 @@ const supportEmailOutput = z
         domains: z
           .array(z.object({ domain: z.string().describe("The domain").meta({ examples: ["example.com"] }), ...ownDomainFields }))
           .describe("Every domain of your own the project has, its first (the one above, which replies come from) first"),
+        senders: z
+          .array(
+            z.object({
+              kind: senderKindInput,
+              name: z.string().nullable().describe("The name it's from; null: the project's").meta({ examples: ["Acme Support"] }),
+              address: z.string().describe("The address it's from").meta({ examples: ["help@example.com"] }),
+            }),
+          )
+          .describe("The senders set (`support.setEmailSender`), in the order of their kinds; a kind without one goes from `default`'s, and with none set as before"),
       })
       .nullable()
       .describe("Sending from your own domain (the fields here are its first domain's); null where the server doesn't offer it"),
@@ -155,6 +188,48 @@ const domainAndParents = (domain: string) =>
     .split(".")
     .slice(0, -1)
     .map((_, i, labels) => domain.split(".").slice(i).join("."));
+
+export const setEmailSender = defineOperation({
+  name: "support.setEmailSender",
+  title: "Set an email sender",
+  summary:
+    "Choose who a kind of email comes from: a name and an address on one of your verified domains. A kind without its own goes from the default sender, and so does one whose domain is removed or stops being verified; with no default, as before. Replies still come back to the project's support address.",
+  method: "POST",
+  path: "/support/email-sender",
+  scope: "write",
+  access: "admin",
+  errors: [409],
+  input: z.object({
+    kind: senderKindInput,
+    address: z
+      .email()
+      .max(254)
+      .nullable()
+      .describe("The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender")
+      .meta({ examples: ["news@example.com"] }),
+    name: z.string().trim().max(100).nullish().describe("The name it comes from; unset or empty: the project's name").meta({ examples: ["Acme News"] }),
+  }),
+  example: { kind: "changelog", address: "news@example.com", name: "Acme News" },
+  output: settingsOutput,
+  run: async ({ projectId }, { kind: given, address: wanted, name }) => {
+    const kind = SENDER_KIND[given];
+    if (!wanted) {
+      await prisma.projectEmailSender.deleteMany({ where: { projectId, kind } });
+      return supportSettings(projectId);
+    }
+    if (!emailProvider().domains) {
+      throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
+    }
+    const address = wanted.toLowerCase();
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    if (!(await projectDomains(projectId)).some((own) => own.domain === domain && own.verifiedAt)) {
+      throw new OperationError(409, "not_verified", "Use an address on one of your verified domains");
+    }
+    const data = { address, name: name || null };
+    await prisma.projectEmailSender.upsert({ where: { projectId_kind: { projectId, kind } }, create: { projectId, kind, ...data }, update: data });
+    return supportSettings(projectId);
+  },
+});
 
 /** Own domains a project can have (EP3). */
 export const MAX_EMAIL_DOMAINS = 10;

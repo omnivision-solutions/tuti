@@ -233,7 +233,7 @@ export async function emailConfirmation(
         optedOut: (await changelogReach(project.id, { email: subscriber.email, confirmed: true })) === "opted-out",
         language,
       }),
-      ...(await projectSender(project.id)),
+      ...(await projectSender(project.id, "CHANGELOG")),
     });
   } catch (error) {
     log.error("Sending a changelog confirmation failed", { error });

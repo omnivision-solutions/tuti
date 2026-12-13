@@ -524,6 +524,7 @@ import {
   getSupportSettings,
   removeEmailDomain,
   setEmailDomain,
+  setEmailSender,
   testEmailDomain,
   updateSupportSettings,
 } from "./support";
@@ -766,6 +767,7 @@ export const all = [
   getSupportSettings,
   updateSupportSettings,
   setEmailDomain,
+  setEmailSender,
   checkEmailDomainOperation,
   removeEmailDomain,
   testEmailDomain,

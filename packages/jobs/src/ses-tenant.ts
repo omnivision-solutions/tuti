@@ -35,9 +35,10 @@ export async function sesTenant(api: Ses, projectId: string, domain: string, tea
       if (failed) {
         throw failed.reason;
       }
-      // The other of this release's two tenants kept; this one's earlier setup, and any a release before wrote, replaced.
+      // The other of this release's two tenants kept, and the project's own tenant's other domains (a kind of its mail can
+      // go from each, EP9, so mail switching between them sets each up once); this one's earlier setup, and any a release before wrote, replaced.
       const other = api.tenant(teamDomain ? null : projectId);
-      const kept = lines.filter((line) => line.split(" ")[0] === other);
+      const kept = lines.filter((line) => line.split(" ")[0] === other || (teamDomain && line.split(" ")[0] === tenant));
       await tx.project.update({ where: { id: projectId }, data: { sesTenant: [...kept, setUp].join("\n") } });
     });
   }

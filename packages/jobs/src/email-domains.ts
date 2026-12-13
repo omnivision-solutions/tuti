@@ -87,7 +87,7 @@ function lookupError(domain: EmailDomain, found: Found["dkim"]) {
 
 /**
  * A project's own domain, in either table (docs/plan.md, Email providers, EP3): its first in `email_domain`, one per
- * project, as the release before reads and writes it (and the only one anything is sent from until senders come, EP9), or
+ * project, as the release before reads and writes it (the one sent from where no sender is set, EP9), or
  * one added after it, in `project_email_domain`.
  */
 export type OwnDomain = EmailDomain & { first: boolean };
@@ -765,8 +765,10 @@ export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain
     await tx.projectEmailDomain.deleteMany({ where: { projectId, domain: own.domain } });
     if (own.first) {
       await moveFirstIn(tx, projectId);
-      await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
     }
+    // Its tenant set up again before the next email: the removed domain, which a sender of the project may have sent from
+    // (EP9), is off it now, and so is one added back.
+    await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
   }).catch(async (error: unknown) => {
     // Failed once the provider was asked to forget it (the forgetting, or the transaction after it): the domain is kept,
     // but may be off a tenant its setup says it's on, so the setup is forgotten and the next email sets its tenant up again.

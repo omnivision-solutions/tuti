@@ -87,7 +87,7 @@ test("“Contact us” is where the project answers messages: Messages in the wi
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "mail.tuti.example");
   expect(await supportContact(project.slug)).toBeNull();
   // Every project sending email gets a support address (its sign-in links, say): not one it answers until the inbox is on or email comes in.
-  await projectSender(project.id);
+  await projectSender(project.id, "SIGN_IN");
   expect(await prisma.mailSubdomain.count({ where: { projectId: project.id } })).toBe(1);
   expect(await supportContact(project.slug)).toBeNull();
   // An email refused or ignored there (spam, a bounce) doesn't make it one; one that started a conversation does.

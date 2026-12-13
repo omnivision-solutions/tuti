@@ -509,6 +509,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "support.removeEmailDomain": () => ({}),
   // With Amazon SES (the fake; see below): the fixture's project sends from matrix.example.com, so another project can't take it.
   "support.setEmailDomain": () => ({ address: "help@matrix.example.com" }),
+  // Removing the changelog's sender: setting one takes a verified domain, which the fixture's isn't.
+  "support.setEmailSender": () => ({ kind: "changelog", address: null }),
   "support.testEmailDomain": () => ({}),
   // Off: the fixture has it on (for docs.escalate), so a refused write would show.
   "support.update": () => ({ inbox: false }),

@@ -401,7 +401,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
   // up (RESUBMIT_FOR_HOURS) sends it then, and publishing again later sends the rest. The sender is worked out once, here,
   // and sent with: a domain that lapses meanwhile can't let it go from the shared address.
-  const sender = await projectSender(projectId, undefined, { ownOnly: !!emailProvider().domains });
+  const sender = await projectSender(projectId, "CHANGELOG", undefined, { ownOnly: !!emailProvider().domains });
   if (!sender) {
     const needs = await changelogEmailNeeds(projectId);
     // Nothing missing but a key step standing past its day: still the step it waits for.
@@ -742,7 +742,7 @@ export async function sendChangelogTestEmail(entryId: string, to: string, log: J
     },
   });
   const origin = await portalAddress(entry.project.slug);
-  const [sender, brand] = await Promise.all([projectSender(entry.projectId), emailBrand(entry.projectId)]);
+  const [sender, brand] = await Promise.all([projectSender(entry.projectId, "CHANGELOG"), emailBrand(entry.projectId)]);
   const doc = (entry.content as Doc | null) ?? fromPlainText(entry.body);
   const email = changelogEmail({
     ...brand,

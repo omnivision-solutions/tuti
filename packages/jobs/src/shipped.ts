@@ -239,7 +239,7 @@ export async function postShipped({ postId }: JobInput<"postShipped">, log: JobL
   );
 
   const origin = await portalAddress(project.slug);
-  const [sender, brand] = await Promise.all([projectSender(projectId), emailBrand(projectId)]);
+  const [sender, brand] = await Promise.all([projectSender(projectId, "FEEDBACK"), emailBrand(projectId)]);
   // Each person's email in their language (readerEmailLanguage), its links at that language's address (a prefix on the
   // portal's: still the portal's address).
   const emailLanguage = await readerEmailLanguage(projectId);

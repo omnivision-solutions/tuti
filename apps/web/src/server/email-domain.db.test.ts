@@ -1081,7 +1081,7 @@ test("a change of key: given only once the server's record holds it; while its s
   expect(signsWith(domain)).not.toBe(next.ses);
   // It keeps its verifiedAt, and nothing goes from it: sign-in links and replies from the support address, changelog emails wait.
   expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
-  expect((await projectSender(project.id)).from).not.toContain(`@${domain}`);
+  expect((await projectSender(project.id, "FEEDBACK")).from).not.toContain(`@${domain}`);
   expect((await reply("During")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
   actAs(owner);
   expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again later" });

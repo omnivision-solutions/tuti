@@ -1735,6 +1735,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => withSes(() => caller.support.removeEmailDomain({ project: slug })),
   },
   "support.setEmailDomain": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withSes(() => caller.support.setEmailDomain({ project: slug, address: `help@${slug}.example.com` })) },
+  "support.setEmailSender": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.setEmailSender({ project: slug, kind: "changelog", address: null }) },
   // To the local SMTP fake, from the fixture's verified address.
   "support.testEmailDomain": {
     allowed: "ADMIN",

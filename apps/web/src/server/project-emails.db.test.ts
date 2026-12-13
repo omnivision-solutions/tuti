@@ -2,6 +2,7 @@ import { billingFile } from "@tuti/testkit";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { handlers } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -12,10 +13,13 @@ import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
 import { mailSubdomain, supportAddress } from "./inbound";
+import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { replyToConversation } from "./operations/conversations";
 import { createPost } from "./operations/create";
 import { createInvitation } from "./operations/invitations";
 import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
+import { removeEmailDomain, setEmailSender } from "./operations/support";
 import { emailPasswordReset } from "@/test/password-resets";
 import { emailSignInLink } from "@/test/sign-in-links";
 
@@ -211,4 +215,103 @@ test("readers are added even when the project's sender can't be set up; the emai
   const reader = newAddress();
   expect(await call(addPortalReaders, team, { emails: [reader] })).toEqual({ added: [reader], emailed: 0 });
   ses.failing.clear();
+});
+
+/** A domain of the project's own, verified at the provider: its first (`email_domain`) or one added beside it. */
+async function verifiedDomain(projectId: string, domain: string, first: boolean) {
+  const data = { projectId, domain, address: `support@${domain}`, token: randomUUID().replaceAll("-", "").slice(0, 20), verifiedAt: new Date() };
+  await (first ? prisma.emailDomain.create({ data: { ...data, dkimTokens: [] } }) : prisma.projectEmailDomain.create({ data }));
+  ses.identities.set(domain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
+}
+
+/** sendAll's emails, a changelog entry's to a subscriber and a reply in a conversation: one of every kind of the project's mail. */
+async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof createProject>>, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
+  const subscriber = newAddress();
+  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: subscriber, confirmedAt: new Date() } });
+  const { number } = await call(createChangelogEntry, team, { title: `Dark mode ${randomUUID()}`, body: "Switch themes." });
+  await call(publishChangelogEntry, team, { number, emailSubscribers: true });
+
+  const kim = newAddress();
+  const address = supportAddress(await mailSubdomain(project.id), DOMAIN);
+  await postEmail(rawEmail({ from: kim, to: address, subject: "Invoice missing" }), { recipient: address });
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, email: kim } });
+  await call(replyToConversation, team, { number: conversation.number, body: "It's under Billing." });
+  // A minute on, as the reply job waits for.
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "conversationId" = ${conversation.id}`;
+  await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
+
+  return { ...(await sendAll(owner, project, team)), changelog: mailbox.emails.findLast((e) => e.to.includes(subscriber)), reply: mailbox.emails.findLast((e) => e.to.includes(kim)) };
+}
+
+const froms = (sent: Record<string, { from: string } | undefined>) => Object.fromEntries(Object.entries(sent).map(([kind, email]) => [kind, email?.from]));
+
+test("each kind of mail goes from its sender on the project's domains, the rest from the default sender, each falling back once its domain goes", async () => {
+  vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+  const { owner, project, team } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const subdomain = await mailSubdomain(project.id);
+  const [first, second] = [`${project.slug}.example.com`, `news-${project.slug}.example.com`];
+  await verifiedDomain(project.id, first, true);
+  await verifiedDomain(project.id, second, false);
+  actAs(owner);
+  await call(setEmailSender, team, { kind: "default", address: `hello@${first}` });
+  await call(setEmailSender, team, { kind: "changelog", address: `News@${second}`, name: "Acme News" });
+  await call(setEmailSender, team, { kind: "feedback", address: `ideas@${second}` });
+  const settings = await call(setEmailSender, team, { kind: "signIn", address: `login@${first}`, name: "Acme Accounts" });
+  expect(settings.email!.ownDomain!.senders).toEqual([
+    { kind: "default", name: null, address: `hello@${first}` },
+    { kind: "changelog", name: "Acme News", address: `news@${second}` },
+    { kind: "feedback", name: null, address: `ideas@${second}` },
+    { kind: "signIn", name: "Acme Accounts", address: `login@${first}` },
+  ]);
+
+  const sent = await sendEveryKind(owner, project, team);
+  expect(froms(sent)).toEqual({
+    signIn: `"Acme Accounts" <login@${first}>`,
+    reset: `"Acme Accounts" <login@${first}>`,
+    reader: `"Acme Accounts" <login@${first}>`,
+    shipped: `"${project.name}" <ideas@${second}>`,
+    changelog: `"Acme News" <news@${second}>`,
+    // Conversations have no sender of their own: the default, under the teammate's name as before.
+    reply: `"Olive Owner at ${project.name}" <hello@${first}>`,
+  });
+  // Answers still come back to the project's support address.
+  expect(sent.reply!.replyTo).toContain(`@${subdomain}.${DOMAIN}`);
+  expect(sent.shipped!.replyTo).toContain(`support@${subdomain}.${DOMAIN}`);
+  // Each domain sent from is on the project's own tenant, and a second round sets nothing up again.
+  const identity = (domain: string) => `arn:aws:ses:us-east-1:000000000000:identity/${domain}`;
+  expect([...ses.tenants.get(`tuti-test_${project.id}`)!.resources]).toEqual(expect.arrayContaining([identity(first), identity(second)]));
+  const setUps = ses.calls.filter((path) => path.includes("/tenants")).length;
+  await sendEveryKind(owner, project, team);
+  expect(ses.calls.filter((path) => path.includes("/tenants"))).toHaveLength(setUps);
+
+  // Its domain removed, a kind's mail goes from the default sender, never refused.
+  await call(removeEmailDomain, team, { domain: second });
+  expect(froms(await sendEveryKind(owner, project, team))).toMatchObject({ shipped: `"${project.name}" <hello@${first}>`, changelog: `"${project.name}" <hello@${first}>` });
+  // Added back and verified, its senders, kept, send from it again, under the tenant set up anew.
+  await verifiedDomain(project.id, second, false);
+  const back = await sendEveryKind(owner, project, team);
+  expect(froms(back)).toMatchObject({ shipped: `"${project.name}" <ideas@${second}>`, changelog: `"Acme News" <news@${second}>` });
+  expect(ses.tenants.get(`tuti-test_${project.id}`)!.resources).toContain(identity(second));
+
+  // The default's domain no longer verified: the first domain sends nothing, so the rest go from the support address.
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
+  expect(froms(await sendEveryKind(owner, project, team))).toMatchObject({
+    signIn: `"${project.name}" <updates@${subdomain}.${DOMAIN}>`,
+    reply: `"Olive Owner at ${project.name}" <support@${subdomain}.${DOMAIN}>`,
+    changelog: `"Acme News" <news@${second}>`,
+  });
+});
+
+test("a sender's address must be on one of the project's verified domains; null removes it", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: project.id, domain, address: `support@${domain}`, dkimTokens: [], token: "t".repeat(20) } });
+  actAs(owner);
+  for (const address of [`news@${domain}`, `news@elsewhere-${project.slug}.example.com`, `news@${(await mailSubdomain(project.id))}.${DOMAIN}`]) {
+    await expect(call(setEmailSender, team, { kind: "changelog", address })).rejects.toMatchObject({ status: 409, code: "not_verified" });
+  }
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: new Date() } });
+  expect((await call(setEmailSender, team, { kind: "changelog", address: `news@${domain}`, name: "" })).email!.ownDomain!.senders).toEqual([{ kind: "changelog", name: null, address: `news@${domain}` }]);
+  expect((await call(setEmailSender, team, { kind: "changelog", address: null })).email!.ownDomain!.senders).toEqual([]);
 });
