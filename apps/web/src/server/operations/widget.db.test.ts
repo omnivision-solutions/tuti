@@ -21,7 +21,7 @@ const team = () => ({ actor: { kind: "user" as const, userId: owner.id }, projec
 const update = (input: z.input<typeof updateWidgetSettings.input>) =>
   call(updateWidgetSettings, team(), input);
 
-const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: false, messages: false, updatedAt: expect.any(String) };
+const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: true, messages: false, updatedAt: expect.any(String) };
 
 test("the launcher starts as the green chat bubble named Feedback, bottom right, without links; Home shows every part, in its own words", async () => {
   expect(await call(getWidgetSettings, team(), {})).toEqual(DEFAULTS);
@@ -51,7 +51,7 @@ test("the team sets the label, colour, corner and up to 5 https links; each chan
     greeting: "",
     hidden: [],
     onPortal: true,
-    popup: false,
+    popup: true,
     messages: false,
     updatedAt: saved.updatedAt,
   });
@@ -145,11 +145,11 @@ test("the launcher shows on the project's own portal unless the team turns it of
   expect(await update({ onPortal: true })).toMatchObject({ onPortal: true });
 });
 
-test("a new announcement pops up by the launcher only once the team turns it on", async () => {
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ popup: false });
-  expect(await update({ popup: true })).toMatchObject({ popup: true });
-  expect(await update({ label: "Help" })).toMatchObject({ popup: true });
+test("a new announcement pops up by the launcher, on for a new project, until the team turns it off", async () => {
+  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ popup: true });
   expect(await update({ popup: false })).toMatchObject({ popup: false });
+  expect(await update({ label: "Help" })).toMatchObject({ popup: false });
+  expect(await update({ popup: true })).toMatchObject({ popup: true });
 });
 
 test("Messages is chat's one switch: on only where the support inbox is on and its tab shown; on turns both on, off hides the tab", async () => {
