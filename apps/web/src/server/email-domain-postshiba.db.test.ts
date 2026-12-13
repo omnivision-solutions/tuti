@@ -165,3 +165,38 @@ test("PostShiba: a verified domain it stops verifying with no step standing is a
   await checkEmailDomain(project.id, new Date(Date.now() + 15 * 60_000), "team");
   expect(checks()).toBe(asked + 1);
 });
+
+test("PostShiba: a lapsed domain's check held back by the hourly limit, or wanted by its team, is asked by the short job, not a day later, and never from the teams' share", async () => {
+  const { project, team, domain } = await setup();
+  fake.findable.add(domain);
+  await call(checkEmailDomainOperation, team, {});
+  const id = atFake(domain)!.id;
+  const checks = () => fake.calls.filter((c) => c === `POST /sending_domains/${id}/verify`).length;
+  const state = () => prisma.emailDomain.findUniqueOrThrow({ where: { domain } });
+  const step = () => prisma.emailDomainKey.findFirstOrThrow({ where: { domain } });
+  const hourMs = 3_600_000;
+
+  // PostShiba stops verifying it; its daily check lands in an hour whose calls are spent: nothing asked...
+  atFake(domain)!.verified = false;
+  const at = new Date(Date.now() + 5 * 60_000);
+  const hour = new Date(Math.floor(at.getTime() / hourMs) * hourMs);
+  await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour } }, create: { provider: "postshiba", hour, calls: 45 }, update: { calls: 45 } });
+  const asked = checks();
+  await checkEmailDomain(project.id, at, "daily");
+  expect(checks()).toBe(asked);
+  // ...and the short job asks once calls are back, the next hour, and it's verified again.
+  await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs));
+  expect(checks()).toBe(asked + 1);
+  expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect(await step()).toMatchObject({ heldSince: null });
+
+  // Lapsed again: the team's check doesn't ask (its share is for steps' reads), the short job does.
+  atFake(domain)!.verified = false;
+  await call(checkEmailDomainOperation, team, {});
+  expect(checks()).toBe(asked + 1);
+  await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs + 10 * 60_000));
+  expect(checks()).toBe(asked + 2);
+  expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  // Asked, nothing left for the short job.
+  expect(await step()).toMatchObject({ heldSince: null });
+});

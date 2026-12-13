@@ -225,7 +225,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     let step: EmailDomainKey | null = row?.openedAt ? row : null;
     const inHour = (at: EmailDomainKey) => !!at.heldSince || now < at.hourEndsAt!;
     // The short job: a step in its hour, and once more after it, to move a domain still unverified off its own address.
-    if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!))) {
+    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back, or its team asked).
+    if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!)) && !(!step && row?.heldSince)) {
       return domain;
     }
     // The team's check during a step shows what the last run stored: no call in its hour, and after it one (a read) an
@@ -338,18 +339,26 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // domain again only when asked, so one whose record Tuti finds, holding the key it took, is asked, every few minutes at
     // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
     // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
+    // A team's check, and one the limit holds back, leave it to the short job (`heldSince`), which asks from the steps'
+    // share once calls are left: never from the teams' share, so a project's lapsed domains can't use up other teams' checks.
+    const noStep = { domain: domain.domain, provider, openedAt: null };
     if (!step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified) {
-      const claimed = await keys.updateMany({
-        where: { domain: domain.domain, provider, openedAt: null, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] },
-        data: { checkAskedAt: now },
-      });
-      if (claimed.count > 0) {
-        if (await spend(provider, now, by === "team")) {
-          identity = await api.get(domain.domain, true);
-        } else {
-          await keys.updateMany({ where: { domain: domain.domain, provider, checkAskedAt: now }, data: { checkAskedAt: null } });
+      const claimed =
+        by !== "team" &&
+        (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
+      if (claimed && (await spend(provider, now, false))) {
+        identity = await api.get(domain.domain, true);
+        await keys.updateMany({ where: noStep, data: { heldSince: null } });
+      } else {
+        // Not asked: the claim let go, and the short job asks (it retries each minute while the claim is another run's).
+        await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now } });
+        if (claimed) {
+          await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });
         }
       }
+    } else if (!step && row?.heldSince) {
+      // Nothing to ask any more (it's verified again, or its record is gone): off the short job.
+      await keys.updateMany({ where: noStep, data: { heldSince: null } });
     }
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
@@ -798,7 +807,8 @@ export async function workEmailKeySteps(_: unknown, log: JobLogger, now = new Da
   }
   // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it); a project's
   // first domain's and its others'.
-  const where = { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] };
+  // And domains with no step whose check waits for this job (`heldSince`).
+  const where = { provider, OR: [{ openedAt: { not: null }, hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] };
   const select = { domain: true, emailDomain: { select: { projectId: true } } };
   const steps = [...(await prisma.emailDomainKey.findMany({ where, select })), ...(await prisma.projectEmailDomainKey.findMany({ where, select }))];
   let failed = 0;
