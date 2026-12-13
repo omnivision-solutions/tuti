@@ -210,10 +210,10 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   fake.findable.delete(domain);
   const next = at.getTime() + 2 * hourMs;
   const lost = "Its DKIM record is no longer found: check it with your DNS provider";
-  expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: lost });
+  // Asked or not, its record found, it's told the provider is checking it again: the same each run.
+  expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
   expect(checks()).toBe(asked + 3);
-  // Not asked, it keeps what the answer said.
-  expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: lost });
+  expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
   expect(checks()).toBe(asked + 3);
   expect(await step()).toMatchObject({ heldSince: null });
 
@@ -227,4 +227,8 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   expect(await checkEmailDomain(project.id, new Date(spentAt), "daily")).toMatchObject({ verifiedAt: null, error: "Its record is right: the email provider is checking it again" });
   dns.cname(`tuti._domainkey.${domain}`, null);
   expect(await checkEmailDomain(project.id, new Date(spentAt + 60_000), "daily")).toMatchObject({ verifiedAt: null, error: lost });
+  // Its record back, its check still held back: no longer told it's lost.
+  const { token } = await prisma.emailDomain.findUniqueOrThrow({ where: { domain } });
+  dns.cname(`tuti._domainkey.${domain}`, `${token}.dkim.${DOMAIN}`);
+  expect(await checkEmailDomain(project.id, new Date(spentAt + 2 * 60_000), "daily")).toMatchObject({ verifiedAt: null, error: "Its record is right: the email provider is checking it again" });
 });

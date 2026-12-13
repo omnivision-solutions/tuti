@@ -344,18 +344,18 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
     // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
     // A team's check asks from the teams' share, one an hour per project (`teamMayCall`); one the hourly limit holds back
-    // is left to the short job (`heldSince`), which asks once calls are left. Not asked, it waits (`RECHECKING_ERROR`): its record is
-    // found, so it's no DNS problem of the team's.
+    // is left to the short job (`heldSince`), which asks once calls are left. Unverified meanwhile, asked or not, it's told the
+    // provider is checking it again (`RECHECKING_ERROR`), whatever an earlier run said: its record is found, so it's no DNS
+    // problem of the team's.
     const noStep = { domain: domain.domain, provider, openedAt: null };
-    let waiting = false;
-    if (!step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified) {
+    const lapsed = !step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified;
+    if (lapsed) {
       const claimed =
         (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
       if (claimed && (by === "team" ? await teamMayCall(null) : await spend(provider, now, false))) {
         identity = await api.get(domain.domain, true);
         await keys.updateMany({ where: noStep, data: { heldSince: null } });
       } else {
-        waiting = true;
         if (claimed) {
           await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });
         }
@@ -525,8 +525,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      // Waiting for the provider's check, it says so, or keeps what an earlier answer said: either still marks it as verified once.
-      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? (waiting ? (lostError(domain.error) ? domain.error : RECHECKING_ERROR) : RECORD_LOST_ERROR) : null,
+      // Lapsed with its record found, it says the provider is checking it again, which still marks it as verified once.
+      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? (lapsed ? RECHECKING_ERROR : RECORD_LOST_ERROR) : null,
       ...looked,
     });
     return current();
