@@ -165,3 +165,34 @@ test("SES: a removal that fails partway, and whose setup can't be forgotten eith
   });
   await expect(dropEmailDomain(acme.id)).rejects.toThrow(/SES .*identities.* failed with 500/);
 });
+
+test("SES: a removal whose transaction fails after SES forgot the domain keeps it, and its next email sets the tenant up again", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  // The transaction ends (as at its timeout) once SES has forgotten the domain.
+  const transaction = prisma.$transaction.bind(prisma);
+  vi.spyOn(prisma, "$transaction").mockImplementationOnce(((fn: (tx: unknown) => Promise<unknown>, options: unknown) =>
+    transaction(
+      (tx) =>
+        fn(
+          new Proxy(tx, {
+            get: (target, key) =>
+              key === "emailDomain"
+                ? new Proxy(target.emailDomain, { get: (d, k) => (k === "deleteMany" ? () => Promise.reject(new Error("Transaction already closed")) : Reflect.get(d, k)) })
+                : Reflect.get(target, key),
+          }),
+        ),
+      options as never,
+    )) as never);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+
+  await expect(dropEmailDomain(acme.id)).rejects.toThrow("Transaction already closed");
+  expect(ses.identities.has(own)).toBe(false);
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).not.toBeNull();
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: acme.id } })).sesTenant).toBeNull();
+});

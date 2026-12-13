@@ -170,7 +170,8 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
       }
       return fn(tx);
     },
-    { maxWait: 60_000, timeout: 60_000 },
+    // Outlasts the provider calls made under the lock: at most a lookup and three calls to forget a domain, 20 s each.
+    { maxWait: 60_000, timeout: 120_000 },
   );
 }
 
@@ -197,6 +198,7 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
     return;
   }
   const api = emailProvider().domains;
+  let forgetting = false;
   await withEmailDomainLocks([projectId, first.domain], async (tx) => {
     // Still the setup it was meant for (`only`), not one changed or added meanwhile.
     const own = await tx.emailDomain.findUnique({ where: { projectId } });
@@ -204,17 +206,20 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
       return;
     }
     if ((await api?.get(own.domain))?.projectId === projectId) {
-      await api!.forget(projectId, own.domain).catch(async (error: unknown) => {
-        // The domain is kept (this rolls back), but may be off a tenant its setup says it's on: outside the rollback,
-        // the setup is forgotten, so the next email sets its tenant up again. Only locks are held here, not its row.
-        await prisma.project
-          .update({ where: { id: projectId }, data: { sesTenant: null } })
-          .catch((reset: unknown) => log.warn("Forgetting a project's tenant setup after a failed removal failed", { projectId, error: reset }));
-        throw error;
-      });
+      forgetting = true;
+      await api!.forget(projectId, own.domain);
     }
     await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
     await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+  }).catch(async (error: unknown) => {
+    // Failed once the provider was asked to forget it (the forgetting, or the transaction after it): the domain is kept,
+    // but may be off a tenant its setup says it's on, so the setup is forgotten and the next email sets its tenant up again.
+    if (forgetting) {
+      await prisma.project
+        .update({ where: { id: projectId }, data: { sesTenant: null } })
+        .catch((reset: unknown) => log.warn("Forgetting a project's tenant setup after a failed removal failed", { projectId, error: reset }));
+    }
+    throw error;
   });
 }
 
