@@ -71,6 +71,8 @@ export type PostShibaFake = {
   bulk: PostShibaFakeBulk[];
   /** `GET /emails/bulk` ignores its `reference` filter. */
   ignoreReference: boolean;
+  /** `GET /emails/bulk`'s `reference` filter finds nothing (a search that lags behind the list). */
+  missReference: boolean;
   /** Addresses `POST /emails/bulk` refuses as malformed (422 `invalid` on that message's `to`), refusing the whole call. */
   invalid: Set<string>;
   /** Called with each call before it's answered (it may wait): what it returns is the answer instead (PostShibaFakeAnswer). */
@@ -245,7 +247,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       }
       if (path === "/emails/bulk" && method === "GET") {
         const reference = address.searchParams.get("reference");
-        const found = bulk.slice(-100).reverse().filter((send) => reference === null || fake.ignoreReference || send.reference === reference);
+        const found = bulk.slice(-100).reverse().filter((send) => reference === null || fake.ignoreReference || (!fake.missReference && send.reference === reference));
         return answer(
           200,
           found.map((send) => ({
@@ -404,6 +406,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
     sent,
     bulk,
     ignoreReference: false,
+    missReference: false,
     invalid: new Set(),
     webhook: (events, { secret = FAKE_POSTSHIBA_WEBHOOK_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
       const body = JSON.stringify(events);

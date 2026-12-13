@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Prisma, prisma } from "@tuti/db";
 import { config, DEFAULT_PER_DAY, DEFAULT_PER_SECOND, log, projectEmailSender } from "@tuti/shared";
 
@@ -247,14 +249,25 @@ const AHEAD_MS = 60_000;
  * the changelog emails sent one at a time (no `reference`: the release before's, during a deploy), each a request: "ok",
  * its call stored at the limiter's time; `{ wait }`, the milliseconds until there's room; "full", a window longer than a
  * wait has none. As takeSendSlots does, under a lock of its own, and the limiter's time the latest call's if later.
+ *
+ * `reference`: a bulk call's, stored on its row (whatever the windows), which is written before the call goes out, so a
+ * call with no row was never made (takeBackUncalled); "gone": its rows aren't in flight under it any more (a lookup let
+ * them go), so it isn't made. Without one, a request of another kind (a lookup).
  */
-export async function takeRequestSlot(windows: LimitWindow[], now: number): Promise<"ok" | "full" | { wait: number }> {
+export async function takeRequestSlot(windows: LimitWindow[], now: number, reference?: string): Promise<"ok" | "full" | "gone" | { wait: number }> {
   const requests = windows.filter((window) => window.requests);
-  if (requests.length === 0) {
+  if (requests.length === 0 && !reference) {
     return "ok";
   }
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 1)`;
+    if (reference) {
+      const [{ flying }] = await tx.$queryRaw<[{ flying: boolean }]>`
+        SELECT EXISTS (SELECT 1 FROM "changelog_email" WHERE "reference" = ${reference} AND "acceptedAt" IS NULL AND "droppedAt" IS NULL) AS "flying"`;
+      if (!flying) {
+        return "gone";
+      }
+    }
     const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
       SELECT max("at") AS "latest" FROM "changelog_email_call" WHERE "at" <= ${new Date(now + AHEAD_MS)}`;
     const time = Math.max(now, latest?.getTime() ?? 0);
@@ -289,10 +302,31 @@ export async function takeRequestSlot(windows: LimitWindow[], now: number): Prom
     if (wait > 0) {
       return { wait };
     }
-    // None older than the longest window counts again.
-    await tx.changelogEmailCall.deleteMany({ where: { at: { lt: new Date(time - Math.max(...requests.map((window) => window.ms))) } } });
-    await tx.changelogEmailCall.create({ data: { at: end } });
+    // None older than the longest window counts again; a bulk call's is kept while its call may be looked up.
+    const counts = new Date(time - Math.max(0, ...requests.map((window) => window.ms)));
+    await tx.changelogEmailCall.deleteMany({ where: { at: { lt: counts }, OR: [{ reference: null }, { at: { lt: new Date(time - CALL_KEPT_MS) } }] } });
+    await tx.changelogEmailCall.create({ data: { at: end, reference } });
     return "ok";
+  });
+}
+
+/** How long a bulk call's row is kept: twice the day a call is looked up for (changelog-bulk.ts), the clocks' skew well within it. */
+export const CALL_KEPT_MS = 2 * DAY_MS;
+
+/**
+ * A bulk call with no row (takeRequestSlot), so never made (a run that died first): its rows in flight moved to a new
+ * reference, which no call has, under takeRequestSlot's lock, so the call can't be made after this; the new reference,
+ * for its rows to be let go. Null: its row is there, so it may have gone out.
+ */
+export async function takeBackUncalled(entryId: string, reference: string): Promise<string | null> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 1)`;
+    if (await tx.changelogEmailCall.findFirst({ where: { reference }, select: { id: true } })) {
+      return null;
+    }
+    const next = randomUUID();
+    await tx.changelogEmail.updateMany({ where: { entryId, reference, acceptedAt: null, droppedAt: null }, data: { reference: next } });
+    return next;
   });
 }
 

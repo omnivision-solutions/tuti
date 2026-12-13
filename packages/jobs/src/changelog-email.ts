@@ -380,7 +380,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Every clear is of the due time this run read, so one set since (published again) stays.
   const dueAsRead = { id: entryId, subscribersEmailDueAt: entry.subscribersEmailDueAt };
   // Bulk calls in flight whose run died, or whose answer was lost (changelog-bulk.ts): looked up before anything else.
-  await lookUpInFlight(entry.projectId, entryId, late(), log);
+  await lookUpInFlight(entry.projectId, entryId, late(), log, CHANGELOG_RUN.clock);
   // Taken off the portal meanwhile: still due, so publishing it again sends the rest.
   if (!entry.publishedAt) {
     return { waiting: "the entry isn't published" };
@@ -794,7 +794,7 @@ export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelo
     LIMIT 100`;
   for (const { entryId, projectId } of flying) {
     try {
-      await lookUpInFlight(projectId, entryId, late(), log);
+      await lookUpInFlight(projectId, entryId, late(), log, CHANGELOG_RUN.clock);
     } catch (error) {
       log.warn(`couldn't look up changelog entry ${entryId}'s bulk calls in flight: ${(error as Error).message}`);
     }

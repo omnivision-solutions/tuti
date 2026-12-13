@@ -7,7 +7,7 @@ import { chargeProjectEmail, type EmailClaim, releaseProjectEmail } from "./emai
 import { type BulkAnswer, type BulkEmail, emailProvider } from "./email-provider";
 import type { JobLogger } from "./index";
 import { lockProject } from "./running-draft";
-import { type LimitWindow, type LongCounts, takeRequestSlot, takeSendSlots } from "./send-limits";
+import { changelogWindows, type LimitWindow, type LongCounts, takeBackUncalled, takeRequestSlot, takeSendSlots } from "./send-limits";
 
 /**
  * Changelog emails through a provider's bulk send (docs/plan.md EP8): one call for up to BULK_MAX subscribers, sent
@@ -18,11 +18,13 @@ import { type LimitWindow, type LongCounts, takeRequestSlot, takeSendSlots } fro
  *   puts it in flight: the call's `reference` and `sentAt` written on it, with the charge's month and credits. So the
  *   release before, which knows only `sentAt`, never takes a row in flight, and a row it can take never carries a charge.
  * - Each call, a split's halves and a call sent again after a Retry-After among them, first takes its room in the windows
- *   counting the API's requests (takeRequestSlot): one a call, whatever its copies.
+ *   counting the API's requests (takeRequestSlot): one a call, whatever its copies. Its row there, with its reference, is
+ *   written just before it goes out, so a call with no row was never made.
  * - The call's answer marks its rows accepted (`acceptedAt`), or a known refusal releases them (`reference` and `sentAt`
- *   cleared, their charge given back). A lost answer leaves them in flight, and once their claims are old a run looks
- *   the call up by its reference (lookUpInFlight): accepted, or not, or kept in flight while it can't tell, but no longer
- *   than a day after the call (when the provider expires what a bulk send still holds), then kept as sent.
+ *   cleared, their charge given back). A lost answer, or a run that died, leaves them in flight, and once their claims
+ *   are old a run looks the call up (lookUpInFlight): never made, released; else by its reference at the provider:
+ *   accepted, or not, or kept in flight while it can't tell, but no longer than a day after the call (when the provider
+ *   expires what a bulk send still holds), then kept as sent.
  * - A copy the provider can't send comes back as a drop (dropCopy), by the entry and subscriber in its unique args.
  * - Every way a row is let go unsent, and every drop, gives back its stored charge in the same update that clears it,
  *   under the project's lock (taken first, as every charge takes it), so each charge is given back once.
@@ -125,32 +127,51 @@ export async function dropCopy(entryId: string, subscriberId: string, reason: st
 
 /**
  * Looks up an entry's calls in flight whose claims are older than `before` (each run, and the safety net for every entry) (a run that died before or after its call, or
- * whose answer was lost), by their references: accepted, kept as sent; not accepted, released (their claims let go,
- * their charges given back); can't tell, kept in flight (logged), but no longer than EXPIRES_MS after the call, then
- * kept as sent (logged), so the entry finishes.
+ * whose answer was lost). One never made (no row of its call: takeBackUncalled), released without asking the provider;
+ * else by its reference, each of the lookup's requests counted in the windows of the API's requests (none left: it can't
+ * tell, till the next run's): accepted, kept as sent; not accepted, released (their claims let go, their charges given
+ * back); can't tell, kept in flight (logged), but no longer than EXPIRES_MS after the call, then kept as sent (logged),
+ * so the entry finishes. `clock`: the sending limits'.
  */
-export async function lookUpInFlight(projectId: string, entryId: string, before: Date, log: JobLogger) {
+export async function lookUpInFlight(projectId: string, entryId: string, before: Date, log: JobLogger, clock: () => number) {
   const calls = await prisma.changelogEmail.groupBy({ by: ["reference"], where: { entryId, ...IN_FLIGHT, claimedAt: { lt: before } }, _min: { sentAt: true } });
-  const bulk = emailProvider().bulk;
-  for (const call of calls) {
-    const reference = call.reference!;
-    let accepted: boolean;
-    try {
-      if (!bulk) {
-        throw new Error("the server's email provider has no bulk send to ask");
-      }
-      // Its rows' `sentAt` was written before the call was made.
-      accepted = await bulk.accepted(reference, call._min.sentAt ?? new Date(0));
-    } catch (error) {
-      if (call._min.sentAt && call._min.sentAt.getTime() < Date.now() - EXPIRES_MS) {
-        await acceptCall(entryId, reference);
-        log.warn(`changelog entry ${entryId}: couldn't look up bulk call ${reference} for a day, so it's kept as sent: ${(error as Error).message}`);
-      } else {
-        log.warn(`changelog entry ${entryId}: couldn't look up bulk call ${reference}, so its emails stay in flight: ${(error as Error).message}`);
-      }
-      continue;
+  if (calls.length === 0) {
+    return;
+  }
+  let windows: Promise<LimitWindow[]> | undefined;
+  const accepted = emailProvider().bulk?.lookup(async () => {
+    windows ??= changelogWindows(clock());
+    if ((await takeRequestSlot(await windows, clock())) !== "ok") {
+      throw new Error("the API's requests a minute have no room left for it now");
     }
-    if (accepted) {
+  });
+  for (const call of calls) {
+    let reference = call.reference!;
+    // Its rows' `sentAt` was written before the call was made.
+    const since = call._min.sentAt ?? new Date(0);
+    let taken: boolean;
+    // A call's row is kept longer than this (CALL_KEPT_MS): one missing from a newer call was never made.
+    const never = since.getTime() > Date.now() - EXPIRES_MS ? await takeBackUncalled(entryId, reference) : null;
+    if (never) {
+      reference = never;
+      taken = false;
+    } else {
+      try {
+        if (!accepted) {
+          throw new Error("the server's email provider has no bulk send to ask");
+        }
+        taken = await accepted(reference, since);
+      } catch (error) {
+        if (call._min.sentAt && call._min.sentAt.getTime() < Date.now() - EXPIRES_MS) {
+          await acceptCall(entryId, reference);
+          log.warn(`changelog entry ${entryId}: couldn't look up bulk call ${reference} for a day, so it's kept as sent: ${(error as Error).message}`);
+        } else {
+          log.warn(`changelog entry ${entryId}: couldn't look up bulk call ${reference}, so its emails stay in flight: ${(error as Error).message}`);
+        }
+        continue;
+      }
+    }
+    if (taken) {
       await acceptCall(entryId, reference);
       log.info(`changelog entry ${entryId}: bulk call ${reference}, whose answer was lost, was taken: kept as sent`);
     } else {
@@ -164,11 +185,11 @@ export async function lookUpInFlight(projectId: string, entryId: string, before:
           subscribersEmailDueAt: null,
           publishedAt: { not: null },
           subscribersEmailedAt: { not: null },
-          project: { OR: [{ emailResumedAt: null }, { emailResumedAt: { lt: call._min.sentAt ?? new Date(0) } }] },
+          project: { OR: [{ emailResumedAt: null }, { emailResumedAt: { lt: since } }] },
         },
         data: { subscribersEmailDueAt: new Date() },
       });
-      log.info(`changelog entry ${entryId}: bulk call ${reference} never reached the provider: its emails are sent again`);
+      log.info(`changelog entry ${entryId}: bulk call ${call.reference} ${never ? "was never made" : "never reached the provider"}: its emails are sent again`);
     }
   }
 }
@@ -254,15 +275,16 @@ export function bulkRun(run: {
    */
   const call = async (rows: BulkPerson[], reference: string, compose: (rows: BulkPerson[], reference: string) => BulkEmail): Promise<Called> => {
     for (;;) {
-      const slot = await takeRequestSlot(run.windows(), run.clock());
+      const slot = await takeRequestSlot(run.windows(), run.clock(), reference);
       if (slot === "ok") {
         break;
       }
-      if (slot !== "full" && Date.now() + slot.wait <= run.until && !run.ending()) {
+      if (typeof slot === "object" && Date.now() + slot.wait <= run.until && !run.ending()) {
         await run.wait(slot.wait);
         continue;
       }
-      // No room within the run's time: its rows let go and their charges given back, for the next run.
+      // No room within the run's time: its rows let go and their charges given back, for the next run. "gone": a lookup
+      // let them go (this run's claims looked abandoned), and they're its.
       await releaseCall(projectId, entryId, reference, false);
       for (const row of rows) {
         held.delete(row.id);

@@ -122,11 +122,12 @@ export type EmailProvider = {
   /**
    * The provider's bulk send, or null: it has none, and changelog emails go one at a time. `sending`: the call for a
    * project's changelog emails, under its tenant as `sending` sets it up (`ownDomain`: from the team's own domain);
-   * `accepted`: whether the provider took a call, by its reference (throws when it can't say).
+   * `lookup`: one pass's lookup of calls, whether the provider took one by its reference (throws when it can't say),
+   * `request` run before each of its requests (throwing where there's no room for one).
    */
   bulk: {
     sending(projectId: string, domain: string, ownDomain?: string | null): Promise<(email: BulkEmail) => Promise<BulkAnswer>>;
-    accepted(reference: string, since: Date): Promise<boolean>;
+    lookup(request: () => Promise<void>): (reference: string, since: Date) => Promise<boolean>;
   } | null;
 };
 
@@ -310,7 +311,7 @@ function postShibaProvider(): EmailProvider {
           return answer;
         };
       },
-      accepted: (reference, since) => api.bulkAccepted(reference, since),
+      lookup: (request) => api.bulkLookup(request),
     },
   };
 }

@@ -61,6 +61,7 @@ beforeEach(async () => {
   // Each test's lookups see its own bulk calls alone, as a team's list would.
   fake.bulk.length = 0;
   fake.ignoreReference = false;
+  fake.missReference = false;
   fake.cluster = { emails_per_hour: 4000, emails_per_day: 24000 };
   // Each test's tenant makes its login and adds its domain: none waits for the API's hour.
   await prisma.emailProviderHour.deleteMany();
@@ -294,7 +295,7 @@ test.each([
   expect(await sent()).toBe(3);
 });
 
-test("a run that died after writing its reference, before PostShiba got the call: past the claims' age, the next run finds it not taken and emails them once, charged once", async () => {
+test("a call that never reached PostShiba, its answer lost (a 504, nothing taken): past the claims' age, the next run finds it not taken and emails them once, charged once", async () => {
   const { got, run, age, months, sent } = await due(3, { billing: billingFile() });
   onBulk(() => ({ status: 504, error: "gateway_timeout" }));
   expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
@@ -358,6 +359,59 @@ test("a call never taken, looked up where PostShiba ignores the reference filter
   expect(await run()).toEqual({ emailed: 3 });
   expect(got()).toEqual([1, 1, 1]);
   expect(await sent()).toBe(3);
+});
+
+test("a run that died after writing its reference, waiting for room in PostShiba's requests a minute before its call: past the claims' age, the next run lets them go without asking (though the team's newest 100 calls are all newer), and emails everyone once, charged once", async () => {
+  const { got, run, age, months, sent, rows } = await due(3, { billing: billingFile() });
+  // The minute's requests all taken: the call waits for room, and the worker is killed meanwhile (a deploy).
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 300 }, () => ({ at: new Date(clock) })) });
+  const { wait } = CHANGELOG_RUN;
+  CHANGELOG_RUN.wait = () => Promise.reject(new Error("the worker was killed"));
+  await expect(run()).rejects.toThrow("the worker was killed");
+  CHANGELOG_RUN.wait = wait;
+  expect((await rows()).filter((row) => row.reference && row.sentAt && !row.acceptedAt)).toHaveLength(3);
+  expect(got()).toEqual([0, 0, 0]);
+  otherCalls(100);
+
+  await age(11);
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await sent()).toBe(3);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
+test("a call PostShiba took whose answer was lost, missed by its reference filter though its list has it: kept as sent, emailing nobody twice", async () => {
+  const { got, run, age, sent } = await due(3);
+  onBulk(() => ({ status: 504, error: "gateway_timeout", accept: true }));
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  fake.respond = undefined;
+  fake.missReference = true;
+
+  await age(11);
+  expect(await run()).toEqual({ emailed: 0 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await sent()).toBe(3);
+});
+
+test("a lookup's requests count against PostShiba's requests a minute less the share: the lookup takes the minute's last two, and the call sent again waits for the next minute, everyone emailed once", async () => {
+  // 29 requests a minute (as in the test above for many small calls).
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
+  const { got, run, age } = await due(3);
+  onBulk(() => ({ status: 504, error: "gateway_timeout" }));
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  const started = clock;
+  // With that call, 27 of the minute's 29.
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 26 }, () => ({ at: new Date(started) })) });
+  const at: number[] = [];
+  onBulk(() => {
+    at.push(clock - started);
+  });
+
+  await age(11);
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(at).toEqual([60_000]);
+  expect(got()).toEqual([1, 1, 1]);
 });
 
 /** PostShiba's `dropped` event for a copy, signed, posted to the events webhook: its event id. */

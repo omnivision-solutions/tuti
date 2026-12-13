@@ -399,8 +399,9 @@ parts as Tuti composed them, with every header Tuti sets), under PostShiba tenan
 - **Changelog emails** go through its bulk send (`POST /emails/bulk`): one call for up to 1,000 subscribers, each
   call sized to the room the limits below leave. It takes no idempotency key, so each call carries a `reference`,
   and a call whose answer is lost (a timeout, say) is looked up by it (`GET /emails/bulk`) about ten minutes on,
-  before anything is sent again; one PostShiba can't say anything about is kept as sent a day after the call (when
-  PostShiba expires what a bulk send still holds), logged. A copy PostShiba drops (a suppressed or bounced address,
+  before anything is sent again (a call a run never made, dying first, is sent again without asking; the lookups'
+  requests count against the 300 a minute); one PostShiba can't say anything about is kept as sent a day after the
+  call (when PostShiba expires what a bulk send still holds), logged. A copy PostShiba drops (a suppressed or bounced address,
   an expired send) comes back as a `dropped` event naming its entry and subscriber: it's left out of the editor's
   sent count, and the project gets the email back. A call refused for the key, the tenant or its domain sends
   nothing and stalls the entry, retried as a failed send is, until it's fixed.

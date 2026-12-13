@@ -2599,10 +2599,13 @@ model ChangelogEmail {
 /// A changelog bulk call made to the sending provider's API (docs/plan.md EP8; @tuti/jobs send-limits.ts takeRequestSlot):
 /// a window counting the API's requests (PostShiba's a minute per key) counts these, one a call whatever its copies.
 model ChangelogEmailCall {
-  id BigInt   @id @default(autoincrement())
-  at DateTime
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime
+  /// A bulk call's reference (none: a lookup's request): written before the call goes out, so a call with none was never made.
+  reference String?
 
   @@index([at])
+  @@index([reference])
   @@map("changelog_email_call")
 }
 
