@@ -30,6 +30,7 @@ import { keepingFields } from "@/lib/forms";
 import { EMAIL_FORWARDING_DOCS, type MailProvider } from "@/lib/mail-providers";
 import type { OneClickDns } from "@/server/domain-connect";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
+import { formatDeadline } from "@tuti/shared/dates";
 
 type OwnDomain = {
   /** On the project's plan: once downgraded, a verified address waits, and replies come from the support address. */
@@ -38,6 +39,10 @@ type OwnDomain = {
   records: { type: "CNAME"; name: string; value: string }[];
   verified: boolean;
   error: string | null;
+  /** Its return path record isn't found: it sends on DKIM alone. */
+  returnPathMissing: boolean;
+  /** Its record missed: the last day to fix it before it's removed. */
+  fixBy?: Date | string | null;
   /** When an email forwarded from the address last came. */
   receivedAt: Date | null;
 };
@@ -59,10 +64,14 @@ function ownStatus(own: OwnDomain): { label: string; variant: "soft" | "outline"
     return { label: "Not on your plan", variant: "outline" };
   }
   if (own.error) {
-    return { label: "Not verified", variant: "destructive" };
+    // Verified with an error: it still sends while its team fixes it (a flattened record), or it's let go.
+    return { label: own.verified ? "Fix DNS" : "Not verified", variant: "destructive" };
   }
   if (!own.verified) {
     return { label: "Waiting for DNS", variant: "outline" };
+  }
+  if (own.returnPathMissing) {
+    return { label: "Return path missing", variant: "outline" };
   }
   return own.receivedAt ? { label: "Working", variant: "soft" } : { label: "No email received yet", variant: "outline" };
 }
@@ -103,7 +112,11 @@ export function EmailDomainSettings({
   const domain = own.address.slice(own.address.lastIndexOf("@") + 1);
   // Checked together. A failure isn't always theirs (the server's own records, or the provider lost the domain): it
   // says why above them, and they get no status.
-  const status: DnsStatus | undefined = own.verified ? "verified" : own.error ? undefined : "pending";
+  const status: DnsStatus | undefined = own.error ? undefined : own.verified ? "verified" : "pending";
+  const done = sending && !own.error && !own.returnPathMissing;
+  // Missed: the date it's removed unless the record is fixed.
+  const deadline = own.fixBy ? formatDeadline(new Date(own.fixBy)) : null;
+  const removal = deadline ? ` Fix it before ${deadline}, or ${domain} is removed.` : "";
   const stands = ownStatus(own);
   return (
     <>
@@ -117,24 +130,38 @@ export function EmailDomainSettings({
           </SetupStep>
           <SetupStep
             title="Sending emails"
-            state={sending ? "done" : "current"}
+            state={done ? "done" : "current"}
             description={
-              sending
-                ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
-                : !own.included
-                  ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
-                  : own.error
-                    ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
-                    : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
+              sending && own.error
+                ? `${own.error}. Replies still come from ${own.address} for now.${removal}`
+                : sending && own.returnPathMissing
+                  ? `Your return path record, rp.${domain}, isn't found: add it as shown. Replies come from ${own.address} meanwhile.`
+                  : sending
+                    ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
+                    : !own.included
+                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.${own.error ? ` ${own.error}.${removal}` : deadline ? ` Add its DNS records before ${deadline}, or ${domain} is removed.` : ""}`
+                      : own.error
+                        ? `${own.error}. Replies come from ${supportAddress} until it's verified again.${removal}`
+                        : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.${deadline ? ` Add them before ${deadline}, or ${domain} is removed.` : ""}`
             }
-            status={<Badge variant={own.verified ? "soft" : own.error ? "destructive" : "outline"}>{own.verified ? "Verified" : own.error ? "Not verified" : "Waiting for DNS"}</Badge>}
+            status={
+              <Badge variant={own.error ? "destructive" : own.verified ? "soft" : "outline"}>{own.error ? (own.verified ? "Fix DNS" : "Not verified") : own.verified ? "Verified" : "Waiting for DNS"}</Badge>
+            }
             aside={!own.verified && <OneClickDnsButton link={oneClick} />}
           >
             {!own.verified && !own.error && own.included && (
               <WaitingNotice>Waiting for your DNS records. Changes can take a while to show; we check again daily.</WaitingNotice>
             )}
-            <DnsRecords records={own.records.map((record) => ({ ...record, status }))} label={`DNS records for ${domain}`} />
-            <div>{sending ? <TestButton projectSlug={projectSlug} /> : !own.verified && <CheckButton projectSlug={projectSlug} address={own.address} />}</div>
+            <DnsRecords
+              // Verified without its return path: that record shows as missing.
+              records={own.records.map((record) => ({ ...record, status: status === "verified" && own.returnPathMissing && record.name === `rp.${domain}` ? "missing" : status }))}
+              label={`DNS records for ${domain}`}
+            />
+            <div className="flex flex-wrap gap-2">
+              {/* Still sending while its DNS needs fixing: checking again is how the team clears it without waiting a day. */}
+              {(!own.verified || (sending && (own.error || own.returnPathMissing))) && <CheckButton projectSlug={projectSlug} address={own.address} />}
+              {sending && <TestButton projectSlug={projectSlug} />}
+            </div>
           </SetupStep>
           <SetupStep
             title="Receiving emails"
@@ -273,6 +300,28 @@ function AddAddressForm({ projectSlug }: { projectSlug: string }) {
   );
 }
 
+/**
+ * What a check by hand found: set up, still sending with its DNS to fix (what to fix), or not found yet. Set up, not only
+ * verified: one still sending while its record needs fixing isn't done.
+ */
+export function checkedToast(
+  address: string,
+  own: { verified: boolean; error: string | null; returnPathMissing: boolean } | null | undefined,
+): { kind: "success" | "info"; text: string } {
+  // What the check found wrong, verified or not (one it just stopped included), before "not found yet".
+  if (own?.error) {
+    return { kind: "info", text: `${own.error}.` };
+  }
+  if (own?.verified && !own.returnPathMissing) {
+    return { kind: "success", text: `${address} is verified` };
+  }
+  if (own?.verified) {
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    return { kind: "info", text: `Your return path record, rp.${domain}, isn't found yet: add it as shown.` };
+  }
+  return { kind: "info", text: "Not found yet: DNS changes can take a while to show. We check again daily." };
+}
+
 function CheckButton({ projectSlug, address }: { projectSlug: string; address: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -282,18 +331,14 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          let verified: boolean;
+          let said: ReturnType<typeof checkedToast>;
           try {
-            verified = !!(await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain?.verified;
+            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain);
           } catch (error) {
             toast.error(errorMessage(error));
             return;
           }
-          if (verified) {
-            toast.success(`${address} is verified`);
-          } else {
-            toast.info("Not found yet: DNS changes can take a while to show. We check again daily.");
-          }
+          toast[said.kind](said.text);
           // When it was checked, and what it found.
           router.refresh();
         })

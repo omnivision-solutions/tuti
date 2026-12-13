@@ -71,13 +71,14 @@ export function SetupValue({ children }: { children: ReactNode }) {
 }
 
 /** Where something stands, as far as Tuti has checked: no status where nothing checks it. */
-export type DnsStatus = "verified" | "pending" | "failed";
+export type DnsStatus = "verified" | "pending" | "missing" | "failed";
 
 export type DnsRecord = { type: string; name: string; value: string; status?: DnsStatus };
 
 const STATUS: Record<DnsStatus, { label: string; className: string }> = {
   verified: { label: "Verified", className: "bg-soft text-soft-foreground" },
   pending: { label: "Pending", className: "bg-highlight text-highlight-foreground" },
+  missing: { label: "Missing", className: "bg-highlight text-highlight-foreground" },
   failed: { label: "Failed", className: "bg-destructive/10 text-destructive-foreground dark:bg-destructive/20" },
 };
 

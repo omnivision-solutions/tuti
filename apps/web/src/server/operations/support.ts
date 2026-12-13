@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -58,6 +58,10 @@ export const supportSettings = async (projectId: string) => {
                 verified: !!own?.verifiedAt,
                 checkedAt: own?.checkedAt ?? null,
                 error: own?.error ?? null,
+                // Its return path record isn't at its token: it sends on DKIM alone, and isn't called set up.
+                returnPathMissing: !!own?.returnPathMissing,
+                // Its record missed: the last day to fix it before it's let go.
+                fixBy: own ? fixBy(own) : null,
                 // Receiving: when an email forwarded from the address last came (the team forwards it to the support address).
                 receivedAt: own?.receivedAt ?? null,
               }
@@ -94,9 +98,18 @@ const supportEmailOutput = z
             }),
           )
           .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
-        verified: z.boolean().describe("Whether the records are found and the email provider has verified the domain: replies come from the address").meta({ examples: [false] }),
+        verified: z
+          .boolean()
+          .describe(
+            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` when to fix it by)",
+          ).meta({ examples: [false] }),
         checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
+        returnPathMissing: z
+          .boolean()
+          .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
+          .meta({ examples: [false] }),
+        fixBy: when("When its DNS record must be fixed by: if it's still missing then, the domain is removed; null while it isn't missing").optional(),
         receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
       })
       .nullable()

@@ -6,11 +6,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, repla
 vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
-const { EmailDomainSettings } = await import("./inbox/email-domain");
+const { checkedToast, EmailDomainSettings } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
-  [...html.matchAll(/<tr[^>]*><td[^>]*>([A-Z]+)<\/td>.*?<\/tr>/g)].map(([row, type]) => `${type} ${/>(Verified|Pending|Failed)</.exec(row)?.[1] ?? ""}`.trim());
+  [...html.matchAll(/<tr[^>]*><td[^>]*>([A-Z]+)<\/td>.*?<\/tr>/g)].map(([row, type]) => `${type} ${/>(Verified|Pending|Missing|Failed)</.exec(row)?.[1] ?? ""}`.trim());
 
 const records = [
   { type: "CNAME" as const, name: "help.example.com", value: "customers.tuti.so" },
@@ -30,7 +30,7 @@ test("a custom domain's TXT record is pending until it's verified; its CNAME has
   expect(statuses(domain("verified", null))).toEqual(["CNAME", "TXT Verified"]);
 });
 
-const own = (verified: boolean, error: string | null, { included = true, received = true } = {}) =>
+const own = (verified: boolean, error: string | null, { included = true, received = true, returnPathMissing = false, fixBy = null as Date | null, records = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })) } = {}) =>
   renderToStaticMarkup(
     createElement(EmailDomainSettings, {
       projectSlug: "acme",
@@ -38,9 +38,11 @@ const own = (verified: boolean, error: string | null, { included = true, receive
       own: {
         included,
         address: "e2e-support@example.com",
-        records: [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })),
+        records,
         verified,
         error,
+        returnPathMissing,
+        fixBy,
         receivedAt: received ? new Date() : null,
       },
     }),
@@ -69,4 +71,64 @@ test("each Copy button is named for its record: numbered where a type repeats, a
   const names = (html: string) => [...html.matchAll(/aria-label="(Copy [^"]+)"/g)].map(([, name]) => name);
   expect(names(own(false, null))).toEqual(["CNAME 1", "CNAME 2", "CNAME 3"].flatMap((tag) => [`Copy ${tag} name`, `Copy ${tag} content`]).concat(["Copy forwarding from", "Copy forwarding to"]));
   expect(names(domain("pending", null))).toEqual(["Copy CNAME name", "Copy CNAME content", "Copy TXT name", "Copy TXT content"]);
+});
+
+test("a domain that sends while its record needs fixing isn't called set up: a flattened one says so, one without its return path shows that record missing", () => {
+  const records = [
+    { type: "CNAME" as const, name: "tuti._domainkey.example.com", value: "k1.dkim.tuti.email" },
+    { type: "CNAME" as const, name: "rp.example.com", value: "k1.rp.tuti.email" },
+  ];
+  const row = (html: string) => /Replies come from <span[^>]*>([^<]+)<\/span>\.<\/p><\/div><div[^>]*><span[^>]*>([^<]+)</.exec(html)?.slice(1);
+  const flattened = own(true, "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it", { records });
+  expect(row(flattened)).toEqual(["e2e-support@example.com", "Fix DNS"]);
+  expect(flattened).toContain("turn off CNAME flattening for it. Replies still come from e2e-support@example.com for now.");
+  // Its "Sending emails" step is the current one, not done.
+  const sendingStep = (html: string) => /<li aria-current="step"[^>]*>.*?<h3[^>]*>([^<]+)</.exec(html)?.[1];
+  expect(sendingStep(flattened)).toBe("Sending emails");
+  expect(flattened).not.toContain(">Verified<");
+
+  const noReturnPath = own(true, null, { records, returnPathMissing: true });
+  expect(row(noReturnPath)).toEqual(["e2e-support@example.com", "Return path missing"]);
+  expect(statuses(noReturnPath)).toEqual(["CNAME Verified", "CNAME Missing"]);
+  expect(sendingStep(noReturnPath)).toBe("Sending emails");
+  expect(sendingStep(own(true, null, { records }))).not.toBe("Sending emails");
+  expect(noReturnPath).toContain("Your return path record, rp.example.com, isn&#x27;t found: add it as shown.");
+  // Both can be checked again by hand, beside the test email; a domain that's set up only has the test email.
+  expect(flattened).toContain(">Check DNS<");
+  expect(noReturnPath).toContain(">Check DNS<");
+  expect(flattened).toContain("Send a test email");
+  expect(own(true, null, { records })).not.toContain(">Check DNS<");
+});
+
+test("a domain whose record is missed says when to fix it before, with its hour in UTC, sending or stopped", () => {
+  const fixBy = new Date("2026-12-20T04:00:00Z");
+  const flattened = "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it";
+  expect(own(true, flattened, { fixBy })).toContain("Replies still come from e2e-support@example.com for now. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.");
+  const stopped = own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { fixBy });
+  expect(stopped).toContain("until it&#x27;s verified again. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.");
+  expect(own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown")).not.toContain("is removed");
+  // Never verified, its records not in yet: no error, but it's let go too, so the date shows.
+  expect(own(false, null, { fixBy })).toContain("then check. Until then, replies come from e2e-inbox@example.com. Add them before 20 December 2026, 04:00 UTC, or example.com is removed.");
+  // Off the plan with no error, the records are what's missing, not the plan: upgrading alone wouldn't keep it.
+  expect(own(false, null, { fixBy, included: false })).toContain("until it does. Add its DNS records before 20 December 2026, 04:00 UTC, or example.com is removed.");
+  // Off the plan, it's still let go: the error and the date show after the plan's line.
+  expect(own(true, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { included: false, fixBy })).toContain(
+    "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.",
+  );
+});
+
+test("checking by hand says what it found: set up; still sending with its DNS to fix, what to fix; or not found yet", () => {
+  const address = "e2e-support@example.com";
+  expect(checkedToast(address, { verified: true, error: null, returnPathMissing: false })).toEqual({ kind: "success", text: `${address} is verified` });
+  expect(checkedToast(address, { verified: true, error: "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it", returnPathMissing: false })).toEqual({
+    kind: "info",
+    text: "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it.",
+  });
+  expect(checkedToast(address, { verified: true, error: null, returnPathMissing: true }).text).toBe("Your return path record, rp.example.com, isn't found yet: add it as shown.");
+  expect(checkedToast(address, { verified: false, error: null, returnPathMissing: false }).text).toContain("Not found yet");
+  // A check that just stopped it says why, not "not found yet".
+  expect(checkedToast(address, { verified: false, error: "It stopped sending: your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it", returnPathMissing: false })).toEqual({
+    kind: "info",
+    text: "It stopped sending: your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it.",
+  });
 });

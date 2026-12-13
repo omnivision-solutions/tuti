@@ -283,11 +283,20 @@ another project's removed domain left behind. Once SES finds the key, replies co
 under the project's own tenant, with the domain associated with it; Reply-To stays the conversation's own
 address, so replies still come back. If SES stops finding it, replies come from the project's support
 address again, with the reason on Settings → Inbox › Email. A domain is one project's alone; one SES
-already has for anything else, or under a domain that sends for anyone else, is refused, and one
-whose record nobody puts in within a week is let go. Removing it has SES forget it.
+already has for anything else, or under a domain that sends for anyone else, is refused. Removing it
+has SES forget it.
+
+The daily check looks the records up on every such domain, SES's or not. Any clear answer without
+`tuti._domainkey` leading to the domain's own token is a miss: a domain SES has stops sending, and one
+still missed 7 days after its first miss is let go, so a new owner can add it. A lookup that passes
+again gives it back. Without `rp.<their domain>` at its token, a domain still sends (on DKIM alone),
+but Settings shows its return path as missing and the server logs it.
 
 Some DNS hosts answer with what a CNAME leads to rather than the CNAME (Cloudflare's "flatten all
-CNAMEs"), which hides the token: the team is told to turn flattening off for `tuti._domainkey`.
+CNAMEs"), which hides the token: the team is told to turn flattening off for `tuti._domainkey`. That
+is a miss too, but a domain that was sending when first missed that way keeps sending while the TXT
+it answers with holds the server's key, and the project's owners and admins are emailed twice: when
+it's first missed, and a day before it's let go.
 
 A domain added before these records keeps SES's own (Easy DKIM's 3 CNAMEs), shown and checked as
 before, until it's removed and added again.

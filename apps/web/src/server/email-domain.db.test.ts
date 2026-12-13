@@ -2,8 +2,9 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
-import { log as serverLog } from "@tuti/shared";
+import { checkEmailDomain, fixBy, handlers } from "@tuti/jobs";
+import { formatDeadline } from "@tuti/shared/dates";
+import { jobs, log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -197,15 +198,18 @@ test("removed and added back, the same domain is associated with the tenant agai
   expect(ses.tenants.get(tenant)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
 });
 
-test("nobody can hold a domain they don't own: its record not in within a week, it's let go", async () => {
+test("nobody can hold a domain they don't own: its record not in within a week of its first miss, it's let go", async () => {
   const { project, team } = await setup();
   const other = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
 
   await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ missedAt: expect.any(Date) });
+  await rewind(project.id, 6);
+  await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
-  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  await rewind(project.id, 1);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
   expect(ses.identities.has(domain)).toBe(false);
@@ -299,7 +303,7 @@ test("a verified domain SES no longer has (another SES account) is given again w
   expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: null, error: null });
 });
 
-test("a domain SES holds for something else when Tuti finds its record: not given, says so, and let go after a week", async () => {
+test("a domain SES holds for something else when Tuti finds its record: not given, says so, and kept (its record at its token shows it's its team's)", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
@@ -310,9 +314,10 @@ test("a domain SES holds for something else when Tuti finds its record: not give
     verifiedAt: null,
     error: "This domain is set up for sending elsewhere",
   });
-  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  expect((await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).missedAt).toBeNull();
+  await age(project.id, 8);
   await handlers.checkEmailDomains({}, log);
-  expect(await prisma.emailDomain.findUnique({ where: { projectId: project.id } })).toBeNull();
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
   expect(ses.identities.get(domain)!.tags).toEqual({});
 });
 
@@ -395,7 +400,21 @@ test("one-click DNS adds the address's records, and brings the team back to Inbo
 });
 
 const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+/** The daily check that lets a miss due at `due` go: its cron's first run at or after an hour before (its slack). */
+const removingRun = (due: number) => {
+  const [minute, hour] = jobs.checkEmailDomains.cron.split(" ").map(Number);
+  const at = new Date(due - HOUR);
+  const run = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), hour, minute);
+  return run >= due - HOUR ? run : run + DAY;
+};
+/** What the team is told to fix that miss before: an hour before that run, on the hour. */
+const fixMoment = (due: number) => new Date(Math.floor((removingRun(due) - HOUR) / HOUR) * HOUR);
+const day = (at: number) => new Date(at).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
 const age = (projectId: string, days: number) => prisma.emailDomain.update({ where: { projectId }, data: { createdAt: new Date(Date.now() - days * DAY) } });
+/** `days` pass for a domain's first-missed day and the emails sent for it. */
+const rewind = (projectId: string, days: number) =>
+  prisma.$executeRaw`UPDATE "email_domain" SET "missedAt" = "missedAt" - make_interval(days => ${days}), "missedMailedAt" = "missedMailedAt" - make_interval(days => ${days}), "missedWarnedAt" = "missedWarnedAt" - make_interval(days => ${days}) WHERE "projectId" = ${projectId}`;
 
 test("a server without its DKIM key refuses new domains, and keeps sending from the ones it has", async () => {
   const { project, team, reply } = await setup();
@@ -477,12 +496,13 @@ test("a verified domain whose record is later flattened, once SES loses it, says
   expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
     verifiedAt: null,
     error: `It stopped sending: your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`,
-  });  // SES has it for this project again, not yet verified: the lookup is skipped, so the old diagnosis isn't carried on.
+  });
+  // SES has it for this project again, not yet verified: the daily lookup still finds it flattened.
   ses.identities.set(domain, { tags: { "tuti-project": project.id }, tokens: [], configurationSet: undefined, verified: false });
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({
     verifiedAt: null,
-    error: expect.stringContaining("DKIM record is no longer found"),
+    error: `It stopped sending: your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`,
   });
 });
 
@@ -515,6 +535,22 @@ test("a DNS provider that flattens the CNAME hides its token: it says so, and is
   expect(ses.identities.has(domain)).toBe(false);
 });
 
+test("with no clear DNS answer, a domain SES no longer verifies stops sending, and isn't let go for it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  ses.identities.get(domain)!.verified = false;
+  dns.fail(true);
+  try {
+    await handlers.checkEmailDomains({}, log);
+    expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: null, missedAt: null });
+    expect((await reply("No answer")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  } finally {
+    dns.fail(false);
+  }
+});
+
 test("a lookup with no clear answer changes nothing", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
@@ -522,8 +558,9 @@ test("a lookup with no clear answer changes nothing", async () => {
   await verify(domain, team);
   dns.fail(true);
   try {
-    // Given since: SES is asked, not DNS.
     expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain!.verified).toBe(true);
+    await handlers.checkEmailDomains({}, log);
+    expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: expect.any(Date), missedAt: null });
     await call(removeEmailDomain, team, {});
     await call(setEmailDomain, team, { address: `support@${domain}` });
     // Past its week: a check with no answer doesn't let it go either.
@@ -537,7 +574,7 @@ test("a lookup with no clear answer changes nothing", async () => {
   }
 });
 
-test("what the release before writes on a domain with a token is cleared: SES's selector, and that SES doesn't have it; never verified, it's let go after 7 days", async () => {
+test("what the release before writes on a domain with a token is cleared: SES's selector, and that SES doesn't have it; never found, it's let go 7 days after its first miss", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
@@ -558,7 +595,7 @@ test("what the release before writes on a domain with a token is cleared: SES's 
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { error: "Amazon SES doesn't have this domain for you any more: remove it and add it again" } });
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: null });
-  await age(project.id, 8);
+  await rewind(project.id, 7);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
 });
@@ -575,4 +612,385 @@ test("a domain added before, without a token, keeps SES's own records and checks
   // Nothing of the server's records: no key given, no return path set.
   expect(ses.identities.get(domain)!.signing).toBeUndefined();
   expect(ses.calls.some((c) => c === `PUT /v2/email/identities/${domain}/mail-from`)).toBe(false);
+});
+
+/** The daily lookup on given domains (docs/plan.md, Email providers, EP3): a miss, its first day, and the let-go 7 days on. */
+
+const row = (projectId: string) => prisma.emailDomain.findUniqueOrThrow({ where: { projectId } });
+
+/** Its DNS provider answers for its DKIM name with what the CNAME leads to (`record`: that TXT). */
+function flatten(domain: string, record = ses.dkimRecord) {
+  dns.cname(`tuti._domainkey.${domain}`, null);
+  dns.txt(`tuti._domainkey.${domain}`, [record]);
+}
+
+/** The emails about its flattened record that reached `to`. */
+const flattenedEmails = (to: string, domain: string) =>
+  mailbox.emails.filter((e) => e.to.includes(to) && e.subject.includes(domain)).map((e) => e.subject);
+
+test("a daily check whose answer comes after the team's own check recovered the domain doesn't write back the old miss", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 7);
+  // The daily check of this domain is held at its lookup while the team fixes the record and checks it, then the record
+  // moves again. (This domain's own check: the daily run walks every domain, and the hold is the next lookup's.)
+  dns.during(async () => {
+    await publish(domain);
+    await call(checkEmailDomainOperation, team, {});
+    await publish(domain, "0123456789abcdef0123");
+  });
+  await checkEmailDomain(project.id);
+  await handlers.checkEmailDomains({}, log);
+  // Kept: the team's check cleared the old miss, and a new one starts its own 7 days.
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+test("a check that ran meanwhile blocks an older check's write, even when it kept the same miss day", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  const missed = await row(project.id);
+  // The daily check's lookup is held while the team's check misses again (the same miss day), then the record is fixed.
+  dns.during(async () => {
+    await call(checkEmailDomainOperation, team, {});
+    await publish(domain);
+  });
+  await checkEmailDomain(project.id);
+  // The daily check read the row before the team's check wrote it: its answer isn't written over that one.
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: missed.missedAt });
+});
+
+test("an older check's answer doesn't restore sending that a no-answer check stopped meanwhile", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // This domain's check is held at its lookup while a check with no DNS answer stops it, as that check writes it: only
+  // \`verifiedAt\` and \`error\`, neither \`checkedAt\` nor the miss.
+  dns.during(() =>
+    prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null, error: "Its DKIM record is no longer found: check it with your DNS provider" } }),
+  );
+  await checkEmailDomain(project.id);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null });
+});
+
+test("when to fix a missed domain before is never later than the real moment, and moves on once that has passed and it was kept", () => {
+  const missedAt = new Date("2026-12-01T05:23:00Z");
+  // Within its 7 days: an hour before it's let go, on the hour.
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-03T05:23:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
+  // In the hour before the run that removes it, and until an hour after: still its own moment, never a later one.
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T04:40:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T06:00:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
+  // Past them, kept by its run (no clear answer): the next daily run; emailed, its second email not yet tried, the next run
+  // sends that and the one after lets it go.
+  const now = new Date("2026-12-08T07:00:00Z");
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-09T04:00:00Z"));
+  expect(fixBy({ missedAt, missedMailedAt: missedAt, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-10T04:00:00Z"));
+  // A miss the team's own check wrote in the afternoon is let go by the next morning's run after its 7 days, not a day on
+  // from whenever Settings is looked at: in the evening it still says that morning.
+  const afternoon = new Date("2026-12-01T15:00:00Z");
+  expect(fixBy({ missedAt: afternoon, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-03T10:00:00Z"))).toEqual(new Date("2026-12-09T04:00:00Z"));
+  expect(fixBy({ missedAt: afternoon, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T20:00:00Z"))).toEqual(new Date("2026-12-09T04:00:00Z"));
+});
+
+test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
+
+  // No lookup can be made now, and SES still verifies the shared key: the miss stands.
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  await handlers.checkEmailDomains({}, log);
+  await call(checkEmailDomainOperation, team, {});
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
+  // And nothing is let go without a lookup, so Settings gives no removal date.
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.fixBy).toBeNull();
+});
+
+test("a flattened domain still sending stops once SES stops verifying it, even with no lookup to make", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), missedAt: expect.any(Date) });
+
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  ses.identities.get(domain)!.verified = false;
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, error: expect.stringContaining("DKIM record is no longer found") });
+});
+
+test("a verified domain whose record moves to another token: no longer sent from, let go 7 days after its first miss, then added by another project", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const other = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+
+  await handlers.checkEmailDomains({}, log);
+  // SES still verifies it (its key is everyone's): Tuti's own lookup stops it.
+  expect(ses.identities.get(domain)!.verified).toBe(true);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), error: `It stopped sending: its record tuti._domainkey.${domain} points elsewhere: change it to the value shown` });
+  expect((await reply("Moved")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  // Settings says when to fix it before: an hour before the daily run that lets it go, never later.
+  const missedAt = (await row(project.id)).missedAt!.getTime();
+  const shown = new Date((await call(getSupportSettings, team, {})).email!.ownDomain!.fixBy!).getTime();
+  expect(shown).toBe(fixMoment(missedAt + 7 * DAY).getTime());
+  expect(shown).toBeLessThanOrEqual(removingRun(missedAt + 7 * DAY) - HOUR);
+  await rewind(project.id, 6);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(ses.identities.has(domain)).toBe(false);
+  await call(setEmailDomain, other.team, { address: `help@${domain}` });
+});
+
+test("a verified domain whose name has other records and no CNAME (a parked domain's): a miss, let go 7 days after", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  dns.cname(`tuti._domainkey.${domain}`, null);
+  dns.txt(`tuti._domainkey.${domain}`, ["v=spf1 -all"]);
+
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), error: expect.stringContaining("DKIM record is no longer found") });
+  await rewind(project.id, 7);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("one added while flattened is never given, and let go 7 days after its first miss", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  flatten(domain);
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), missedMailedAt: null });
+  await rewind(project.id, 7);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(ses.identities.has(domain)).toBe(false);
+});
+
+test("a sending domain that becomes flattened keeps sending, its admins emailed twice and only twice, let go a day after the second, then added by another project", async () => {
+  const { owner, project, team, reply } = await setup();
+  const other = await setup();
+  const admin = await signUp("Ada Admin");
+  const member = await signUp("Mo Member");
+  await prisma.teamMember.createMany({ data: [{ projectId: project.id, userId: admin.id, role: "ADMIN" }, { projectId: project.id, userId: member.id, role: "MEMBER" }] });
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+  flatten(domain);
+
+  // Checks by hand and by the team, again and again: one email per stage.
+  await handlers.checkEmailDomains({}, log);
+  await handlers.checkEmailDomains({}, log);
+  await call(checkEmailDomainOperation, team, {});
+  const flattenedError = `Your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`;
+  expect(await row(project.id)).toMatchObject({ verifiedAt, missedAt: expect.any(Date), error: flattenedError });
+  expect((await reply("Still sending")).from).toContain(`<support@${domain}>`);
+  // When to fix it before: an hour before it's let go at the latest, on the hour.
+  const letGo = formatDeadline(fixMoment((await row(project.id)).missedAt!.getTime() + 7 * DAY));
+  expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`]);
+  expect(flattenedEmails(admin.email, domain)).toHaveLength(1);
+  expect(flattenedEmails(member.email, domain)).toEqual([]);
+  expect(mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!.text).toContain(letGo);
+
+  await rewind(project.id, 5);
+  await handlers.checkEmailDomains({}, log);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
+  // A day or less from being let go: the second.
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  await call(checkEmailDomainOperation, team, {});
+  await handlers.checkEmailDomains({}, log);
+  // Its date: 7 days after the first miss, now a day on from when it went.
+  const tomorrow = day(removingRun(Math.max((await row(project.id)).missedAt!.getTime() + 7 * DAY, (await row(project.id)).missedWarnedAt!.getTime() + DAY)));
+  expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`, `${domain} stops sending on ${tomorrow}`]);
+  expect(flattenedEmails(admin.email, domain)).toHaveLength(2);
+  expect(await row(project.id)).toMatchObject({ verifiedAt });
+
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(2);
+  await call(setEmailDomain, other.team, { address: `help@${domain}` });
+});
+
+test("the same on a project with no verified owner or admin: nobody to email, still let go after 7 days, then added by another project", async () => {
+  const { owner, project, team } = await setup();
+  const other = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+  flatten(domain);
+
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), missedMailedAt: expect.any(Date) });
+  await rewind(project.id, 6);
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(flattenedEmails(owner.email, domain)).toEqual([]);
+  await call(setEmailDomain, other.team, { address: `help@${domain}` });
+});
+
+test("one whose second email first goes on day 7 (day 6 got no clear answer) is kept until a day after it, and let go then", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+
+  await rewind(project.id, 6);
+  dns.fail(true);
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    dns.fail(false);
+  }
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(2);
+  // The date it says is the real one: a day on.
+  const tomorrow = day(removingRun(Math.max((await row(project.id)).missedAt!.getTime() + 7 * DAY, (await row(project.id)).missedWarnedAt!.getTime() + DAY)));
+  expect(flattenedEmails(owner.email, domain).at(-1)).toBe(`${domain} stops sending on ${tomorrow}`);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("on a plan without its own address, the flattened domain's email says replies already come from the support address", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // Plans sold from here on: the project's plan doesn't include its own address.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
+  expect(sent.text).toContain("Replies come from your support address until it's fixed.");
+  expect(sent.text).not.toContain("Replies still come from");
+});
+
+test("such a domain whose flattened TXT holds a key the server doesn't sign with is no longer sent from, and sends again once it holds the server's", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  flatten(domain, `v=DKIM1; k=rsa; p=${other}`);
+
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
+  // Its admins are told it doesn't send.
+  const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
+  expect(email.text).toContain("Replies come from your support address until it's fixed.");
+  expect(email.text).not.toContain("Replies still come from");
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: expect.stringContaining("turn off CNAME flattening") });
+});
+
+test("a lookup that passes again gives a missed domain back and clears its day: one fixed within the 7 days is kept, and one missed again later starts over", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  expect((await row(project.id)).verifiedAt).toBeNull();
+
+  await rewind(project.id, 3);
+  await publish(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), missedAt: null, error: null });
+  expect((await reply("Back")).from).toContain(`<support@${domain}>`);
+
+  // Missed again, more than 7 days after the first miss: its own new day.
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 5);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+test("a domain without its return path record still sends, shows the return path missing, and the server logs it", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  const info = vi.spyOn(serverLog, "info");
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  dns.cname(`rp.${domain}`, null);
+
+  await handlers.checkEmailDomains({}, log);
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null, returnPathMissing: true });
+  expect((await reply("No return path")).from).toContain(`<support@${domain}>`);
+  expect(info).toHaveBeenCalledWith(expect.stringContaining("no return path record"), expect.objectContaining({ domain }));
+
+  await publish(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.returnPathMissing).toBe(false);
+  info.mockRestore();
+});
+
+test("a flattened sending domain whose record then goes is a miss like any other: its emails don't hold it, let go 7 days after its first miss", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
+
+  dns.txt(`tuti._domainkey.${domain}`, []);
+  await rewind(project.id, 1);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: null, error: expect.stringContaining("DKIM record is no longer found") });
+  await rewind(project.id, 6);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
+});
+
+test("a missed domain on a server whose key was since unset isn't let go: no lookup confirms the miss", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 8);
+
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
 });
