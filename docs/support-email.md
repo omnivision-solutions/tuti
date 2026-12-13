@@ -220,11 +220,13 @@ configuration set's region:
    aws iam create-user --user-name <own mail user>
    aws iam put-user-policy --user-name <own mail user> --policy-name send --policy-document '{
      "Version": "2012-10-17",
-     "Statement": [{ "Effect": "Allow", "Action": "ses:SendRawEmail",
-       "Resource": "arn:aws:ses:<region>:<account>:identity/<the domain EMAIL_FROM sends from>" }]
+     "Statement": [{ "Effect": "Allow", "Action": "ses:SendRawEmail", "Resource": "arn:aws:ses:<region>:<account>:*" }]
    }'
    aws iam create-access-key --user-name <own mail user>
    ```
+
+   That's the scope the stack's SMTP user had: any identity SES verified for `EMAIL_FROM` (its address or its
+   domain), and any configuration set its mail goes through.
 
    Turn its secret key into an SMTP password ([SES's steps for it](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html#smtp-credentials-convert)),
    set `SMTP_USERNAME` (the key's id) and `SMTP_PASSWORD` on the web app and the worker, and check that a sign-in
