@@ -912,6 +912,22 @@ const listedDomains = () => {
 };
 
 /**
+ * A deleted project's email domains forgotten at each listed provider, each one done taken off its tombstone's list
+ * (`DeletedProject.emailDomains`), so one a provider failed is tried again by the hourly sweep until it's gone. A failure
+ * is logged: the project is gone either way.
+ */
+export async function forgetDeletedProjectDomains(projectId: string, domains: string[]) {
+  for (const domain of domains) {
+    try {
+      await forgetDeletedProjectDomain(projectId, domain);
+      await prisma.$executeRaw`UPDATE "deleted_project" SET "emailDomains" = array_remove("emailDomains", ${domain}) WHERE id = ${projectId}`;
+    } catch (error) {
+      log.error("Removing a deleted project's email domain at its email providers failed: tried again by the hourly sweep", { projectId, domain, error });
+    }
+  }
+}
+
+/**
  * Removes one of a project's own domains (`name`; none: its first): the provider forgets it (if it's still the project's).
  * Its first removed, the project's oldest other domain moves in (`moveFirstIn`), and its tenant is set up again before its
  * next email, so the domain it sends from (or the same one added back) is associated anew.

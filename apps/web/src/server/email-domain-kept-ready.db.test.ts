@@ -195,7 +195,7 @@ test("SES kept ready: it gets the domain, its host logged while it isn't verifie
   expect(ses.identities.get(domain)!.signing).toEqual({ selector: "tuti", privateKey: next.privateKey.export({ type: "pkcs1", format: "der" }).toString("base64") });
 });
 
-test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at the sender while the one kept ready fails", async () => {
+test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at the sender while the one kept ready fails, then by the hourly sweep", async () => {
   // The server's host and its shared tenant set up first (whatever ran before), so the spent hour below is the team's alone.
   await handlers.checkEmailDomains({}, log);
   const { project, team, domain } = await setup();
@@ -213,6 +213,16 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   await handlers.checkEmailDomains({}, log);
   expect(atPostShiba(domain)).toBeDefined();
 
+  // Its check isn't asked once the hour is spent, though PostShiba hasn't verified it.
+  atPostShiba(domain)!.verified = false;
+  await prisma.emailProviderHour.deleteMany();
+  await prisma.emailProviderHour.createMany({ data: [0, 1].map((n) => ({ provider: "postshiba", hour: new Date(hour + n * 3_600_000), calls: 45 })) });
+  const spent = postShiba.calls.length;
+  await handlers.checkEmailDomains({}, log);
+  expect(postShiba.calls.slice(spent).filter((c) => c.endsWith("/verify"))).toEqual([]);
+  expect(atPostShiba(domain)!.verified).toBe(false);
+  await prisma.emailProviderHour.deleteMany();
+
   // A removal PostShiba fails stops before SES forgets it: the domain keeps sending.
   postShiba.respond = (method, path) => (method === "GET" && path.endsWith("/sending_domains") ? { status: 500 } : undefined);
   await expect(call(removeEmailDomain, team, {})).rejects.toThrow();
@@ -220,12 +230,20 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   expect(ses.identities.has(domain)).toBe(true);
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true });
 
-  // Deleted while PostShiba fails: SES forgets it all the same, and PostShiba's copy is left for the daily check's forget.
-  postShiba.respond = (method, path) => (method === "GET" && path.endsWith("/sending_domains") ? { status: 500 } : undefined);
+  // Deleted while PostShiba fails: SES forgets it all the same, and PostShiba's copy is tried again by the hourly sweep,
+  // which keeps the project's tombstone past its day till it's gone.
+  const failing = (method: string, path: string) => (method === "GET" && path.endsWith("/sending_domains") ? { status: 500 } : undefined);
+  postShiba.respond = failing;
   await call(deleteProject, team, { name: project.name });
-  postShiba.respond = undefined;
   expect(ses.identities.has(domain)).toBe(false);
+  await prisma.deletedProject.update({ where: { id: project.id }, data: { deletedAt: new Date(Date.now() - 2 * 86_400_000) } });
+  await handlers.sweepDeletedProjects({}, log);
+  postShiba.respond = undefined;
   expect(atPostShiba(domain)).toBeDefined();
+  expect(await prisma.deletedProject.findUnique({ where: { id: project.id } })).toMatchObject({ emailDomains: [domain] });
+  await handlers.sweepDeletedProjects({}, log);
+  expect(atPostShiba(domain)).toBeUndefined();
+  expect(await prisma.deletedProject.findUnique({ where: { id: project.id } })).toBeNull();
 });
 
 test("a copy another project on this server left at the provider kept ready, once it no longer has the domain, or deleted from it, is forgotten and the domain given; one for a project this server doesn't have is left as it is", async () => {

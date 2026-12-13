@@ -112,10 +112,10 @@ model User {
   devices               Device[]
 
   @@unique([email])
+  @@unique([guestProjectId, guestKey])
   /// Partial: only sample people have it.
   @@index([sampleProjectId], where: raw("\"sampleProjectId\" IS NOT NULL"))
   @@index([placeholderProjectId], where: raw("\"placeholderProjectId\" IS NOT NULL"))
-  @@unique([guestProjectId, guestKey])
   /// Partial: a sign-in finds the browser's guests in every project by their key alone (server/guests.ts: handOverGuests).
   @@index([guestKey], where: raw("\"guestKey\" IS NOT NULL"))
   @@index([imageId])
@@ -123,21 +123,21 @@ model User {
 }
 
 model Session {
-  id        String   @id
-  expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id
+  expiresAt   DateTime
+  token       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  ipAddress   String?
+  userAgent   String?
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Where it was started (server/auth/auth.ts): "app", or the project whose portal started it, the only place it then works. Null: from before, works nowhere.
-  boundTo   String?
+  boundTo     String?
   /// Whether the browser itself started its sign-in (server/auth/auth.ts: startedHere), never a link someone else made:
   /// only then does its reader cookie hand a guest over. Null: from before, never.
   startedHere Boolean?
-  devices   Device[]
+  devices     Device[]
 
   @@unique([token])
   @@index([userId])
@@ -754,15 +754,15 @@ model Media {
   attachedAt DateTime?
   createdAt  DateTime    @default(now())
 
-  project           Project          @relation("projectMedia", fields: [projectId], references: [id], onDelete: Cascade)
-  uploader          User             @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  project           Project           @relation("projectMedia", fields: [projectId], references: [id], onDelete: Cascade)
+  uploader          User              @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
   /// Projects whose branding uses it (see Project.brandLogoId).
-  logoOf            Project[]        @relation("brandLogo")
-  logoDarkOf        Project[]        @relation("brandLogoDark")
-  faviconOf         Project[]        @relation("brandFavicon")
-  seoImageOf        Project[]        @relation("seoImage")
-  widgetIconOf      Project[]        @relation("widgetIconImage")
-  coverBackgroundOf Project[]        @relation("changelogCoverBackground")
+  logoOf            Project[]         @relation("brandLogo")
+  logoDarkOf        Project[]         @relation("brandLogoDark")
+  faviconOf         Project[]         @relation("brandFavicon")
+  seoImageOf        Project[]         @relation("seoImage")
+  widgetIconOf      Project[]         @relation("widgetIconImage")
+  coverBackgroundOf Project[]         @relation("changelogCoverBackground")
   /// Changelog entries it's the cover of (see ChangelogEntry.coverId).
   coverOf           ChangelogEntry[]
   /// Screenshots it's the image of.
@@ -1122,13 +1122,13 @@ model PortalReaderEmail {
 }
 
 model PortalHandoff {
-  codeHash  String   @id
-  projectId String
-  userId    String
-  stateHash String
-  expiresAt DateTime
+  codeHash    String   @id
+  projectId   String
+  userId      String
+  stateHash   String
+  expiresAt   DateTime
   /// Whether the app session it came from was started by its browser (Session.startedHere): the portal's session is as it was.
-  startedHere Boolean @default(false)
+  startedHere Boolean  @default(false)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1346,8 +1346,8 @@ model Post {
   @@index([shippedEmailsDueAt])
   @@index([authorId])
   @@index([ownerId])
-  @@map("post")
   @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
+  @@map("post")
 }
 
 /// A tag the team sorts posts by ("Billing", "Mobile"): the team's alone, never shown to readers (the portal, the widget,
@@ -1392,9 +1392,9 @@ model PostEvent {
   changelogEntryId String?
   createdAt        DateTime   @default(now())
 
-  post           Post            @relation(fields: [postId], references: [id], onDelete: Cascade)
-  actor          User?           @relation("PostEventActor", fields: [actorId], references: [id], onDelete: SetNull)
-  changelogEntry ChangelogEntry? @relation(fields: [changelogEntryId], references: [id], onDelete: SetNull)
+  post           Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  actor          User?             @relation("PostEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  changelogEntry ChangelogEntry?   @relation(fields: [changelogEntryId], references: [id], onDelete: SetNull)
   shippedEmails  ShippedEmail[]
   statusEmails   StatusEmail[]
   slackPosts     SlackStatusPost[]
@@ -1445,75 +1445,75 @@ enum MessageChannel {
 }
 
 model Conversation {
-  id            String             @id @default(cuid())
-  projectId     String
+  id             String             @id @default(cuid())
+  projectId      String
   /// Per-project number (#12), like posts.
-  number        Int
-  subject       String
-  status        ConversationStatus @default(OPEN)
+  number         Int
+  subject        String
+  status         ConversationStatus @default(OPEN)
   /// A team member, or nobody.
-  assigneeId    String?
+  assigneeId     String?
   /// Imported (docs/plan.md, Switching from Featurebase): the placeholder person who held it in the other tool, not on the
   /// team, so it came in unassigned; assigned to whoever they hand over to (handOverPlaceholders). Any change of its
   /// assignee (unassigning too) clears it: the team's decision stands.
-  heldById      String?
-  origin        ConversationOrigin
+  heldById       String?
+  origin         ConversationOrigin
   /// Who's writing, when Tuti knows them (an SSO user or a portal account)…
-  userId        String?
+  userId         String?
   /// …otherwise just their email, lowercase, and whether it's verified, and the name their email came from (From's), if any.
-  email         String?
-  name          String?
-  emailVerified Boolean            @default(false)
+  email          String?
+  name           String?
+  emailVerified  Boolean            @default(false)
   /// A signed-out visitor's widget token (SHA-256 of its id; server/auth/visitor-session.ts): who may read it in the widget.
-  visitorHash   String?
-  spam          Boolean            @default(false)
+  visitorHash    String?
+  spam           Boolean            @default(false)
   /// Why the spam filter filed it (the check's reason, server/spam.ts): written by the filter alone. Null on one a teammate
   /// marked, on one from before the filter, and once "Not spam" has cleared it.
-  spamReason    String?
+  spamReason     String?
   /// With the reason "phrase": the team's phrase that matched, as it was written then.
-  spamPhrase    String?
+  spamPhrase     String?
   /// The block rule a teammate's report added with it ("Report spam and block …"), so Not spam can offer to remove it.
   /// Cleared by any other mark; a removed rule's ID is left, and finds nothing.
   reportedRuleId String?
   /// When a teammate last marked it Spam or Not spam (`spam` says which way).
-  spamMarkedAt  DateTime?
+  spamMarkedAt   DateTime?
   /// The path's work left to do once its request has answered (the spam filter's model checks, server/spam-models.ts):
   /// set in the transaction that started it, cleared when it's done. The inbox-due job runs what's still here at this
   /// time (a deploy, a crash). Empty on every conversation from before, so none of those is ever picked up.
-  pathDueAt     DateTime?
+  pathDueAt      DateTime?
   /// Held while the spam filter's models check it (no free check decided): `spam` too, so every view, count and notice
   /// leaves it out, and out of the Spam view as well. Cleared by the verdict, Not spam, or the inbox-due job after 2
   /// minutes (it fails open). A teammate's Mark as spam during the hold keeps it (`spamMarkedAt` then says it's decided,
   /// and in Spam): nobody was ever told of it, so a later Not spam tells of it as a new conversation.
-  spamHeldAt    DateTime?
+  spamHeldAt     DateTime?
   /// Who has it. The AI's are out of the team's views, counts, emails and pushes, in "With AI"; a teammate's reply (not a
   /// note) or Take over makes it the team's, Hand back to the AI the AI's. Closing and reopening leave it.
-  handledBy     ConversationOwner  @default(TEAM)
+  handledBy      ConversationOwner  @default(TEAM)
   /// Marked priority (one flag, not levels): said on its row in the Inbox's list.
-  priority      Boolean            @default(false)
-  lastMessageAt DateTime           @default(now())
+  priority       Boolean            @default(false)
+  lastMessageAt  DateTime           @default(now())
   /// The last thing done in it (a message that isn't a note, closing or opening it, marking it spam or not): how old it
   /// is for a plan's history (docs/plan.md, Plans; @tuti/jobs history.ts). Null on rows from before it: their `updatedAt`
   /// stands in. Also indexed as coalesce("activeAt", "updatedAt") where closed or spam (a migration's index Prisma can't
   /// describe), for the job deleting what's past every plan's history.
-  activeAt      DateTime?
+  activeAt       DateTime?
   /// The user's oldest message the team hasn't answered; null once the team has replied.
-  waitingSince  DateTime?
+  waitingSince   DateTime?
   /// When the team was last emailed about it: at most once every 10 minutes.
-  notifiedAt    DateTime?
+  notifiedAt     DateTime?
   /// Snoozed until then: out of the inbox's views (but Snoozed) till it passes or the user writes; a job then opens it.
-  snoozedUntil  DateTime?
+  snoozedUntil   DateTime?
   /// When it was snoozed: a message after it (one a release from before added, which leaves snoozedUntil) wakes it too.
-  snoozedAt     DateTime?
+  snoozedAt      DateTime?
   /// Random, in its reply address (support+<token>@…): an email to it joins this conversation (from its people only).
-  replyToken    String             @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '')"))
+  replyToken     String             @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '')"))
   /// Sample content (Home's "Add sample content"): labelled Sample, left out of Home, removed with "Remove sample content".
-  sample        Boolean            @default(false)
+  sample         Boolean            @default(false)
   /// The customer's language (a BCP 47 code), as their latest message long enough to tell was in; replies are
   /// translated into it while the project translates conversations. Null until one is known.
-  language      String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  language       String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   project  Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   assignee User?                 @relation("ConversationAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
@@ -1875,7 +1875,7 @@ model EmailBlock {
   email     String
   /// Null: a complaint, as the release before wrote them. A bounce's never turns back into a complaint's.
   reason    EmailBlockReason?
-  createdAt DateTime @default(now())
+  createdAt DateTime          @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -1939,9 +1939,12 @@ enum ExportState {
 /// `attachments/<id>/` (what an upload, import or inbound email still running stores there), then this row.
 model DeletedProject {
   /// The project's id (ids are never reused).
-  id        String   @id
-  keys      String[]
-  deletedAt DateTime @default(now())
+  id           String   @id
+  keys         String[]
+  /// Its email domains a listed provider may still have as its own: forgotten again by the hourly sweep, which keeps
+  /// the row until none is left.
+  emailDomains String[] @default([])
+  deletedAt    DateTime @default(now())
 
   @@map("deleted_project")
 }
@@ -2221,8 +2224,8 @@ model Comment {
   @@index([authorId])
   @@index([votersEmailDueAt])
   @@index([authorEmailDueAt])
-  @@map("comment")
   @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
+  @@map("comment")
 }
 
 /// Someone's like of a comment: one each.
@@ -2531,31 +2534,31 @@ model ChangelogSubscriber {
 
 /// A language a project's portal is in besides its default one (docs/plan.md, Languages), in the order added.
 model ProjectLanguage {
-  projectId        String
+  projectId         String
   /// A code from @tuti/shared's LANGUAGES.
-  code             String
+  code              String
   /// New pages are translated automatically (else the team writes them).
-  automatic        Boolean   @default(true)
+  automatic         Boolean   @default(true)
   /// For translating into it: "Use du".
-  instructions     String    @default("")
+  instructions      String    @default("")
   /// "Our product is available in <language>": the team's own product has its words in this language.
-  productAvailable Boolean   @default(false)
+  productAvailable  Boolean   @default(false)
   /// Readers get it; until then only the team can open its pages.
-  live             Boolean   @default(false)
+  live              Boolean   @default(false)
   /// Counts changes to `productAvailable`: a translate job writes only while it's still the one it started under.
-  productVersion   Int       @default(0)
+  productVersion    Int       @default(0)
   /// Its labels' translating (collection and tab names, @tuti/jobs translateLabels): failures in a row, and when the retry
   /// job tries again (null: not waiting).
-  labelsTries      Int       @default(0)
-  labelsRetryAt    DateTime?
+  labelsTries       Int       @default(0)
+  labelsRetryAt     DateTime?
   /// Counts Retranslates of its labels: a labels job writes only while it's still the one it started under. Its API
   /// references' words' job (translateReferences) goes by it too: a Retranslate stops both.
-  labelsVersion    Int       @default(0)
+  labelsVersion     Int       @default(0)
   /// Its API references' words' translating (docs/plan.md L18, @tuti/jobs translateReferences): failures in a row, and when
   /// the retry job tries again (null: not waiting). Their own, so a large spec failing never holds up its labels.
   referencesTries   Int       @default(0)
   referencesRetryAt DateTime?
-  createdAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
 
   project               Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
   translations          ArticleTranslation[]
