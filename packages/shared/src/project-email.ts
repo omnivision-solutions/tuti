@@ -33,11 +33,13 @@ export function projectEmailProviders(): ProjectEmailProvider[] {
 }
 
 /**
- * Where projects' mail comes in, by a provider's own webhook (docs/plan.md, Email providers, EP12): `PROJECT_EMAIL_RECEIVER`,
- * one of those listed, with its receiving settings (RECEIVING). Null where it's unset: mail comes in by the signed POST any
- * receiver makes (`/api/inbound/email`: Amazon SES's Lambda, the worker's own receiver), which stays open beside it either way.
+ * Where projects' mail comes in (docs/plan.md, Email providers, EP12): `PROJECT_EMAIL_RECEIVER`, one of those listed, with
+ * its receiving settings (RECEIVING). `ses` is Amazon SES's receiving Lambda, which makes the signed POST to
+ * `/api/inbound/email` (no settings of its own); `postshiba` is PostShiba's own webhook. Null where it's unset: mail comes in
+ * by that signed POST, from whichever receiver makes it (the worker's own receiver too). The signed POST stays open beside
+ * either, so mail to old addresses keeps arriving through whichever receiver their wildcard MX leads to.
  */
-const RECEIVING = { postshiba: ["POSTSHIBA_INBOUND_SECRET"] } as const;
+const RECEIVING = { ses: [], postshiba: ["POSTSHIBA_INBOUND_SECRET"] } as const;
 
 export type ProjectEmailReceiver = keyof typeof RECEIVING;
 

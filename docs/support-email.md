@@ -170,12 +170,13 @@ A server says which provider sends its projects' email (replies, "it shipped", p
 - `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it: `ses`, `postshiba`, or both.
 - `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed; with both listed it must
   be set.
-- `PROJECT_EMAIL_RECEIVER` names where mail to projects' addresses comes in, if by a provider's own webhook:
-  `postshiba` (one listed), with `POSTSHIBA_INBOUND_SECRET` (below). Unset, mail comes in by the signed POST to
-  `/api/inbound/email` that SES's receiving Lambda and the worker's own receiver make, as before; that address stays
+- `PROJECT_EMAIL_RECEIVER` names where mail to projects' addresses comes in, one of those listed: `ses` (its
+  receiving Lambda, which makes the signed POST to `/api/inbound/email`; nothing more to set, and the same as unset,
+  which releases before it was accepted need) or `postshiba` (its own webhook, with `POSTSHIBA_INBOUND_SECRET`, below). Unset, mail comes in by that signed POST from whichever receiver
+  makes it, SES's Lambda or the worker's own receiver, as before; that address stays
   open with it set too, so mail to the old `support@<name>.<host>` addresses keeps arriving through whichever receiver
   their wildcard MX leads to. The app won't start with it naming a provider that isn't listed, without its secret, or
-  with the secret set and it unset.
+  with the secret set and it not `postshiba`.
 - Each listed provider has its keys under its name: for Amazon SES the `SES_*` settings, for PostShiba the
   `POSTSHIBA_*` ones, in `apps/web/.env.example`. Projects' email goes through the provider's API with them, never over `SMTP_*`.
 - `SMTP_*` and `EMAIL_FROM` stay Tuti's own (sign-up, invites, billing). They can be another account
@@ -667,8 +668,9 @@ addresses (`support@<name>.<host>`) should keep arriving. Removing it ends them 
   mail again.
 - To receive with SES again, point the host's MX back at `inbound-smtp.<region>.amazonaws.com` (the receipt rule
   already has the `<host>` recipient). A day later, once PostShiba's last deliveries are through, unset
-  `PROJECT_EMAIL_RECEIVER` and `POSTSHIBA_INBOUND_SECRET` together (the server refuses one without the other), and
-  delete the inbox at PostShiba.
+  `PROJECT_EMAIL_RECEIVER` and `POSTSHIBA_INBOUND_SECRET` in the same change (the server refuses the secret without
+  `postshiba`), and delete the inbox at PostShiba. Unset rather than `ses`: they mean the same, and a release before
+  `ses` was accepted won't start with it, so a rollback or a container of that release restarting stays up.
 
 To drop a provider from `PROJECT_EMAIL_PROVIDERS` altogether, wait until its late events no longer matter (a few days
 after it last sent): once it's unlisted, its event addresses answer 404. Take its settings out in the same change.
