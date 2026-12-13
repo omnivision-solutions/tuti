@@ -265,11 +265,12 @@ export async function takeRequestSlot(windows: LimitWindow[], now: number): Prom
         return "full";
       }
       const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
-      // A row with no reference may also be a bulk copy between its slot and its charge: counted for that moment, erring high.
+      // Only one sent: a row with no reference and no `sentAt` is a bulk copy between its slot and its charge (its call
+      // counted once it takes its slot here), never a request of its own.
       const within = Prisma.sql`
         SELECT "at" FROM "changelog_email_call" WHERE "at" ${Prisma.raw(window.rolling ? ">" : ">=")} ${start} AND "at" <= ${end}
         UNION ALL
-        SELECT coalesce("slotAt", "sentAt") FROM "changelog_email" WHERE "reference" IS NULL AND ${counted(start, end, window.rolling)}`;
+        SELECT coalesce("slotAt", "sentAt") FROM "changelog_email" WHERE "reference" IS NULL AND "sentAt" IS NOT NULL AND ${counted(start, end, window.rolling)}`;
       const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM (${within}) AS "requests"`;
       if (count < window.max) {
         continue;

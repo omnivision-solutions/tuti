@@ -280,9 +280,12 @@ test("an answer lost after PostShiba took the call: its rows stay in flight, unc
   expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
 });
 
-test("a call PostShiba took whose answer can't be read is looked up as a lost one: kept as sent, emailing nobody twice", async () => {
+test.each([
+  ["no messages", () => ({ messages: "garbled" })],
+  ["a message id that isn't one", (body: Record<string, unknown>) => ({ messages: recipients(body).map((to, i) => ({ to, message_id: i === 1 ? 7 : `${i}@postshiba.test` })) })],
+])("a call PostShiba took whose answer can't be read (%s) is looked up as a lost one: kept as sent, emailing nobody twice", async (_, answer) => {
   const { got, run, sent, age } = await due(3, { billing: billingFile() });
-  onBulk(() => ({ status: 202, accept: true, body: { messages: "garbled" } }));
+  onBulk((body) => ({ status: 202, accept: true, body: answer(body) }));
   expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
   fake.respond = undefined;
   await age(11);
@@ -416,14 +419,17 @@ test("a paid copy dropped after the month turned is refunded against the month i
 });
 
 test("a new project with 5 left of its daily cap: 5 emailed and charged, nothing claimed left over, the entry due when the cap resets", async () => {
+  // One time throughout, mid-day, so the seeded day, the project's age and the charges' day can't come apart.
+  const now = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 15, 12));
+  vi.useFakeTimers({ toFake: ["Date"], now });
   const { project, got, run, dueAt, rows, months } = await due(10, { billing: billingFile() });
-  await prisma.project.update({ where: { id: project.id }, data: { createdAt: new Date() } });
-  await prisma.projectEmailDay.create({ data: { projectId: project.id, day: new Date(new Date().toISOString().slice(0, 10)), claimed: jobs.NEW_PROJECT_EMAILS_PER_DAY - 5 } });
+  await prisma.project.update({ where: { id: project.id }, data: { createdAt: now } });
+  await prisma.projectEmailDay.create({ data: { projectId: project.id, day: new Date(now.toISOString().slice(0, 10)), claimed: jobs.NEW_PROJECT_EMAILS_PER_DAY - 5 } });
   expect(await run()).toMatchObject({ emailed: 5, waiting: expect.stringContaining("daily cap") });
   expect(got().filter((n) => n === 1)).toHaveLength(5);
   expect((await rows()).filter((row) => !row.sentAt)).toEqual([]);
   expect(await months()).toEqual([{ emails: 5, paid: 0 }]);
-  expect((await dueAt())!.getTime()).toBeGreaterThan(Date.now());
+  expect((await dueAt())!.getTime()).toBeGreaterThan(now.getTime());
 });
 
 test("drops' refunds against a licensed project's charges, its license's month granted at once: all finish, each credit taken and given back once", async () => {
@@ -527,6 +533,29 @@ test("the release before's changelog emails sent one at a time in the minute cou
   }
   expect(at).toEqual([0, 0, 0, 60_000, 60_000]);
   expect(entries.map((entry) => entry.got())).toEqual([[1], [1], [1], [1], [1]]);
+});
+
+test("another entry's batch slotted but not yet charged counts as no requests: a second entry's call goes out at once, everyone emailed once", async () => {
+  // 29 requests a minute, as above; the first entry's 40 copies, slotted before their charges, are past it.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
+  const first = await due(40);
+  const second = await due(1);
+  const started = clock;
+  const at: number[] = [];
+  onBulk(() => {
+    at.push(clock - started);
+  });
+  let during: Awaited<ReturnType<typeof changelogEmailed>> | null = null;
+  // As the first entry's first charge starts (its whole batch slotted, none charged), the second entry's run.
+  charging.hook = async () => {
+    charging.hook = null;
+    during = await second.run();
+  };
+  expect(await first.run()).toEqual({ emailed: 40 });
+  expect(during).toEqual({ emailed: 1 });
+  expect(at).toEqual([0, 0]);
+  expect([...first.got(), ...second.got()].every((n) => n === 1)).toBe(true);
 });
 
 test("a full requests minute whose room comes back past the run's time: no call made, the rows let go and their charges given back, the next run goes on and emails everyone once", async () => {
