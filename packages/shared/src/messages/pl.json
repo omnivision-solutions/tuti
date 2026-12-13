@@ -143,6 +143,7 @@
     "followedPostsDescription": "Gdy są postępy i gdy zostaną wydane, a dla tych, na które głosujesz, odpowiedzi zespołu wysyłane głosującym.",
     "changelog": "Nowości",
     "changelogDescription": "Wpisy, które {name} wysyła subskrybentom.",
+    "changelogWaiting": "{name} na razie ich nie wysyła. Subskrypcja pozostaje aktywna.",
     "nothing": "Nie wysyłaj mi nic od {name}",
     "nothingDescription": "Żadnych z powyższych e-maili, niezależnie od tego, co obserwujesz. Odpowiedzi na twoje wiadomości, e-maile do logowania i powiadomienia o dostępie do prywatnego portalu nadal będą przychodzić.",
     "nothingTeamDescription": "Żadnych e-maili z nowościami, niezależnie od subskrypcji na twój adres. E-maile od twojego zespołu i do logowania nadal będą przychodzić.",

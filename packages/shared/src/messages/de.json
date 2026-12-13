@@ -143,6 +143,7 @@
     "followedPostsDescription": "Wenn es vorangeht und sobald sie veröffentlicht sind, und bei denen, für die du gestimmt hast, die Antworten des Teams an die Abstimmenden.",
     "changelog": "Neuigkeiten",
     "changelogDescription": "Die Einträge, die {name} an Abonnenten mailt.",
+    "changelogWaiting": "{name} verschickt diese gerade nicht per E-Mail. Du bleibst abonniert.",
     "nothing": "Keine E-Mails von {name}",
     "nothingDescription": "Keine der E-Mails oben, egal, wem du folgst. Antworten auf deine Nachrichten, Anmelde-E-Mails und Hinweise, dass du ins private Portal aufgenommen wurdest, kommen weiterhin an.",
     "nothingTeamDescription": "Keine E-Mails mit Neuigkeiten, egal, was für deine Adresse abonniert ist. E-Mails deines Teams und Anmelde-E-Mails kommen weiterhin an.",

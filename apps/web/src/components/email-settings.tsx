@@ -19,6 +19,7 @@ export function EmailSettings({
   notice,
   canStop = true,
   changelog = true,
+  changelogWaiting = false,
   posts = true,
 }: {
   projectSlug: string;
@@ -30,6 +31,8 @@ export function EmailSettings({
   canStop?: boolean;
   /** Whether the changelog is emailed here at all (a private portal's isn't): its switch only then. */
   changelog?: boolean;
+  /** The project can't email its changelog for now (changelogEmailNeeds): its switch, on, says so. */
+  changelogWaiting?: boolean;
   /** Whether the project emails them about posts (not its team): those switches only then. */
   posts?: boolean;
 }) {
@@ -127,7 +130,7 @@ export function EmailSettings({
         {posts &&
           row("followedPosts", t("followedPosts"), t("followedPostsDescription"), settings.unsubscribed)}
         {/* Its subscription at their address, confirmed at once: so only with an address they've proven, as stopping. */}
-        {changelog && row("changelog", t("changelog"), t("changelogDescription", { name: projectName }), settings.unsubscribed || !canStop)}
+        {changelog && row("changelog", t("changelog"), t(changelogWaiting ? "changelogWaiting" : "changelogDescription", { name: projectName }), settings.unsubscribed || !canStop)}
         {/* The opt-out covers emails about posts (audienceReach) and the changelog's (changelogReach): support replies and sign-in emails don't read it. */}
         {/* The team's too: it's what stops their changelog emails (they get none about posts), and their way back from it. */}
         {row(

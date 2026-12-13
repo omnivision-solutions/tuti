@@ -143,6 +143,7 @@
     "followedPostsDescription": "진행될 때와 출시될 때, 그리고 투표한 게시물은 투표자에게 보내는 팀의 답장.",
     "changelog": "업데이트",
     "changelogDescription": "{name}이(가) 구독자에게 이메일로 보내는 업데이트.",
+    "changelogWaiting": "{name}이(가) 지금은 이메일로 보내지 않습니다. 구독은 유지됩니다.",
     "nothing": "{name}의 이메일 모두 받지 않기",
     "nothingDescription": "무엇을 팔로우하든 위의 이메일은 모두 받지 않습니다. 메시지에 대한 답장, 로그인 이메일, 비공개 포털 접근 안내는 계속 받습니다.",
     "nothingTeamDescription": "주소의 구독 여부와 관계없이 업데이트 이메일을 받지 않습니다. 팀 이메일과 로그인 이메일은 계속 받습니다.",

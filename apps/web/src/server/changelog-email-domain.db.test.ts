@@ -274,8 +274,10 @@ test("a reader's Account: the changelog turned on only once the project can emai
   await onPortal(reader, project);
   actAs(reader);
   onPortalHost(project.slug);
+  const page = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never)).replaceAll("&#x27;", "'");
   // Whether the page shows the changelog's switch.
-  const changelogSwitch = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never)).includes(">The changelog<");
+  const changelogSwitch = async () => (await page()).includes(">The changelog<");
+  const waiting = `${project.name} isn't emailing these for now. You stay subscribed.`;
   const as = { actor: { kind: "user" as const, userId: reader.id }, projectId: project.id };
   expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: false });
   expect(await changelogSwitch()).toBe(false);
@@ -285,10 +287,14 @@ test("a reader's Account: the changelog turned on only once the project can emai
   expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: true });
   expect(await changelogSwitch()).toBe(true);
   expect(await call(updateEmailPreferences, as, { changelog: true })).toMatchObject({ changelog: true });
-  // The domain gone: their switch stays, to turn it off; then it goes.
+  expect(await page()).not.toContain(waiting);
+  // The domain gone: their switch stays, saying nothing's emailed for now, to turn it off; then it goes. On again changes
+  // nothing, so isn't refused.
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
   expect(await changelogEmailNeeds(project.id)).toBe("verify");
   expect(await changelogSwitch()).toBe(true);
+  expect(await page()).toContain(waiting);
+  expect(await call(updateEmailPreferences, as, { changelog: true, followedPosts: false })).toMatchObject({ changelog: true, followedPosts: false });
   expect(await call(updateEmailPreferences, as, { changelog: false })).toMatchObject({ changelog: false });
   expect(await changelogSwitch()).toBe(false);
 });

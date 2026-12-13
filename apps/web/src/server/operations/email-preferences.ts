@@ -67,7 +67,7 @@ export const updateEmailPreferences = defineOperation({
       .boolean()
       .optional()
       .describe(
-        "The changelog entries emailed to subscribers, at the address the project's emails go to: on confirms it at once, off is the unsubscribe link in every changelog email; a private portal emails only its readers (refused for anyone else). `true` is refused while emails to that address are turned off (`unsubscribed`, or another account's at the same address; `unsubscribed: false` in the same update counts), and while the address is on the project's block list (it marked an email as spam, or bounced for good)",
+        "The changelog entries emailed to subscribers, at the address the project's emails go to: on confirms it at once, off is the unsubscribe link in every changelog email; a private portal emails only its readers (refused for anyone else). `true` is refused while emails to that address are turned off (`unsubscribed`, or another account's at the same address; `unsubscribed: false` in the same update counts), while the address is on the project's block list (it marked an email as spam, or bounced for good), and while the project can't email its changelog (on a server with an email provider, until it sends from its own verified domain) unless the address gets it already",
       ),
     language: z
       .enum(LANGUAGE_CODES)
@@ -100,9 +100,14 @@ export const updateEmailPreferences = defineOperation({
     if (changelog && !changelog.proven) {
       throw new OperationError(403, "unconfirmed", input.unsubscribed ? "Confirm your email address to stop these emails" : "Confirm your email address first");
     }
-    // As the changelog's own box has it: not where no email is sent, nor while the project can't email its changelog
-    // (changelogEmailNeeds; turning it off still works), to a private portal's readers, nor without an address.
-    if (input.changelog && (!emailConfigured() || !changelog?.email || changelog.reach === "private" || (await changelogEmailNeeds(context.projectId)))) {
+    // As the changelog's own box has it: not where no email is sent, to a private portal's readers, nor without an address;
+    // nor while the project can't email its changelog (changelogEmailNeeds), unless it's already theirs (nothing changes).
+    // Turning it off always works.
+    const already = !!changelog?.subscriber?.confirmedAt && changelog.reach !== null && reached(changelog.reach);
+    if (
+      input.changelog &&
+      (!emailConfigured() || !changelog?.email || changelog.reach === "private" || (!already && (await changelogEmailNeeds(context.projectId))))
+    ) {
       throw new OperationError(403, "unavailable", "Updates by email aren't available here.");
     }
     // An address on the project's block list (it complained, or bounced for good) gets nothing, the changelog included.

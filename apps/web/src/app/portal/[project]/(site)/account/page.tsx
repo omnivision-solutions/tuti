@@ -173,6 +173,7 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
                 // A proven address, as audienceReach asks before emailing about posts (whyNot "unconfirmed" otherwise).
                 canStop={changelog.proven}
                 changelog={changelogShown}
+                changelogWaiting={!changelog.canEmail}
                 notice={
                   (never === "team" || !changelog.proven) && (
                     <div className="flex flex-col gap-1 text-sm text-muted-foreground">
