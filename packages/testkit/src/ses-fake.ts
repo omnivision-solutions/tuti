@@ -47,6 +47,10 @@ export type SesFake = {
   sentAs(messageId: string | undefined): SesFakeEmail | undefined;
   /** Paths that answer 500 while they're in it, to test failures. */
   failing: Set<string>;
+  /** The account's sending limits, as `GetAccount` answers them (`/v2/email/account`); change them to have SES raise or lower them. */
+  quota: { MaxSendRate: number; Max24HourSend: number };
+  /** Whether the account may send (`GetAccount`'s `SendingEnabled`): false as when SES pauses it, its quota kept. */
+  sendingEnabled: boolean;
   /**
    * Called with each SES call before it's answered: it may wait (to hold the answer back), and a status
    * it returns is the answer instead (500: a failure of that call alone); "cut-off" starts a 200 and
@@ -93,7 +97,7 @@ function signingOf(given: unknown): { selector: string; privateKey: string } | "
 /**
  * A local stand-in for Amazon SES's API (v2): the calls Tuti makes. Tenants, created with their own
  * suppression list (a name SES would refuse refused), and resources associated with them; domains (identities), with their DKIM
- * tokens and tags; emails sent under a tenant (`SendEmail`, a tenant it doesn't have refused as SES does), then delivered.
+ * tokens and tags; emails sent under a tenant (`SendEmail`, a tenant it doesn't have refused as SES does), then delivered; the account's sending limits (`GetAccount`).
  * A repeated create answers SES's
  * `AlreadyExistsException`. Requests must be signed; signatures themselves aren't checked. And SNS's
  * side of the events: signed messages, the certificate, and the link that confirms a subscription.
@@ -316,6 +320,9 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
         identities.delete(domain);
         return answer(200);
       }
+      if (req.method === "GET" && path === "/v2/email/account") {
+        return answer(200, { SendQuota: { ...fake.quota, SentLast24Hours: 0 }, SendingEnabled: fake.sendingEnabled, ProductionAccessEnabled: true });
+      }
       answer(404, { message: "Not found" }, "NotFoundException");
     });
   });
@@ -344,6 +351,8 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
     sent,
     sentAs: (messageId) => (messageId ? sent.find((email) => /^Message-ID:\s*(\S+)/im.exec(email.raw)?.[1] === messageId) : undefined),
     failing,
+    quota: { MaxSendRate: 14, Max24HourSend: 50000 },
+    sendingEnabled: true,
     sns,
     get confirmations() {
       return confirmations;

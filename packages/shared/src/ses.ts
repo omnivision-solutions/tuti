@@ -61,6 +61,8 @@ export type Ses = {
    * Fails if SES refuses it, a tenant it doesn't have included.
    */
   sendEmail(raw: Buffer, to: string[], tenant: string, tags: Record<string, string>): Promise<string>;
+  /** The account's sending limits (`GetAccount`'s `SendQuota`): emails a second, and in any 24 hours (-1: no limit). */
+  sendQuota(): Promise<{ maxSendRate: number; max24HourSend: number }>;
 };
 
 /** The tag naming the project an identity was added for. */
@@ -214,6 +216,15 @@ export function ses(): Ses | null {
         throw new Error(`SES didn't send the email under ${tenant}${answer === "missing" ? ": it has no such tenant" : ""}`);
       }
       return answer.MessageId;
+    },
+    sendQuota: async () => {
+      const answer = await call("GET", "/account");
+      const quota = typeof answer === "object" ? (answer.SendQuota as { MaxSendRate?: unknown; Max24HourSend?: unknown } | undefined) : undefined;
+      if (typeof quota?.MaxSendRate !== "number" || typeof quota.Max24HourSend !== "number") {
+        throw new Error("SES's account has no sending quota in its answer");
+      }
+      // Sending switched off for the account (paused, say) though its quota stands: no room, not the quota.
+      return { maxSendRate: quota.MaxSendRate, max24HourSend: typeof answer === "object" && answer.SendingEnabled === false ? 0 : quota.Max24HourSend };
     },
   };
 }

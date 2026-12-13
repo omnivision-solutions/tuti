@@ -243,6 +243,41 @@ configuration set's region:
    and puts the API user's sending in the stack's own policy. Then delete the policy of step 1: `aws iam
    delete-user-policy --user-name <API user> --policy-name send-before-stack`.
 
+#### Sending limits
+
+Changelog emails, the one email sent to a whole list at once, keep within the sending provider's limits: windows of
+so many emails a second, an hour or a day, each less the share left for other mail (sign-in links, replies,
+notifications), which go out as they come. The limits are the whole server's: every worker shares them, counted in
+the database from the changelog emails already sent, so a restart or a deploy starts nothing at zero. A changelog
+waits for a window of a second; when a longer one is full, it stops and goes on as room comes.
+
+- **Amazon SES**: its sending rate and its quota for 24 hours, read from SES (`GetAccount`) every few minutes, so a
+  raised quota needs no change here. A failed read keeps the last good one (logged); before any, `email.ses`'s limits
+  where set, else 10 a second and 40,000 in 24 hours.
+- **`SMTP_*`** (no provider listed): `email.smtp`'s limits, 10 a second and 40,000 in 24 hours unless set.
+
+`email.ses` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
+provider's, and say the share left for other mail (`otherMailShare`, a tenth unless set). Size it for the mail the
+count can't see: everything but changelog emails. Add those sections only once no release before this one runs: those
+refuse keys they don't know. Until the sending provider's section is set, the older `email.changelogPerSecond` and
+`email.changelogPerDay` are still changelog emails' limits, in place of the defaults (now across every worker, not
+each), with a warning at start.
+
+**Updating a server on Amazon SES**: before the update, let the API user read the account's limits, a policy of its
+own beside the stack's, with your own AWS credentials:
+
+```sh
+aws iam put-user-policy --user-name <API user> --policy-name read-limits-before-stack --policy-document '{
+  "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*" }]
+}'
+```
+
+Without it, the release paces changelog emails by the config file's limits or the defaults, and logs each failed read.
+Once every web app and worker runs it, run `infra/ses-sending/deploy.sh` again (it puts `ses:GetAccount` in the
+stack's own policy), then delete that policy: `aws iam delete-user-policy --user-name <API user> --policy-name
+read-limits-before-stack`.
+
 #### Sending from `<name>@<domain>`
 
 Projects send from `support@<name>.<domain>` until `PROJECT_EMAIL_ON_HOST=true` is set (on the web app and the

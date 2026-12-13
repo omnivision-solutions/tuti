@@ -51,6 +51,17 @@ test("the AI variables the file replaced stop start-up too, the levels file's in
   expect(() => checkConfig()).toThrow("AI_MODEL_CODE_CHANGES → ai.features.codeChanges, AI_LEVELS_CONFIG → ai.levels");
 });
 
+test("the changelog email keys the providers' sections replace still start, with a warning naming what replaces them", () => {
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: 0 } }));
+  checkConfig();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("sets email.changelogPerDay, replaced by the sending provider's section (email.ses, email.smtp)"));
+  warn.mockClear();
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perDay: 500 } } }));
+  checkConfig();
+  expect(warn).not.toHaveBeenCalled();
+});
+
 test("tuti.config.schema.json is the schema's (pnpm test -u rewrites it), and the example is valid", async () => {
   await expect(`${JSON.stringify(z.toJSONSchema(configSchema, { io: "input" }), null, 2)}\n`).toMatchFileSnapshot("../../tuti.config.schema.json");
   const example = readFileSync(new URL("../../tuti.config.example.json", import.meta.url), "utf8");
