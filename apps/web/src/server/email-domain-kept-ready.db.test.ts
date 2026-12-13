@@ -216,3 +216,29 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   expect(ses.identities.has(domain)).toBe(false);
   expect(atPostShiba(domain)).toBeUndefined();
 });
+
+test("a copy another project left at the provider kept ready, held for a project that no longer has the domain, is forgotten and the domain given", async () => {
+  const { project, team, domain } = await setup();
+  await verifyAtSes(domain, team);
+  postShiba.tenants.set("GoneTn", { id: "GoneTn", slug: "project-gone1", name: "Project gone1", suppressHardBounces: true, suspended: false });
+  postShiba.domains.set("GoneDm", { id: "GoneDm", name: domain, tenantId: "GoneTn", verified: true });
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(domain)).toMatchObject({ tenantId: tenantOf(project.id)!.id, key: { selector: "tuti" } });
+});
+
+test("PostShiba kept ready: the server's host is checked again daily, logged while PostShiba no longer verifies it", async () => {
+  await handlers.checkEmailDomains({}, log);
+  const host = atPostShiba(DOMAIN)!;
+  expect(host.verified).toBe(true);
+  // A DNS blip at PostShiba's own check: it stops verifying the host and doesn't check again on its own.
+  host.verified = false;
+  postShiba.findable.delete(DOMAIN);
+  const jobLog = { info: () => {}, warn: vi.fn() };
+  await handlers.checkEmailDomains({}, jobLog);
+  expect(jobLog.warn).toHaveBeenCalledWith(expect.stringContaining("Keeping postshiba ready with the server's own mail host failed"));
+  // A day on: past the few minutes its checks are paced by, it's asked again and passes.
+  postShiba.findable.add(DOMAIN);
+  await prisma.emailTenant.updateMany({ where: { name: { endsWith: "#check" } }, data: { createdAt: new Date(Date.now() - 86_400_000) } });
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(DOMAIN)!.verified).toBe(true);
+});

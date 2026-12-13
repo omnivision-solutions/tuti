@@ -10,7 +10,7 @@ import { ses } from "@tuti/shared/ses";
 
 import { emailProvider, providerNamed } from "./email-provider";
 import type { JobLogger, JobResult } from "./index";
-import { postShibaTenant, SHARED_TENANT } from "./postshiba-tenant";
+import { hostLapsed, postShibaTenant, SHARED_TENANT } from "./postshiba-tenant";
 import { type EmailKind, ownSender, ownSenderSelect } from "./project-sender";
 
 /** A domain on the server's records whose own record is right, while the server's `*.dkim` record doesn't lead to its key: nothing for its team to fix. */
@@ -758,8 +758,28 @@ async function keepReady(
       const may = async () => !(provider in PROVIDER_CALLS_PER_HOUR) || (await spend(provider, now, false));
       let identity = await api.get(domain.domain);
       if (identity && identity.projectId !== projectId) {
-        log.warn("An email provider kept ready has a team's domain for another project: left as it is", { projectId, domain: domain.domain, provider });
-        continue;
+        // Another project's copy, left behind where that project no longer has the domain (a forget that failed, or a
+        // release that forgot it at the sender alone): forgotten, since nothing sends from a provider kept ready.
+        const owner = identity.projectId;
+        const held = (db: Prisma.TransactionClient) =>
+          Promise.all([db.emailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } }), db.projectEmailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } })]).then(
+            (rows) => rows.some(Boolean),
+          );
+        const forgot =
+          !!owner &&
+          !(await held(prisma)) &&
+          (await withEmailDomainLocks([owner, domain.domain], async (tx) => {
+            if (await held(tx)) {
+              return false;
+            }
+            await api.forget(owner, domain.domain);
+            return true;
+          }));
+        if (!forgot) {
+          log.warn("An email provider kept ready has a team's domain for another project: left as it is", { projectId, domain: domain.domain, provider });
+          continue;
+        }
+        identity = null;
       }
       const where = { domain_provider: { domain: domain.domain, provider } };
       const row = await keysOf(domain.first).findUnique({ where });
@@ -809,6 +829,10 @@ async function keepHostReady(jobLog: JobLogger) {
   for (const provider of projectEmailProviders().filter((name) => name !== sender)) {
     try {
       if (provider === "postshiba") {
+        // Checked again each day: PostShiba doesn't on its own, and what's written down holds only while it sends.
+        if (!(await postShiba()!.domain(host!))?.sendingAllowed) {
+          await hostLapsed(host!);
+        }
         await postShibaTenant(postShiba()!, SHARED_TENANT, host);
       } else if (!(await ses()!.identity(host!))?.verified) {
         jobLog.warn(`Amazon SES, kept ready, hasn't verified ${host}, projects' default address: verify it (docs/support-email.md) before it sends`);
