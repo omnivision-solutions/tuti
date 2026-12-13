@@ -239,10 +239,13 @@ test("PostShiba: a tenant's login is one of the API's hourly calls, made once pe
   expect(fake.calls.filter((call) => call.endsWith("/clusters/OtherCl/smtp_credentials"))).toHaveLength(1);
 });
 
-test("PostShiba: a send it refuses fails, naming its error, and isn't sent again by the client", async () => {
+test.each([
+  { refusal: "a 429 saying no wait", retryAfter: undefined },
+  { refusal: "a 429 asking for a wait past its API's minute", retryAfter: 61 },
+])("PostShiba: a send it refuses ($refusal) fails, naming its error, and isn't sent again by the client", async ({ retryAfter }) => {
   const acme = await project();
   const { send } = await emailProvider().sending(acme.id, DOMAIN);
-  fake.respond = (method, path) => (path === "/emails" ? { status: 429, error: "throttled" } : undefined);
+  fake.respond = (method, path) => (path === "/emails" ? { status: 429, error: "throttled", retryAfter } : undefined);
   onTestFinished(() => {
     fake.respond = undefined;
   });
@@ -251,6 +254,21 @@ test("PostShiba: a send it refuses fails, naming its error, and isn't sent again
     "PostShiba didn't send the email under tuti-projects: 429 throttled",
   );
   expect(fake.calls.filter((call) => call === "POST /emails").length - sends).toBe(1);
+});
+
+test("PostShiba: a send refused with a short Retry-After waits it out and is sent again, delivered once", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  let refused = 0;
+  fake.respond = (method, path) => (path === "/emails" && refused++ === 0 ? { status: 429, error: "rate_limited", retryAfter: 1 } : undefined);
+  onTestFinished(() => {
+    fake.respond = undefined;
+  });
+  const [sends, delivered, started] = [fake.calls.filter((call) => call === "POST /emails").length, fake.sent.length, Date.now()];
+  expect(await send!(Buffer.from(""), ["e2e-kim@example.com"], { from: `${acme.slug}@${DOMAIN}`, subject: "Hi", text: "Hi", html: "<p>Hi</p>", headers: {} })).toBeTruthy();
+  expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+  expect(fake.calls.filter((call) => call === "POST /emails").length - sends).toBe(2);
+  expect(fake.sent.length - delivered).toBe(1);
 });
 
 test("PostShiba: the host stops being verified after it was written down, the send it refuses has the next email check it again", async () => {

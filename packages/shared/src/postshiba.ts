@@ -105,6 +105,12 @@ const SKEW_MS = 60_000;
 /** The most a PostShiba call may take. */
 const TIMEOUT_MS = 20_000;
 
+/**
+ * The longest a send refused with a 429 waits, in all, for PostShiba's `Retry-After` before it's sent again: its API's
+ * minute. A longer wait (the cluster's hour full) fails the send now, for its job's next try.
+ */
+const SEND_WAIT_MS = 60_000;
+
 type Answer = Record<string, unknown>;
 
 /** The PEM PostShiba takes for a key given as PKCS #1 base64 (`projectEmailDkimKey`'s). */
@@ -216,7 +222,18 @@ export function postShiba(): PostShiba | null {
     sendEmail: async (email) => {
       let result: Awaited<ReturnType<typeof call>>;
       try {
-        result = await call("POST", "/emails", email);
+        // A 429 sent nothing: sent again after the wait it asks for, while that's short (EP8, EP14). A wait of 0 counts as a
+        // second, so one that keeps asking for none still ends.
+        for (let waited = 0; ; ) {
+          result = await call("POST", "/emails", email);
+          const wait = !result.ok && result.status === 429 ? result.retryAfter : undefined;
+          if (wait === undefined || waited + Math.max(wait, 1000) > SEND_WAIT_MS) {
+            break;
+          }
+          log.warn("PostShiba asked an email's send to wait", { tenant: email.tenant, ms: wait });
+          await new Promise((resolve) => setTimeout(resolve, wait));
+          waited += Math.max(wait, 1000);
+        }
       } catch (error) {
         // No answer: it may have been queued, so it isn't sent again here.
         log.error("PostShiba didn't answer an email's send", { tenant: email.tenant, error: error instanceof Error ? error.message : String(error) });
