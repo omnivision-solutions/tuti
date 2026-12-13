@@ -11,9 +11,9 @@ import { POST as events } from "@/app/api/email/events/route";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
-import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry } from "./operations/changelog";
 import { getChangelogEditor } from "./operations/changelog-editor-page";
-import { addChangelogSubscribers } from "./operations/changelog-subscribers";
+import { addChangelogSubscribers, removeChangelogSubscribers } from "./operations/changelog-subscribers";
 
 /**
  * Changelog emails through PostShiba's bulk send (docs/plan.md EP8; @tuti/jobs changelog-bulk.ts), against its fake: each
@@ -30,6 +30,21 @@ vi.mock("../../../../packages/jobs/src/email-limits", async (importOriginal) => 
     chargeProjectEmail: async (...args: Parameters<typeof real.chargeProjectEmail>) => {
       await charging.hook?.();
       return real.chargeProjectEmail(...args);
+    },
+  };
+});
+
+// Something to happen as a call takes its room in the API's requests (`hook`), after its rows are in flight.
+const requesting = vi.hoisted(() => ({ hook: null as (() => Promise<void>) | null }));
+vi.mock("../../../../packages/jobs/src/send-limits", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../../../packages/jobs/src/send-limits")>();
+  return {
+    ...real,
+    takeRequestSlot: async (...args: Parameters<typeof real.takeRequestSlot>) => {
+      if (args[2]) {
+        await requesting.hook?.();
+      }
+      return real.takeRequestSlot(...args);
     },
   };
 });
@@ -68,6 +83,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   charging.hook = null;
+  requesting.hook = null;
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -105,6 +121,10 @@ async function due(count: number, { billing }: { billing?: string } = {}) {
   return {
     project,
     entryId,
+    /** The entry unpublished, as the team does it. */
+    unpublish: () => call(unpublishChangelogEntry, as, { number: entry.number }),
+    /** A subscriber removed, as the team does it. */
+    unsubscribe: (email: string) => call(removeChangelogSubscribers, as, { emails: [email] }),
     subscribers,
     emails,
     run: () => changelogEmailed({ entryId }, log),
@@ -366,14 +386,12 @@ test("a call never taken, looked up where PostShiba ignores the reference filter
   expect(await sent()).toBe(3);
 });
 
-test("a run that died after writing its reference, waiting for room in PostShiba's requests a minute before its call: past the claims' age, the next run lets them go without asking (though the team's newest 100 calls are all newer), and emails everyone once, charged once", async () => {
+test("a run that died after writing its reference, before its call took its room in PostShiba's requests a minute: past the claims' age, the next run lets them go without asking (though the team's newest 100 calls are all newer), and emails everyone once, charged once", async () => {
   const { got, run, age, months, sent, rows } = await due(3, { billing: billingFile() });
-  // The minute's requests all taken: the call waits for room, and the worker is killed meanwhile (a deploy).
-  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 300 }, () => ({ at: new Date(clock) })) });
-  const { wait } = CHANGELOG_RUN;
-  CHANGELOG_RUN.wait = () => Promise.reject(new Error("the worker was killed"));
+  // The worker is killed (a deploy) with the call's rows in flight, before its call.
+  requesting.hook = () => Promise.reject(new Error("the worker was killed"));
   await expect(run()).rejects.toThrow("the worker was killed");
-  CHANGELOG_RUN.wait = wait;
+  requesting.hook = null;
   expect((await rows()).filter((row) => row.reference && row.sentAt && !row.acceptedAt)).toHaveLength(3);
   expect(got()).toEqual([0, 0, 0]);
   otherCalls(100);
@@ -385,20 +403,20 @@ test("a run that died after writing its reference, waiting for room in PostShiba
   expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
 });
 
-test("a run waiting for room in PostShiba's requests a minute whose claims look abandoned meanwhile: the safety net lets its call's rows go, so once room comes the run makes no call, and the next run emails everyone once, charged once", async () => {
+test("a run waiting for room in PostShiba's requests a minute whose claims look abandoned meanwhile: its rows out of flight while it waits, once room comes it charges none of the claims it lost and makes no call, and the next run emails everyone once, charged once", async () => {
   const { got, run, age, months } = await due(3, { billing: billingFile() });
   // The minute's requests all taken: the call waits for room.
   await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 300 }, () => ({ at: new Date(clock) })) });
   const before = bulkCalls();
   const { wait } = CHANGELOG_RUN;
-  // Its renewals failing meanwhile, its claims age past a claim's age, and the safety net's lookup finds no call made.
+  // Its renewals failing meanwhile, its claims age past a claim's age, and the safety net runs.
   CHANGELOG_RUN.wait = async (ms: number) => {
     CHANGELOG_RUN.wait = wait;
     await age(11);
     await jobs.handlers.resubmitChangelogEmails({}, log);
     clock += ms;
   };
-  expect(await run()).toEqual({ emailed: 0, failed: 0, more: true });
+  expect(await run()).toEqual({ emailed: 0, left: 3 });
   expect(bulkCalls() - before).toBe(0);
 
   expect(await run()).toEqual({ emailed: 3 });
@@ -703,6 +721,40 @@ test("a split half refused with a short Retry-After: the whole call's rows wait 
   expect(await run()).toEqual({ emailed: 7 });
   expect(got()).toEqual([1, 1, 1, 1, 1, 1, 0, 1]);
   expect(await months()).toEqual([{ emails: 7, paid: 0 }]);
+});
+
+test.each([
+  { wait: "PostShiba's Retry-After", change: "the entry is unpublished" },
+  { wait: "PostShiba's Retry-After", change: "a subscriber is removed" },
+  { wait: "room in PostShiba's requests a minute", change: "the entry is unpublished" },
+  { wait: "room in PostShiba's requests a minute", change: "a subscriber is removed" },
+] as const)("a call waiting for $wait while $change: each row read again as it's charged after the wait, so nobody it's no longer for is emailed or charged", async ({ wait, change }) => {
+  const { emails, got, run, months, dueAt, rows, unpublish, unsubscribe } = await due(3, { billing: billingFile() });
+  if (wait === "PostShiba's Retry-After") {
+    let refused = 0;
+    onBulk(() => (refused++ === 0 ? { status: 429, error: "rate_limited", retryAfter: 5 } : undefined));
+  } else {
+    await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 300 }, () => ({ at: new Date(clock) })) });
+  }
+  const waited = CHANGELOG_RUN.wait;
+  CHANGELOG_RUN.wait = async (ms: number) => {
+    CHANGELOG_RUN.wait = waited;
+    await (change === "the entry is unpublished" ? unpublish() : unsubscribe(emails[1]!));
+    await waited(ms);
+  };
+  if (change === "the entry is unpublished") {
+    expect(await run()).toEqual({ emailed: 0, waiting: "the entry was unpublished" });
+    expect(got()).toEqual([0, 0, 0]);
+    expect(await months()).toEqual([{ emails: 0, paid: 0 }]);
+    expect(await rows()).toEqual([]);
+    // Still due, as one at a time leaves it: published again, they go.
+    expect(await dueAt()).not.toBeNull();
+  } else {
+    expect(await run()).toEqual({ emailed: 2 });
+    expect(got()).toEqual([1, 0, 1]);
+    expect(await months()).toEqual([{ emails: 2, paid: 0 }]);
+    expect(await dueAt()).toBeNull();
+  }
 });
 
 test("a call left in flight whose entry isn't due any more (a resume cleared it) is looked up by the safety net: not taken, its rows let go and their charges given back, and the entry left as the resume left it", async () => {

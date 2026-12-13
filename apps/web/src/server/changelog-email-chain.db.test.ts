@@ -417,16 +417,15 @@ test("email.changelogPerDay: 0, where the sender's section isn't set, clears the
   const { entryId, got } = await due(1);
   const { projectId } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId }, select: { projectId: true } });
   const at = new Date(clock - 60 * 60_000);
-  // 40,000 sent an hour ago, to subscribers of an entry of their own.
-  const { id: other } = await prisma.changelogEntry.create({ data: { projectId, number: 1000, title: "Old news" } });
+  // 40,000 sent an hour ago: 200 entries of their own, each to the same 200 subscribers (a row each in one statement,
+  // so 400 rows to make them from, not 40,000).
+  const old = await prisma.changelogEntry.createManyAndReturn({ data: Array.from({ length: 200 }, (_, n) => ({ projectId, number: 1000 + n, title: "Old news" })), select: { id: true } });
+  const readers = await prisma.changelogSubscriber.createManyAndReturn({ data: Array.from({ length: 200 }, (_, n) => ({ projectId, email: `e2e-old-${n}@example.com` })), select: { id: true } });
   await prisma.$executeRaw`
-    WITH s AS (
-      INSERT INTO "changelog_subscriber" ("id", "projectId", "email")
-      SELECT gen_random_uuid()::text, ${projectId}, 'e2e-old-' || n || '@example.com' FROM generate_series(1, 40000) n RETURNING "id"
-    )
-    INSERT INTO "changelog_email" ("entryId", "subscriberId", "claimedAt", "slotAt", "sentAt") SELECT ${other}, s."id", ${at}, ${at}, ${at} FROM s`;
+    INSERT INTO "changelog_email" ("entryId", "subscriberId", "claimedAt", "slotAt", "sentAt")
+    SELECT e, s, ${at}, ${at}, ${at} FROM unnest(${old.map((entry) => entry.id)}::text[]) e, unnest(${readers.map((reader) => reader.id)}::text[]) s`;
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
   expect(got()).toEqual([1]);
   // Out of the next tests' 24 hours.
-  await prisma.changelogEmail.deleteMany({ where: { entryId: other } });
+  await prisma.changelogEmail.deleteMany({ where: { entryId: { in: old.map((entry) => entry.id) } } });
 });

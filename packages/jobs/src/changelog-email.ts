@@ -235,6 +235,28 @@ export async function subscribersLeft(entryId: string): Promise<number> {
 }
 
 /**
+ * Whether one subscriber is still to get the entry, read in `tx` with their rows locked (claim's checks, and a bulk
+ * row's again as it's charged, just before its call: changelog-bulk.ts). "stop": the entry is unpublished or its emails
+ * let go, for nobody else.
+ */
+async function stillFor(tx: Prisma.TransactionClient, entry: { id: string; projectId: string; emailedAt: Date }, subscriberId: string): Promise<boolean | "stop"> {
+  // The project's row first, then the entry's, as publishing takes them (lockProject, then the entry), so the two
+  // can't each hold one the other waits for; the subscriber's last.
+  // Shared, so the entry's groups stay as read below till this commits: changelog.update changes them holding it.
+  // A private portal's readers (its access, its readers) are checked by audience below, under this lock.
+  await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${entry.projectId} FOR SHARE`;
+  const [current] = await tx.$queryRaw<{ publishedAt: Date | null; due: Date | null }[]>`
+    SELECT "publishedAt", "subscribersEmailDueAt" AS due FROM "changelog_entry" WHERE "id" = ${entry.id} FOR SHARE`;
+  // Its emails let go meanwhile (a resume drops a pause's): nobody else.
+  if (!current?.publishedAt || !current.due) {
+    return "stop";
+  }
+  await tx.$queryRaw`SELECT 1 FROM "changelog_subscriber" WHERE "id" = ${subscriberId} FOR UPDATE`;
+  const groups = await entryGroups(entry.id, tx);
+  return (await audience(entry.projectId, entry.emailedAt, { only: subscriberId, groups }, tx)).length > 0;
+}
+
+/**
  * Takes on emailing one subscriber, while they still want it and the entry is still for them: their consent, the
  * entry's being published, its groups (they're in one, or it's for everyone) and their reading the portal (a private
  * one's reader), all read again now, with their rows locked (so unsubscribing, unpublishing or making the portal
@@ -245,21 +267,9 @@ export async function subscribersLeft(entryId: string): Promise<number> {
  */
 async function claim(entry: { id: string; projectId: string; emailedAt: Date }, subscriberId: string): Promise<Date | null | "stop"> {
   return prisma.$transaction(async (tx) => {
-    // The project's row first, then the entry's, as publishing takes them (lockProject, then the entry), so the two
-    // can't each hold one the other waits for; the subscriber's last.
-    // Shared, so the entry's groups stay as read below till this commits: changelog.update changes them holding it.
-    // A private portal's readers (its access, its readers) are checked by audience below, under this lock.
-    await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${entry.projectId} FOR SHARE`;
-    const [current] = await tx.$queryRaw<{ publishedAt: Date | null; due: Date | null }[]>`
-      SELECT "publishedAt", "subscribersEmailDueAt" AS due FROM "changelog_entry" WHERE "id" = ${entry.id} FOR SHARE`;
-    // Its emails let go meanwhile (a resume drops a pause's): nobody else.
-    if (!current?.publishedAt || !current.due) {
-      return "stop";
-    }
-    await tx.$queryRaw`SELECT 1 FROM "changelog_subscriber" WHERE "id" = ${subscriberId} FOR UPDATE`;
-    const groups = await entryGroups(entry.id, tx);
-    if ((await audience(entry.projectId, entry.emailedAt, { only: subscriberId, groups }, tx)).length === 0) {
-      return null;
+    const still = await stillFor(tx, entry, subscriberId);
+    if (still !== true) {
+      return still || null;
     }
     const entryId = entry.id;
     const claimedAt = new Date();
@@ -601,6 +611,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       projectId,
       entryId,
       claim: (subscriberId) => claim({ id: entryId, projectId, emailedAt }, subscriberId),
+      still: (tx, subscriberId) => stillFor(tx, { id: entryId, projectId, emailedAt }, subscriberId),
       send: (email) => {
         called = true;
         return bulkSend(email);

@@ -15,7 +15,8 @@ import { changelogWindows, type LimitWindow, type LongCounts, takeBackUncalled, 
  *
  * - A row is claimed (changelog-email.ts), given its room in the sending limits (takeSendSlots, the call sized to the
  *   smallest room any window counting copies has left), then charged (chargeProjectEmail) in one short transaction per row that also
- *   puts it in flight: the call's `reference` and `sentAt` written on it, with the charge's month and credits. So the
+ *   reads the claim's checks again (consent, the entry published and due, its groups: an unsubscribe or an unpublish
+ *   during a wait counts) and puts it in flight: the call's `reference` and `sentAt` written on it, with the charge's month and credits. So the
  *   release before, which knows only `sentAt`, never takes a row in flight, and a row it can take never carries a charge.
  * - Each call, a split's halves and a call sent again after a Retry-After among them, first takes its room in the windows
  *   counting the API's requests (takeRequestSlot): one a call, whatever its copies. Its row there, with its reference, is
@@ -206,6 +207,8 @@ export function bulkRun(run: {
   projectId: string;
   entryId: string;
   claim: (subscriberId: string) => Promise<Date | null | "stop">;
+  /** The claim's checks read again in the charge's transaction: whether they're still to get it; "stop": nobody is. */
+  still: (tx: Prisma.TransactionClient, subscriberId: string) => Promise<boolean | "stop">;
   send: (email: BulkEmail) => Promise<BulkAnswer>;
   windows: () => LimitWindow[];
   counts: () => LongCounts;
@@ -274,14 +277,13 @@ export function bulkRun(run: {
    * (413) in halves too, dropping nobody. Halves already taken stay sent when a later one is refused.
    */
   const call = async (rows: BulkPerson[], reference: string, compose: (rows: BulkPerson[], reference: string) => BulkEmail): Promise<Called> => {
-    for (;;) {
-      const slot = await takeRequestSlot(run.windows(), run.clock(), reference);
-      if (slot === "ok") {
-        break;
-      }
+    const slot = await takeRequestSlot(run.windows(), run.clock(), reference);
+    if (slot !== "ok") {
       if (typeof slot === "object" && Date.now() + slot.wait <= run.until && !run.ending()) {
-        await run.wait(slot.wait);
-        continue;
+        // Waited for with the rows out of flight, their claims kept: charged again after it (send), which reads the
+        // subscriber's consent and the entry's state again, so an unsubscribe or an unpublish meanwhile counts.
+        await releaseCall(projectId, entryId, reference, true);
+        return { stop: "later", wait: slot.wait };
       }
       // No room within the run's time: its rows let go and their charges given back, for the next run. "gone": a lookup
       // let them go (this run's claims looked abandoned), and they're its.
@@ -404,11 +406,14 @@ export function bulkRun(run: {
       const reference = randomUUID();
       const rows: BulkPerson[] = [];
       for (const person of fit.filter((person) => taken.has(person.id))) {
-        if (out.held || broken) {
+        if (out.held || out.stopped || broken) {
           await letGo(person.id);
           continue;
         }
         try {
+          // Not still to get it: they unsubscribed, left its groups, or the entry was unpublished, since the claim
+          // (a wait for a window or a Retry-After among them).
+          const not: { still?: false | "stop" } = {};
           const charged = await serial(async () => {
             // Read here, after any renewal before it: a claim another run took meanwhile is gone from `held`, and
             // its row (that run's now) is never charged or sent by this one.
@@ -417,6 +422,11 @@ export function bulkRun(run: {
               return "lost" as const;
             }
             return chargeProjectEmail(projectId, new Date(), async (tx, claim) => {
+              const still = await run.still(tx, person.id);
+              if (still !== true) {
+                not.still = still;
+                return false;
+              }
               const { count } = await tx.changelogEmail.updateMany({
                 where: { entryId, subscriberId: person.id, claimedAt, sentAt: null },
                 data: { reference, sentAt: new Date(), chargeMonth: claim.month, chargePaid: claim.paid },
@@ -426,6 +436,9 @@ export function bulkRun(run: {
           });
           if (charged === "held") {
             out.held = true;
+            await letGo(person.id);
+          } else if (not.still !== undefined) {
+            out.stopped = not.still === "stop";
             await letGo(person.id);
           } else if (charged === "lost") {
             held.delete(person.id);
@@ -459,7 +472,7 @@ export function bulkRun(run: {
           break;
         }
       }
-      if (out.held) {
+      if (out.held || out.stopped) {
         break;
       }
     }
