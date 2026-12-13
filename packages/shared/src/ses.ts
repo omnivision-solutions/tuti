@@ -223,7 +223,8 @@ export function ses(): Ses | null {
       if (typeof quota?.MaxSendRate !== "number" || typeof quota.Max24HourSend !== "number") {
         throw new Error("SES's account has no sending quota in its answer");
       }
-      return { maxSendRate: quota.MaxSendRate, max24HourSend: quota.Max24HourSend };
+      // Sending switched off for the account (paused, say) though its quota stands: no room, not the quota.
+      return { maxSendRate: quota.MaxSendRate, max24HourSend: typeof answer === "object" && answer.SendingEnabled === false ? 0 : quota.Max24HourSend };
     },
   };
 }

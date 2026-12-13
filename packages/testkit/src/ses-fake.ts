@@ -49,6 +49,8 @@ export type SesFake = {
   failing: Set<string>;
   /** The account's sending limits, as `GetAccount` answers them (`/v2/email/account`); change them to have SES raise or lower them. */
   quota: { MaxSendRate: number; Max24HourSend: number };
+  /** Whether the account may send (`GetAccount`'s `SendingEnabled`): false as when SES pauses it, its quota kept. */
+  sendingEnabled: boolean;
   /**
    * Called with each SES call before it's answered: it may wait (to hold the answer back), and a status
    * it returns is the answer instead (500: a failure of that call alone); "cut-off" starts a 200 and
@@ -319,7 +321,7 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
         return answer(200);
       }
       if (req.method === "GET" && path === "/v2/email/account") {
-        return answer(200, { SendQuota: { ...fake.quota, SentLast24Hours: 0 }, SendingEnabled: true, ProductionAccessEnabled: true });
+        return answer(200, { SendQuota: { ...fake.quota, SentLast24Hours: 0 }, SendingEnabled: fake.sendingEnabled, ProductionAccessEnabled: true });
       }
       answer(404, { message: "Not found" }, "NotFoundException");
     });
@@ -350,6 +352,7 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
     sentAs: (messageId) => (messageId ? sent.find((email) => /^Message-ID:\s*(\S+)/im.exec(email.raw)?.[1] === messageId) : undefined),
     failing,
     quota: { MaxSendRate: 14, Max24HourSend: 50000 },
+    sendingEnabled: true,
     sns,
     get confirmations() {
       return confirmations;

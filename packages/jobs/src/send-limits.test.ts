@@ -12,6 +12,7 @@ afterAll(() => ses.close());
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  ses.sendingEnabled = true;
 });
 
 test("SES's limits are read from its API again every few minutes: before any reading the config section's, else the defaults, and a failed read keeps the last good one", async () => {
@@ -47,6 +48,11 @@ test("SES's limits are read from its API again every few minutes: before any rea
   expect(await changelogWindows(clock)).toEqual([{ max: 1, ms: 4000, rolling: true }, { max: 100, ...day }]);
   // An account whose sending is paused reports a day of 0: a window with no room, not one stretched without end.
   ses.quota = { MaxSendRate: 14, Max24HourSend: 0 };
+  clock += 5 * 60_000;
+  expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
+  // Sending switched off for the account, its quota kept: no room either.
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 50000 };
+  ses.sendingEnabled = false;
   clock += 5 * 60_000;
   expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
 });
