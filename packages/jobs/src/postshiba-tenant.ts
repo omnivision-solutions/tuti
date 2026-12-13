@@ -58,10 +58,20 @@ export async function postShibaTenant(api: PostShiba, slug: string, host?: strin
   return slug;
 }
 
-/** How often the host is checked again while it isn't verified, whatever number of emails wait on it. */
+/** How often the host is checked again while it isn't verified, whatever number of emails (and processes) wait on it. */
 const HOST_CHECK_EVERY_MS = 5 * 60_000;
-/** When this process last asked PostShiba to check the host (0: not yet). */
-let hostCheckedAt = 0;
+
+/**
+ * The host's next check claimed for this email (`at`), in the database so every process (the web app, the worker, a
+ * deploy's second containers) shares the pacing: a row whose time is the last claim, taken over once it's old enough.
+ * Its key is unique, so of emails claiming at once one gets it.
+ */
+const hostCheck = (host: string) => `${recordName(SHARED_TENANT, host)}#check`;
+async function claimHostCheck(host: string, at: Date) {
+  const name = hostCheck(host);
+  await prisma.emailTenant.deleteMany({ where: { provider: "postshiba", name, createdAt: { lte: new Date(at.getTime() - HOST_CHECK_EVERY_MS) } } });
+  return (await prisma.emailTenant.createMany({ data: [{ provider: "postshiba", name, createdAt: at }], skipDuplicates: true })).count > 0;
+}
 
 /**
  * The server's own mail host on the shared tenant, verified: added (signing with the server's key where it's set, else
@@ -83,11 +93,15 @@ async function hostReady(api: PostShiba, host: string, tenantId: string) {
     domain = (await api.addDomain(host, tenantId, key ? { selector: DKIM_SELECTOR, privateKey: key.privateKey } : undefined)) ?? (await api.domain(host))!;
   }
   if (!domain.sendingAllowed) {
-    const now = Date.now();
-    if (now - hostCheckedAt < HOST_CHECK_EVERY_MS || !(await spend("postshiba", new Date(now), false))) {
+    const at = new Date();
+    const claimed = await claimHostCheck(host, at);
+    if (!claimed || !(await spend("postshiba", at, false))) {
+      // Not asked after all (the hourly calls spent): the claim let go, so an email once calls are left asks.
+      if (claimed) {
+        await prisma.emailTenant.deleteMany({ where: { provider: "postshiba", name: hostCheck(host), createdAt: at } });
+      }
       throw new Error(`PostShiba hasn't verified ${host} yet, so projects' email from the default address can't go out`);
     }
-    hostCheckedAt = now;
     domain = await api.verify(domain.id);
   }
   if (!domain.sendingAllowed) {

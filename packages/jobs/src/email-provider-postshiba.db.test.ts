@@ -25,6 +25,7 @@ beforeEach(async () => {
     map.clear();
   }
   fake.logins.length = 0;
+  fake.calls.length = 0;
   fake.clusters.splice(1);
   fake.findable.clear();
   fake.findable.add(DOMAIN);
@@ -115,6 +116,25 @@ test("PostShiba: a shared tenant and host made by hand are taken as they are, wi
   expect(fake.sent.at(-1)!.tenant).toBe("tuti-projects");
 });
 
+test("PostShiba: the host's check is paced across processes: emails at once, and another process within the few minutes, ask PostShiba once", async () => {
+  const acme = await project();
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const checks = () => fake.calls.filter((call) => call.endsWith("/verify")).length;
+  fake.findable.clear();
+  const results = await Promise.allSettled([1, 2, 3].map(() => emailProvider().sending(acme.id, DOMAIN)));
+  expect(results.map((r) => r.status)).toEqual(["rejected", "rejected", "rejected"]);
+  expect(checks()).toBe(1);
+  // Another process (the worker beside the web app), a minute on: it doesn't ask again.
+  vi.setSystemTime(Date.now() + 60_000);
+  vi.resetModules();
+  const other = (await import("./email-provider")).emailProvider;
+  await expect(other().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba hasn't verified ${DOMAIN} yet`);
+  expect(checks()).toBe(1);
+});
+
 test("PostShiba: until it verifies the host, the default address's email fails and nothing is written down; it's checked every few minutes, from the hourly calls, and once it passes the next email goes", async () => {
   const acme = await project();
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
@@ -125,7 +145,7 @@ test("PostShiba: until it verifies the host, the default address's email fails a
   const checks = () => fake.calls.filter((call) => call.endsWith("/verify")).length;
   fake.findable.clear();
   await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba hasn't verified ${DOMAIN} yet`);
-  expect(await prisma.emailTenant.count()).toBe(0);
+  expect(await prisma.emailTenant.count({ where: { NOT: { name: { endsWith: "#check" } } } })).toBe(0);
   expect(fake.logins).toEqual([]);
   expect(checks()).toBe(1);
 
