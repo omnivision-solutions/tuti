@@ -2695,6 +2695,13 @@ test("an article ends with “Did this answer your question?”, the Ask a quest
   await checkpoint(visitor, "portal-article-end-phone-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
   await checkpoint(visitor, "portal-article-end-phone");
+  // Typing in the bar, held at the window's bottom, leaves the page where it is.
+  await visitor.setViewportSize({ width: 390, height: 400 });
+  await bar.getByRole("textbox").focus();
+  await visitor.evaluate(() => window.scrollTo(0, 0));
+  expect((await bar.boundingBox())!.y).toBeGreaterThan(300);
+  await visitor.keyboard.type("Where do I add the script?");
+  expect(await visitor.evaluate(() => window.scrollY)).toBe(0);
 
   // A launcher at the bottom left (a new reader: the loader's settings are cached a minute): on a phone the bar starts clear of it.
   await api("/widget", { position: "bottom-left" }, "PATCH");
