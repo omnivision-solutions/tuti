@@ -149,7 +149,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       // Held and missed: nothing is sent from it, except a flattened one that was sending when first missed that way,
       // while its TXT holds the server's key (its DKIM still passes). Its admins are told, since nothing else tells them.
       const flattened = found!.dkim === "flattened" && (domain.missedAt ? !!domain.missedMailedAt : !!domain.verifiedAt);
-      const sending = flattened && found!.keyMatches && identity.verified;
+      const sending = flattened && !!found!.keyMatches && identity.verified;
       const first = flattened && !domain.missedAt;
       const { count } = await keep(
         {
@@ -341,6 +341,8 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
     return { skipped: "This server's email provider has no teams' domains" };
   }
   const domains = await prisma.emailDomain.findMany({ select: { projectId: true } });
+  // Without the key (or the host) there's no lookup: a miss written down earlier isn't confirmed, so nothing is let go for it.
+  const looksUp = !!projectEmailDkimKey() && !!process.env.SUPPORT_EMAIL_DOMAIN?.trim();
   let failed = 0;
   let dropped = 0;
   for (const { projectId } of domains) {
@@ -351,7 +353,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
       // A domain with a token: still missed 7 days after its first miss. One on a provider's records: never verified
       // (one that was and stopped says why, and stays for the team to fix).
       const goes = (setup: EmailDomain) =>
-        setup.token ? missedTooLong(setup, now) : neverVerified(setup) && now.getTime() - setup.createdAt.getTime() > UNVERIFIED_FOR_MS;
+        setup.token ? looksUp && missedTooLong(setup, now) : neverVerified(setup) && now.getTime() - setup.createdAt.getTime() > UNVERIFIED_FOR_MS;
       if (checked && goes(checked)) {
         // Only the domain as this run found it: not one fixed, or missed anew, meanwhile.
         await dropEmailDomain(projectId, (setup) => goes(setup) && setup.missedAt?.getTime() === checked.missedAt?.getTime());

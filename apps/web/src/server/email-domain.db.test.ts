@@ -827,3 +827,17 @@ test("a flattened sending domain whose record then goes is a miss like any other
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
   expect(flattenedEmails(owner.email, domain)).toHaveLength(1);
 });
+
+test("a missed domain on a server whose key was since unset isn't let go: no lookup confirms the miss", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 8);
+
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
