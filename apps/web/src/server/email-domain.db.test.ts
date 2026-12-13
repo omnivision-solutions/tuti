@@ -927,7 +927,8 @@ test("such a domain whose flattened TXT holds a key the server doesn't sign with
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedMailedAt: expect.any(Date), error: expect.stringContaining("It stopped sending: your DNS provider answers") });
   // Its admins are told it doesn't send.
   const email = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
-  expect(email.text).toContain("Your emails come from your support address until it's fixed.");
+  // The changelog goes only from a team's own domain: it waits, never from the support address.
+  expect(email.text).toContain("Replies, feedback updates, and sign-in emails come from your support address until it's fixed. Changelog emails wait until it's fixed.");
   expect(email.text).not.toContain("still come from");
   flatten(domain);
   await handlers.checkEmailDomains({}, log);
@@ -1906,6 +1907,22 @@ test("one of its other domains answered flattened while the changelog goes from 
   const missed = await rowOf(b);
   const tomorrow = day(removingRun(Math.max(missed.missedAt!.getTime() + 7 * DAY, missed.missedWarnedAt!.getTime() + DAY)));
   expect(flattenedEmails(owner.email, b).at(-1)).toBe(`${b} stops sending on ${tomorrow}`);
+});
+
+test("another domain's flattened TXT holding a key the server doesn't sign with: the changelog it sent moves to the first domain, and its admins' email says it doesn't come from there until it's fixed", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  flatten(b, `v=DKIM1; k=rsa; p=${other}`);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).toContain(`Changelog emails don't come from ${b} until it's fixed.`);
+  expect(sent.text).not.toContain("support address");
 });
 
 test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {

@@ -670,8 +670,8 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     where: { id: projectId },
     select: { name: true, slug: true, team: { where: { role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } }, select: { user: { select: { email: true } } } }, ...ownSenderSelect() },
   });
-  // What goes from it while it sends (its senders' kinds, as ownSender picks them), and whether all of that goes from the
-  // support address while it doesn't, rather than from another of the team's domains.
+  // What goes from it while it sends (its senders' kinds, as ownSender picks them), and which of that another of the
+  // team's domains carries while it doesn't.
   const withIt =
     (sends: boolean) =>
     <Domain extends { domain: string; verifiedAt: Date | null; keys: unknown[] }>(own: Domain) =>
@@ -698,7 +698,7 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     last: !first,
     sending: sending && kinds.length > 0,
     kinds,
-    toSupport: kinds.every((kind) => !senderOf(false, kind)),
+    moved: kinds.filter((kind) => !!senderOf(false, kind)),
     url: `${new URL(process.env.APP_URL).origin}/app/${project.slug}/settings/email`,
   });
   const sent = await Promise.allSettled(project.team.map(({ user }) => sendEmail({ to: user.email, ...email })));

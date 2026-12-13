@@ -24,8 +24,9 @@ type FlattenedProps = {
   sending: boolean;
   /** The kinds of mail that go from it while it sends (EP9's senders); none: the email doesn't say what comes from it. */
   kinds: FlattenedKind[];
-  /** Whether every one of `kinds` goes from the support address while it doesn't send, rather than from another of the team's domains. */
-  toSupport: boolean;
+  /** Of `kinds`, those another of the team's domains carries while it doesn't send; the rest go from the support address,
+   * but the changelog, which goes only from a team's own domain, waits. */
+  moved: FlattenedKind[];
   /** The project's Settings → Inbox › Email. */
   url: string;
 };
@@ -35,8 +36,15 @@ type FlattenedProps = {
  * (packages/jobs/src/email-domains.ts). It may still send, and nothing else tells them, so they're told when it's first
  * found and again a day or less before the domain is let go.
  */
-export function EmailDomainFlattenedEmail({ projectName, domain, record, date, fixBy, last, sending, kinds, toSupport, url }: FlattenedProps) {
+export function EmailDomainFlattenedEmail({ projectName, domain, record, date, fixBy, last, sending, kinds, moved, url }: FlattenedProps) {
   const what = kindsOf(kinds);
+  // While it doesn't send: what another domain carries, what goes from the support address, and the changelog, waiting.
+  const support = kinds.filter((kind) => !moved.includes(kind) && kind !== "CHANGELOG");
+  const meanwhile = [
+    moved.length > 0 && `${capital(kindsOf(moved))} don't come from ${domain} until it's fixed.`,
+    support.length > 0 && `${capital(kindsOf(support))} come from your support address until it's fixed.`,
+    kinds.includes("CHANGELOG") && !moved.includes("CHANGELOG") && "Changelog emails wait until it's fixed.",
+  ].filter(Boolean);
   return (
     <Layout
       label="Inbox"
@@ -51,9 +59,7 @@ export function EmailDomainFlattenedEmail({ projectName, domain, record, date, f
           ? null
           : sending
             ? `${capital(what)} still come from ${domain} for now.`
-            : toSupport
-              ? `${capital(what)} come from your support address until it's fixed.`
-              : `${capital(what)} don't come from ${domain} until it's fixed.`}
+            : meanwhile.join(" ")}
       </Text>
       <Note kind="warn">
         Turn off CNAME flattening for that record before <strong>{fixBy}</strong>. Otherwise {domain} is removed from {projectName}
