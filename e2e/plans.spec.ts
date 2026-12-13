@@ -323,10 +323,10 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await expect(options.getByRole("radio", { name: /Tuti address/ })).toHaveAttribute("aria-checked", "true");
   await checkpoint(owner, "customize-address-free-plan");
 
-  // Its own address for emails needs a plan too: "Set up" looks like any other, says what it needs and opens the upgrade prompt, not its steps.
+  // Its own domains for emails need a plan too: "Add domain" looks like any other, says what it needs and opens the upgrade prompt, not its form.
   await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
-  const setUp = owner.getByRole("button", { name: "Set up", exact: true });
+  const setUp = owner.getByRole("button", { name: "Add domain" });
   await expect(setUp).toHaveAccessibleDescription(/^Emailing from your own domain needs the \w+ plan\.$/);
   await setUp.click();
   const ownAddress = owner.getByRole("dialog", { name: /^Emailing from your own domain needs the \w+ plan\.$/ });
