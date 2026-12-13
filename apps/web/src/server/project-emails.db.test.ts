@@ -7,20 +7,20 @@ import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
 import { mailSubdomain, supportAddress } from "./inbound";
-import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { createChangelogEntry, publishChangelogEntry, sendChangelogTest } from "./operations/changelog";
 import { replyToConversation } from "./operations/conversations";
-import { createPost } from "./operations/create";
+import { createComment, createPost } from "./operations/create";
 import { createInvitation } from "./operations/invitations";
 import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
 import { removeEmailDomain, setEmailSender } from "./operations/support";
-import { emailPasswordReset } from "@/test/password-resets";
+import { emailPasswordReset, setNewPassword } from "@/test/password-resets";
 import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
@@ -224,12 +224,22 @@ async function verifiedDomain(projectId: string, domain: string, first: boolean)
   ses.identities.set(domain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
 }
 
-/** sendAll's emails, a changelog entry's to a subscriber and a reply in a conversation: one of every kind of the project's mail. */
+/**
+ * sendAll's emails and the rest of the project's mail: a changelog entry to a subscriber, its test email, a subscription's
+ * confirmation, a reply in a conversation, the team's reply to voters, a comment to a post's author, and the notice after a
+ * password reset. One of every send of every kind.
+ */
 async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof createProject>>, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
+  const latest = (to: string, subject?: RegExp) => mailbox.emails.findLast((e) => e.to.includes(to) && (!subject || subject.test(e.subject)));
   const subscriber = newAddress();
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: subscriber, confirmedAt: new Date() } });
-  const { number } = await call(createChangelogEntry, team, { title: `Dark mode ${randomUUID()}`, body: "Switch themes." });
+  const title = `Dark mode ${randomUUID()}`;
+  const { number } = await call(createChangelogEntry, team, { title, body: "Switch themes." });
   await call(publishChangelogEntry, team, { number, emailSubscribers: true });
+  await call(sendChangelogTest, team, { number });
+  const confirming = newAddress();
+  actAs(null);
+  await subscribeToChangelog(project.slug, confirming);
 
   const kim = newAddress();
   const address = supportAddress(await mailSubdomain(project.id), DOMAIN);
@@ -240,7 +250,34 @@ async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "conversationId" = ${conversation.id}`;
   await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
 
-  return { ...(await sendAll(owner, project, team)), changelog: mailbox.emails.findLast((e) => e.to.includes(subscriber)), reply: mailbox.emails.findLast((e) => e.to.includes(kim)) };
+  // The post's author (a voter on it) hears the team's reply to voters, and a reader's comment once its batch's wait is over.
+  const author = await signUp("Ada Author");
+  const post = await call(createPost, { actor: { kind: "user", userId: author.id }, projectId: project.id }, { board: "feature-requests", title: "Exports" });
+  await call(createComment, team, { number: post.number, body: "Next week.", emailVoters: true });
+  const reader = await signUp("Sam Reader");
+  await call(createComment, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { number: post.number, body: "Same here." });
+  await prisma.comment.updateMany({ where: { projectId: project.id, authorEmailDueAt: { not: null } }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
+  await handlers.commentEmailsDue({}, { info: () => {}, warn: () => {} });
+
+  const sent = await sendAll(owner, project, team);
+  // The reset's link used: the notice that the password changed.
+  const link = new URL(sent.reset!.text.split(/\s+/).find((word) => word.includes("/reset-password?"))!);
+  request.host = link.host;
+  actAs(null);
+  expect(await setNewPassword(form({ token: link.searchParams.get("token")!, password: "a brand new password", confirm: "a brand new password" }))).toEqual({ location: expect.stringContaining("reset=done") });
+  request.host = "";
+  const changed = latest(sent.reset!.to[0]!, /^Your password was changed/);
+
+  return {
+    ...sent,
+    changed,
+    changelog: latest(subscriber),
+    changelogTest: latest(owner.email, new RegExp(title)),
+    confirmation: latest(confirming),
+    reply: latest(kim),
+    voters: latest(author.email, /^Re: Exports/),
+    comment: latest(author.email, /^New comment/),
+  };
 }
 
 const froms = (sent: Record<string, { from: string } | undefined>) => Object.fromEntries(Object.entries(sent).map(([kind, email]) => [kind, email?.from]));
@@ -270,8 +307,13 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
     signIn: `"Acme Accounts" <login@${first}>`,
     reset: `"Acme Accounts" <login@${first}>`,
     reader: `"Acme Accounts" <login@${first}>`,
+    changed: `"Acme Accounts" <login@${first}>`,
     shipped: `"${project.name}" <ideas@${second}>`,
+    voters: `"${project.name}" <ideas@${second}>`,
+    comment: `"${project.name}" <ideas@${second}>`,
     changelog: `"Acme News" <news@${second}>`,
+    changelogTest: `"Acme News" <news@${second}>`,
+    confirmation: `"Acme News" <news@${second}>`,
     // Conversations have no sender of their own: the default, under the teammate's name as before.
     reply: `"Olive Owner at ${project.name}" <hello@${first}>`,
   });
