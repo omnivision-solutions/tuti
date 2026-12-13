@@ -221,15 +221,16 @@ configuration set's region:
    aws iam put-user-policy --user-name <own mail user> --policy-name send --policy-document '{
      "Version": "2012-10-17",
      "Statement": [{ "Effect": "Allow", "Action": "ses:SendRawEmail", "Resource": [
-       "arn:aws:ses:<region>:<account>:identity/<EMAIL_FROM's address>",
-       "arn:aws:ses:<region>:<account>:identity/<EMAIL_FROM's domain>",
+       "arn:aws:ses:<region>:<account>:identity/<the identity SES verified for EMAIL_FROM>",
        "arn:aws:ses:<region>:<account>:configuration-set/*" ] }]
    }'
    aws iam create-access-key --user-name <own mail user>
    ```
 
-   That's `EMAIL_FROM` alone, whichever SES verified (its address or its domain), through any configuration set its
-   mail goes through: narrower than the stack's SMTP user, which could send as any identity in the region.
+   The identity is the one SES sends `EMAIL_FROM` under: its address, its domain, or a parent domain of it (an address
+   at `mail.example.com` sends under a verified `example.com`); `aws sesv2 list-email-identities` lists them. Name it
+   (or each, where more than one is verified): the user sends as `EMAIL_FROM` alone, through any configuration set its
+   mail goes through, narrower than the stack's SMTP user, which could send as any identity in the region.
 
    Turn its secret key into an SMTP password ([SES's steps for it](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html#smtp-credentials-convert)),
    set `SMTP_USERNAME` (the key's id) and `SMTP_PASSWORD` on the web app and the worker, and check that a sign-in
