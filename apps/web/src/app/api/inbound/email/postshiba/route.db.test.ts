@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
 import { startPostShibaFake } from "@tuti/testkit/postshiba";
 import { FAKE_POSTSHIBA_INBOUND_SECRET } from "@tuti/testkit/postshiba";
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
@@ -68,6 +68,13 @@ test("its webhook is taken as the signed POST is: the raw message fetched by its
   const unread = postShiba.inbound({ to, raw: first });
   postShiba.received.set([...postShiba.received.keys()].at(-1)!, null);
   expect(await post(unread)).toMatchObject({ status: 500, body: { error: "POSTSHIBA_API_KEY isn't a team admin's" } });
+  // Refused outright (a 403): the key too.
+  const refused = postShiba.inbound({ to, raw: first });
+  postShiba.respond = (method, path) => (method === "GET" && path.includes("/inbound_messages/") ? { status: 403, error: "forbidden" } : undefined);
+  onTestFinished(() => {
+    postShiba.respond = undefined;
+  });
+  expect(await post(refused)).toMatchObject({ status: 500, body: { error: "POSTSHIBA_API_KEY isn't a team admin's" } });
 });
 
 test("only PostShiba's own requests, and only while it's the receiver; the signed POST stays open beside it", async () => {
