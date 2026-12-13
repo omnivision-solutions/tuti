@@ -220,7 +220,7 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   expect(atPostShiba(domain)).toBeUndefined();
 });
 
-test("a copy another project on this server left at the provider kept ready, once it no longer has the domain, is forgotten and the domain given; one for a project this server doesn't have is left as it is", async () => {
+test("a copy another project on this server left at the provider kept ready, once it no longer has the domain, or deleted from it, is forgotten and the domain given; one for a project this server doesn't have is left as it is", async () => {
   const { project, team, domain } = await setup();
   await verifyAtSes(domain, team);
   // A project this server doesn't have: another server's on the same account, maybe sending from it.
@@ -229,13 +229,17 @@ test("a copy another project on this server left at the provider kept ready, onc
   await handlers.checkEmailDomains({}, log);
   expect(atPostShiba(domain)).toMatchObject({ tenantId: "ElseTn" });
 
-  // One of this server's projects, without the domain.
+  // One of this server's projects, without the domain, and one deleted from it (a deletion's forget that failed).
   const other = await createProject(await signUp("Gus Gone"));
-  postShiba.domains.delete("ElseDm");
-  postShiba.tenants.set("GoneTn", { id: "GoneTn", slug: `project-${other.id}`, name: "Gone", suppressHardBounces: true, suspended: false });
-  postShiba.domains.set("GoneDm", { id: "GoneDm", name: domain, tenantId: "GoneTn", verified: true });
-  await handlers.checkEmailDomains({}, log);
-  expect(atPostShiba(domain)).toMatchObject({ tenantId: tenantOf(project.id)!.id, key: { selector: "tuti" } });
+  await prisma.deletedProject.create({ data: { id: "deleted1", keys: [] } });
+  for (const owner of [other.id, "deleted1"]) {
+    postShiba.domains.clear();
+    postShiba.tenants.set("GoneTn", { id: "GoneTn", slug: `project-${owner}`, name: "Gone", suppressHardBounces: true, suspended: false });
+    postShiba.domains.set("GoneDm", { id: "GoneDm", name: domain, tenantId: "GoneTn", verified: true });
+    await prisma.emailProviderHour.deleteMany();
+    await handlers.checkEmailDomains({}, log);
+    expect(atPostShiba(domain)).toMatchObject({ tenantId: tenantOf(project.id)!.id, key: { selector: "tuti" } });
+  }
 });
 
 test("PostShiba kept ready: the server's host is checked again daily, logged while PostShiba no longer verifies it", async () => {

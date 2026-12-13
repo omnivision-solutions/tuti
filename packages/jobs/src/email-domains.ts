@@ -758,13 +758,16 @@ async function keepReady(
       const may = async () => !(provider in PROVIDER_CALLS_PER_HOUR) || (await spend(provider, now, false));
       let identity = await api.get(domain.domain);
       if (identity && identity.projectId !== projectId) {
-        // Another project's copy, left behind where that project, one on this server, no longer has the domain (a forget
+        // Another project's copy, left behind where that project, one on this server (or deleted from it), no longer has the domain (a forget
         // that failed, or a release that forgot it at the sender alone): forgotten, since nothing sends from a provider kept
         // ready. A project this server doesn't have may be another server's on the same account, sending: left as it is.
         const owner = identity.projectId;
         const held = (db: Prisma.TransactionClient) =>
           Promise.all([
-            db.project.findUnique({ where: { id: owner! }, select: { id: true } }).then((project) => !project),
+            // Deleted here (its tombstone): its copy is one a deletion's forget failed to remove.
+            Promise.all([db.project.findUnique({ where: { id: owner! }, select: { id: true } }), db.deletedProject.findUnique({ where: { id: owner! }, select: { id: true } })]).then(
+              (known) => !known.some(Boolean),
+            ),
             db.emailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } }),
             db.projectEmailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } }),
           ]).then((rows) => rows.some(Boolean));
