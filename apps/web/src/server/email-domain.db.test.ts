@@ -2,7 +2,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { checkEmailDomain, handlers } from "@tuti/jobs";
 import { log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -624,15 +624,35 @@ test("a daily check whose answer comes after the team's own check recovered the 
   await publish(domain, "0123456789abcdef0123");
   await handlers.checkEmailDomains({}, log);
   await rewind(project.id, 7);
-  // The daily check's lookup is held while the team fixes the record and checks it, then the record moves again.
+  // The daily check of this domain is held at its lookup while the team fixes the record and checks it, then the record
+  // moves again. (This domain's own check: the daily run walks every domain, and the hold is the next lookup's.)
   dns.during(async () => {
     await publish(domain);
     await call(checkEmailDomainOperation, team, {});
     await publish(domain, "0123456789abcdef0123");
   });
+  await checkEmailDomain(project.id);
   await handlers.checkEmailDomains({}, log);
   // Kept: the team's check cleared the old miss, and a new one starts its own 7 days.
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+test("a check that ran meanwhile blocks an older check's write, even when it kept the same miss day", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  const missed = await row(project.id);
+  // The daily check's lookup is held while the team's check misses again (the same miss day), then the record is fixed.
+  dns.during(async () => {
+    await call(checkEmailDomainOperation, team, {});
+    await publish(domain);
+  });
+  await checkEmailDomain(project.id);
+  // The daily check read the row before the team's check wrote it: its answer isn't written over that one.
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: missed.missedAt });
 });
 
 test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {

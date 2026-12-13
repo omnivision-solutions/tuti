@@ -88,7 +88,10 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
   // Kept only for the domain asked about: one removed and replaced meanwhile isn't this answer's.
   const keep = (data: Prisma.EmailDomainUpdateManyMutationInput, where: Prisma.EmailDomainWhereInput = {}) =>
     // Only over the state read: a check that ran meanwhile (the team's, during the daily one) isn't undone by this older answer.
-    prisma.emailDomain.updateMany({ where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, ...where }, data: { checkedAt: now, ...data } });
+    prisma.emailDomain.updateMany({
+      where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt, ...where },
+      data: { checkedAt: now, ...data },
+    });
   const current = () => prisma.emailDomain.findUnique({ where: { projectId } });
   let identity = await api.get(domain.domain);
 
@@ -112,7 +115,7 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
         log.warn("Looking up a team's email domain's records got no clear answer", { projectId, domain: domain.domain, error });
         if (domain.verifiedAt && identity?.projectId === projectId && !identity.verified) {
           await prisma.emailDomain.updateMany({
-            where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt },
+            where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt },
             data: { verifiedAt: null, error: RECORD_LOST_ERROR },
           });
           return current();
