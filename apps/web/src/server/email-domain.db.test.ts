@@ -600,6 +600,22 @@ function flatten(domain: string, record = ses.dkimRecord) {
 const flattenedEmails = (to: string, domain: string) =>
   mailbox.emails.filter((e) => e.to.includes(to) && e.subject.includes(domain)).map((e) => e.subject);
 
+test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
+
+  // No lookup can be made now, and SES still verifies the shared key: the miss stands.
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  await handlers.checkEmailDomains({}, log);
+  await call(checkEmailDomainOperation, team, {});
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
+});
+
 test("a verified domain whose record moves to another token: no longer sent from, let go 7 days after its first miss, then added by another project", async () => {
   const { project, subdomain, team, reply } = await setup();
   const other = await setup();

@@ -172,6 +172,12 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
     if (identity.returnPath !== returnPath) {
       await api.setReturnPath(domain.domain, returnPath).catch((error: unknown) => log.warn("Setting a team's domain's return path failed", { projectId, domain: domain.domain, error }));
     }
+    // No lookup (the server's key or host unset): one stopped for a miss stays stopped as it is, since the provider's check
+    // alone can't show the record is the team's (every domain's leads to the same key).
+    if (!found && domain.missedAt) {
+      await keep({});
+      return current();
+    }
     const verified = identity.verified;
     await keep({
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
