@@ -565,6 +565,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
 
   // Only the identity added for this project: SES has one per domain.
   const identity = await api.get(domain.domain);
+  // The sender, by name: after a change of sender, a domain on the old one's own records isn't the new one's.
+  const sender = PROVIDER_NAMES[projectEmailSender()!];
   const verified = !!identity && identity.verified && identity.projectId === projectId;
   await keep({
     verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
@@ -573,16 +575,19 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       ? null
       : !identity || identity.projectId !== projectId
         ? projectEmailDkimKey()
-          ? "Amazon SES doesn't have this domain for you any more: remove it and add it again"
+          ? `${sender} doesn't have this domain for you any more: remove it and add it again`
           : // Removed, it couldn't be added back on this server (a new domain needs the server's key).
-            "Amazon SES doesn't have this domain for you any more, and this server can't add domains until its operator sets its DKIM key"
+            `${sender} doesn't have this domain for you any more, and this server can't add domains until its operator sets its DKIM key`
         : domain.verifiedAt || domain.error
-          ? "Amazon SES no longer finds its DKIM records: check them with your DNS provider"
+          ? `${sender} no longer finds its DKIM records: check them with your DNS provider`
           : null,
     ...(identity && identity.projectId === projectId && { dkimTokens: identity.tokens }),
   });
   return current();
 }
+
+/** Each provider as a team's screen names it. */
+const PROVIDER_NAMES: Record<string, string> = { ses: "Amazon SES", postshiba: "PostShiba" };
 
 /**
  * Whether a domain on a provider's own records (added before EP3's token) was never verified, so it's let go
@@ -848,19 +853,30 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
  */
 export async function forgetDeletedProjectDomain(projectId: string, domain: string) {
   await withEmailDomainLocks([projectId, domain], async () => {
-    for (const api of listedDomains()) {
-      if ((await api.get(domain))?.projectId === projectId) {
-        await api.forget(projectId, domain);
-      }
+    // At each listed provider, one failing leaving the others to forget it: the project is gone either way.
+    const failed = (
+      await Promise.allSettled(
+        listedDomains().map(async (api) => {
+          if ((await api.get(domain))?.projectId === projectId) {
+            await api.forget(projectId, domain);
+          }
+        }),
+      )
+    ).find((result) => result.status === "rejected");
+    if (failed) {
+      throw failed.reason;
     }
   });
 }
 
-/** Teams' domains at every listed provider, the sender's first: each forgets a domain removed (EP12). */
+/**
+ * Teams' domains at every listed provider (EP12), the sender's last: a removal that fails at one kept ready stops before
+ * the sender forgets it, so the domain keeps sending, as SES's own forget leaves it.
+ */
 const listedDomains = () => {
   const sender = projectEmailSender();
   return projectEmailProviders()
-    .sort((a, b) => Number(b === sender) - Number(a === sender))
+    .sort((a, b) => Number(a === sender) - Number(b === sender))
     .map((name) => providerNamed(name).domains!);
 };
 

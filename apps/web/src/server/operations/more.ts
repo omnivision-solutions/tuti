@@ -326,7 +326,7 @@ export const deleteProject = defineOperation({
       await releaseCustomHostname(gone.customDomain.cloudflareId);
     }
     for (const { domain } of gone?.emailDomain ?? []) {
-      await forgetDeletedProjectDomain(projectId, domain).catch((error: unknown) => log.error("Removing a deleted project's email domain at SES failed", { projectId, error }));
+      await forgetDeletedProjectDomain(projectId, domain).catch((error: unknown) => log.error("Removing a deleted project's email domain at its email providers failed", { projectId, error }));
     }
     if (gone?.slack?.botToken && gone.slack.teamId) {
       await revokeDeletedProjectSlack(gone.slack.teamId, gone.slack.botToken).catch((error: unknown) =>

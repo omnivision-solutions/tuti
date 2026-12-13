@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { log as serverLog } from "@tuti/shared";
@@ -13,6 +15,7 @@ import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { replyToConversation } from "./operations/conversations";
+import { deleteProject } from "./operations/more";
 import { checkEmailDomainOperation, removeEmailDomain, setEmailDomain } from "./operations/support";
 
 /**
@@ -151,7 +154,65 @@ test("changing the sender: a domain on the server's records keeps sending, its r
   expect(postShiba.sent.slice(sent)).toMatchObject([{ from: expect.stringContaining(`support@${kept.domain}`), tenant: `project-${kept.project.id}` }]);
 
   // SES's own records: PostShiba doesn't have it, so it sends from the default address until it's removed and added again.
-  expect((await call(checkEmailDomainOperation, old.team, {})).email!.ownDomain).toMatchObject({ verified: false });
+  // Its team is told who sends now.
+  expect((await call(checkEmailDomainOperation, old.team, {})).email!.ownDomain).toMatchObject({
+    verified: false,
+    error: "PostShiba doesn't have this domain for you any more: remove it and add it again",
+  });
   expect((await old.reply("After")).from).toContain(`<${old.name}@${DOMAIN}>`);
   expect(atPostShiba(old.domain)).toBeUndefined();
+});
+
+test("SES kept ready: it gets the domain, its host logged while it isn't verified there, its failed MAIL FROM set again, and a changed key once the server's record holds it", async () => {
+  vi.stubEnv("PROJECT_EMAIL_SENDER", "postshiba");
+  const { project, team, domain } = await setup();
+  postShiba.findable.add(domain);
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
+  ses.findable.add(domain);
+  const jobLog = { info: () => {}, warn: vi.fn() };
+  await handlers.checkEmailDomains({}, jobLog);
+  expect(ses.identities.get(domain)).toMatchObject({ tags: { "tuti-project": project.id }, verified: true, signing: { selector: "tuti" }, mailFrom: { domain: `rp.${domain}` } });
+  expect(jobLog.warn).toHaveBeenCalledWith(expect.stringContaining(`Amazon SES, kept ready, hasn't verified ${DOMAIN}`));
+
+  // SES gave up on its MAIL FROM (the return path's records lead to PostShiba): set again daily, so it passes once they're changed.
+  ses.identities.get(domain)!.mailFrom!.status = "FAILED";
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)!.mailFrom!.status).toBeUndefined();
+
+  // A new server key: SES keeps the one it has till the server's record holds the new one, then gets it.
+  const signing = ses.identities.get(domain)!.signing;
+  const next = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", next.privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)!.signing).toEqual(signing);
+  dns.txt(`*.dkim.${DOMAIN}`, [`v=DKIM1; k=rsa; p=${next.publicKey.export({ type: "spki", format: "der" }).toString("base64")}`]);
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)!.signing).toEqual({ selector: "tuti", privateKey: next.privateKey.export({ type: "pkcs1", format: "der" }).toString("base64") });
+});
+
+test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at both", async () => {
+  const { project, team, domain } = await setup();
+  await verifyAtSes(domain, team);
+  // This hour's and the next's spent: nothing given to PostShiba.
+  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  await prisma.emailProviderHour.createMany({ data: [0, 1].map((n) => ({ provider: "postshiba", hour: new Date(hour + n * 3_600_000), calls: 45 })) });
+  const before = postShiba.calls.length;
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(domain)).toBeUndefined();
+  // Not even its tenant made: only reads.
+  expect(postShiba.calls.slice(before).filter((c) => !c.startsWith("GET "))).toEqual([]);
+  await prisma.emailProviderHour.deleteMany();
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(domain)).toBeDefined();
+
+  // A removal PostShiba fails stops before SES forgets it: the domain keeps sending.
+  postShiba.respond = (method, path) => (method === "GET" && path.endsWith("/sending_domains") ? { status: 500 } : undefined);
+  await expect(call(removeEmailDomain, team, {})).rejects.toThrow();
+  postShiba.respond = undefined;
+  expect(ses.identities.has(domain)).toBe(true);
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true });
+
+  await call(deleteProject, team, { name: project.name });
+  expect(ses.identities.has(domain)).toBe(false);
+  expect(atPostShiba(domain)).toBeUndefined();
 });
