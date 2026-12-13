@@ -183,6 +183,17 @@ A server says which provider sends its projects' email (replies, "it shipped", p
   as the provider's keys, the two share its standing: a project's bounces and complaints count
   against the mail people sign in with.
 
+Every listed provider is kept ready, the one that doesn't send too, so changing `PROJECT_EMAIL_SENDER` needs
+nothing from teams. The daily check gives each one kept ready the server's own host (on PostShiba, the shared tenant
+with its login and the host added and checked; on Amazon SES the host is yours to verify, and the check logs it while
+it isn't) and every team's domain on the server's records whose record Tuti finds at its own token: into the project's
+own tenant (on PostShiba with its login), signed with the server's key, PostShiba asked for its check, and its return
+path set again where the provider gave up on it (it fails while `*.rp.<host>` leads to the sender, and passes once
+it's changed with it). A provider listed later, or another account of the same one, gets them the same way. A team
+sees one set of records and one state, the sender's; the server logs a domain the sender has verified and a provider
+kept ready hasn't. Removing a domain removes it from each. A domain still on a provider's own records stays at that
+provider alone: after a change of sender it goes from the default address until it's removed and added again.
+
 With no provider listed, projects' email goes over `SMTP_*`, with no tenants, no email from teams' own
 domains, and no bounce and complaint events. The web app and the worker take the same values, and
 neither starts with a listed provider that isn't fully set, with a provider's settings while it isn't

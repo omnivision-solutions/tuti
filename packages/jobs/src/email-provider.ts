@@ -101,7 +101,10 @@ export type EmailProvider = {
      * (null: the provider's own). `check`: has the provider check its records first, where it has a call for that and
      * doesn't check again on its own (PostShiba's verify); a step waiting for a key's check asks it (EP3).
      */
-    get(domain: string, check?: boolean): Promise<{ verified: boolean; failed?: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
+    get(
+      domain: string,
+      check?: boolean,
+    ): Promise<{ verified: boolean; failed?: boolean; tokens: string[]; projectId: string | null; returnPath: string | null; returnPathFailed?: boolean } | null>;
     /** Gives a domain the provider has another key (the server's, after a change of key): the provider checks it again. */
     setKey(domain: string, key: { selector: string; privateKey: string }): Promise<void>;
     /** Has a domain's mail use `name` as its return path, and the provider's own while that isn't found. */
@@ -162,7 +165,16 @@ function sesProvider(): EmailProvider {
       add: (domain, projectId, key) => api.addDomain(domain, projectId, key),
       get: async (domain) => {
         const identity = await api.identity(domain);
-        return identity && { verified: identity.verified, failed: identity.failed, tokens: identity.tokens, projectId: identity.projectId, returnPath: identity.mailFrom };
+        return (
+          identity && {
+            verified: identity.verified,
+            failed: identity.failed,
+            tokens: identity.tokens,
+            projectId: identity.projectId,
+            returnPath: identity.mailFrom,
+            returnPathFailed: identity.mailFromFailed,
+          }
+        );
       },
       setKey: (domain, key) => api.setDkimKey(domain, key),
       // Its MAIL FROM, falling back to SES's own while the name's MX isn't found.
@@ -348,5 +360,10 @@ export function emailReceiver(provider: string): typeof postShibaInbound | null 
 /** The provider this server sends projects' email with. */
 export function emailProvider(): EmailProvider {
   const sender = projectEmailSender();
-  return sender === "ses" ? sesProvider() : sender === "postshiba" ? postShibaProvider() : smtp;
+  return sender ? providerNamed(sender) : smtp;
+}
+
+/** A listed provider by name, whether it sends or is kept ready (EP12). */
+export function providerNamed(name: ProjectEmailProvider): EmailProvider {
+  return name === "ses" ? sesProvider() : postShibaProvider();
 }
