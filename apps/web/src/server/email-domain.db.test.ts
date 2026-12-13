@@ -1945,6 +1945,24 @@ test("the changelog's domain stopped while the only other one is taking a new ke
   expect(sent.text).not.toContain("Changelog emails aren't sent");
 });
 
+test("a further domain answered flattened while its own key step stands: its admins aren't told its mail still comes from it", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "conversations", address: `help@${b}` });
+  // B taking a new key, which the provider hasn't checked yet: replies go from the first meanwhile.
+  ses.identities.get(b)!.verified = false;
+  await prisma.projectEmailDomainKey.updateMany({ where: { domain: b }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  expect(await prisma.projectEmailDomainKey.count({ where: { domain: b, openedAt: { not: null } } })).toBe(1);
+  flatten(b);
+  await checkEmailDomain(project.id, new Date(), "daily", b);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).not.toMatch(/still come from/);
+});
+
 test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {
   const { owner, project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
