@@ -1,4 +1,5 @@
 import { type EmailDomain, type Prisma, prisma } from "@tuti/db";
+import { log } from "@tuti/shared";
 import { emailProvider } from "./email-provider";
 import type { JobLogger, JobResult } from "./index";
 
@@ -88,7 +89,9 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
       await api!.forget(projectId, own.domain).catch(async (error: unknown) => {
         // The domain is kept (this rolls back), but may be off a tenant its setup says it's on: outside the rollback,
         // the setup is forgotten, so the next email sets its tenant up again. Only locks are held here, not its row.
-        await prisma.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+        await prisma.project
+          .update({ where: { id: projectId }, data: { sesTenant: null } })
+          .catch((reset: unknown) => log.warn("Forgetting a project's tenant setup after a failed removal failed", { projectId, error: reset }));
         throw error;
       });
     }

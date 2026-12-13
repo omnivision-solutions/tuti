@@ -146,3 +146,22 @@ test("SES: a removal that fails partway keeps the domain, and its next email put
   await emailProvider().sending(acme.id, DOMAIN, own, "reply");
   expect(ses.tenants.get(mine)!.resources).toContain(arn(`identity/${own}`));
 });
+
+test("SES: a removal that fails partway, and whose setup can't be forgotten either, still fails with SES's error", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  let dissociated = false;
+  ses.respond = (path, body) => {
+    dissociated ||= path === "/v2/email/tenants/resources/delete" && body.TenantName === mine;
+    return dissociated && path === `/v2/email/identities/${own}` ? 500 : undefined;
+  };
+  vi.spyOn(prisma.project, "update").mockRejectedValueOnce(new Error("database blip"));
+  onTestFinished(() => {
+    ses.respond = undefined;
+    vi.restoreAllMocks();
+  });
+  await expect(dropEmailDomain(acme.id)).rejects.toThrow(/SES .*identities.* failed with 500/);
+});
