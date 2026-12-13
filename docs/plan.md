@@ -1738,7 +1738,7 @@ Tests: one contract test runs each provider against its fake in `@tuti/testkit` 
 
 ## Later
 
-- [ ] Move each project's first domain from `email_domain` into the table of its further ones, then drop `email_domain` once no released code reads or writes it (EP3, Email providers)
+- [ ] Move each project's first domain from `email_domain` into the table of its further ones (`project_email_domain`), and their rows at each provider from `email_domain_key` into `project_email_domain_key`, then drop `email_domain` and `email_domain_key` once no released code reads or writes them (EP3, Email providers)
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
 - [ ] Drop `project.assistantTone`, and `tone` from `assistant.get` and `assistant.update`, once no released code reads them (R4, AI models by role): the tone is part of the instructions, and a stored one is folded into them when read. Before dropping it, a migration folds any tone still stored into `assistantInstructions` (tone first, a blank line between)
 - [ ] Remove `support` and `code_changes_redecide` from `project.aiModels` once no released code reads them (R1, AI models by role). Not copied again: a role put back on its default has no pick, like one never picked, so a second copy would undo that choice; a pick saved through the previous release while R1 was deploying is picked again by hand

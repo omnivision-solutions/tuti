@@ -2365,7 +2365,8 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await owner.getByLabel("Your company's address").fill(`support@${domain}`);
   const added = trpcRequest(owner, "support.setEmailDomain");
   await owner.getByRole("button", { name: "Use this address" }).click();
-  await added;
+  // As the project's first: a stale form never adds a further domain Settings can't show.
+  expect((await added).postData()).toContain('"first":true');
   await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
   // The row says where it stands and where replies come from meanwhile; a setup under way opens showing its steps.
   await expect(ownRow).toContainText("Waiting for DNS");
@@ -2395,8 +2396,10 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "own-address-records-phone");
   await owner.setViewportSize(desktop);
-  // Not in DNS yet.
+  // Not in DNS yet. The check names the domain the screen shows, not whichever is first when it runs.
+  const checked = trpcRequest(owner, "support.checkEmailDomain");
   await owner.getByRole("button", { name: "Check DNS" }).click();
+  expect((await checked).postData()).toContain(`"domain":"${domain}"`);
   await expect(owner.getByText(/Not found yet/)).toBeVisible();
   // That check wrote a miss: the step says when the domain is removed unless its records go in (support.get's fixBy), and
   // the longer line still fits a phone.
@@ -2455,7 +2458,10 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await checkpoint(owner, "own-address-verified");
 
   await owner.getByRole("button", { name: "Remove address" }).click();
+  // The removal names the domain the dialog shows, so a stale tab's never removes one moved in since.
+  const removed = trpcRequest(owner, "support.removeEmailDomain");
   await owner.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  expect((await removed).postData()).toContain(`"domain":"${domain}"`);
   await expect(owner.getByText(`support@${domain} removed`)).toBeVisible();
   // Back to the one row, its steps closed.
   await expect(setUp).toHaveAttribute("aria-expanded", "false");

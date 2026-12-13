@@ -45,7 +45,22 @@ type OwnDomain = {
   fixBy?: Date | string | null;
   /** When an email forwarded from the address last came. */
   receivedAt: Date | null;
+  /** Every domain the project has, this one first (EP3): the next takes its place when it's removed. */
+  domains?: { address: string | null; verified: boolean }[];
 };
+
+/** What removing the address leads to: replies from the support address again, or the next of its domains, which takes its place. */
+/** The domain of an address the screen shows: what its buttons act on, not whichever is first when they run (a stale tab). */
+const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1);
+
+export function removedNote(own: OwnDomain, supportAddress: string) {
+  const next = own.domains?.[1];
+  // On a plan without it, from the support address whatever the next one's state.
+  if (next?.address && own.included) {
+    return next.verified ? `Replies come from ${next.address} instead.` : `${next.address} takes its place: replies come from ${supportAddress} until it's verified.`;
+  }
+  return `Replies come from ${supportAddress} again.`;
+}
 
 const LABEL = "Send from your own address";
 const INFO = "Use your company's address, like support@yourcompany.com, instead of your support address: replies come from it, your other emails to users from updates@ its domain, and emails to it land in the Inbox.";
@@ -193,7 +208,7 @@ export function EmailDomainSettings({
           </SetupStep>
         </SetupSteps>
         <div className="flex justify-end border-t pt-4">
-          <RemoveButton projectSlug={projectSlug} address={own.address} supportAddress={supportAddress} />
+          <RemoveButton projectSlug={projectSlug} address={own.address} note={removedNote(own, supportAddress)} />
         </div>
       </SettingBlock>
     </>
@@ -276,7 +291,7 @@ function AddAddressForm({ projectSlug }: { projectSlug: string }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
     try {
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim() });
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), first: true });
     } catch (error) {
       return { error: errorMessage(error) };
     }
@@ -333,7 +348,7 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
         startTransition(async () => {
           let said: ReturnType<typeof checkedToast>;
           try {
-            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain);
+            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug, domain: domainOf(address) })).email?.ownDomain);
           } catch (error) {
             toast.error(errorMessage(error));
             return;
@@ -374,7 +389,7 @@ function TestButton({ projectSlug }: { projectSlug: string }) {
   );
 }
 
-function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: string; address: string; supportAddress: string }) {
+function RemoveButton({ projectSlug, address, note }: { projectSlug: string; address: string; note: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -385,7 +400,7 @@ function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: s
         <AlertDialogHeader>
           <AlertDialogTitle className="break-all">Stop sending from {address}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Replies come from {supportAddress} again. You can remove its records from your DNS; keep forwarding the address if its emails should still land in
+            {note} You can remove its records from your DNS; keep forwarding the address if its emails should still land in
             the Inbox.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -397,7 +412,7 @@ function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: s
             onClick={() =>
               startTransition(async () => {
                 try {
-                  await trpc.support.removeEmailDomain.mutate({ project: projectSlug });
+                  await trpc.support.removeEmailDomain.mutate({ project: projectSlug, domain: domainOf(address) });
                 } catch (error) {
                   toast.error(errorMessage(error));
                   return;
