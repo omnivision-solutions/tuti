@@ -97,7 +97,11 @@ export const supportSettings = async (projectId: string) => {
                 defaults: Object.fromEntries(
                   SENDER_KINDS.map((kind) => {
                     const senders = kind === "default" ? [] : project.emailSenders.filter((stored) => stored.kind !== SENDER_KIND[kind]);
-                    const from = ownSender({ ...project, emailSenders: senders }, kind === "default" ? "FEEDBACK" : SENDER_KIND[kind]);
+                    // The changelog waits out a domain's key step and then goes from it (steadyChangelogSender): steps count as done.
+                    const done = <Domain extends { keys: unknown[] }>(own: Domain) => ({ ...own, keys: [] });
+                    const domains =
+                      kind === "changelog" ? { emailDomain: project.emailDomain && done(project.emailDomain), emailDomains: project.emailDomains.map(done) } : {};
+                    const from = ownSender({ ...project, ...domains, emailSenders: senders }, kind === "default" ? "FEEDBACK" : SENDER_KIND[kind]);
                     return [kind, from && { name: from.name, address: from.address }];
                   }),
                 ) as Record<keyof typeof SENDER_KIND, { name: string | null; address: string } | null>,

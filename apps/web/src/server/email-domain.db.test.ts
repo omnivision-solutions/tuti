@@ -2005,9 +2005,10 @@ test("support.get says who each kind falls back to, as it's sent: none set, the 
   const news = { name: "Acme News", address: `e2e-news@${b}` };
   expect(await defaults()).toEqual({ default: first(`updates@${a}`), conversations: news, changelog: news, feedback: news, signIn: news });
 
-  // Its domain taking a new key doesn't send meanwhile, though Settings still shows it verified: the fallback.
+  // Its domain taking a new key doesn't send meanwhile, though Settings still shows it verified: the fallback; but the
+  // changelog waits for the key and then goes from it.
   await prisma.projectEmailDomainKey.updateMany({ where: { domain: b }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
-  expect(await defaults()).toEqual(firstDomain);
+  expect(await defaults()).toEqual({ ...firstDomain, changelog: news });
 });
 
 test("the short job works the key step of a domain added after the first", async () => {
