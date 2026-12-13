@@ -331,6 +331,60 @@ test("a licensed project uses its license's month's emails first, then the share
   expect(await balance(project.id)).toBeCloseTo(0.8);
 });
 
+/** A project on a Pro license whose month gives `emails` (and no AI credits), all spent, with 1 credit topped up. */
+async function spentLicense(emails: number) {
+  const pro = (n: number) => billingFile((_, { free, pro }) => {
+    free.limits.emailsPerMonth = 1;
+    pro.limits.emailsPerMonth = n;
+    pro.monthlyCredits = 0;
+  });
+  vi.stubEnv("BILLING_CONFIG", pro(emails));
+  const { owner, project } = await setup("pro", 1);
+  const license = await prisma.planLicense.create({
+    data: { source: "tuti", externalKey: `tuti-${project.id}`, plan: "pro", userId: owner.id, projectId: project.id, claimedAt: new Date(), assignedAt: new Date() },
+  });
+  await grantLicenseCredits(license.id);
+  for (let n = 0; n < emails; n++) {
+    expect(await claimProjectEmail(project.id)).toEqual(included());
+  }
+  return { project, license, pro, before: await balance(project.id) };
+}
+
+// docs/plan.md EP8: a charge's transaction reads its own time; the license's month found due there (never at the check
+// before it, which found nothing due) is given outside any transaction, and the charge tried again once at that time.
+test("a license's month turning between the check before an email's charge and its transaction: rolled back once, its credit from the new month's grant, the purchased credits untouched", async () => {
+  const { project, license, before } = await spentLicense(2);
+  const { creditsThrough } = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  // One clock: a minute before the month ends at the check, a minute after it in the transaction.
+  const times = [new Date(creditsThrough!.getTime() - 60_000), new Date(creditsThrough!.getTime() + 60_000)];
+  let reads = 0;
+  const clock = () => times[Math.min(reads++, 1)]!;
+
+  expect(await claimProjectEmail(project.id, clock)).toEqual(included(times[1]));
+  expect(await balance(project.id)).toBe(before);
+  const next = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  expect(next.creditsThrough!.getTime()).toBeGreaterThan(creditsThrough!.getTime());
+  expect((await prisma.creditGrant.findFirstOrThrow({ where: { planLicenseId: license.id, kind: "EMAIL", expiresAt: next.creditsThrough } })).remaining.toNumber()).toBe(1);
+  expect(await emailsThisMonth(project.id, times[1])).toMatchObject({ held: false });
+});
+
+test("a grant owed after an upgrade that appears between the check before an email's charge and its transaction: its credit comes from that grant, not the purchased credits", async () => {
+  const { project, license, pro, before } = await spentLicense(2);
+  let reads = 0;
+  // The license upgraded to 5 a month just after the check read the clock.
+  const clock = () => {
+    if (reads++ === 1) {
+      vi.stubEnv("BILLING_CONFIG", pro(5));
+    }
+    return new Date();
+  };
+
+  expect(await claimProjectEmail(project.id, clock)).toEqual(included());
+  expect(await balance(project.id)).toBe(before);
+  const { creditsThrough } = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  expect((await prisma.creditGrant.findFirstOrThrow({ where: { planLicenseId: license.id, kind: "EMAIL", expiresAt: creditsThrough, credits: 3 } })).remaining.toNumber()).toBe(2);
+});
+
 test("a free trial's email waits at its own allowance: its credits were given, not bought", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile((config, { free }) => {
     free.limits.emailsPerMonth = 1;
