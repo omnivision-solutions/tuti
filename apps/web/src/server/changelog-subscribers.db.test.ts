@@ -448,6 +448,13 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
       make: () => prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } }),
     },
     { reach: "opted-out", page: "You've turned off all of {name}'s emails, so its changelog isn't emailed to {email} either.", emailed: false, make: ({ userId }) => optOut(userId) },
+    // On the project's block list (it complained, or bounced for good).
+    {
+      reach: "blocked",
+      page: "{name}'s changelog isn't emailed to you {name} no longer emails {email}.",
+      emailed: false,
+      make: ({ email }) => prisma.emailBlock.create({ data: { projectId: project.id, email: email.toLowerCase(), reason: "BOUNCE" } }),
+    },
   ];
   test.each(states)("$reach", async ({ reach, page: says, emailed, make }) => {
     vi.stubEnv("BILLING_CONFIG", billingFile());

@@ -239,12 +239,13 @@ export async function emailReach(projectId: string, userId: string, { choices = 
  * Why the project doesn't email `userId` about posts, whatever their Account's switches say, or null when it does.
  * Never: `team` (audienceReach never emails the team), `elsewhere` (they can't post, vote, comment or follow here, as
  * canActIn has it: signed in through another project's single sign-on), `notReader` (a private portal they can't
- * read), `noAddress` (the project's sign-on gave no address). Not yet: `unconfirmed` (confirmed, they're emailed).
+ * read), `noAddress` (the project's sign-on gave no address), `blocked` (the address is on the project's block list).
+ * Not yet: `unconfirmed` (confirmed, they're emailed).
  */
 export async function whyNotEmailedAboutPosts(
   projectId: string,
   userId: string,
-): Promise<"team" | "elsewhere" | "notReader" | "noAddress" | "unconfirmed" | null> {
+): Promise<"team" | "elsewhere" | "notReader" | "noAddress" | "blocked" | "unconfirmed" | null> {
   // Whatever they chose: someone who turned these off and can't be reached anyway is told why, not shown switches.
   const [reach, actor] = await Promise.all([emailReach(projectId, userId, { choices: false }), canActIn(userId, projectId)]);
   if (reach?.status === "team" || reach?.status === "notReader" || reach?.status === "noAddress") {
@@ -254,7 +255,7 @@ export async function whyNotEmailedAboutPosts(
   if (!actor) {
     return "elsewhere";
   }
-  return reach?.status === "unconfirmed" ? "unconfirmed" : null;
+  return reach?.status === "unconfirmed" || reach?.status === "blocked" ? reach.status : null;
 }
 
 /** What shipped a post, for its sidebar: the Autopilot change that completed it (the latest, if it was completed again since), and the changelog entries listing it (drafts, then the latest published first). */

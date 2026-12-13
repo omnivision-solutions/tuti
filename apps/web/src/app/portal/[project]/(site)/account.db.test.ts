@@ -16,7 +16,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 /** The Account's email switches only for people the project's emails about posts may reach (whyNotEmailedAboutPosts); the rest are told why. */
-test("the Account's email switches for people its emails about posts may reach; the team, another project's sign-on, a private portal's non-reader and an SSO user without an address are told why not", async () => {
+test("the Account's email switches for people its emails about posts may reach; the team, another project's sign-on, a private portal's non-reader, an SSO user without an address and a blocked address are told why not", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const other = await createProject(owner);
@@ -93,6 +93,20 @@ test("the Account's email switches for people its emails about posts may reach; 
     expect(chose).not.toContain(switches);
     expect(chose).toContain(`${project.name}'s sign-in didn't give this account an email address, so it can't be emailed about posts.`);
   }
+
+  // On the project's block list (it complained, or bounced for good): nothing is emailed there, the changelog included.
+  const blocked = await person("Blocked", true);
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: blocked.email.toLowerCase(), reason: "COMPLAINT" } });
+  actAs(blocked);
+  const refused = await account();
+  expect(refused).not.toContain(switches);
+  expect(refused).toContain(`${project.name} no longer emails your address.`);
+  // The team's changelog switch goes too, said under why it isn't emailed about posts.
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: owner.email.toLowerCase(), reason: "BOUNCE" } });
+  actAs(owner);
+  const blockedTeam = await account();
+  expect(blockedTeam).not.toContain('id="email-changelog"');
+  expect(blockedTeam).toContain(`${project.name} doesn't email its team about posts.</p><p>${project.name} no longer emails your address.`);
 
   // A private portal they can't read (the proxy keeps them off its pages; the page says so all the same).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });

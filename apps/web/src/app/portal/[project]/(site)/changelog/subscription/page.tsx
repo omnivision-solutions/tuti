@@ -61,6 +61,15 @@ export default async function ChangelogSubscriptionPage(props: PageProps<"/porta
     if (request.reach === "private") {
       return <PrivatePortal name={name} t={t} />;
     }
+    // On the project's block list: confirming would send nothing.
+    if (request.reach === "blocked") {
+      return (
+        <Message>
+          <h1 className={heading}>{t("notEmailedTitle", { name })}</h1>
+          <p className={text}>{reachSentence(request.reach, name, request.email, language)}</p>
+        </Message>
+      );
+    }
     const action = at(`/changelog/subscription/confirm?confirm=${encodeURIComponent(confirm)}`);
     // Turned all of the project's emails off: that wins, so it says so first, and its one button turns them back on.
     if (request.reach === "opted-out") {
@@ -141,6 +150,14 @@ export default async function ChangelogSubscriptionPage(props: PageProps<"/porta
             )}
             {unsubscribe}
           </div>
+        </Message>
+      );
+    case "blocked":
+      return (
+        <Message>
+          <h1 className={heading}>{t("notEmailedTitle", { name })}</h1>
+          <p className={text}>{reachSentence(found.reach, name, found.email, language)}</p>
+          {unsubscribe}
         </Message>
       );
     case "gets":

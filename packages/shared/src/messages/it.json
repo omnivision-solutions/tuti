@@ -130,6 +130,7 @@
     "elsewhere": "Questo account ha effettuato l’accesso tramite il single sign-on di un altro sito, quindi {name} non gli scrive riguardo ai post. <link>Accedi</link> per scegliere qui le tue email.",
     "notReader": "Il portale di {name} è privato e non scrive a questo account riguardo ai post.",
     "noAddress": "L’accesso di {name} non ha fornito a questo account un indirizzo email, quindi non può ricevere email riguardo ai post.",
+    "blocked": "{name} non invia più email al tuo indirizzo.",
     "confirmEmail": "Conferma il tuo indirizzo email per riceverle.",
     "browseIdeas": "Sfoglia le idee",
     "noPosts": "Non hai ancora pubblicato nulla qui.",
@@ -417,7 +418,8 @@
       "paused": "Gli aggiornamenti che {name} invia via email agli iscritti arriveranno a {email} quando le email di {name}, per ora in pausa, riprenderanno.",
       "unconfirmed": "Le novità di {name} non vengono inviate a {email}.",
       "private": "Il portale di {name} è privato e {email} non è tra i suoi lettori, quindi le novità non vengono inviate lì.",
-      "optedOut": "Hai disattivato tutte le email di {name}, quindi nemmeno le novità vengono inviate a {email}."
+      "optedOut": "Hai disattivato tutte le email di {name}, quindi nemmeno le novità vengono inviate a {email}.",
+      "blocked": "{name} non invia più email a {email}."
     }
   },
   "apiReference": {

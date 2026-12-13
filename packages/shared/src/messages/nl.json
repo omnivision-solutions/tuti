@@ -130,6 +130,7 @@
     "elsewhere": "Dit account is ingelogd via de single sign-on van een andere site, dus {name} mailt het niet over berichten. <link>Log in</link> om hier je e-mails te kiezen.",
     "notReader": "Het portaal van {name} is privé en mailt dit account niet over berichten.",
     "noAddress": "De aanmelding van {name} gaf dit account geen e-mailadres, dus het kan niet worden gemaild over berichten.",
+    "blocked": "{name} mailt je adres niet meer.",
     "confirmEmail": "Bevestig je e-mailadres om deze te ontvangen.",
     "browseIdeas": "Ideeën bekijken",
     "noPosts": "Je hebt hier nog niets geplaatst.",
@@ -417,7 +418,8 @@
       "paused": "De nieuwsberichten die {name} naar abonnees mailt, gaan naar {email} zodra de e-mails van {name}, die nu gepauzeerd zijn, worden hervat.",
       "unconfirmed": "Het nieuws van {name} wordt niet naar {email} gemaild.",
       "private": "Het portaal van {name} is privé en {email} is geen van de lezers, dus het nieuws wordt daar niet naartoe gemaild.",
-      "optedOut": "Je hebt alle e-mails van {name} uitgezet, dus het nieuws wordt ook niet naar {email} gemaild."
+      "optedOut": "Je hebt alle e-mails van {name} uitgezet, dus het nieuws wordt ook niet naar {email} gemaild.",
+      "blocked": "{name} mailt {email} niet meer."
     }
   },
   "apiReference": {
