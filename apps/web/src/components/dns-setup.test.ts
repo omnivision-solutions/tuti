@@ -7,7 +7,7 @@ vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
 const { DnsRecordList } = await import("./dns-setup");
-const { checkedToast, EmailDomainSettings, recordStatuses, recordsNote, removedNote } = await import("./inbox/email-domain");
+const { checkedToast, domainStatus, EmailDomainSettings, recordStatuses, recordsNote, removedNote } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
@@ -103,6 +103,10 @@ test("each record has its own state: the return path as Tuti last found it, the 
   expect(recordStatuses(at("a.example.com", { verified: true, error: "Your DNS provider answers for tuti._domainkey.a.example.com with what it points to, not the record: turn off CNAME flattening for it" }))).toEqual(["failed", "verified"]);
   expect(recordStatuses(at("a.example.com", { verified: true, error: "Its DKIM record is no longer found: check it with your DNS provider" }))).toEqual(["failed", "verified"]);
   expect(recordStatuses(at("a.example.com", { verified: true, error: "Its record is right: the email provider is checking it again" }))).toEqual(["verified", "verified"]);
+  // The row's state agrees: nothing for the team to fix is never "Fix DNS".
+  expect(domainStatus(at("a.example.com", { verified: true, error: "Its record is right: the email provider is checking it again" }), true)).toEqual({ label: "Checking", variant: "highlight" });
+  expect(domainStatus(at("a.example.com", { verified: true, error: "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily" }), true).label).toBe("Checking");
+  expect(domainStatus(at("a.example.com", { verified: true, error: "Its DKIM record is no longer found: check it with your DNS provider" }), true).label).toBe("Fix DNS");
   expect(recordStatuses(at("a.example.com", { error: "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily" }))[0]).toBe("verified");
   const provider = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.a.example.com`, value: `t${n}.dkim.amazonses.com` }));
   expect(recordStatuses(at("a.example.com", { records: provider, returnPathMissing: true }))).toEqual(["pending", "pending", "pending"]);

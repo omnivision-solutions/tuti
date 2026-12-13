@@ -91,6 +91,11 @@ export function domainStatus(domain: Domain, included: boolean): { label: string
   if (!included) {
     return { label: "Not on your plan", variant: "outline" };
   }
+  // An error that says its record is right (the provider checking it again, the server's own records): nothing for its
+  // team to fix, so not told to.
+  if (domain.error && RECORD_RIGHT.test(domain.error)) {
+    return { label: "Checking", variant: "highlight" };
+  }
   if (domain.error) {
     // Verified with an error: it still sends while its team fixes it (a flattened record), or it's let go.
     return { label: domain.verified ? "Fix DNS" : "Not verified", variant: "destructive" };
@@ -352,7 +357,7 @@ function RecordsDialog({
   const returnPathTaken = serverRecords(domain) && domain.verified && domain.returnPathMissing;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" finalFocus={() => (verified.current ? document.getElementById(actionsId(domain.domain)) : true)}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl" finalFocus={() => (verified.current ? document.getElementById(actionsId(domain.domain)) : true)}>
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-8">
             <DialogTitle className="leading-snug wrap-anywhere">DNS records for {domain.domain}</DialogTitle>
