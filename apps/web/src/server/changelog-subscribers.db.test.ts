@@ -1502,6 +1502,18 @@ describe("the Account's changelog switch", () => {
     expect(await emailPreferences(project.id, ada.id)).toEqual({ ownPosts: true, followedPosts: true, unsubscribed: true, changelog: false });
   });
 
+  test("an address on the block list can't turn the changelog on, opted out or not, and the refused update writes no subscriber", async () => {
+    const ada = await verified("Ada");
+    const as = { actor: { kind: "user" as const, userId: ada.id }, projectId: project.id };
+    actAs(ada);
+    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ changelog: false });
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
+    for (const update of [{ changelog: true }, { unsubscribed: false, changelog: true }]) {
+      await expect(call(updateEmailPreferences, as, update)).rejects.toThrow("This project's emails aren't sent to your address, so the changelog can't be sent to it.");
+    }
+    expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: ada.email } })).toBe(0);
+  });
+
   test("a private portal's reader has the switch, and turning it on subscribes them", async () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
     const ada = await verified("Ada");
