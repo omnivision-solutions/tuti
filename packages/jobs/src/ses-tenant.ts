@@ -4,22 +4,14 @@ import type { Ses } from "@tuti/shared/ses";
 import { withEmailDomainLocks } from "./email-domains";
 
 /**
- * The headers that send a project's email under its Amazon SES tenant, set up before its first email: by the domain
+ * The Amazon SES tenant a project's email is sent under, set up before its first email: by the domain
  * it's from (docs/plan.md, Email providers, EP4), the tenant every project's mail from the default address shares, or
  * the project's own for mail from its own domain (`teamDomain`). Each is made suppressing hard bounces alone (`createTenant`),
  * with the domain's identity and the configuration set associated, since SES refuses mail naming a tenant they aren't
  * associated with. Reached through `emailProvider` (email-provider.ts). Each step is safe to repeat, so a setup that failed
- * halfway is finished by the next email. Its tags come back on SES's events: the project (for its rates and pause rules,
- * apps/web/src/server/email-events.ts, which stay per project on the shared tenant too) and, on a reply from the support
- * inbox, `email=reply` (the events that mark the reply's message).
+ * halfway is finished by the next email.
  */
-export async function sesTenantHeaders(
-  api: Ses,
-  projectId: string,
-  domain: string,
-  teamDomain?: string | null,
-  email: "reply" | "other" = "other",
-): Promise<Record<string, string>> {
+export async function sesTenant(api: Ses, projectId: string, domain: string, teamDomain?: string | null): Promise<string> {
   const tenant = api.tenant(teamDomain ? projectId : null);
   // The identity of the domain it's from, kept on the project with its tenant (their ARNs name the account and region
   // too): another domain, or another SES account or region, sets it up again, and so does a value a release before EP4
@@ -49,9 +41,5 @@ export async function sesTenantHeaders(
       await tx.project.update({ where: { id: projectId }, data: { sesTenant: [...kept, setUp].join("\n") } });
     });
   }
-  return {
-    "X-SES-TENANT": tenant,
-    "X-SES-CONFIGURATION-SET": api.configurationSet,
-    "X-SES-MESSAGE-TAGS": `project=${projectId}${email === "reply" ? ", email=reply" : ""}`,
-  };
+  return tenant;
 }

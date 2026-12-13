@@ -1,6 +1,8 @@
-import { createPrivateKey, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
+import { createPrivateKey, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+
+import nodemailer from "nodemailer";
 
 export type SesFakeTenant = { suppression: unknown; resources: Set<string> };
 export type SesFakeIdentity = {
@@ -16,12 +18,14 @@ export type SesFakeIdentity = {
   mailFrom?: { domain: string; behaviorOnMxFailure: string };
 };
 
+/** An email SES was given to send (`SendEmail`): its raw message, recipients, tenant, configuration set and tags, and the id SES answered with. */
+export type SesFakeEmail = { raw: string; to: string[]; tenant: string | undefined; configurationSet: string | undefined; tags: Record<string, string>; messageId: string };
+
 export type SesFake = {
   url: string;
   /**
    * Env vars that make this fake the server's provider for projects' email (all of SES's settings, and the server's
-   * DKIM key for teams' domains, made for this fake). Its SMTP is the test's own mail fake (SMTP_HOST and SMTP_PORT as
-   * they are when this is read), signed in to as SES_SMTP_USERNAME.
+   * DKIM key for teams' domains, made for this fake).
    */
   env: Record<string, string>;
   /** The TXT the operator publishes at `*.dkim.<SUPPORT_EMAIL_DOMAIN>` for `env`'s PROJECT_EMAIL_DKIM_KEY: its public half. */
@@ -34,6 +38,13 @@ export type SesFake = {
   findable: Set<string>;
   /** Every call, as `<method> <path>`. */
   calls: string[];
+  /**
+   * Every email sent, oldest first. Each is then delivered, as SES would, to the test's own mail server: `smtp` as given
+   * to the fake, else SMTP_HOST and SMTP_PORT as they are when it's sent (none set: kept here alone).
+   */
+  sent: SesFakeEmail[];
+  /** The email sent with this Message-ID header (the one Tuti set: the fake delivers it as it came), if SES was given it. */
+  sentAs(messageId: string | undefined): SesFakeEmail | undefined;
   /** Paths that answer 500 while they're in it, to test failures. */
   failing: Set<string>;
   /**
@@ -82,11 +93,13 @@ function signingOf(given: unknown): { selector: string; privateKey: string } | "
 /**
  * A local stand-in for Amazon SES's API (v2): the calls Tuti makes. Tenants, created with their own
  * suppression list (a name SES would refuse refused), and resources associated with them; domains (identities), with their DKIM
- * tokens and tags. A repeated create answers SES's
+ * tokens and tags; emails sent under a tenant (`SendEmail`, a tenant it doesn't have refused as SES does), then delivered.
+ * A repeated create answers SES's
  * `AlreadyExistsException`. Requests must be signed; signatures themselves aren't checked. And SNS's
  * side of the events: signed messages, the certificate, and the link that confirms a subscription.
  */
-export async function startSesFake(): Promise<SesFake> {
+export async function startSesFake({ smtp }: { smtp?: { host: string; port: number } } = {}): Promise<SesFake> {
+  const sent: SesFakeEmail[] = [];
   const tenants = new Map<string, SesFakeTenant>();
   const identities = new Map<string, SesFakeIdentity>();
   const calls: string[] = [];
@@ -234,6 +247,37 @@ export async function startSesFake(): Promise<SesFake> {
         Object.assign(identity, { signing, tokens: [signing.selector], verified: findable.has(domain) });
         return answer(200, { DkimStatus: identity.verified ? "SUCCESS" : "PENDING", DkimTokens: identity.tokens });
       }
+      if (req.method === "POST" && path === "/v2/email/outbound-emails") {
+        const tenant = body.TenantName as string | undefined;
+        if (tenant !== undefined && !tenants.has(tenant)) {
+          return answer(404, { message: `Tenant ${tenant} does not exist` }, "NotFoundException");
+        }
+        const content = body.Content as { Raw?: { Data?: string } } | undefined;
+        const to = (body.Destination as { ToAddresses?: string[] } | undefined)?.ToAddresses ?? [];
+        if (!content?.Raw?.Data || to.length === 0) {
+          return answer(400, { message: "Raw content and recipients needed" }, "BadRequestException");
+        }
+        // SES's form: hex, then a UUID, then six digits.
+        const email: SesFakeEmail = {
+          raw: Buffer.from(content.Raw.Data, "base64").toString(),
+          to,
+          tenant,
+          configurationSet: body.ConfigurationSetName as string | undefined,
+          tags: Object.fromEntries(((body.EmailTags as { Name: string; Value: string }[] | undefined) ?? []).map((tag) => [tag.Name, tag.Value])),
+          messageId: `${randomBytes(8).toString("hex")}-${randomUUID()}-000000`,
+        };
+        sent.push(email);
+        const relay = smtp ?? (process.env.SMTP_HOST ? { host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 25) } : null);
+        if (relay) {
+          // Answered once it's delivered, so a test reads it from its mail server as soon as the send returns; refused if that refuses it.
+          try {
+            await nodemailer.createTransport({ host: relay.host, port: relay.port, secure: false, ignoreTLS: true }).sendMail({ envelope: { from: "bounces@amazonses.test", to }, raw: email.raw });
+          } catch (error) {
+            return answer(400, { message: String(error) }, "MessageRejected");
+          }
+        }
+        return answer(200, { MessageId: email.messageId });
+      }
       const mailFromPath = /^\/v2\/email\/identities\/([^/]+)\/mail-from$/.exec(path);
       if (mailFromPath && req.method === "PUT") {
         const identity = identities.get(decodeURIComponent(mailFromPath[1]!));
@@ -289,10 +333,6 @@ export async function startSesFake(): Promise<SesFake> {
         SES_SECRET_ACCESS_KEY: "fake-ses-secret",
         SES_CONFIGURATION_SET: "tuti-test",
         SES_EVENTS_TOPIC_ARN: topicArn,
-        SES_SMTP_HOST: process.env.SMTP_HOST ?? "",
-        SES_SMTP_PORT: process.env.SMTP_PORT ?? "",
-        SES_SMTP_USERNAME: "fake-ses-smtp",
-        SES_SMTP_PASSWORD: "fake-ses-smtp-password",
         PROJECT_EMAIL_DKIM_KEY: dkimKey,
       };
     },
@@ -301,6 +341,8 @@ export async function startSesFake(): Promise<SesFake> {
     identities,
     findable,
     calls,
+    sent,
+    sentAs: (messageId) => (messageId ? sent.find((email) => /^Message-ID:\s*(\S+)/im.exec(email.raw)?.[1] === messageId) : undefined),
     failing,
     sns,
     get confirmations() {

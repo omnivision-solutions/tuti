@@ -77,8 +77,8 @@ test("a reply they haven't seen a minute on is emailed from the project's addres
   expect(email!.text).toContain("It's under Billing → Invoices.");
   expect(email!.headers["in-reply-to"]).toBe(`<first-${project.slug}@example.com>`);
   expect(email!.headers["x-tuti-loop"]).toBe(subdomain);
-  // No SES on this server: no tenant.
-  expect(email!.headers["x-ses-tenant"]).toBeUndefined();
+  // No SES on this server: not through it.
+  expect(ses.sentAs(email!.headers["message-id"])).toBeUndefined();
   const sent = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "TEAM" } });
   expect(sent).toMatchObject({ emailStatus: "SENT", emailClaimedAt: null, sentMessageId: email!.headers["message-id"] });
 
@@ -310,12 +310,11 @@ test("with Amazon SES in another region than the server's own mail, a reply is k
   const { project, team, kim } = await setup();
   await call(replyToConversation, team, { number: 1, body: "Found it?" });
   await aMinuteOn(project.id);
-  const id = "0100019a2b3c4d5e-1a2b3c4d-5e6f-4a1b-9c8d-0123456789ab-000001";
-  mailbox.answerNext(kim, `Ok ${id}`);
   await run();
-  // SES's region, not what SMTP_HOST would say (the test's own mail server: us-east-1's form).
+  // SES's id from its answer (SendEmail's MessageId), in SES's region, not what SMTP_HOST would say (the test's own mail server: us-east-1's form).
+  const { messageId } = ses.sentAs(emailsTo(kim)[0]!.headers["message-id"])!;
   expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "TEAM" } })).toMatchObject({
-    deliveredMessageId: `<${id}@eu-west-1.amazonses.com>`,
+    deliveredMessageId: `<${messageId}@eu-west-1.amazonses.com>`,
   });
 });
 
@@ -359,12 +358,8 @@ test("with Amazon SES, sent under the tenant projects on the default address sha
 
   const tenant = "tuti-test_shared";
   const [email] = emailsTo(kim);
-  // Over SES's own SMTP login, never the server's.
-  expect(email!.login).toBe(ses.env.SES_SMTP_USERNAME);
-  expect(email!.headers["x-ses-tenant"]).toBe(tenant);
-  expect(email!.headers["x-ses-configuration-set"]).toBe("tuti-test");
-  // Its events name the project and that it's a reply (apps/web/src/server/email-events.ts).
-  expect(email!.headers["x-ses-message-tags"]).toBe(`project=${project.id}, email=reply`);
+  // Through SES's API, never the server's own SMTP: its events name the project and that it's a reply (apps/web/src/server/email-events.ts).
+  expect(ses.sentAs(email!.headers["message-id"])).toMatchObject({ tenant, configurationSet: "tuti-test", tags: { project: project.id, email: "reply" } });
   // The tenant every project on the default address shares (other tests' projects too), suppressing hard bounces alone, and what
   // its mail uses associated with it (SES refuses the mail otherwise).
   expect(ses.tenants.get(tenant)!.suppression).toEqual({ SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" });
@@ -372,14 +367,14 @@ test("with Amazon SES, sent under the tenant projects on the default address sha
     expect.arrayContaining([`arn:aws:ses:us-east-1:000000000000:identity/${DOMAIN}`, "arn:aws:ses:us-east-1:000000000000:configuration-set/tuti-test"]),
   );
 
-  // Set up once: the next email doesn't ask SES again.
+  // Set up once: the next email is only sent, SES isn't asked to set anything up again.
   const calls = ses.calls.length;
   await call(replyToConversation, team, { number: 1, body: "Still there?" });
   await aMinuteOn(project.id);
   await run();
   expect(emailsTo(kim)).toHaveLength(2);
-  expect(emailsTo(kim)[1]!.headers["x-ses-tenant"]).toBe(tenant);
-  expect(ses.calls).toHaveLength(calls);
+  expect(ses.sentAs(emailsTo(kim)[1]!.headers["message-id"])?.tenant).toBe(tenant);
+  expect(ses.calls.slice(calls)).toEqual(["POST /v2/email/outbound-emails"]);
 
   // Another support domain: its identity is associated too, before the next email.
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "help.example.com");

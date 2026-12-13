@@ -122,7 +122,7 @@ test("its two CNAMEs lead to the server's own host; SES gets the domain, with th
   // Replies still come back to the conversation's own address.
   expect(email.replyTo).toContain(`@${subdomain}.${DOMAIN}`);
   const tenant = `tuti-test_${project.id}`;
-  expect(email.headers["x-ses-tenant"]).toBe(tenant);
+  expect(ses.sentAs(email.headers["message-id"])?.tenant).toBe(tenant);
   expect(ses.tenants.get(tenant)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
   // Its return path set once: SES has it since.
   expect(ses.calls.filter((c) => c === `PUT /v2/email/identities/${domain}/mail-from`)).toHaveLength(1);
@@ -353,9 +353,9 @@ test("Send a test email: from the verified address, to the admin who asked, unde
   await verify(domain, team);
   expect(await sendEmailDomainTest(project.slug)).toEqual({});
   const email = mailbox.emails.filter((e) => e.to.includes(owner.email)).at(-1)!;
-  // Over the provider's own SMTP login, as replies go.
-  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}`, login: ses.env.SES_SMTP_USERNAME });
-  expect(email.headers["x-ses-tenant"]).toBe(`tuti-test_${project.id}`);
+  // Through the provider, as replies go.
+  expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}` });
+  expect(ses.sentAs(email.headers["message-id"])?.tenant).toBe(`tuti-test_${project.id}`);
 });
 
 test("Send a test email only when replies do come from it: not on a plan without it; a failed send says why", async () => {

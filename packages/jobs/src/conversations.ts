@@ -440,7 +440,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
     response = await sendEmail({
       to,
       from,
-      smtp: sending.smtp,
+      send: sending.send,
       replyTo: address(conversation.replyToken),
       messageId,
       attachments,
@@ -448,7 +448,6 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         [LOOP_HEADER]: subdomain,
         // Automated replies alone (a teammate's in the same email isn't automatic): auto-responders don't answer it (RFC 3834).
         ...(messages.every((m) => m.author === "AI") && { "Auto-Submitted": "auto-replied" }),
-        ...sending.headers,
         ...(references.length > 0 && { "In-Reply-To": references.at(-1)!, References: references.join(" ") }),
       },
       ...conversationReplyEmail({

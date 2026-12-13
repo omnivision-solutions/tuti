@@ -5,16 +5,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { assertProjectEmailSettings, projectEmailDkimKey, projectEmailOnHost, projectEmailProviders, projectEmailSender, senderSendsFromSubdomains } from "./project-email";
 import { ses } from "./ses";
 
-/** Amazon SES fully set: its keys and its own SMTP login. */
+/** Amazon SES fully set: its keys. */
 const SES = {
   SES_REGION: "us-east-1",
   SES_ACCESS_KEY_ID: "key",
   SES_SECRET_ACCESS_KEY: "secret",
   SES_CONFIGURATION_SET: "tuti-support",
   SES_EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:000000000000:tuti-ses-events",
-  SES_SMTP_HOST: "email-smtp.us-east-1.amazonaws.com",
-  SES_SMTP_USERNAME: "smtp-user",
-  SES_SMTP_PASSWORD: "smtp-password",
 };
 /** The server's own mail server and the host projects' addresses are on, which one with a provider needs too. */
 const OWN = { SMTP_HOST: "smtp.example.com", SUPPORT_EMAIL_DOMAIN: "tuti.email" };
@@ -47,8 +44,8 @@ test("a listed provider that is fully set sends projects' email, named as the se
 });
 
 test("a listed provider that isn't fully set stops the server, naming what's missing", () => {
-  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", SES_SECRET_ACCESS_KEY: "", SES_SMTP_PASSWORD: "" });
-  expect(() => assertProjectEmailSettings()).toThrow("missing SES_SECRET_ACCESS_KEY, SES_SMTP_PASSWORD");
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", SES_SECRET_ACCESS_KEY: "", SES_REGION: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("missing SES_REGION, SES_SECRET_ACCESS_KEY");
 });
 
 test("a provider listed on a server with no mail server of its own, or no host for projects' addresses, stops it", () => {

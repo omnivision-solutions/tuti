@@ -3,11 +3,9 @@
 # account and these set:
 #   SES_CONFIGURATION_SET  the configuration set support email names (it must exist)
 # in a region whose SES has only Tuti's identities (see template.yaml), with the domains Tuti sends
-# from verified there. Twice: first without APP_URL, which prints SES_EVENTS_TOPIC_ARN and the two
-# users to create keys for (aws iam create-access-key --user-name <user>): the API user's is
-# SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY; the SMTP user's id is SES_SMTP_USERNAME, and SES_SMTP_PASSWORD
-# is derived from its secret for the region (AWS's "Obtaining Amazon SES SMTP credentials"), with
-# SES_SMTP_HOST email-smtp.<region>.amazonaws.com. Once the app runs with those settings and
+# from verified there. Twice: first without APP_URL, which prints SES_EVENTS_TOPIC_ARN and the API
+# user to create a key for (aws iam create-access-key --user-name <user>): SES_ACCESS_KEY_ID and
+# SES_SECRET_ACCESS_KEY, which manage tenants and identities and send projects' email. Once the app runs with those settings and
 # PROJECT_EMAIL_PROVIDERS listing ses, again with
 #   APP_URL                the app's origin: SNS posts SES's events to /api/email/events, which
 #                          confirms the subscription
@@ -27,5 +25,5 @@ aws cloudformation deploy \
 output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
 }
-echo "PROJECT_EMAIL_PROVIDERS=ses SES_SMTP_HOST=email-smtp.$AWS_REGION.amazonaws.com SES_REGION=$AWS_REGION SES_CONFIGURATION_SET=$SES_CONFIGURATION_SET SES_EVENTS_TOPIC_ARN=$(output EventsTopic)"
-echo "API user: $(output ApiUser), SMTP user: $(output SmtpUser)"
+echo "PROJECT_EMAIL_PROVIDERS=ses SES_REGION=$AWS_REGION SES_CONFIGURATION_SET=$SES_CONFIGURATION_SET SES_EVENTS_TOPIC_ARN=$(output EventsTopic)"
+echo "API user: $(output ApiUser)"
