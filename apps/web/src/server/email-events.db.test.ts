@@ -147,7 +147,7 @@ test("each listed provider's events have an address of their own beside the firs
   vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "ses,postshiba");
   vi.stubEnv("PROJECT_EMAIL_SENDER", "ses");
   const later = await emailed(id(71));
-  const bounced = postShiba.webhook([{ event: "bounce", type: "bounce", email: "x@example.com", sg_event_id: "ps-71", "smtp-id": `<${id(71)}@email.amazonses.com>`, timestamp: Math.floor(Date.now() / 1000) }]);
+  const bounced = postShiba.webhook([{ event: "bounce", type: "bounce", email: "e2e-x@example.com", sg_event_id: "ps-71", "smtp-id": `<${id(71)}@email.amazonses.com>`, timestamp: Math.floor(Date.now() / 1000) }]);
   expect(await at("ses", bounced.body, bounced.headers)).not.toBe(200);
   expect(await later.status()).toMatchObject({ emailStatus: "SENT" });
   expect(await at("postshiba", bounced.body, bounced.headers)).toBe(200);

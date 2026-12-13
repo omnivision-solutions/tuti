@@ -390,7 +390,7 @@ With `postshiba` listed and sending, projects' email goes through PostShiba's AP
 parts as Tuti composed them, with every header Tuti sets), under PostShiba tenants by the domain it's from, as on SES:
 
 - **Settings** (web app and worker): `POSTSHIBA_API_KEY` (a Full access key: the server makes tenants, logins and
-  domains), `POSTSHIBA_TEAM_ID` and `POSTSHIBA_CLUSTER_ID` (both on PostShiba's API keys page), and
+  domains; a team admin's when `PROJECT_EMAIL_RECEIVER=postshiba`, which reads each received email's raw message), `POSTSHIBA_TEAM_ID` and `POSTSHIBA_CLUSTER_ID` (both on PostShiba's API keys page), and
   `POSTSHIBA_WEBHOOK_SECRET` (below). PostShiba verifies exact hosts only, so it needs `PROJECT_EMAIL_ON_HOST=true`.
 - **Tenants**: every project's mail from the default address goes under `tuti-projects`, which holds the server's
   own mail host (`SUPPORT_EMAIL_DOMAIN`); a project's mail from its own domains under `project-<project id>`, made
@@ -432,7 +432,9 @@ parts as Tuti composed them, with every header Tuti sets), under PostShiba tenan
   nothing and stalls the entry, retried as a failed send is, until it's fixed.
 - **Limits**: its cluster's emails in the clock's hour and in any 24 hours, a boost included, read from
   `GET /clusters/{id}` every few minutes, and its API's 300 sends a minute a key. `email.postshiba` in the config
-  file sets them lower.
+  file sets them lower. A send PostShiba refuses as over its limits (a 429) waits as long as its `Retry-After` says
+  and is sent again: a job's or a request's emails for up to ten seconds in all (a second at least each time), a
+  changelog's bulk call while its run has the time. A longer wait fails the send for its job's next try, and leaves a changelog due.
 - **Attachments**: PostShiba's API takes files of its own list of kinds only (pictures, PDF, Office and
   OpenDocument files, text, CSV, zip, calendar invites, contact cards), 10 at most and 18 MB together: a reply with
   any other refuses to send, and says so.

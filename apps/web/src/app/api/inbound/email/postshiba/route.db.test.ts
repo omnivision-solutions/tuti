@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
 import { startPostShibaFake } from "@tuti/testkit/postshiba";
 import { FAKE_POSTSHIBA_INBOUND_SECRET } from "@tuti/testkit/postshiba";
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
@@ -56,10 +56,28 @@ test("its webhook is taken as the signed POST is: the raw message fetched by its
 
   // An address nobody has: PostShiba took the mail already, so it isn't asked to try again.
   expect(await post(postShiba.inbound({ to: `nobody-${name}@${DOMAIN}`, raw: first }))).toEqual({ status: 200, body: { outcome: "no such address" } });
-  // A message PostShiba no longer keeps: tried again, and logged.
+  // A message PostShiba no longer keeps (404): tried again, and logged as gone.
   const gone = postShiba.inbound({ to, raw: first });
+  postShiba.received.delete([...postShiba.received.keys()].at(-1)!);
+  expect(await post(gone)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
+  // One PostShiba keeps but no longer holds the raw of (its webhook delivered or gave up): gone too.
+  const delivered = postShiba.inbound({ to, raw: first });
+  postShiba.drained.set([...postShiba.received.keys()].at(-1)!, "delivered");
+  expect(await post(delivered)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
+  const dead = postShiba.inbound({ to, raw: first });
+  postShiba.drained.set([...postShiba.received.keys()].at(-1)!, "dead");
+  expect(await post(dead)).toMatchObject({ status: 500, body: { error: "PostShiba no longer has its raw message" } });
+  // A key that isn't a team admin's gets no raw message while it's still to be delivered: logged as the key, not as mail gone.
+  const unread = postShiba.inbound({ to, raw: first });
   postShiba.received.set([...postShiba.received.keys()].at(-1)!, null);
-  expect((await post(gone)).status).toBe(500);
+  expect(await post(unread)).toMatchObject({ status: 500, body: { error: "POSTSHIBA_API_KEY isn't a team admin's" } });
+  // Refused outright (a 403): the key too.
+  const refused = postShiba.inbound({ to, raw: first });
+  postShiba.respond = (method, path) => (method === "GET" && path.includes("/inbound_messages/") ? { status: 403, error: "forbidden" } : undefined);
+  onTestFinished(() => {
+    postShiba.respond = undefined;
+  });
+  expect(await post(refused)).toMatchObject({ status: 500, body: { error: "POSTSHIBA_API_KEY isn't a team admin's" } });
 });
 
 test("only PostShiba's own requests, and only while it's the receiver; the signed POST stays open beside it", async () => {

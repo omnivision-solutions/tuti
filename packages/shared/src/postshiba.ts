@@ -83,8 +83,11 @@ export type PostShiba = {
   verify(id: string): Promise<PostShibaDomain>;
   /** Deletes a domain (nothing if it's gone). */
   removeDomain(id: string): Promise<void>;
-  /** Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. */
-  sendEmail(email: PostShibaEmail): Promise<string>;
+  /**
+   * Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. `waits`:
+   * the time its sender has spent waiting out 429s (SEND_WAIT_MS), shared by every email that sender sends.
+   */
+  sendEmail(email: PostShibaEmail, waits?: { ms: number }): Promise<string>;
   /** Sends one message to many (`POST /emails/bulk`): never throws, nor sends again. */
   sendBulk(email: PostShibaBulkEmail): Promise<PostShibaBulkAnswer>;
   /**
@@ -98,10 +101,12 @@ export type PostShiba = {
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
   /**
-   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry:
-   * null once PostShiba no longer keeps it (its webhook delivered, with retention off). Needs an admin's key.
+   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry.
+   * "gone": PostShiba no longer has it (a 404, or no raw once its webhook delivered or gave up: `drain_status` delivered
+   * or dead); "notAdmin": the key can't read it (a 403, or no raw while it's still to be delivered: only a team admin's
+   * key gets raw).
    */
-  inboundRaw(inboxId: string, id: string): Promise<string | null>;
+  inboundRaw(inboxId: string, id: string): Promise<string | "gone" | "notAdmin">;
 };
 
 /** The most PostShiba's clock and Tuti's may be apart, for a bulk call's lookup (bulkLookup). */
@@ -109,6 +114,14 @@ const SKEW_MS = 60_000;
 
 /** The most a PostShiba call may take. */
 const TIMEOUT_MS = 20_000;
+
+/**
+ * The longest a sender's emails refused with a 429 wait, in all, for PostShiba's `Retry-After` before they're sent again:
+ * one sender is one job run's (a post's voters emailed one after another) or one request's, so this stays well inside a
+ * job's time (Hatchet's default is a minute, and a send's calls take up to TIMEOUT_MS each) and a request's. A longer wait
+ * (its API's minute or the cluster's hour full) fails the send now, for its job's next try.
+ */
+const SEND_WAIT_MS = 10_000;
 
 type Answer = Record<string, unknown>;
 
@@ -218,10 +231,23 @@ export function postShiba(): PostShiba | null {
         throw new Error(`PostShiba DELETE /sending_domains/${id} failed with ${result.status}: ${result.error}`);
       }
     },
-    sendEmail: async (email) => {
+    sendEmail: async (email, waits = { ms: 0 }) => {
       let result: Awaited<ReturnType<typeof call>>;
       try {
-        result = await call("POST", "/emails", email);
+        // A 429 sent nothing: sent again after the wait it asks for, while that's short (EP8, EP14). A second at least, so
+        // one that keeps asking for none doesn't spend the key's sends a minute.
+        for (;;) {
+          result = await call("POST", "/emails", email);
+          const asked = !result.ok && result.status === 429 ? result.retryAfter : undefined;
+          const wait = asked === undefined ? undefined : Math.max(asked, 1000);
+          if (wait === undefined || waits.ms + wait > SEND_WAIT_MS) {
+            break;
+          }
+          // Taken from the sender's ten seconds before it's waited, so its other sends at once see it spent.
+          waits.ms += wait;
+          log.warn("PostShiba asked an email's send to wait", { tenant: email.tenant, ms: wait });
+          await new Promise((resolve) => setTimeout(resolve, wait));
+        }
       } catch (error) {
         // No answer: it may have been queued, so it isn't sent again here.
         log.error("PostShiba didn't answer an email's send", { tenant: email.tenant, error: error instanceof Error ? error.message : String(error) });
@@ -310,8 +336,22 @@ export function postShiba(): PostShiba | null {
       return { perHour: answer.emails_per_hour, perDay: answer.emails_per_day };
     },
     inboundRaw: async (inboxId, id) => {
-      const { raw } = (await must("GET", `/inboxes/${encodeURIComponent(inboxId)}/inbound_messages/${encodeURIComponent(id)}`)) as Answer;
-      return typeof raw === "string" ? raw : null;
+      const path = `/inboxes/${encodeURIComponent(inboxId)}/inbound_messages/${encodeURIComponent(id)}`;
+      const result = await call("GET", path);
+      if (!result.ok) {
+        if (result.status === 404) {
+          return "gone";
+        }
+        if (result.status === 403) {
+          return "notAdmin";
+        }
+        throw new Error(`PostShiba GET ${path} failed with ${result.status}: ${result.error}`);
+      }
+      const { raw, drain_status } = (result.answer ?? {}) as Answer;
+      if (typeof raw === "string") {
+        return raw;
+      }
+      return drain_status === "delivered" || drain_status === "dead" ? "gone" : "notAdmin";
     },
   };
 }
