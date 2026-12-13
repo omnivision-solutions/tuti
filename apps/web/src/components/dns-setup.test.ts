@@ -107,4 +107,8 @@ test("a domain whose record is missed says when it's removed unless it's fixed, 
   const stopped = own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { letGoAt });
   expect(stopped).toContain("until it&#x27;s verified again. Fix it by December 20, or example.com is removed.");
   expect(own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown")).not.toContain("is removed");
+  // Off the plan, it's still let go: the error and the date show after the plan's line.
+  expect(own(true, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { included: false, letGoAt })).toContain(
+    "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it by December 20, or example.com is removed.",
+  );
 });

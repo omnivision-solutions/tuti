@@ -669,6 +669,8 @@ test("one stopped because its record moved to another token isn't sent from agai
   await handlers.checkEmailDomains({}, log);
   await call(checkEmailDomainOperation, team, {});
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
+  // And nothing is let go without a lookup, so Settings gives no removal date.
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.letGoAt).toBeNull();
 });
 
 test("a flattened domain still sending stops once SES stops verifying it, even with no lookup to make", async () => {

@@ -98,7 +98,11 @@ const supportEmailOutput = z
             }),
           )
           .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
-        verified: z.boolean().describe("Whether the records are found and the email provider has verified the domain: replies come from the address").meta({ examples: [false] }),
+        verified: z
+          .boolean()
+          .describe(
+            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `letGoAt` when it's removed unless fixed)",
+          ).meta({ examples: [false] }),
         checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
         returnPathMissing: z

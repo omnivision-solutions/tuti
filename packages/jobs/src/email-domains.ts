@@ -245,9 +245,15 @@ const missedTooLong = (setup: EmailDomain, now: Date) =>
   now.getTime() >= setup.missedAt.getTime() + MISSED_FOR_MS - SLACK_MS &&
   (!setup.missedMailedAt || (!!setup.missedWarnedAt && now.getTime() >= setup.missedWarnedAt.getTime() + DAY_MS - SLACK_MS));
 
-/** When a missed domain is let go if it stays missed (after the second email, a day at least): what the team's screen shows. */
+/** Whether the server can look teams' records up (its key and host set): without, no missed domain is let go. */
+const canLookUp = () => !!projectEmailDkimKey() && !!process.env.SUPPORT_EMAIL_DOMAIN?.trim();
+
+/**
+ * When a missed domain is let go if it stays missed (after the second email, a day at least): what the team's screen
+ * shows. None while the server can't look records up (its key or host unset), since the daily check lets nothing go then.
+ */
 export const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "missedWarnedAt">) =>
-  setup.missedAt
+  setup.missedAt && canLookUp()
     ? new Date(Math.max(setup.missedAt.getTime() + MISSED_FOR_MS, setup.missedMailedAt && setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : 0))
     : null;
 
@@ -381,7 +387,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   }
   const domains = await prisma.emailDomain.findMany({ select: { projectId: true } });
   // Without the key (or the host) there's no lookup: a miss written down earlier isn't confirmed, so nothing is let go for it.
-  const looksUp = !!projectEmailDkimKey() && !!process.env.SUPPORT_EMAIL_DOMAIN?.trim();
+  const looksUp = canLookUp();
   let failed = 0;
   let dropped = 0;
   for (const { projectId } of domains) {
