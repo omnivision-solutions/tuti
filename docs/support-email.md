@@ -212,11 +212,25 @@ configuration set's region:
    tuti-ses-sending` shows it too).
 2. Update. Without that policy this release's sends are refused (SES answers that the user isn't allowed), each
    logged and tried again as a failed send is.
-3. If the server's own mail (`SMTP_*`: sign-in links, invitations) goes through the same SMTP user, keep it, and the
-   stack as it is, until that mail moves to other credentials: the steps below delete that user, and redeploying the
-   stack does too, which stops the server's own mail. Until then the policy of step 1 stays, since it's what lets
-   the API user send. Otherwise:
-   once every web app and worker runs this release, remove the SMTP user: take `SES_SMTP_*` out of the web app's and
+3. If the server's own mail (`SMTP_*`: sign-in links, invitations) goes through the same SMTP user, give it an SMTP
+   user of its own first, outside the stack: this release's stack has no SMTP user, so any redeploy of it (this step,
+   or those below for MAIL FROM and send events) deletes that one, and with it the server's own mail.
+
+   ```sh
+   aws iam create-user --user-name <own mail user>
+   aws iam put-user-policy --user-name <own mail user> --policy-name send --policy-document '{
+     "Version": "2012-10-17",
+     "Statement": [{ "Effect": "Allow", "Action": "ses:SendRawEmail",
+       "Resource": "arn:aws:ses:<region>:<account>:identity/<the domain EMAIL_FROM sends from>" }]
+   }'
+   aws iam create-access-key --user-name <own mail user>
+   ```
+
+   Turn its secret key into an SMTP password ([SES's steps for it](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html#smtp-credentials-convert)),
+   set `SMTP_USERNAME` (the key's id) and `SMTP_PASSWORD` on the web app and the worker, and check that a sign-in
+   email arrives. Until then, redeploy nothing.
+
+   Then, once every web app and worker runs this release, remove the SMTP user: take `SES_SMTP_*` out of the web app's and
    the worker's settings, delete its keys (`aws iam list-access-keys --user-name <SMTP user>`, then `aws iam
    delete-access-key --user-name <SMTP user> --access-key-id <key id>` for each: CloudFormation won't delete a user
    that has keys), then run `infra/ses-sending/deploy.sh` again, with `APP_URL` as before: it deletes the SMTP user
