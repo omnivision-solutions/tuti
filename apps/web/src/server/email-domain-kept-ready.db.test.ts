@@ -195,7 +195,7 @@ test("SES kept ready: it gets the domain, its host logged while it isn't verifie
   expect(ses.identities.get(domain)!.signing).toEqual({ selector: "tuti", privateKey: next.privateKey.export({ type: "pkcs1", format: "der" }).toString("base64") });
 });
 
-test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at both", async () => {
+test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at the sender while the one kept ready fails", async () => {
   // The server's host and its shared tenant set up first (whatever ran before), so the spent hour below is the team's alone.
   await handlers.checkEmailDomains({}, log);
   const { project, team, domain } = await setup();
@@ -220,9 +220,12 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   expect(ses.identities.has(domain)).toBe(true);
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true });
 
+  // Deleted while PostShiba fails: SES forgets it all the same, and PostShiba's copy is left for the daily check's forget.
+  postShiba.respond = (method, path) => (method === "GET" && path.endsWith("/sending_domains") ? { status: 500 } : undefined);
   await call(deleteProject, team, { name: project.name });
+  postShiba.respond = undefined;
   expect(ses.identities.has(domain)).toBe(false);
-  expect(atPostShiba(domain)).toBeUndefined();
+  expect(atPostShiba(domain)).toBeDefined();
 });
 
 test("a copy another project on this server left at the provider kept ready, once it no longer has the domain, or deleted from it, is forgotten and the domain given; one for a project this server doesn't have is left as it is", async () => {
