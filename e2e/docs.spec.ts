@@ -310,10 +310,22 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
-  // In a short window no heading is on screen at the page's end, and the section being read (the last) is in the accent;
-  // at its top only the first heading is, the dot sliding from one to the other.
+  // A heading under the header isn't on screen: in a short window with the first one there and the next below it, only the
+  // next is in the accent.
   const wide = visitor.viewportSize()!;
   await visitor.setViewportSize({ width: wide.width, height: 300 });
+  const first = article.getByRole("heading", { name: "Who can invite", level: 2 });
+  await first.evaluate((heading) => window.scrollTo(0, heading.getBoundingClientRect().top + window.scrollY - 2));
+  await expect(onScreen).toHaveText(["Roles"]);
+  await expect.poll(() => dotEnds("Roles")).toBe(true);
+  const under = (await first.boundingBox())!;
+  expect(under.y).toBeGreaterThanOrEqual(0);
+  expect(under.y + under.height).toBeLessThan(headerBottom);
+  // At the page's top only the first heading is on screen; at its end none is, and the section being read (the last) is in
+  // the accent, the dot sliding from one to the other.
+  await visitor.evaluate(() => window.scrollTo(0, 0));
+  await expect(onScreen).toHaveText(["Who can invite"]);
+  await expect.poll(() => dotEnds("Who can invite")).toBe(true);
   await visitor.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(onScreen).toHaveText(["Roles"]);
   await expect.poll(() => dotEnds("Roles")).toBe(true);
