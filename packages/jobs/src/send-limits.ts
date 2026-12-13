@@ -243,7 +243,8 @@ const AHEAD_MS = 60_000;
 
 /**
  * Room now (`now` in milliseconds) for one bulk call in the windows counting the API's requests (`requests`: PostShiba's
- * a minute per key, less the share left for other mail), which count calls (`changelog_email_call`), not copies: "ok",
+ * a minute per key, less the share left for other mail), which count calls (`changelog_email_call`), not copies, and
+ * the changelog emails sent one at a time (no `reference`: the release before's, during a deploy), each a request: "ok",
  * its call stored at the limiter's time; `{ wait }`, the milliseconds until there's room; "full", a window longer than a
  * wait has none. As takeSendSlots does, under a lock of its own, and the limiter's time the latest call's if later.
  */
@@ -264,8 +265,12 @@ export async function takeRequestSlot(windows: LimitWindow[], now: number): Prom
         return "full";
       }
       const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
-      const within = Prisma.sql`"at" ${Prisma.raw(window.rolling ? ">" : ">=")} ${start} AND "at" <= ${end}`;
-      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email_call" WHERE ${within}`;
+      // A row with no reference may also be a bulk copy between its slot and its charge: counted for that moment, erring high.
+      const within = Prisma.sql`
+        SELECT "at" FROM "changelog_email_call" WHERE "at" ${Prisma.raw(window.rolling ? ">" : ">=")} ${start} AND "at" <= ${end}
+        UNION ALL
+        SELECT coalesce("slotAt", "sentAt") FROM "changelog_email" WHERE "reference" IS NULL AND ${counted(start, end, window.rolling)}`;
+      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM (${within}) AS "requests"`;
       if (count < window.max) {
         continue;
       }
@@ -276,8 +281,8 @@ export async function takeRequestSlot(windows: LimitWindow[], now: number): Prom
         wait = Math.max(wait, start.getTime() + window.ms - now);
         continue;
       }
-      // Room comes back as the oldest call past what fits leaves the window.
-      const [row] = await tx.$queryRaw<{ at: Date }[]>`SELECT "at" FROM "changelog_email_call" WHERE ${within} ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
+      // Room comes back as the oldest request past what fits leaves the window.
+      const [row] = await tx.$queryRaw<{ at: Date }[]>`SELECT "at" FROM (${within}) AS "requests" ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
       wait = Math.max(wait, (row?.at.getTime() ?? 0) + window.ms - now, 1);
     }
     if (wait > 0) {

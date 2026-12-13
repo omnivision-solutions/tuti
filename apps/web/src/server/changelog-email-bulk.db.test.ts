@@ -465,6 +465,53 @@ test("many small calls in one minute keep to PostShiba's requests a minute less 
   expect(entries.map((entry) => entry.got())).toEqual([[1], [1], [1], [1], [1]]);
 });
 
+test("the release before's changelog emails sent one at a time in the minute count against PostShiba's requests a minute too, one request each: the calls past it wait for the next minute, everyone emailed once", async () => {
+  // 29 requests a minute, as above.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
+  const other = await due(20);
+  const entries = [];
+  for (let i = 0; i < 5; i++) {
+    entries.push(await due(1));
+  }
+  const started = clock;
+  // Just made: 6 bulk calls, and 20 emails the release before sent through `POST /emails` (no reference): 26 of the 29.
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 6 }, () => ({ at: new Date(started) })) });
+  await prisma.changelogEmail.createMany({ data: other.subscribers.map(({ id }) => ({ entryId: other.entryId, subscriberId: id, slotAt: new Date(started), sentAt: new Date(started) })) });
+  const at: number[] = [];
+  onBulk(() => {
+    at.push(clock - started);
+  });
+  for (const entry of entries) {
+    expect(await entry.run()).toEqual({ emailed: 1 });
+  }
+  expect(at).toEqual([0, 0, 0, 60_000, 60_000]);
+  expect(entries.map((entry) => entry.got())).toEqual([[1], [1], [1], [1], [1]]);
+});
+
+test("a full requests minute whose room comes back past the run's time: no call made, the rows let go and their charges given back, the next run goes on and emails everyone once", async () => {
+  // 29 requests a minute, all just taken; the run's 30 seconds end before the minute's room comes back.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
+  const { project, got, run, dueAt, rows, months } = await due(3, { billing: billingFile() });
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 29 }, () => ({ at: new Date(clock) })) });
+  const before = bulkCalls();
+  const month = await jobs.emailsThisMonth(project.id);
+  Object.assign(CHANGELOG_RUN, { ms: 30_000 });
+  expect(await run()).toEqual({ emailed: 0, failed: 0, more: true });
+  expect(bulkCalls() - before).toBe(0);
+  expect(await rows()).toEqual([]);
+  expect(await jobs.emailsThisMonth(project.id)).toEqual(month);
+  expect(await dueAt()).not.toBeNull();
+
+  Object.assign(CHANGELOG_RUN, { ms: defaults.ms });
+  clock += 60_000;
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(bulkCalls() - before).toBe(1);
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
 test("a call PostShiba refuses with a short Retry-After is sent again after it: everyone emailed once and charged once", async () => {
   const { got, run, months } = await due(3, { billing: billingFile() });
   const started = clock;
