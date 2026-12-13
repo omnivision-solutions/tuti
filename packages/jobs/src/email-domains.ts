@@ -292,8 +292,10 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         }
       }
     }
-    // Verified with the key it took: the step ends.
-    if (step && step.taken === currentKey && identity?.projectId === projectId && identity.verified) {
+    // Verified with the key it took: the step ends. So too where the current key can't be given yet (the setting changed
+    // again before its record): the provider keeps the key it took, which it verified, and the next step gives the new one
+    // once its record holds it.
+    if (step && (step.taken === currentKey || !found?.keyReady) && identity?.projectId === projectId && identity.verified) {
       await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
       step = null;
     }

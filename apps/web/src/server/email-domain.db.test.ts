@@ -1132,6 +1132,29 @@ test("a domain SES took before steps were written down, its first check getting 
   expect(signsWith(domain)).toBe(next.ses);
 });
 
+test("a step standing on one key, the setting changed again with the record unchanged: SES verifying the key it took ends the step, and the domain keeps sending", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+  const second = newKey();
+  await changeKey(second, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(second.ses);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+
+  // The operator sets a third key before its record: SES keeps the second, which the record holds, and verifies it.
+  const calls = keyCalls(domain);
+  await changeKey(newKey());
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(keyCalls(domain)).toBe(calls);
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+  expect((await reply("Still ours")).from).toContain(`<support@${domain}>`);
+});
+
 test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
