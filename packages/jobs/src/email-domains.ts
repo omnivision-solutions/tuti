@@ -15,10 +15,12 @@ const SERVER_RECORDS_ERROR = "This server's own mail records aren't set up yet, 
 const RECORD_LOST_ERROR = "Its DKIM record is no longer found: check it with your DNS provider";
 /** A domain that was verified, which the provider stopped verifying while its record is found: waiting for the provider's check. */
 const RECHECKING_ERROR = "Its record is right: the email provider is checking it again";
+/** One whose provider, asked to check it, still didn't verify it: asked again by the daily check (and the team's). */
+const CHECK_FAILED_ERROR = "Its record is right, but the email provider's check didn't pass: it's checked again daily";
 /** Leads what a domain that was verified is told when its record changed in a way the team can fix (flattened, elsewhere). */
 const STOPPED = "It stopped sending: ";
 /** A domain that was verified and lost its record: it keeps saying so, and is never let go as never verified. */
-const lostError = (error: string | null) => error === RECORD_LOST_ERROR || error === RECHECKING_ERROR || !!error?.startsWith(STOPPED);
+const lostError = (error: string | null) => error === RECORD_LOST_ERROR || error === RECHECKING_ERROR || error === CHECK_FAILED_ERROR || !!error?.startsWith(STOPPED);
 
 /** The `p=` of a DKIM record, whitespace dropped: two records hold the same key when theirs are the same. */
 const publicKey = (record: string) => /(?:^|;)\s*p=([^;]*)/i.exec(record)?.[1]?.replace(/\s/g, "") ?? null;
@@ -349,6 +351,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // problem of the team's.
     const noStep = { domain: domain.domain, provider, openedAt: null };
     const lapsed = !step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified;
+    // Asked in this run, and still not verified: its check didn't pass (not one under way), until an ask passes.
+    let checkFailed = false;
     if (lapsed) {
       const claimed =
         (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
@@ -356,6 +360,10 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       const forTeam = by === "team" || (by === "minute" && !!row?.heldForTeam);
       if (claimed && (forTeam ? await teamMayCall(null) : await spend(provider, now, false))) {
         identity = await api.get(domain.domain, true);
+        checkFailed = !identity?.verified;
+        if (checkFailed) {
+          log.warn("The email provider's check of a team's domain didn't pass, though its record is found: checked again daily", { projectId, domain: domain.domain, provider });
+        }
         await keys.updateMany({ where: noStep, data: { heldSince: null, heldForTeam: false } });
       } else {
         if (claimed) {
@@ -528,8 +536,18 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      // Lapsed with its record found, it says the provider is checking it again, which still marks it as verified once.
-      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? (lapsed ? RECHECKING_ERROR : RECORD_LOST_ERROR) : null,
+      // Lapsed with its record found, it says the provider is checking it again, or that its check didn't pass (kept by runs
+      // that don't ask), which still mark it as verified once.
+      error:
+        verified || given
+          ? null
+          : domain.verifiedAt || lostError(domain.error)
+            ? lapsed
+              ? checkFailed || domain.error === CHECK_FAILED_ERROR
+                ? CHECK_FAILED_ERROR
+                : RECHECKING_ERROR
+              : RECORD_LOST_ERROR
+            : null,
       ...looked,
     });
     return current();

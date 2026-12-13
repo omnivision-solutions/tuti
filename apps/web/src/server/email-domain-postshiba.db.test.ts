@@ -219,10 +219,11 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   fake.findable.delete(domain);
   const next = at.getTime() + 2 * hourMs;
   const lost = "Its DKIM record is no longer found: check it with your DNS provider";
-  // Asked or not, its record found, it's told the provider is checking it again: the same each run.
-  expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
+  // Asked and still not verified, it's told the check didn't pass, and a run that doesn't ask says the same.
+  const failed = "Its record is right, but the email provider's check didn't pass: it's checked again daily";
+  expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: failed });
   expect(checks()).toBe(asked + 4);
-  expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
+  expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: failed });
   expect(checks()).toBe(asked + 4);
   expect(await step()).toMatchObject({ heldSince: null });
 
