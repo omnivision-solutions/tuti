@@ -1423,6 +1423,53 @@ test("a flattened sending domain checked between its record's change and SES tak
   expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
 });
 
+test("a flattened sending domain whose new key SES takes and leaves pending keeps its verifiedAt and flattened error through the step, and sends once SES verifies it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+
+  const next = newKey();
+  await changeKey(next, domain);
+  flatten(domain, next.record);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(next.ses);
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: expect.stringContaining("turn off CNAME flattening") });
+  expect((await reply("Step")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+
+  // SES's check of the new key passes.
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(await row(project.id)).toMatchObject({ verifiedAt });
+  expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
+});
+
+test("a step whose key SES hasn't taken, the setting changed again before its record: SES's verified, left from the old key, doesn't end it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // The second key's record replaces the first's, and SES refuses the second key: it holds the first, still verified.
+  await changeKey(newKey(), domain);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+
+  // A third key set before its record: nothing can be given, and the first key's record is gone, so the step stands.
+  await changeKey(newKey());
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  expect((await reply("Held")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+});
+
 test("while a step stands, a changelog entry on a plan without the team's own address doesn't wait: it goes from the default address as always", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;

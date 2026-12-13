@@ -29,7 +29,8 @@ const fingerprint = (p: string) => createHash("sha256").update(p).digest("hex").
  * CNAME to its token's name on the server's host and that name's TXT holds the server's key (`found`), leads elsewhere,
  * answers with a DKIM key and no CNAME (its DNS provider flattens CNAMEs, hiding the token), isn't there, or is right
  * while the server's own `*.dkim` record doesn't hold the key (`server`); whether `rp.<domain>` leads to its token; and
- * whether the server's own record at its token holds the key (`keyReady`: a change of key may be given). `keys`: the
+ * whether the server's own record at its token holds the key (`keyReady`: a change of key may be given) and the
+ * fingerprints of the keys it holds (`held`). `keys`: the
  * fingerprints of the keys a flattened answer holds. Throws when DNS gives no clear answer.
  */
 async function lookUpRecords(domain: string, token: string, host: string, keyRecord: string) {
@@ -38,15 +39,16 @@ async function lookUpRecords(domain: string, token: string, host: string, keyRec
   const returnPath = rp.includes(`${token}.rp.${host}`);
   const key = publicKey(keyRecord);
   const keyReady = server.some((record) => publicKey(record) === key);
+  const held = server.map(publicKey).filter((p): p is string => !!p).map(fingerprint);
   if (dkim.includes(target)) {
-    return { dkim: keyReady ? ("found" as const) : ("server" as const), returnPath, keyReady, keys: [] };
+    return { dkim: keyReady ? ("found" as const) : ("server" as const), returnPath, keyReady, held, keys: [] };
   }
   if (dkim.length > 0) {
-    return { dkim: "elsewhere" as const, returnPath, keyReady, keys: [] };
+    return { dkim: "elsewhere" as const, returnPath, keyReady, held, keys: [] };
   }
   const keys = (await txtRecords(`${DKIM_SELECTOR}._domainkey.${domain}`)).map(publicKey).filter((p): p is string => !!p);
   // Flattened, whichever key it holds.
-  return { dkim: keys.length > 0 ? ("flattened" as const) : ("missing" as const), returnPath, keyReady, keys: keys.map(fingerprint) };
+  return { dkim: keys.length > 0 ? ("flattened" as const) : ("missing" as const), returnPath, keyReady, held, keys: keys.map(fingerprint) };
 }
 
 type Found = Awaited<ReturnType<typeof lookUpRecords>>;
@@ -293,9 +295,11 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       }
     }
     // Verified with the key it took: the step ends. So too where the current key can't be given yet (the setting changed
-    // again before its record): the provider keeps the key it took, which it verified, and the next step gives the new one
-    // once its record holds it.
-    if (step && (step.taken === currentKey || !found?.keyReady) && identity?.projectId === projectId && identity.verified) {
+    // again before its record) while the server's record still holds the key the provider took: it keeps that key, which
+    // the record vouches for, and the next step gives the new one once its record holds it. Not where the record has moved
+    // on from it (a key refused, then the setting changed again): the provider's "verified" is left from a key gone.
+    const keptKeyHeld = !!found && !found.keyReady && !!step?.taken && found.held.includes(step.taken);
+    if (step && (step.taken === currentKey || keptKeyHeld) && identity?.projectId === projectId && identity.verified) {
       await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
       step = null;
     }
@@ -323,7 +327,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       // passes). Its admins are told, since nothing else tells them.
       const flattened = found!.dkim === "flattened" && (domain.missedAt ? !!domain.missedMailedAt : !!domain.verifiedAt);
       const keyMatches = found!.keys.some((k) => k === taken || (!!step && k === currentKey));
-      const sending = flattened && keyMatches && identity.verified;
+      // While a step stands within its hour, the provider's "pending" is its check of the key just given, not a miss.
+      const sending = flattened && keyMatches && (identity.verified || (!!step && !hourOver));
       const first = flattened && !domain.missedAt;
       const { count } = await keep(
         {
