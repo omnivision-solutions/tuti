@@ -1,5 +1,6 @@
 import { log } from "@tuti/shared";
 import { configFile } from "@tuti/testkit";
+import { startPostShibaFake } from "@tuti/testkit/postshiba";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 
@@ -10,7 +11,8 @@ const day = { ms: 24 * 60 * 60_000, rolling: true };
 // The windows alone: the provider's account they carry is the next test's.
 const changelogWindows = async (now: number) => (await withAccount(now)).map(({ account: _, ...window }) => window);
 const ses = await startSesFake();
-afterAll(() => ses.close());
+const postShiba = await startPostShibaFake();
+afterAll(() => Promise.all([ses.close(), postShiba.close()]));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -58,6 +60,18 @@ test("SES's limits are read from its API again every few minutes: before any rea
   ses.sendingEnabled = false;
   clock += 5 * 60_000;
   expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
+});
+
+test("PostShiba's limits are its cluster's (the clock's hour and rolling 24 hours) and its API's sends a minute, its config section only lowering them", async () => {
+  Object.entries(postShiba.env).forEach(([name, value]) => vi.stubEnv(name, value));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { perDay: 20000, otherMailShare: 0 } } }));
+  postShiba.cluster = { emails_per_hour: 4000, emails_per_day: 24000 };
+  const hour = { ms: 60 * 60_000, rolling: false };
+  expect(await changelogWindows(0)).toEqual([{ max: 300, ms: 60_000, rolling: true }, { max: 4000, ...hour }, { max: 24000, ...day }, { max: 20000, ...day }]);
+  // A boost raises the cluster's: read again after a few minutes, less the share left for other mail.
+  postShiba.cluster = { emails_per_hour: 8000, emails_per_day: 48000 };
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.5 } } }));
+  expect(await changelogWindows(5 * 60_000)).toEqual([{ max: 150, ms: 60_000, rolling: true }, { max: 4000, ...hour }, { max: 24000, ...day }]);
 });
 
 test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys are changelog emails' limits until the section is set", async () => {

@@ -13,7 +13,7 @@ export { inviteEmail } from "./invite-email";
 export { passwordChangedEmail, passwordResetEmail } from "./password-reset-email";
 export { portalReaderEmail } from "./portal-reader-email";
 export { type EmailBrand } from "./layout";
-export { deliveredMessageId, emailConfigured, sendEmail, sesMessageId, type RawSend } from "./send";
+export { deliveredMessageId, emailConfigured, sendEmail, sesMessageId, type EmailParts, type RawSend } from "./send";
 export { replyEmail } from "./reply-email";
 export { shippedEmail } from "./shipped-email";
 export { type ProgressStatus, statusEmail } from "./status-email";

@@ -1,0 +1,208 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { emailDomainTestEmail, sendEmail } from "@tuti/email";
+import { projectEmailDkimKey } from "@tuti/shared";
+import { startPostShibaFake } from "@tuti/testkit/postshiba";
+import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+
+import { emailProvider } from "./email-provider";
+import { projectSender } from "./project-sender";
+
+/** The providers' contract (docs/plan.md, Email providers): PostShiba (EP8) against its fake, its tenants by domain, sent through its API. */
+
+const DOMAIN = "tuti.email";
+const fake = await startPostShibaFake();
+afterAll(() => fake.close());
+
+beforeEach(async () => {
+  for (const [name, value] of Object.entries(fake.env)) {
+    vi.stubEnv(name, value);
+  }
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
+  // Each test starts with PostShiba holding nothing, as a new team, and Tuti having set nothing up.
+  for (const map of [fake.tenants, fake.domains, fake.suppressed]) {
+    map.clear();
+  }
+  fake.logins.length = 0;
+  fake.clusters.splice(1);
+  fake.findable.clear();
+  fake.findable.add(DOMAIN);
+  await prisma.emailTenant.deleteMany();
+  await prisma.emailProviderHour.deleteMany();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const project = () => prisma.project.create({ data: { slug: `p-${randomUUID().slice(0, 8)}`, name: "Acme" } });
+const tenantId = (slug: string) => [...fake.tenants.values()].find((tenant) => tenant.slug === slug)?.id;
+const body = emailDomainTestEmail({ projectName: "Acme", address: `support@${DOMAIN}` });
+
+test("PostShiba: an email from the default address goes out under the shared tenant, made with the server's own host and the login its API needs", async () => {
+  const [acme, globex] = await Promise.all([project(), project()]);
+  const kim = `e2e-kim-${acme.slug}@example.com`;
+  const reply = await sendEmail({
+    to: kim,
+    from: `"Acme" <${acme.slug}@${DOMAIN}>`,
+    replyTo: `${acme.slug}+0123abcd@${DOMAIN}`,
+    messageId: `<reply-${acme.slug}@${DOMAIN}>`,
+    headers: { "In-Reply-To": `<first-${acme.slug}@example.com>`, "Auto-Submitted": "auto-replied" },
+    ...(await emailProvider().sending(acme.id, DOMAIN, null, "reply")),
+    ...body,
+  });
+
+  const shared = tenantId("tuti-projects")!;
+  // The host, on the shared tenant, signing with the server's key under `tuti`; one login for the tenant.
+  expect([...fake.domains.values()]).toEqual([expect.objectContaining({ name: DOMAIN, tenantId: shared, key: expect.objectContaining({ selector: "tuti" }), verified: true })]);
+  expect(fake.logins).toEqual([shared]);
+  // The email's parts as Tuti composed them, its own Message-ID and headers among them, and the project in its unique args.
+  const sent = fake.sent.find((email) => email.to.includes(kim))!;
+  expect(sent).toMatchObject({
+    tenant: "tuti-projects",
+    from: `"Acme" <${acme.slug}@${DOMAIN}>`,
+    replyTo: `${acme.slug}+0123abcd@${DOMAIN}`,
+    subject: expect.any(String),
+    uniqueArgs: { project: acme.id, email: "reply" },
+    headers: { "Message-ID": `<reply-${acme.slug}@${DOMAIN}>`, "In-Reply-To": `<first-${acme.slug}@example.com>`, "Auto-Submitted": "auto-replied" },
+  });
+  expect(sent.html).toContain("Acme");
+  // It goes out with Tuti's Message-ID, which the next reply names: PostShiba's own id isn't kept in its place.
+  expect(reply).toBe(sent.messageId);
+  expect(emailProvider().deliveredMessageId(reply)).toBeNull();
+
+  // Another project's email shares the tenant, and nothing is set up again.
+  const calls = fake.calls.length;
+  await sendEmail({ to: `e2e-lee-${globex.slug}@example.com`, from: `${globex.slug}@${DOMAIN}`, ...(await emailProvider().sending(globex.id, DOMAIN)), ...body });
+  expect(fake.calls.slice(calls)).toEqual(["POST /emails"]);
+  expect(fake.sent.at(-1)).toMatchObject({ tenant: "tuti-projects", uniqueArgs: { project: globex.id } });
+});
+
+test("PostShiba: a shared tenant and host made by hand are taken as they are, with a login of the server's own", async () => {
+  const acme = await project();
+  // As tuti.so's were made (2026-12-12): the tenant, and the host on it, verified.
+  fake.tenants.set("HndTnt", { id: "HndTnt", slug: "tuti-projects", name: "Projects", suppressHardBounces: true, suspended: false });
+  fake.domains.set("HndDom", { id: "HndDom", name: DOMAIN, tenantId: "HndTnt", verified: true });
+
+  await sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  expect([...fake.tenants.keys()]).toEqual(["HndTnt"]);
+  expect([...fake.domains.keys()]).toEqual(["HndDom"]);
+  expect(fake.logins).toEqual(["HndTnt"]);
+  expect(fake.sent.at(-1)!.tenant).toBe("tuti-projects");
+});
+
+test("PostShiba: until it verifies the host, the default address's email fails and nothing is written down; it's checked every few minutes, from the hourly calls, and once it passes the next email goes", async () => {
+  const acme = await project();
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
+  const checks = () => fake.calls.filter((call) => call.endsWith("/verify")).length;
+  fake.findable.clear();
+  await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba hasn't verified ${DOMAIN} yet`);
+  expect(await prisma.emailTenant.count()).toBe(0);
+  expect(fake.logins).toEqual([]);
+  expect(checks()).toBe(1);
+
+  // The operator's records in, but PostShiba finds them only when asked to check, which it doesn't do on its own; the
+  // emails waiting on it ask at most every few minutes...
+  fake.findable.add(DOMAIN);
+  later(4);
+  await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba hasn't verified ${DOMAIN} yet`);
+  expect(checks()).toBe(1);
+  // ...and not once the hour's domain calls are spent (45 of PostShiba's 50 for steps and checks like this one).
+  later(1);
+  const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+  await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour } }, create: { provider: "postshiba", hour, calls: 45 }, update: { calls: 45 } });
+  await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba hasn't verified ${DOMAIN} yet`);
+  expect(checks()).toBe(1);
+  await prisma.emailProviderHour.deleteMany();
+  await sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  expect(fake.calls).toContain(`POST /sending_domains/${[...fake.domains.keys()][0]}/verify`);
+  expect(fake.sent.at(-1)!.tenant).toBe("tuti-projects");
+
+  // A host PostShiba has on another tenant is named, never sent from under the wrong one.
+  await prisma.emailTenant.deleteMany();
+  fake.domains.values().next().value!.tenantId = "DefTnt";
+  await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(`PostShiba has ${DOMAIN} on its tenant default: move it to tuti-projects`);
+});
+
+test("PostShiba: a project's own domain goes into its own tenant, made with it and its login, and its email goes out under that tenant", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  const domains = emailProvider().domains!;
+  const key = { selector: "tuti", privateKey: projectEmailDkimKey()!.privateKey };
+  fake.findable.add(own);
+  expect(await domains.add(own, acme.id, key)).toEqual({ tokens: ["tuti"] });
+  const mine = tenantId(`project-${acme.id}`)!;
+  expect([...fake.domains.values()]).toEqual([expect.objectContaining({ name: own, tenantId: mine, key: expect.objectContaining({ selector: "tuti" }), verified: true })]);
+  expect(fake.logins).toEqual([mine]);
+  // Its project, from its tenant; its return path PostShiba's one name for it.
+  expect(await domains.get(own)).toEqual({ verified: true, tokens: ["tuti"], projectId: acme.id, returnPath: `rp.${own}` });
+  // The team has it already.
+  expect(await domains.add(own, acme.id, key)).toBeNull();
+
+  // A changelog email from it, as changelog-email.ts sends it: under the project's own tenant, its login made once.
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  const kim = `e2e-kim-${acme.slug}@example.com`;
+  await sendEmail({ to: kim, ...body, ...(await projectSender(acme.id)), headers: { "List-Unsubscribe": "<https://example.com/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+  expect(fake.sent.at(-1)).toMatchObject({
+    tenant: `project-${acme.id}`,
+    from: expect.stringContaining(`<updates@${own}>`),
+    uniqueArgs: { project: acme.id },
+    headers: expect.objectContaining({ "List-Unsubscribe": "<https://example.com/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }),
+  });
+  expect(fake.logins).toEqual([mine]);
+
+  // A new key stops it sending till PostShiba checks it again, which a step asks for (it doesn't again on its own).
+  await domains.setKey(own, key);
+  expect(await domains.get(own)).toMatchObject({ verified: false });
+  expect(await domains.get(own)).toMatchObject({ verified: false });
+  expect(await domains.get(own, true)).toMatchObject({ verified: true });
+
+  await domains.forget(acme.id, own);
+  expect(await domains.get(own)).toBeNull();
+});
+
+test("PostShiba: a tenant's login is one of the API's hourly calls, made once per cluster: none left, it waits; another cluster gets its own", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  const key = { selector: "tuti", privateKey: projectEmailDkimKey()!.privateKey };
+  const spent = async () => (await prisma.emailProviderHour.findMany()).reduce((sum, row) => sum + row.calls, 0);
+  // This hour's spent (45 of PostShiba's 50 for steps, checks and logins): the first domain's tenant waits for its login.
+  // The next hour's too, so a call made as the hour turns finds it spent as well.
+  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  await prisma.emailProviderHour.createMany({ data: [0, 1].map((n) => ({ provider: "postshiba", hour: new Date(hour + n * 3_600_000), calls: 45 })) });
+  await expect(emailProvider().domains!.add(own, acme.id, key)).rejects.toThrow(`PostShiba's API calls for this hour are spent: the tenant project-${acme.id} gets its login next hour`);
+  expect(fake.logins).toEqual([]);
+  expect(fake.domains.size).toBe(0);
+  // Room again: its login spends one call, and a second domain of the project's none.
+  await prisma.emailProviderHour.deleteMany();
+  await emailProvider().domains!.add(own, acme.id, key);
+  expect(await spent()).toBe(1);
+  await emailProvider().domains!.add(`mail.${own}`, acme.id, key);
+  expect(await spent()).toBe(1);
+  expect(fake.logins).toHaveLength(1);
+
+  // The server moved to another of the team's clusters: each tenant gets a login there as it next sends.
+  await sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  expect(fake.logins).toHaveLength(2);
+  fake.clusters.push("OtherCl");
+  vi.stubEnv("POSTSHIBA_CLUSTER_ID", "OtherCl");
+  await sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  expect(fake.logins).toEqual([tenantId(`project-${acme.id}`), tenantId("tuti-projects"), tenantId("tuti-projects")]);
+  expect(fake.calls.filter((call) => call.endsWith("/clusters/OtherCl/smtp_credentials"))).toHaveLength(1);
+});
+
+test("PostShiba: a send it refuses fails, naming its error, and isn't sent again by the client", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  fake.respond = (method, path) => (path === "/emails" ? { status: 429, error: "throttled" } : undefined);
+  onTestFinished(() => {
+    fake.respond = undefined;
+  });
+  const sends = fake.calls.filter((call) => call === "POST /emails").length;
+  await expect(send!(Buffer.from(""), ["e2e-kim@example.com"], { from: `${acme.slug}@${DOMAIN}`, subject: "Hi", text: "Hi", html: "<p>Hi</p>", headers: {} })).rejects.toThrow(
+    "PostShiba didn't send the email under tuti-projects: 429 throttled",
+  );
+  expect(fake.calls.filter((call) => call === "POST /emails").length - sends).toBe(1);
+});

@@ -155,12 +155,19 @@ const HOUR_MS = 60 * 60_000;
 const HELD = Symbol("held");
 
 /**
- * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`): a step's or the
- * daily check's, or a team's own check's, from a tenth kept for those alone, so teams checking can't use up what a change
- * of key and the daily check need. False when this hour's are spent.
+ * The most domain calls an hour a provider's API takes, below `email.domainCallsPerHour`: PostShiba's 60 an hour a key
+ * for adding domains, running their checks and making logins (tenants' logins and the server's own host's checks are
+ * spent from it too), less 10 kept for whatever else calls it by hand.
  */
-async function spend(provider: string, now: Date, team: boolean) {
-  const limit = config().email.domainCallsPerHour;
+const PROVIDER_CALLS_PER_HOUR: Record<string, number> = { postshiba: 50 };
+
+/**
+ * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`, or the provider's
+ * own limit where that's lower): a step's or the daily check's, or a team's own check's, from a tenth kept for those
+ * alone, so teams checking can't use up what a change of key and the daily check need. False when this hour's are spent.
+ */
+export async function spend(provider: string, now: Date, team: boolean) {
+  const limit = Math.min(config().email.domainCallsPerHour, PROVIDER_CALLS_PER_HOUR[provider] ?? Infinity);
   const share = Math.floor(limit / 10);
   const hour = new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
   const rows = await prisma.$queryRaw<unknown[]>`
@@ -255,7 +262,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       }
       return fn();
     };
-    let identity = await call(() => api.get(domain.domain));
+    // A step standing asks the provider for its check of the key it was given (PostShiba checks again on its own for minutes only).
+    let identity = await call(() => api.get(domain.domain, !!step));
     if (identity === HELD) {
       return domain;
     }
@@ -377,7 +385,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         }
         if (typeof outcome === "object" || outcome === "taken" || outcome === "elsewhere") {
           // Then its state, as the provider has it now.
-          const read = await call(() => api.get(domain.domain));
+          const read = await call(() => api.get(domain.domain, true));
           identity = read !== HELD ? read : identity && { ...identity, verified: false };
           if (outcome === "taken") {
             step = await keys.findUnique({ where });

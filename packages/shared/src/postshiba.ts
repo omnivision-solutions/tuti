@@ -1,0 +1,186 @@
+import { log } from "./log";
+import { projectEmailProviders } from "./project-email";
+
+/**
+ * PostShiba's API (docs/plan.md, Email providers, EP8): projects' email, sent under their tenants, and teams' own
+ * domains. On where `PROJECT_EMAIL_PROVIDERS` lists `postshiba` (its settings are checked at startup,
+ * `assertProjectEmailSettings`); `POSTSHIBA_API_URL` points tests at its fake (`@tuti/testkit/postshiba`). Projects'
+ * email reaches it through `emailProvider` (@tuti/jobs), never by asking here whether PostShiba is on.
+ */
+
+/** A sending domain, as PostShiba has it. */
+export type PostShibaDomain = {
+  id: string;
+  name: string;
+  /** Its tenant's slug. */
+  tenant: string;
+  /** May send: its DKIM verified (a key of one's own sends before its return path does), and not suspended. */
+  sendingAllowed: boolean;
+  /** Its DKIM key is one given (`dkim_manual`), under this selector. */
+  manual: boolean;
+  selector: string;
+  /** PostShiba's own DKIM record (a domain on its records): the CNAME's name and target. */
+  dkimCname: { name: string; value: string } | null;
+  /** Its return path's name (`rp.<domain>`, always) and the CNAME's target. */
+  returnPath: { name: string; value: string };
+};
+
+/** One email, in the parts `POST /emails` takes (it composes the message, keeping the headers given). */
+export type PostShibaEmail = {
+  from: string;
+  to: string[];
+  subject: string;
+  text: string;
+  html: string;
+  reply_to?: string;
+  headers: Record<string, string>;
+  attachments?: { filename: string; content_type: string; content: string }[];
+  tenant: string;
+  unique_args: Record<string, string>;
+};
+
+export type PostShiba = {
+  /** A tenant by its slug, made (with `name`) where the team hasn't one: its id. */
+  tenant(slug: string, name: string): Promise<string>;
+  /** Makes an SMTP login for a tenant on the cluster, which its API sends need; the password, shown once, isn't kept. */
+  createLogin(tenantId: string): Promise<void>;
+  /** A domain the team has, or null. */
+  domain(name: string): Promise<PostShibaDomain | null>;
+  /** Adds a domain to a tenant, signing with `key` (its selector and private half, PKCS #1 base64) where given: null if the team has it already. */
+  addDomain(name: string, tenantId: string, key?: { selector: string; privateKey: string }): Promise<PostShibaDomain | null>;
+  /** Gives a domain another key: PostShiba stops it sending until it's verified again. */
+  setKey(id: string, key: { selector: string; privateKey: string }): Promise<void>;
+  /** Runs PostShiba's check of a domain's records now (it doesn't again on its own, past a few minutes), and answers its state. */
+  verify(id: string): Promise<PostShibaDomain>;
+  /** Deletes a domain (nothing if it's gone). */
+  removeDomain(id: string): Promise<void>;
+  /** Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. */
+  sendEmail(email: PostShibaEmail): Promise<string>;
+  /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
+  cluster(): Promise<{ perHour: number; perDay: number }>;
+};
+
+/** The most a PostShiba call may take. */
+const TIMEOUT_MS = 20_000;
+
+type Answer = Record<string, unknown>;
+
+/** The PEM PostShiba takes for a key given as PKCS #1 base64 (`projectEmailDkimKey`'s). */
+const pem = (base64: string) => `-----BEGIN RSA PRIVATE KEY-----\n${base64.match(/.{1,64}/g)!.join("\n")}\n-----END RSA PRIVATE KEY-----\n`; // gitleaks:allow (a PEM wrapper, no key in it)
+
+const domainOf = (answer: Answer): PostShibaDomain => ({
+  id: String(answer.id),
+  name: String(answer.name),
+  tenant: String(answer.tenant ?? ""),
+  sendingAllowed: answer.sending_allowed === true && answer.suspended !== true,
+  manual: answer.dkim_manual === true,
+  selector: String(answer.dkim_selector ?? ""),
+  dkimCname: typeof answer.dkim_cname_target === "string" && answer.dkim_cname_target ? { name: String(answer.dkim_cname_host), value: answer.dkim_cname_target } : null,
+  returnPath: { name: String(answer.return_path_host ?? `rp.${String(answer.name)}`), value: String(answer.return_path_target ?? "") },
+});
+
+/** PostShiba's API, or null on a server that doesn't list it. */
+export function postShiba(): PostShiba | null {
+  const env = process.env;
+  if (!projectEmailProviders().includes("postshiba")) {
+    return null;
+  }
+  const base = (env.POSTSHIBA_API_URL || "https://app.postshiba.com/api/v1").replace(/\/$/, "");
+  const team = `/teams/${env.POSTSHIBA_TEAM_ID}`;
+  const cluster = env.POSTSHIBA_CLUSTER_ID!;
+
+  /** Calls the API: its answer, or `{ status, error }` where it refused (its error string, e.g. `domain_unverified`). */
+  const call = async (method: string, path: string, body?: unknown): Promise<{ ok: true; answer: unknown } | { ok: false; status: number; error: string }> => {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${env.POSTSHIBA_API_KEY}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const text = await response.text();
+    let answer: unknown = null;
+    try {
+      answer = text ? JSON.parse(text) : null;
+    } catch {
+      // Not JSON: its status says it.
+    }
+    if (response.ok) {
+      return { ok: true, answer };
+    }
+    const error = (answer as { error?: unknown } | null)?.error;
+    return { ok: false, status: response.status, error: typeof error === "string" ? error : text.slice(0, 200) };
+  };
+  const must = async (method: string, path: string, body?: unknown) => {
+    const result = await call(method, path, body);
+    if (!result.ok) {
+      throw new Error(`PostShiba ${method} ${path} failed with ${result.status}: ${result.error}`);
+    }
+    return result.answer;
+  };
+  const tenants = async () => (await must("GET", `${team}/tenants`)) as { id: string; slug: string }[];
+  const domains = async () => ((await must("GET", `${team}/sending_domains`)) as Answer[]).map(domainOf);
+
+  return {
+    tenant: async (slug, name) => {
+      const found = (await tenants()).find((tenant) => tenant.slug === slug);
+      if (found) {
+        return found.id;
+      }
+      const made = await call("POST", `${team}/tenants`, { tenant: { name, slug } });
+      if (made.ok) {
+        return String((made.answer as Answer).id);
+      }
+      // Made by another run meanwhile.
+      const again = (await tenants()).find((tenant) => tenant.slug === slug);
+      if (!again) {
+        throw new Error(`PostShiba didn't make the tenant ${slug}: ${made.status} ${made.error}`);
+      }
+      return again.id;
+    },
+    createLogin: async (tenantId) => {
+      await must("POST", `${team}/clusters/${cluster}/smtp_credentials`, { smtp_credential: { tenant_id: tenantId } });
+    },
+    domain: async (name) => (await domains()).find((domain) => domain.name === name) ?? null,
+    addDomain: async (name, tenantId, key) => {
+      if ((await domains()).some((domain) => domain.name === name)) {
+        return null;
+      }
+      const sendingDomain = { name, tenant_id: tenantId, ...(key && { dkim_selector: key.selector, dkim_manual: true, dkim_private_key: pem(key.privateKey) }) };
+      return domainOf((await must("POST", `${team}/sending_domains`, { sending_domain: sendingDomain })) as Answer);
+    },
+    setKey: async (id, key) => {
+      await must("PATCH", `/sending_domains/${id}`, { sending_domain: { dkim_selector: key.selector, dkim_manual: true, dkim_private_key: pem(key.privateKey) } });
+    },
+    verify: async (id) => domainOf((await must("POST", `/sending_domains/${id}/verify`)) as Answer),
+    removeDomain: async (id) => {
+      const result = await call("DELETE", `/sending_domains/${id}`);
+      if (!result.ok && result.status !== 404) {
+        throw new Error(`PostShiba DELETE /sending_domains/${id} failed with ${result.status}: ${result.error}`);
+      }
+    },
+    sendEmail: async (email) => {
+      let result: Awaited<ReturnType<typeof call>>;
+      try {
+        result = await call("POST", "/emails", email);
+      } catch (error) {
+        // No answer: it may have been queued, so it isn't sent again here.
+        log.error("PostShiba didn't answer an email's send", { tenant: email.tenant, error: error instanceof Error ? error.message : String(error) });
+        throw new Error(`PostShiba didn't answer the email's send under ${email.tenant}`);
+      }
+      if (!result.ok) {
+        log.error("PostShiba didn't send an email", { tenant: email.tenant, status: result.status, error: result.error });
+        throw new Error(`PostShiba didn't send the email under ${email.tenant}: ${result.status} ${result.error}`);
+      }
+      // Every recipient on the tenant's suppression list: nothing sent, and PostShiba's `dropped` event says so.
+      const id = (result.answer as { message_id?: unknown } | null)?.message_id;
+      return typeof id === "string" ? id : "";
+    },
+    cluster: async () => {
+      const answer = (await must("GET", `/clusters/${cluster}`)) as Answer;
+      if (typeof answer.emails_per_hour !== "number" || typeof answer.emails_per_day !== "number") {
+        throw new Error("PostShiba's cluster has no limits in its answer");
+      }
+      return { perHour: answer.emails_per_hour, perDay: answer.emails_per_day };
+    },
+  };
+}

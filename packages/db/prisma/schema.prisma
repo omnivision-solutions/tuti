@@ -1767,6 +1767,17 @@ model EmailDomainKey {
   @@map("email_domain_key")
 }
 
+/// A tenant Tuti set up at an email provider (docs/plan.md, Email providers, EP8): PostShiba's, as `<team>/<cluster>/<slug>`,
+/// once it has the SMTP login on that cluster its API sends need (the password isn't kept), and for the shared one the server's own mail host verified.
+model EmailTenant {
+  provider  String
+  name      String
+  createdAt DateTime @default(now())
+
+  @@id([provider, name])
+  @@map("email_tenant")
+}
+
 /// Calls to a provider's API about teams' domains, by hour (UTC): the steps' and the daily check's, and teams' own checks' (their share kept apart). Kept a day.
 model EmailProviderHour {
   provider  String

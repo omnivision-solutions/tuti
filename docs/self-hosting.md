@@ -275,6 +275,10 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `email.ses.perHour` | none | Emails in any hour at most |
 | `email.ses.perDay` | none | Emails in any 24 hours at most, lower than SES's quota (read from SES) |
 | `email.ses.otherMailShare` | `0.1` | The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest |
+| `email.postshiba.perSecond` | none | Emails a second at most |
+| `email.postshiba.perHour` | none | Emails in any hour at most, lower than the cluster's hourly limit (read from PostShiba) |
+| `email.postshiba.perDay` | none | Emails in any 24 hours at most, lower than the cluster's (read from PostShiba) |
+| `email.postshiba.otherMailShare` | `0.1` | The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest |
 | `email.smtp.perSecond` | `10` | Emails a second your mail server takes |
 | `email.smtp.perHour` | none | Emails in any hour your mail server takes |
 | `email.smtp.perDay` | `40000` | Emails in any 24 hours your mail server takes |

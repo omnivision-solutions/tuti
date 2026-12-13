@@ -3,11 +3,23 @@ import nodemailer, { type Transporter } from "nodemailer";
 import type { ReactElement } from "react";
 import { log } from "@tuti/shared";
 
+/** A composed email's parts, for a provider's API that composes the message itself from them (PostShiba's). */
+export type EmailParts = {
+  from: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  /** Its extra headers, its Message-ID among them. */
+  headers: Record<string, string>;
+  attachments?: { filename: string; contentType: string; content: Buffer }[];
+};
+
 /**
- * Sends a composed email (its raw MIME, CRLF line ends) to `to` through a provider's own API, answering with the provider's
- * id for it (a project's email: `emailProvider` in @tuti/jobs).
+ * Sends a composed email (its raw MIME, CRLF line ends, and its parts) to `to` through a provider's own API, answering
+ * with the provider's id for it (a project's email: `emailProvider` in @tuti/jobs).
  */
-export type RawSend = (raw: Buffer, to: string[]) => Promise<string>;
+export type RawSend = (raw: Buffer, to: string[], parts: EmailParts) => Promise<string>;
 
 /** Tuti's own SMTP: SMTP_HOST, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD. */
 function smtp(): Transporter {
@@ -77,11 +89,13 @@ export async function sendEmail({
   };
   if (send) {
     // Composed as the SMTP path would send it, then handed over whole.
-    const { message, envelope } = (await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" }).sendMail(mail)) as {
+    const { message, envelope, messageId: id } = (await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" }).sendMail(mail)) as {
       message: Buffer;
       envelope: { to: string[] };
+      messageId: string;
     };
-    return send(message, envelope.to);
+    // Its Message-ID as composed (ours, or the one Nodemailer made), so its events find it whoever composes it again.
+    return send(message, envelope.to, { from: mail.from, subject, html, text, replyTo, headers: { ...headers, "Message-ID": id }, attachments: mail.attachments });
   }
   const info = (await smtp().sendMail(mail)) as { response?: string };
   return info.response ?? null;

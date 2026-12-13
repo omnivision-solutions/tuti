@@ -167,10 +167,11 @@ name is `dkim` or `rp` a new one, as above (the reserved rows don't move a proje
 
 A server says which provider sends its projects' email (replies, "it shipped", portal sign-in links):
 
-- `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it. Today that is `ses`.
-- `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed.
-- Each listed provider has its keys under its name: for Amazon SES the `SES_*` settings in
-  `apps/web/.env.example`. Projects' email goes through the provider's API with them, never over `SMTP_*`.
+- `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it: `ses`, `postshiba`, or both.
+- `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed; with both listed it must
+  be set.
+- Each listed provider has its keys under its name: for Amazon SES the `SES_*` settings, for PostShiba the
+  `POSTSHIBA_*` ones, in `apps/web/.env.example`. Projects' email goes through the provider's API with them, never over `SMTP_*`.
 - `SMTP_*` and `EMAIL_FROM` stay Tuti's own (sign-up, invites, billing). They can be another account
   or another provider altogether, where nothing a project sends reaches them. Set to the same account
   as the provider's keys, the two share its standing: a project's bounces and complaints count
@@ -265,7 +266,7 @@ waits for a window of a second; when a longer one is full, it stops and goes on 
   so keys of another account don't count the old one's sends.
 - **`SMTP_*`** (no provider listed): `email.smtp`'s limits, 10 a second and 40,000 in 24 hours unless set.
 
-`email.ses` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
+`email.ses`, `email.postshiba` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
 provider's, and say the share left for other mail (`otherMailShare`, a tenth unless set). Size it for the mail the
 count can't see: everything but changelog emails. Add those sections only once no release before this one runs: those
 refuse keys they don't know. Until the sending provider's section is set, the older `email.changelogPerSecond` and
@@ -366,6 +367,56 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
    tenant: `aws sesv2 delete-tenant --tenant-name <configuration set>-<project id>`. Nothing waits on
    it meanwhile: removing a team's domain takes it off its earlier tenant too.
 
+#### PostShiba
+
+With `postshiba` listed and sending, projects' email goes through PostShiba's API (`POST /emails`, the email's
+parts as Tuti composed them, with every header Tuti sets), under PostShiba tenants by the domain it's from, as on SES:
+
+- **Settings** (web app and worker): `POSTSHIBA_API_KEY` (a Full access key: the server makes tenants, logins and
+  domains), `POSTSHIBA_TEAM_ID` and `POSTSHIBA_CLUSTER_ID` (both on PostShiba's API keys page), and
+  `POSTSHIBA_WEBHOOK_SECRET` (below). PostShiba verifies exact hosts only, so it needs `PROJECT_EMAIL_ON_HOST=true`.
+- **Tenants**: every project's mail from the default address goes under `tuti-projects`, which holds the server's
+  own mail host (`SUPPORT_EMAIL_DOMAIN`); a project's mail from its own domains under `project-<project id>`, made
+  with its first one. PostShiba sends through its API only for a tenant with an SMTP login on the cluster, so the
+  server makes one for each tenant before its first email (again on another cluster or team, once the settings name
+  one); it never keeps the password (it sends through the API alone). Each is found by its slug first, so tenants, logins and the host made by hand are taken as they are.
+- **The host's records**: before the first email from the default address, the server adds the host to
+  `tuti-projects`, signing with `PROJECT_EMAIL_DKIM_KEY` where it's set, and asks PostShiba to check it; until it
+  passes, that email fails and the server logs the records to add. With the key: `tuti._domainkey.<host>` CNAME
+  `host.dkim.<host>` (the `*.dkim.<host>` TXT answers it) and `rp.<host>` CNAME PostShiba's return path
+  (`rp.postshiba.com`). Without it, PostShiba's own two records, as the log says.
+- **Teams' domains** are on the server's own records (above), each given to its project's tenant with the server's
+  key; PostShiba checks a domain again only when asked, so the step giving it a key asks it (its `verify`) at each run
+  until it passes. PostShiba's API takes 60 domain, login and check calls an hour a key, so the server makes 50 of
+  them at most (teams' domains, tenants' logins, the host's checks), whatever `email.domainCallsPerHour` says.
+- **Events**: add a webhook endpoint in PostShiba (Webhooks → Add endpoint, scope Team) at
+  `<APP_URL>/api/email/events`, and set its signing secret as `POSTSHIBA_WEBHOOK_SECRET`. It's the address SES's
+  events come to as well: with both listed, each one's are read (whichever sends), so a change of sender still counts
+  the late bounces and complaints of the one before. The app checks each
+  request's signature and refuses one signed more than 5 minutes ago. Of its events it reads `processed` (sent),
+  `delivered`, `bounce` (a hard one, `type` `bounce`, or a refusal), `spamreport` (a complaint) and `dropped` for its
+  suppression list; deferrals, unsubscribes and other drops aren't Tuti's.
+- **Limits**: its cluster's emails in the clock's hour and in any 24 hours, a boost included, read from
+  `GET /clusters/{id}` every few minutes, and its API's 300 sends a minute a key. `email.postshiba` in the config
+  file sets them lower.
+- **Attachments**: PostShiba's API takes files of its own list of kinds only (pictures, PDF, Office and
+  OpenDocument files, text, CSV, zip, calendar invites, contact cards), 10 at most and 18 MB together: a reply with
+  any other refuses to send, and says so.
+
+The cost, taken knowingly: PostShiba lets a tenant stop suppressing hard bounces, but a spam report or a one-click
+unsubscribe always puts the address on that tenant's list, and no send can skip it. Its tenants keep PostShiba's
+default (hard bounces suppress too, which Tuti keeps itself anyway), and a complaint about one project's mail on
+`tuti-projects` stops every project's mail from the default address to that address: Tuti sees each such send as
+dropped (the address on the provider's list), and only the operator lifts it, at PostShiba. A project's own tenant
+keeps its complaints to itself.
+
+**Adopting tenants made by hand** (tuti.so's were, 2026-12-12): name the shared tenant `tuti-projects` with the host
+on it, and each project's `project-<project id>` with its domains on it, then list `postshiba`. The server makes
+nothing PostShiba has: it makes one login of its own for each tenant as it first sends under it (logins made by hand
+stay, and their passwords aren't read). A host PostShiba has on another tenant is refused, naming it: move it to
+`tuti-projects` (PostShiba's domain page, Move). A team's domain is found by its name; its `email_domain` row needs
+the token its records lead to (moved by hand, EP11).
+
 #### Sending from the team's own domain
 
 On a Pro plan, with Amazon SES as the provider, a team can have replies come from its own address
@@ -453,6 +504,11 @@ logs it. Lower the TXT's TTL to a few minutes a day ahead, and run the daily che
 (`check-email-domains`) once the new record is out: mail signed with one key can meet the other's
 record for one TTL either side, and its DKIM can fail then (DMARC still passes on the return path,
 except for a domain without its `rp` record).
+
+On PostShiba, the server's own host signs with the key too (`tuti._domainkey.<host>` leads to the same `*.dkim`
+TXT), and Tuti doesn't give it a new one: give it by hand as soon as the new TXT is out, on PostShiba's domain page
+for the host (DKIM, import the new key as PEM, selector `tuti`) or with `PATCH /sending_domains/<host's id>`, then
+its Verify. Until then, projects' mail from the default address fails DKIM against the new record.
 
 Give the API user `ses:PutEmailIdentityDkimSigningAttributes` (redeploy `infra/ses-sending`) before
 changing a key; until then SES refuses the new key, and the domains stop sending at the step's hour.
