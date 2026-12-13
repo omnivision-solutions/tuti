@@ -787,15 +787,14 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
 export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelogEmails">, log: JobLogger): Promise<JobResult> {
   // Bulk calls in flight whose claims are old are looked up whatever their entry's due time (a resume clears it, and a
   // paused project's entries wait), so none stays in flight for good, uncounted, its charges held (changelog-bulk.ts).
-  const flying = await prisma.changelogEmail.findMany({
-    where: { reference: { not: null }, acceptedAt: null, droppedAt: null, claimedAt: { lt: late() } },
-    distinct: ["entryId"],
-    select: { entryId: true, entry: { select: { projectId: true } } },
-    take: 100,
-  });
-  for (const { entryId, entry } of flying) {
+  // DISTINCT in SQL, on the in-flight index: Prisma's `distinct` may read every row in flight first.
+  const flying = await prisma.$queryRaw<{ entryId: string; projectId: string }[]>`
+    SELECT DISTINCT e."entryId", c."projectId" FROM "changelog_email" e JOIN "changelog_entry" c ON c."id" = e."entryId"
+    WHERE e."reference" IS NOT NULL AND e."acceptedAt" IS NULL AND e."droppedAt" IS NULL AND e."claimedAt" < ${late()}
+    LIMIT 100`;
+  for (const { entryId, projectId } of flying) {
     try {
-      await lookUpInFlight(entry.projectId, entryId, late(), log);
+      await lookUpInFlight(projectId, entryId, late(), log);
     } catch (error) {
       log.warn(`couldn't look up changelog entry ${entryId}'s bulk calls in flight: ${(error as Error).message}`);
     }

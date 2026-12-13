@@ -126,7 +126,7 @@ export type EmailProvider = {
    */
   bulk: {
     sending(projectId: string, domain: string, ownDomain?: string | null): Promise<(email: BulkEmail) => Promise<BulkAnswer>>;
-    accepted(reference: string): Promise<boolean>;
+    accepted(reference: string, since: Date): Promise<boolean>;
   } | null;
 };
 
@@ -310,7 +310,7 @@ function postShibaProvider(): EmailProvider {
           return answer;
         };
       },
-      accepted: (reference) => api.bulkAccepted(reference),
+      accepted: (reference, since) => api.bulkAccepted(reference, since),
     },
   };
 }

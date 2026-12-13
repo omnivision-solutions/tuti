@@ -31,8 +31,8 @@ export type PostShibaFakeEmail = {
   reference?: string;
 };
 
-/** A bulk call PostShiba took: its reference, how many messages it had, and those it won't send (a suppressed address). */
-export type PostShibaFakeBulk = { id: string; reference: string | null; tenant: string; total: number; failed: string[] };
+/** A bulk call PostShiba took: its reference, how many messages it had, those it won't send (a suppressed address), and when (ISO). */
+export type PostShibaFakeBulk = { id: string; reference: string | null; tenant: string; total: number; failed: string[]; submittedAt: string };
 
 /**
  * What `respond` may answer instead: a status and error (`retryable` and `retryAfter`, in seconds, as PostShiba sends them);
@@ -64,8 +64,13 @@ export type PostShibaFake = {
   calls: string[];
   /** Every email sent, oldest first; each is then delivered to SMTP_HOST and SMTP_PORT as they are when it's sent (none set: kept here alone). */
   sent: PostShibaFakeEmail[];
-  /** Bulk calls taken, oldest first: `GET /emails/bulk?reference=` finds them. */
+  /**
+   * Bulk calls taken, oldest first. `GET /emails/bulk` answers the newest 100, newest first, as PostShiba documents it;
+   * its `reference` filter searches only those (PostShiba doesn't say it searches more).
+   */
   bulk: PostShibaFakeBulk[];
+  /** `GET /emails/bulk` ignores its `reference` filter. */
+  ignoreReference: boolean;
   /** Addresses `POST /emails/bulk` refuses as malformed (422 `invalid` on that message's `to`), refusing the whole call. */
   invalid: Set<string>;
   /** Called with each call before it's answered (it may wait): what it returns is the answer instead (PostShibaFakeAnswer). */
@@ -240,8 +245,20 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       }
       if (path === "/emails/bulk" && method === "GET") {
         const reference = address.searchParams.get("reference");
-        const found = bulk.filter((send) => reference === null || send.reference === reference).slice(-100).reverse();
-        return answer(200, found.map((send) => ({ id: send.id, reference: send.reference, status: "completed", cluster_id: CLUSTER, total_messages: send.total, released_count: send.total - send.failed.length, failed_count: send.failed.length })));
+        const found = bulk.slice(-100).reverse().filter((send) => reference === null || fake.ignoreReference || send.reference === reference);
+        return answer(
+          200,
+          found.map((send) => ({
+            id: send.id,
+            reference: send.reference,
+            status: "completed",
+            cluster_id: CLUSTER,
+            total_messages: send.total,
+            released_count: send.total - send.failed.length,
+            failed_count: send.failed.length,
+            submitted_at: send.submittedAt,
+          })),
+        );
       }
       if (path === "/emails/bulk" && method === "POST") {
         // As PostShiba: checked whole first, nothing stored when any of it is refused.
@@ -266,7 +283,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
           return refuse(422, "invalid", `messages[${bad}].to`);
         }
         const reference = typeof body.reference === "string" ? body.reference : null;
-        const record: PostShibaFakeBulk = { id: id(), reference, tenant: tenant.slug, total: messages.length, failed: [] };
+        const record: PostShibaFakeBulk = { id: id(), reference, tenant: tenant.slug, total: messages.length, failed: [], submittedAt: new Date().toISOString() };
         bulk.push(record);
         const answered: { to: string; message_id: string }[] = [];
         for (const message of messages) {
@@ -386,6 +403,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
     calls,
     sent,
     bulk,
+    ignoreReference: false,
     invalid: new Set(),
     webhook: (events, { secret = FAKE_POSTSHIBA_WEBHOOK_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
       const body = JSON.stringify(events);

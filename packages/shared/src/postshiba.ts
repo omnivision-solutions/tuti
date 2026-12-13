@@ -87,11 +87,18 @@ export type PostShiba = {
   sendEmail(email: PostShibaEmail): Promise<string>;
   /** Sends one message to many (`POST /emails/bulk`): never throws, nor sends again. */
   sendBulk(email: PostShibaBulkEmail): Promise<PostShibaBulkAnswer>;
-  /** Whether PostShiba took a bulk call by its reference (`GET /emails/bulk`): throws when it can't say. */
-  bulkAccepted(reference: string): Promise<boolean>;
+  /**
+   * Whether PostShiba took a bulk call by its reference (`GET /emails/bulk`), made at or after `since`: throws when it
+   * can't say. Its list is the team's newest 100, so a call missing from it is taken as not made only where the team's
+   * list reaches back past `since` (fewer than 100, its whole history, or its oldest made before then).
+   */
+  bulkAccepted(reference: string, since: Date): Promise<boolean>;
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
 };
+
+/** The most PostShiba's clock and Tuti's may be apart, for a bulk call's lookup (bulkAccepted). */
+const SKEW_MS = 60_000;
 
 /** The most a PostShiba call may take. */
 const TIMEOUT_MS = 20_000;
@@ -255,9 +262,27 @@ export function postShiba(): PostShiba | null {
                   : "other";
       return { accepted: false, refused, error: `${status} ${error}${field ? ` (${field})` : ""}`, ...(index !== undefined && { index: Number(index) }), ...(retryAfter !== undefined && { retryAfter }) };
     },
-    bulkAccepted: async (reference) => {
-      const found = (await must("GET", `/emails/bulk?reference=${encodeURIComponent(reference)}`)) as { reference?: unknown }[];
-      return found.some((send) => send.reference === reference);
+    bulkAccepted: async (reference, since) => {
+      type Send = { reference?: unknown; submitted_at?: unknown };
+      const list = async (path: string) => {
+        const answer = await must("GET", path);
+        if (!Array.isArray(answer)) {
+          throw new Error(`PostShiba's answer to GET ${path} isn't a list`);
+        }
+        return answer as Send[];
+      };
+      if ((await list(`/emails/bulk?reference=${encodeURIComponent(reference)}`)).some((send) => send.reference === reference)) {
+        return true;
+      }
+      // Missing: proof it wasn't taken only where the team's newest 100 reach back past the call (the reference filter
+      // may search only those). The time allows for the clocks' skew.
+      const all = await list("/emails/bulk");
+      // An unreadable time is NaN: never proof.
+      const oldest = Math.min(...all.map((send) => Date.parse(String(send.submitted_at))));
+      if (all.length < 100 || oldest <= since.getTime() - SKEW_MS) {
+        return false;
+      }
+      throw new Error(`PostShiba's newest 100 bulk sends don't reach back to the call, and it isn't among them`);
     },
     cluster: async () => {
       const answer = (await must("GET", `/clusters/${cluster}`)) as Answer;

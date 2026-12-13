@@ -139,7 +139,8 @@ export async function lookUpInFlight(projectId: string, entryId: string, before:
       if (!bulk) {
         throw new Error("the server's email provider has no bulk send to ask");
       }
-      accepted = await bulk.accepted(reference);
+      // Its rows' `sentAt` was written before the call was made.
+      accepted = await bulk.accepted(reference, call._min.sentAt ?? new Date(0));
     } catch (error) {
       if (call._min.sentAt && call._min.sentAt.getTime() < Date.now() - EXPIRES_MS) {
         await acceptCall(entryId, reference);

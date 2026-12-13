@@ -58,6 +58,9 @@ beforeEach(async () => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
   fake.respond = undefined;
   fake.invalid.clear();
+  // Each test's lookups see its own bulk calls alone, as a team's list would.
+  fake.bulk.length = 0;
+  fake.ignoreReference = false;
   fake.cluster = { emails_per_hour: 4000, emails_per_day: 24000 };
   // Each test's tenant makes its login and adds its domain: none waits for the API's hour.
   await prisma.emailProviderHour.deleteMany();
@@ -315,6 +318,43 @@ test("a call that can't be looked up stays in flight, and a day after it is kept
   expect(await run()).toEqual({ emailed: 0 });
   expect(await sent()).toBe(2);
   expect(await dueAt()).toBeNull();
+});
+
+/** `count` other bulk calls of the team's, made now. */
+const otherCalls = (count: number) =>
+  fake.bulk.push(...Array.from({ length: count }, (_, i) => ({ id: `other${i}`, reference: `other-${randomUUID()}`, tenant: "default", total: 1, failed: [], submittedAt: new Date().toISOString() })));
+
+test("a call PostShiba took whose answer was lost, then pushed off its newest 100 bulk sends by the team's later calls: the lookup can't tell, so nobody's emailed twice, and a day after it's kept as sent", async () => {
+  const { entryId, got, run, age, dueAt, sent } = await due(3);
+  onBulk(() => ({ status: 504, error: "gateway_timeout", accept: true }));
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  fake.respond = undefined;
+  otherCalls(100);
+
+  await age(11);
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await dueAt()).not.toBeNull();
+
+  await prisma.$executeRaw`UPDATE "changelog_email" SET "sentAt" = "sentAt" - interval '25 hours' WHERE "entryId" = ${entryId}`;
+  expect(await run()).toEqual({ emailed: 0 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await sent()).toBe(3);
+  expect(await dueAt()).toBeNull();
+});
+
+test("a call never taken, looked up where PostShiba ignores the reference filter: the team's other calls, under 100 and none of them it, show it wasn't taken, and everyone's emailed once", async () => {
+  const { got, run, age, sent } = await due(3);
+  onBulk(() => ({ status: 504, error: "gateway_timeout" }));
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  fake.respond = undefined;
+  fake.ignoreReference = true;
+  otherCalls(5);
+
+  await age(11);
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await sent()).toBe(3);
 });
 
 /** PostShiba's `dropped` event for a copy, signed, posted to the events webhook: its event id. */
