@@ -93,6 +93,11 @@ test("a domain that sends while its record needs fixing isn't called set up: a f
   expect(sendingStep(noReturnPath)).toBe("Sending emails");
   expect(sendingStep(own(true, null, { records }))).not.toBe("Sending emails");
   expect(noReturnPath).toContain("Your return path record, rp.example.com, isn&#x27;t found: add it as shown.");
+  // Both can be checked again by hand, beside the test email; a domain that's set up only has the test email.
+  expect(flattened).toContain(">Check DNS<");
+  expect(noReturnPath).toContain(">Check DNS<");
+  expect(flattened).toContain("Send a test email");
+  expect(own(true, null, { records })).not.toContain(">Check DNS<");
 });
 
 test("a domain whose record is missed says when it's removed unless it's fixed, sending or stopped", () => {

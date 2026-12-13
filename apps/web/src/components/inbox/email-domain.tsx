@@ -157,7 +157,11 @@ export function EmailDomainSettings({
               records={own.records.map((record) => ({ ...record, status: status === "verified" && own.returnPathMissing && record.name === `rp.${domain}` ? "missing" : status }))}
               label={`DNS records for ${domain}`}
             />
-            <div>{sending ? <TestButton projectSlug={projectSlug} /> : !own.verified && <CheckButton projectSlug={projectSlug} address={own.address} />}</div>
+            <div className="flex flex-wrap gap-2">
+              {/* Still sending while its DNS needs fixing: checking again is how the team clears it without waiting a day. */}
+              {(!own.verified || (sending && (own.error || own.returnPathMissing))) && <CheckButton projectSlug={projectSlug} address={own.address} />}
+              {sending && <TestButton projectSlug={projectSlug} />}
+            </div>
           </SetupStep>
           <SetupStep
             title="Receiving emails"
@@ -307,7 +311,9 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
         startTransition(async () => {
           let verified: boolean;
           try {
-            verified = !!(await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain?.verified;
+            const own = (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain;
+            // Set up, not only verified: one still sending while its DNS needs fixing isn't done.
+            verified = !!own?.verified && !own.error && !own.returnPathMissing;
           } catch (error) {
             toast.error(errorMessage(error));
             return;
