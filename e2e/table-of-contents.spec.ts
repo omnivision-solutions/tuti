@@ -76,6 +76,24 @@ test("the team puts a table of contents in an article; readers jump to its headi
   await visitor.waitForURL(/\/help\/installing-acme#next-steps$/);
   await expect(article.getByRole("heading", { name: "Next steps", level: 2 })).toBeInViewport();
 
+  // On a wide screen "On this page" lists them beside the article, its line stepping in at the subheading: the dot at the
+  // end of the line's accent stretch rides the line, so it's further in beside "On a Mac" than beside "Download". (A short
+  // window, where one heading is on screen at a time.)
+  await visitor.setViewportSize({ width: 1280, height: 300 });
+  const onThisPage = visitor.getByRole("navigation", { name: "On this page" });
+  // How far in the dot's centre is, once it ends beside the section's link (waiting out its slide).
+  const dotIn = async (name: string) => {
+    const [dot, link] = await Promise.all([onThisPage.locator("[data-toc-dot]").boundingBox(), onThisPage.getByRole("link", { name }).boundingBox()]);
+    return dot && link && Math.abs(dot.y + dot.height / 2 - (link.y + link.height - 4)) < 1 ? Math.round(dot.x + dot.width / 2 - link.x) : null;
+  };
+  await onThisPage.getByRole("link", { name: "Download" }).click();
+  await expect(onThisPage.locator("a[data-on-screen]")).toHaveText(["Download"]);
+  await expect.poll(() => dotIn("Download")).toBe(3);
+  await onThisPage.getByRole("link", { name: "On a Mac" }).click();
+  await expect(onThisPage.locator("a[data-on-screen]")).toHaveText(["On a Mac"]);
+  await expect.poll(() => dotIn("On a Mac")).toBe(15);
+  await visitor.setViewportSize({ width: 390, height: 700 });
+
   // The widget's help pane gives the headings the same ids.
   await visitor.goto("/widget?tab=docs&article=installing-acme");
   const paneToc = visitor.getByRole("navigation", { name: "In this article" });
