@@ -21,6 +21,19 @@ import { addChangelogSubscribers } from "./operations/changelog-subscribers";
  * PostShiba answers, a run dies, or an answer is lost.
  */
 
+// Something to happen as a row's charge starts (`hook`), inside the run's one-at-a-time chain of claim writes.
+const charging = vi.hoisted(() => ({ hook: null as (() => Promise<void>) | null }));
+vi.mock("../../../../packages/jobs/src/email-limits", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../../../packages/jobs/src/email-limits")>();
+  return {
+    ...real,
+    chargeProjectEmail: async (...args: Parameters<typeof real.chargeProjectEmail>) => {
+      await charging.hook?.();
+      return real.chargeProjectEmail(...args);
+    },
+  };
+});
+
 const { CHANGELOG_RUN, changelogEmailed, emailProvider } = jobs;
 const DOMAIN = "tuti.email";
 const fake = await startPostShibaFake();
@@ -50,6 +63,7 @@ beforeEach(async () => {
   await prisma.emailProviderHour.deleteMany();
 });
 afterEach(() => {
+  charging.hook = null;
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -439,14 +453,51 @@ test("a split half refused with a short Retry-After: the whole call's rows wait 
   expect(await months()).toEqual([{ emails: 7, paid: 0 }]);
 });
 
-test("a call left in flight whose entry isn't due any more (a resume cleared it) is looked up by the safety net: not taken, its rows let go and their charges given back", async () => {
-  const { entryId, run, age, rows, months } = await due(3, { billing: billingFile() });
+test("a call left in flight whose entry isn't due any more (a resume cleared it) is looked up by the safety net: not taken, its rows let go and their charges given back, and the entry left as the resume left it", async () => {
+  const { project, entryId, run, age, rows, months, dueAt } = await due(3, { billing: billingFile() });
   onBulk(() => ({ status: 504, error: "gateway_timeout" }));
   expect(await run()).toMatchObject({ inFlight: 3 });
   fake.respond = undefined;
+  // As a resume leaves it (email-pause.ts): what the pause held is dropped.
+  await prisma.project.update({ where: { id: project.id }, data: { emailResumedAt: new Date() } });
   await prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: null } });
   await age(11);
   await jobs.handlers.resubmitChangelogEmails({}, log);
   expect(await rows()).toEqual([]);
   expect(await months()).toEqual([{ emails: 0, paid: 0 }]);
+  expect(await dueAt()).toBeNull();
+});
+
+test("a call never taken whose entry the release before finished meanwhile (it counts rows in flight as sent): the safety net's lookup makes it due again, and the next run emails everyone once", async () => {
+  const { entryId, run, age, got, dueAt, months } = await due(3, { billing: billingFile() });
+  onBulk(() => ({ status: 504, error: "gateway_timeout" }));
+  expect(await run()).toMatchObject({ inFlight: 3 });
+  expect(got()).toEqual([0, 0, 0]);
+  fake.respond = undefined;
+  // The release before's run: every row has its sentAt, so nobody's left and it clears the due time.
+  await prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: null } });
+  await age(11);
+  await jobs.handlers.resubmitChangelogEmails({}, log);
+  expect(await dueAt()).not.toBeNull();
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
+test("a subscriber another run takes over between this run's slots and their charge (its renewal finds the claim gone) is neither charged nor emailed by this run", async () => {
+  const { entryId, subscribers, got, run, rows, months } = await due(2, { billing: billingFile() });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const [, taken] = subscribers;
+  const takenAt = new Date(Date.now() - 60_000);
+  // As the first row's charge starts: the release before takes over the second's claim, and the run's renewal comes
+  // due (it runs once this charge is done, before the next).
+  charging.hook = async () => {
+    charging.hook = null;
+    await prisma.changelogEmail.update({ where: { entryId_subscriberId: { entryId, subscriberId: taken!.id } }, data: { claimedAt: takenAt } });
+    await vi.advanceTimersByTimeAsync(60_000);
+  };
+  expect(await run()).toMatchObject({ emailed: 1 });
+  expect(got()).toEqual([1, 0]);
+  expect((await rows()).find((row) => row.subscriberId === taken!.id)).toMatchObject({ claimedAt: takenAt, reference: null, sentAt: null, chargeMonth: null });
+  expect(await months()).toEqual([{ emails: 1, paid: 0 }]);
 });

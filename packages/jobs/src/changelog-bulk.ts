@@ -152,6 +152,19 @@ export async function lookUpInFlight(projectId: string, entryId: string, before:
       log.info(`changelog entry ${entryId}: bulk call ${reference}, whose answer was lost, was taken: kept as sent`);
     } else {
       await releaseCall(projectId, entryId, reference, false);
+      // Its subscribers are unsent again: the entry due again where the release before finished it meanwhile (it counts
+      // rows in flight as sent), while it's still published and emailed. Not where the project resumed since the call: a
+      // resume drops what the pause held (email-pause.ts).
+      await prisma.changelogEntry.updateMany({
+        where: {
+          id: entryId,
+          subscribersEmailDueAt: null,
+          publishedAt: { not: null },
+          subscribersEmailedAt: { not: null },
+          project: { OR: [{ emailResumedAt: null }, { emailResumedAt: { lt: call._min.sentAt ?? new Date(0) } }] },
+        },
+        data: { subscribersEmailDueAt: new Date() },
+      });
       log.info(`changelog entry ${entryId}: bulk call ${reference} never reached the provider: its emails are sent again`);
     }
   }
@@ -352,15 +365,21 @@ export function bulkRun(run: {
           continue;
         }
         try {
-          const charged = await serial(() =>
-            chargeProjectEmail(projectId, new Date(), async (tx, claim) => {
+          const charged = await serial(async () => {
+            // Read here, after any renewal before it: a claim another run took meanwhile is gone from `held`, and
+            // its row (that run's now) is never charged or sent by this one.
+            const claimedAt = held.get(person.id);
+            if (!claimedAt) {
+              return "lost" as const;
+            }
+            return chargeProjectEmail(projectId, new Date(), async (tx, claim) => {
               const { count } = await tx.changelogEmail.updateMany({
-                where: { entryId, subscriberId: person.id, claimedAt: held.get(person.id), sentAt: null },
+                where: { entryId, subscriberId: person.id, claimedAt, sentAt: null },
                 data: { reference, sentAt: new Date(), chargeMonth: claim.month, chargePaid: claim.paid },
               });
               return count === 1;
-            }),
-          );
+            });
+          });
           if (charged === "held") {
             out.held = true;
             await letGo(person.id);
