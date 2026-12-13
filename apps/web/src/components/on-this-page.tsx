@@ -50,7 +50,6 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
         last = { x, y: bottom };
         return { start: length, end: (length += bottom - top) };
       });
-      lines.current.setAttribute("height", `${list.current.offsetHeight}`);
       track.setAttribute("d", d);
       accent.setAttribute("d", d);
       const start = spans[shown.from]?.start;
@@ -113,7 +112,7 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
         {t("onThisPage")}
       </p>
       <ul ref={list} lang={lang} className="relative flex flex-col">
-        <svg ref={lines} aria-hidden width="20" fill="none" className="pointer-events-none absolute top-0 left-0">
+        <svg ref={lines} aria-hidden width="20" fill="none" className="pointer-events-none absolute top-0 left-0 h-full">
           <path strokeWidth="1" className="stroke-border" />
           <path strokeWidth="1.5" className={cn("stroke-primary motion-safe:transition-[stroke-dasharray,stroke-dashoffset]", slide)} style={{ display: "none" }} />
         </svg>

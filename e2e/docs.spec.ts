@@ -321,9 +321,14 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
-  // Moving on while "On this page" is hidden (a narrower window): shown again, the stretch is in place.
+  // Moving on while "On this page" is hidden (a narrower window): shown again, it has caught up. In the short window, where
+  // one section is in the accent: the first at the top of the page.
   const wide = visitor.viewportSize()!;
-  await visitor.setViewportSize({ width: 1024, height: wide.height });
+  await visitor.setViewportSize({ width: wide.width, height: 300 });
+  await visitor.evaluate(() => window.scrollTo(0, 0));
+  await expect(onScreen).toHaveText(["Who can invite"]);
+  await expect.poll(() => dotEnds("Who can invite")).toBe(true);
+  await visitor.setViewportSize({ width: 1024, height: 300 });
   await expect(onThisPage).toBeHidden();
   // Picked from the compact menu under the title, there in its place.
   const compact = article.locator("details", { has: visitor.locator("summary", { hasText: "On this page" }) });
@@ -331,8 +336,10 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await compact.getByRole("link", { name: "Roles" }).click();
   // (Hidden, so out of reach of role queries.)
   await expect(visitor.locator('nav[aria-label="On this page"] a[aria-current="location"]')).toHaveText("Roles");
-  await visitor.setViewportSize(wide);
+  await visitor.setViewportSize({ width: wide.width, height: 300 });
+  await expect(onScreen).toHaveText(["Roles"]);
   await expect.poll(() => dotEnds("Roles")).toBe(true);
+  await visitor.setViewportSize(wide);
   // The footer is under the page, beside the tree's column: under that column, it would push the tree up as it came into view.
   const treeColumn = (await visitor.locator("aside", { has: tree }).boundingBox())!;
   expect((await visitor.getByRole("contentinfo").boundingBox())!.y).toBeLessThan(treeColumn.y + treeColumn.height);
