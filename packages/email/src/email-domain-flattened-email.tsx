@@ -25,6 +25,7 @@ type FlattenedProps = {
 export function EmailDomainFlattenedEmail({ projectName, domain, record, date, last, sending, url }: FlattenedProps) {
   return (
     <Layout
+      label="Inbox"
       preview={`Turn off CNAME flattening for ${record} by ${date}.`}
       footer={<>You get this as an owner or admin of {projectName}, twice at most.</>}
     >

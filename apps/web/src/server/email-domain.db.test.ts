@@ -764,6 +764,20 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
 });
 
+test("on a plan without its own address, the flattened domain's email says replies already come from the support address", async () => {
+  const { owner, project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // Plans sold from here on: the project's plan doesn't include its own address.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!;
+  expect(sent.text).toContain("Replies come from your support address until it's fixed.");
+  expect(sent.text).not.toContain("Replies still come from");
+});
+
 test("such a domain whose flattened TXT holds a key the server doesn't sign with is no longer sent from, and sends again once it holds the server's", async () => {
   const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;

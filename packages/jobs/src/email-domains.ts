@@ -1,6 +1,6 @@
 import { type EmailDomain, type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainFlattenedEmail, sendEmail } from "@tuti/email";
-import { DKIM_SELECTOR, log, projectEmailDkimKey } from "@tuti/shared";
+import { DKIM_SELECTOR, log, planIncludes, projectEmailDkimKey } from "@tuti/shared";
 import { cnameTargets, txtRecords } from "@tuti/shared/dns";
 
 import { emailProvider } from "./email-provider";
@@ -254,7 +254,7 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
   }
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
-    select: { name: true, slug: true, team: { where: { role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } }, select: { user: { select: { email: true } } } } },
+    select: { name: true, slug: true, plan: true, team: { where: { role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } }, select: { user: { select: { email: true } } } } },
   });
   if (!emailConfigured() || !process.env.APP_URL) {
     log.warn("A team's email domain is answered flattened, and this server can't email its admins (SMTP_HOST or APP_URL isn't set)", { projectId, domain });
@@ -271,7 +271,8 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     // The real date: the second email holds it a day at least.
     date: new Date(first ? letGo : Math.max(letGo, now.getTime() + DAY_MS)).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
     last: !first,
-    sending,
+    // Replies come from the domain only on a plan that includes it, as every sender has it.
+    sending: sending && planIncludes(project.plan, "emailDomain"),
     url: `${new URL(process.env.APP_URL).origin}/app/${project.slug}/settings/email`,
   });
   const sent = await Promise.allSettled(project.team.map(({ user }) => sendEmail({ to: user.email, ...email })));
