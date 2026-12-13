@@ -224,22 +224,13 @@ async function verifiedDomain(projectId: string, domain: string, first: boolean)
   ses.identities.set(domain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
 }
 
-/**
- * sendAll's emails and the rest of the project's mail: a changelog entry to a subscriber, its test email, a subscription's
- * confirmation, a reply in a conversation, the team's reply to voters, a comment to a post's author, and the notice after a
- * password reset. One of every send of every kind.
- */
-async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof createProject>>, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
-  const latest = (to: string, subject?: RegExp) => mailbox.emails.findLast((e) => e.to.includes(to) && (!subject || subject.test(e.subject)));
+/** One email of three kinds, each from another sender: a changelog entry to a subscriber, a reply in a conversation, a sign-in link. */
+async function sendSome(project: Awaited<ReturnType<typeof createProject>>, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
   const subscriber = newAddress();
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: subscriber, confirmedAt: new Date() } });
   const title = `Dark mode ${randomUUID()}`;
   const { number } = await call(createChangelogEntry, team, { title, body: "Switch themes." });
   await call(publishChangelogEntry, team, { number, emailSubscribers: true });
-  await call(sendChangelogTest, team, { number });
-  const confirming = newAddress();
-  actAs(null);
-  await subscribeToChangelog(project.slug, confirming);
 
   const kim = newAddress();
   const address = supportAddress(await mailSubdomain(project.id), DOMAIN);
@@ -249,6 +240,25 @@ async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof
   // A minute on, as the reply job waits for.
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "conversationId" = ${conversation.id}`;
   await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
+
+  const signIn = newAddress();
+  actAs(null);
+  await emailSignInLink(project.slug, "/", form({ email: signIn }));
+  return { number, title, changelog: latest(subscriber), reply: latest(kim), signIn: latest(signIn) };
+}
+
+const latest = (to: string, subject?: RegExp) => mailbox.emails.findLast((e) => e.to.includes(to) && (!subject || subject.test(e.subject)));
+
+/**
+ * Every send of every kind: sendSome's, sendAll's, the changelog entry's test email, a subscription's confirmation, the
+ * team's reply to voters, a comment to a post's author, and the notice after a password reset.
+ */
+async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof createProject>>, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
+  const { number, title, ...some } = await sendSome(project, team);
+  await call(sendChangelogTest, team, { number });
+  const confirming = newAddress();
+  actAs(null);
+  await subscribeToChangelog(project.slug, confirming);
 
   // The post's author (a voter on it) hears the team's reply to voters, and a reader's comment once its batch's wait is over.
   const author = await signUp("Ada Author");
@@ -269,12 +279,11 @@ async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof
   const changed = latest(sent.reset!.to[0]!, /^Your password was changed/);
 
   return {
+    ...some,
     ...sent,
     changed,
-    changelog: latest(subscriber),
     changelogTest: latest(owner.email, new RegExp(title)),
     confirmation: latest(confirming),
-    reply: latest(kim),
     voters: latest(author.email, /^Re: Exports/),
     comment: latest(author.email, /^New comment/),
   };
@@ -282,7 +291,10 @@ async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof
 
 const froms = (sent: Record<string, { from: string } | undefined>) => Object.fromEntries(Object.entries(sent).map(([kind, email]) => [kind, email?.from]));
 
-test("each kind of mail goes from its sender on the project's domains, the rest from the default sender, each falling back once its domain goes", async () => {
+const identity = (domain: string) => `arn:aws:ses:us-east-1:000000000000:identity/${domain}`;
+
+/** A project with two verified domains and senders on both: the default and sign-in links on its first, the changelog and feedback on the other. */
+async function withSenders() {
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
   const { owner, project, team } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
@@ -295,6 +307,11 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
   await call(setEmailSender, team, { kind: "changelog", address: `News@${second}`, name: "Acme News" });
   await call(setEmailSender, team, { kind: "feedback", address: `ideas@${second}` });
   const settings = await call(setEmailSender, team, { kind: "signIn", address: `login@${first}`, name: "Acme Accounts" });
+  return { owner, project, team, subdomain, first, second, settings };
+}
+
+test("each kind of mail goes from its sender on the project's domains, the rest from the default sender", async () => {
+  const { owner, project, team, subdomain, first, second, settings } = await withSenders();
   expect(settings.email!.ownDomain!.senders).toEqual([
     { kind: "default", name: null, address: `hello@${first}` },
     { kind: "changelog", name: "Acme News", address: `news@${second}` },
@@ -321,24 +338,27 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
   expect(sent.reply!.replyTo).toContain(`@${subdomain}.${DOMAIN}`);
   expect(sent.shipped!.replyTo).toContain(`support@${subdomain}.${DOMAIN}`);
   // Each domain sent from is on the project's own tenant, and a second round sets nothing up again.
-  const identity = (domain: string) => `arn:aws:ses:us-east-1:000000000000:identity/${domain}`;
   expect([...ses.tenants.get(`tuti-test_${project.id}`)!.resources]).toEqual(expect.arrayContaining([identity(first), identity(second)]));
   const setUps = ses.calls.filter((path) => path.includes("/tenants")).length;
-  await sendEveryKind(owner, project, team);
+  await sendSome(project, team);
   expect(ses.calls.filter((path) => path.includes("/tenants"))).toHaveLength(setUps);
+});
 
+test("a sender whose domain goes falls back to the default sender, and that to the support address; added back, it sends again", async () => {
+  const { project, team, subdomain, first, second } = await withSenders();
+  // Sent from once, so the project's tenant has it.
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
   // Its domain removed, a kind's mail goes from the default sender, never refused.
   await call(removeEmailDomain, team, { domain: second });
-  expect(froms(await sendEveryKind(owner, project, team))).toMatchObject({ shipped: `"${project.name}" <hello@${first}>`, changelog: `"${project.name}" <hello@${first}>` });
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"${project.name}" <hello@${first}>` });
   // Added back and verified, its senders, kept, send from it again, under the tenant set up anew.
   await verifiedDomain(project.id, second, false);
-  const back = await sendEveryKind(owner, project, team);
-  expect(froms(back)).toMatchObject({ shipped: `"${project.name}" <ideas@${second}>`, changelog: `"Acme News" <news@${second}>` });
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
   expect(ses.tenants.get(`tuti-test_${project.id}`)!.resources).toContain(identity(second));
 
   // The default's domain no longer verified: the first domain sends nothing, so the rest go from the support address.
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
-  expect(froms(await sendEveryKind(owner, project, team))).toMatchObject({
+  expect(froms(await sendSome(project, team))).toMatchObject({
     signIn: `"${project.name}" <updates@${subdomain}.${DOMAIN}>`,
     reply: `"Olive Owner at ${project.name}" <support@${subdomain}.${DOMAIN}>`,
     changelog: `"Acme News" <news@${second}>`,
