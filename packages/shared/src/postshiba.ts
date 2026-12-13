@@ -98,10 +98,11 @@ export type PostShiba = {
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
   /**
-   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry:
-   * null once PostShiba no longer keeps it (its webhook delivered, with retention off). Needs an admin's key.
+   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry.
+   * "gone": PostShiba no longer has it (a 404, or no raw once its webhook delivered or gave up: `drain_status` delivered
+   * or dead); "notAdmin": the key can't read it (a 403, or no raw while it's still to be delivered: only a team admin's
+   * key gets raw).
    */
-  /** A received message's raw MIME; "gone": PostShiba no longer has it (404); "notAdmin": the key can't read it (403, or no raw: a team admin's key reads it). */
   inboundRaw(inboxId: string, id: string): Promise<string | "gone" | "notAdmin">;
 };
 
@@ -322,8 +323,11 @@ export function postShiba(): PostShiba | null {
         }
         throw new Error(`PostShiba GET ${path} failed with ${result.status}: ${result.error}`);
       }
-      const { raw } = (result.answer ?? {}) as Answer;
-      return typeof raw === "string" ? raw : "notAdmin";
+      const { raw, drain_status } = (result.answer ?? {}) as Answer;
+      if (typeof raw === "string") {
+        return raw;
+      }
+      return drain_status === "delivered" || drain_status === "dead" ? "gone" : "notAdmin";
     },
   };
 }
