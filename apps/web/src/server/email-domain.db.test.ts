@@ -1077,7 +1077,7 @@ test("a change of key: given only once the server's record holds it; while its s
   expect((await projectSender(project.id)).from).not.toContain(`@${domain}`);
   expect((await reply("During")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
   actAs(owner);
-  expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again in an hour" });
+  expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again later" });
   actAs(null);
   const subscriber = `e2e-sub-${project.slug}@example.com`;
   await call(addChangelogSubscribers, team, { emails: [subscriber] });
@@ -1153,6 +1153,29 @@ test("a step standing on one key, the setting changed again with the record unch
   expect(keyCalls(domain)).toBe(calls);
   expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
   expect((await reply("Still ours")).from).toContain(`<support@${domain}>`);
+});
+
+test("a step whose key SES took and then gave up on (its DKIM check failed, past the hour) is given the key again, and verifies", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const next = newKey();
+  await changeKey(next, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(next.ses);
+  const given = keyCalls(domain);
+
+  // Past the hour, SES has stopped looking for the record (its check failed): the daily check gives the key again.
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { hourEndsAt: minutes(-1) } });
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.findable.add(domain);
+  await handlers.checkEmailDomains({}, log);
+  ses.findable.delete(domain);
+  expect(keyCalls(domain)).toBe(given + 1);
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect((await reply("Again")).from).toContain(`<support@${domain}>`);
 });
 
 test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {

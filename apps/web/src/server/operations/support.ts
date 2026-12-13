@@ -271,7 +271,7 @@ export const testEmailDomain = defineOperation({
     }
     // Its provider is checking it again with the server's new key (EP3): replies come from the support address meanwhile.
     if (!sendsFrom(own)) {
-      throw new OperationError(409, "key_step", "Your address is being checked again with a new key: try again in an hour");
+      throw new OperationError(409, "key_step", "Your address is being checked again with a new key: try again later");
     }
     // Without a mail server, sendEmail only logs it: not a test of anything.
     if (!emailConfigured()) {

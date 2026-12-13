@@ -244,7 +244,7 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
           return answer(400, { message: "Invalid DKIM signing attributes" }, "BadRequestException");
         }
         // Like SES: a new key starts its check again.
-        Object.assign(identity, { signing, tokens: [signing.selector], verified: findable.has(domain) });
+        Object.assign(identity, { signing, tokens: [signing.selector], verified: findable.has(domain), dkimStatus: undefined });
         return answer(200, { DkimStatus: identity.verified ? "SUCCESS" : "PENDING", DkimTokens: identity.tokens });
       }
       if (req.method === "POST" && path === "/v2/email/outbound-emails") {

@@ -133,7 +133,7 @@ test("a team's domain on the server's records: SES signs with the server's key u
       signing: { selector: "tuti", privateKey: key.privateKey },
       mailFrom: { domain: "rp.help.example.com", behaviorOnMxFailure: "USE_DEFAULT_VALUE" },
     });
-    expect(await api.identity("help.example.com")).toEqual({ verified: false, tokens: ["tuti"], projectId: "project-1", mailFrom: "rp.help.example.com" });
+    expect(await api.identity("help.example.com")).toEqual({ verified: false, failed: false, tokens: ["tuti"], projectId: "project-1", mailFrom: "rp.help.example.com" });
     // A key SES wouldn't take is refused, not taken quietly.
     await expect(api.addDomain("other.example.com", "project-1", { selector: DKIM_SELECTOR, privateKey: "not a key" })).rejects.toThrow("failed with 400");
     await expect(api.setMailFrom("missing.example.com", "rp.missing.example.com")).rejects.toThrow("doesn't have missing.example.com");

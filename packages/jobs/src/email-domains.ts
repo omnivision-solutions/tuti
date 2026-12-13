@@ -235,7 +235,10 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
     let refused = false;
-    if (found && currentKey && taken !== currentKey && !teamCall) {
+    // A step past its hour whose key the provider took and then gave up on (it stopped looking for the record, and looks
+    // again only when given a key): given it again, so a record fixed since is found.
+    const gaveUp = !!step && !inHour(step) && identity?.projectId === projectId && !!identity.failed;
+    if (found && currentKey && (taken !== currentKey || gaveUp) && !teamCall) {
       const ours = identity?.projectId === projectId;
       // Given only once Tuti finds the record: a new domain's own, at its token; a change of key, the server's `*.dkim`
       // holding it (until then the providers keep the key they have, which the record may still hold).
@@ -258,7 +261,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
               return "gone" as const;
             }
             const latest = await tx.emailDomainKey.findUnique({ where });
-            if (!latest?.openedAt || (ours && latest.taken === currentKey)) {
+            if (!latest?.openedAt || (ours && latest.taken === currentKey && !gaveUp)) {
               return "taken" as const;
             }
             const signing = { selector: DKIM_SELECTOR, privateKey: key!.privateKey };

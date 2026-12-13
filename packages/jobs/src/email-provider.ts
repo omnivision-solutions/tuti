@@ -53,7 +53,7 @@ export type EmailProvider = {
      */
     add(domain: string, projectId: string, key?: { selector: string; privateKey: string }): Promise<{ tokens: string[] } | null>;
     /** A domain the provider has: whether it may send, its DKIM tokens, the project it was added for and its return path (null: the provider's own). */
-    get(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
+    get(domain: string): Promise<{ verified: boolean; failed?: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
     /** Gives a domain the provider has another key (the server's, after a change of key): the provider checks it again. */
     setKey(domain: string, key: { selector: string; privateKey: string }): Promise<void>;
     /** Has a domain's mail use `name` as its return path, and the provider's own while that isn't found. */
@@ -94,7 +94,7 @@ function sesProvider(): EmailProvider {
       add: (domain, projectId, key) => api.addDomain(domain, projectId, key),
       get: async (domain) => {
         const identity = await api.identity(domain);
-        return identity && { verified: identity.verified, tokens: identity.tokens, projectId: identity.projectId, returnPath: identity.mailFrom };
+        return identity && { verified: identity.verified, failed: identity.failed, tokens: identity.tokens, projectId: identity.projectId, returnPath: identity.mailFrom };
       },
       setKey: (domain, key) => api.setDkimKey(domain, key),
       // Its MAIL FROM, falling back to SES's own while the name's MX isn't found.
