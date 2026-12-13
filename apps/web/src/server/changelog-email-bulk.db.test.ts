@@ -385,6 +385,27 @@ test("a run that died after writing its reference, waiting for room in PostShiba
   expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
 });
 
+test("a run waiting for room in PostShiba's requests a minute whose claims look abandoned meanwhile: the safety net lets its call's rows go, so once room comes the run makes no call, and the next run emails everyone once, charged once", async () => {
+  const { got, run, age, months } = await due(3, { billing: billingFile() });
+  // The minute's requests all taken: the call waits for room.
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 300 }, () => ({ at: new Date(clock) })) });
+  const before = bulkCalls();
+  const { wait } = CHANGELOG_RUN;
+  // Its renewals failing meanwhile, its claims age past a claim's age, and the safety net's lookup finds no call made.
+  CHANGELOG_RUN.wait = async (ms: number) => {
+    CHANGELOG_RUN.wait = wait;
+    await age(11);
+    await jobs.handlers.resubmitChangelogEmails({}, log);
+    clock += ms;
+  };
+  expect(await run()).toEqual({ emailed: 0, failed: 0, more: true });
+  expect(bulkCalls() - before).toBe(0);
+
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
+});
+
 test("a call PostShiba took whose answer was lost, missed by its reference filter though its list has it: kept as sent, emailing nobody twice", async () => {
   const { got, run, age, sent } = await due(3);
   onBulk(() => ({ status: 504, error: "gateway_timeout", accept: true }));
@@ -417,6 +438,28 @@ test("a lookup's requests count against PostShiba's requests a minute less the s
   expect(await run()).toEqual({ emailed: 3 });
   expect(at).toEqual([60_000]);
   expect(got()).toEqual([1, 1, 1]);
+});
+
+test("two calls in flight looked up in one pass read PostShiba's unfiltered list once: three requests, each counted in the requests a minute, and everyone emailed once", async () => {
+  const { got, run, age } = await due(4);
+  Object.assign(CHANGELOG_RUN, { batch: 2 });
+  // Each run's call loses its answer, nothing taken: two calls in flight.
+  onBulk(() => ({ status: 504, error: "gateway_timeout" }));
+  expect(await run()).toMatchObject({ emailed: 0, left: 2 });
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 4 });
+  fake.respond = undefined;
+  const started = clock;
+  const lookups = () => prisma.changelogEmailCall.count({ where: { reference: null, at: { gte: new Date(started) } } });
+  const gets = () => fake.calls.filter((c) => c === "GET /emails/bulk").length;
+  const before = gets();
+
+  await age(11);
+  Object.assign(CHANGELOG_RUN, { batch: defaults.batch });
+  expect(await run()).toEqual({ emailed: 4 });
+  // Each call's filtered request, and the list once.
+  expect(gets() - before).toBe(3);
+  expect(await lookups()).toBe(3);
+  expect(got()).toEqual([1, 1, 1, 1]);
 });
 
 /** PostShiba's `dropped` event for a copy, signed, posted to the events webhook: its event id. */
