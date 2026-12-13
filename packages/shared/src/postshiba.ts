@@ -236,9 +236,10 @@ export function postShiba(): PostShiba | null {
           if (wait === undefined || waits.ms + wait > SEND_WAIT_MS) {
             break;
           }
+          // Taken from the sender's ten seconds before it's waited, so its other sends at once see it spent.
+          waits.ms += wait;
           log.warn("PostShiba asked an email's send to wait", { tenant: email.tenant, ms: wait });
           await new Promise((resolve) => setTimeout(resolve, wait));
-          waits.ms += wait;
         }
       } catch (error) {
         // No answer: it may have been queued, so it isn't sent again here.

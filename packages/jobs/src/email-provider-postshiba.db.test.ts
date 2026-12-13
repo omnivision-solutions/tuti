@@ -343,6 +343,19 @@ test("PostShiba: a sender's emails share the ten seconds: one waited 6 s, the ne
   expect(sends()).toEqual([0, 6_000, 6_000]);
 });
 
+test("PostShiba: a sender's emails at once share the ten seconds too: the first's 6 s is taken before it's waited, so the second's 6 s isn't waited", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing([6, 6, null]);
+  const first = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  const second = send!(Buffer.from(""), ["e2e-lee@example.com"], hi(acme.slug));
+  await expect(second).rejects.toThrow("429 rate_limited");
+  await reached(sends, 2);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(await first).toBeTruthy();
+  expect(sends()).toEqual([0, 0, 6_000]);
+});
+
 test("PostShiba: the host stops being verified after it was written down, the send it refuses has the next email check it again", async () => {
   const acme = await project();
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
