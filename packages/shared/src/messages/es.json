@@ -130,7 +130,7 @@
     "elsewhere": "Esta cuenta inició sesión con el inicio de sesión único de otro sitio, así que {name} no le escribe sobre las publicaciones. <link>Inicia sesión</link> para elegir tus correos aquí.",
     "notReader": "El portal de {name} es privado y no escribe a esta cuenta sobre las publicaciones.",
     "noAddress": "El inicio de sesión de {name} no dio a esta cuenta una dirección de correo, así que no puede recibir correos sobre las publicaciones.",
-    "blocked": "{name} ya no envía correos a tu dirección.",
+    "blocked": "{name} ya no escribe a tu dirección sobre las publicaciones ni sus novedades.",
     "confirmEmail": "Confirma tu correo para recibirlos.",
     "browseIdeas": "Ver ideas",
     "noPosts": "Aún no has publicado nada aquí.",
@@ -419,7 +419,7 @@
       "unconfirmed": "Las novedades de {name} no se envían a {email}.",
       "private": "El portal de {name} es privado y {email} no es uno de sus lectores, así que sus novedades no se envían allí.",
       "optedOut": "Desactivaste todos los correos de {name}, así que sus novedades tampoco se envían a {email}.",
-      "blocked": "{name} ya no envía correos a {email}."
+      "blocked": "Las novedades de {name} ya no se envían a {email}."
     }
   },
   "apiReference": {

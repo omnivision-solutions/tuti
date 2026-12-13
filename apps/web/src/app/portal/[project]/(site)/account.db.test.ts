@@ -100,13 +100,13 @@ test("the Account's email switches for people its emails about posts may reach; 
   actAs(blocked);
   const refused = await account();
   expect(refused).not.toContain(switches);
-  expect(refused).toContain(`${project.name} no longer emails your address.`);
+  expect(refused).toContain(`${project.name} no longer emails your address about posts or its changelog.`);
   // The team's changelog switch goes too, said under why it isn't emailed about posts.
   await prisma.emailBlock.create({ data: { projectId: project.id, email: owner.email.toLowerCase(), reason: "BOUNCE" } });
   actAs(owner);
   const blockedTeam = await account();
   expect(blockedTeam).not.toContain('id="email-changelog"');
-  expect(blockedTeam).toContain(`${project.name} doesn't email its team about posts.</p><p>${project.name} no longer emails your address.`);
+  expect(blockedTeam).toContain(`${project.name} doesn't email its team about posts.</p><p>${project.name} no longer emails your address about posts or its changelog.`);
 
   // A private portal they can't read (the proxy keeps them off its pages; the page says so all the same).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });

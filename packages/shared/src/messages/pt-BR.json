@@ -130,7 +130,7 @@
     "elsewhere": "Esta conta entrou pelo login único de outro site, então {name} não envia e-mails para ela sobre publicações. <link>Entre</link> para escolher seus e-mails aqui.",
     "notReader": "O portal de {name} é privado e não envia e-mails para esta conta sobre publicações.",
     "noAddress": "O login de {name} não deu um endereço de e-mail a esta conta, então ela não pode receber e-mails sobre publicações.",
-    "blocked": "{name} não envia mais e-mails para o seu endereço.",
+    "blocked": "{name} não envia mais e-mails para o seu endereço sobre publicações ou novidades.",
     "confirmEmail": "Confirme seu e-mail para recebê-los.",
     "browseIdeas": "Ver ideias",
     "noPosts": "Você ainda não publicou nada aqui.",
@@ -419,7 +419,7 @@
       "unconfirmed": "As novidades de {name} não são enviadas para {email}.",
       "private": "O portal de {name} é privado e {email} não é um de seus leitores, então as novidades não são enviadas para lá.",
       "optedOut": "Você desativou todos os e-mails de {name}, então as novidades também não são enviadas para {email}.",
-      "blocked": "{name} não envia mais e-mails para {email}."
+      "blocked": "As novidades de {name} não são mais enviadas para {email}."
     }
   },
   "apiReference": {

@@ -130,7 +130,7 @@
     "elsewhere": "此账户通过其他网站的单点登录登录，因此 {name} 不会就帖子给它发送邮件。<link>登录</link>后可在此选择你的邮件。",
     "notReader": "{name} 的门户是私密的，不会就帖子给此账户发送邮件。",
     "noAddress": "{name} 的登录未给此账户提供邮箱地址，因此无法就帖子给它发送邮件。",
-    "blocked": "{name} 不再向你的邮箱地址发送邮件。",
+    "blocked": "{name} 不再就帖子或更新日志向你的邮箱地址发送邮件。",
     "confirmEmail": "确认你的邮箱地址即可收到这些邮件。",
     "browseIdeas": "浏览想法",
     "noPosts": "你还没有在这里发帖。",
@@ -419,7 +419,7 @@
       "unconfirmed": "{name} 的更新日志不会发送到 {email}。",
       "private": "{name} 的门户是私密的，{email} 不是其读者，因此更新日志不会发送到该邮箱。",
       "optedOut": "你已关闭 {name} 的所有邮件，因此更新日志也不会发送到 {email}。",
-      "blocked": "{name} 不再向 {email} 发送邮件。"
+      "blocked": "{name} 的更新日志不再发送到 {email}。"
     }
   },
   "apiReference": {

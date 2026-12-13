@@ -451,7 +451,7 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     // On the project's block list (it complained, or bounced for good).
     {
       reach: "blocked",
-      page: "{name}'s changelog isn't emailed to you {name} no longer emails {email}.",
+      page: "{name}'s changelog isn't emailed to you {name}'s changelog is no longer emailed to {email}.",
       emailed: false,
       make: ({ email }) => prisma.emailBlock.create({ data: { projectId: project.id, email: email.toLowerCase(), reason: "BOUNCE" } }),
     },
@@ -466,6 +466,16 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     expect(await page({ token })).toContain(says.replaceAll("{email}", ada.email).replaceAll("{name}", project.name));
     // The editor's count is the sender's audience.
     expect(await subscriberCount(project.id)).toBe(emailed ? 1 : 0);
+  });
+
+  test("a confirmation link opened once its address is on the block list says so, with nothing to confirm", async () => {
+    const email = newAddress();
+    expect(await subscribe(email)).toEqual({ sentTo: email });
+    const link = await confirmationTo(email);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email, reason: "BOUNCE" } });
+    const says = await page({ confirm: link });
+    expect(says).toContain(`${project.name}'s changelog is no longer emailed to ${email}.`);
+    expect(says).not.toContain("Confirm subscription");
   });
 
   test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, blocked, already sent", async () => {
