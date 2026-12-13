@@ -106,10 +106,11 @@ const SKEW_MS = 60_000;
 const TIMEOUT_MS = 20_000;
 
 /**
- * The longest a send refused with a 429 waits, in all, for PostShiba's `Retry-After` before it's sent again: its API's
- * minute. A longer wait (the cluster's hour full) fails the send now, for its job's next try.
+ * The longest a send refused with a 429 waits, in all, for PostShiba's `Retry-After` before it's sent again: well inside
+ * a job's time (Hatchet's default is a minute, and a send's calls take up to TIMEOUT_MS each) and a request's. A longer
+ * wait (its API's minute or the cluster's hour full) fails the send now, for its job's next try.
  */
-const SEND_WAIT_MS = 60_000;
+const SEND_WAIT_MS = 10_000;
 
 type Answer = Record<string, unknown>;
 
@@ -222,17 +223,18 @@ export function postShiba(): PostShiba | null {
     sendEmail: async (email) => {
       let result: Awaited<ReturnType<typeof call>>;
       try {
-        // A 429 sent nothing: sent again after the wait it asks for, while that's short (EP8, EP14). A wait of 0 counts as a
-        // second, so one that keeps asking for none still ends.
+        // A 429 sent nothing: sent again after the wait it asks for, while that's short (EP8, EP14). A second at least, so
+        // one that keeps asking for none doesn't spend the key's sends a minute.
         for (let waited = 0; ; ) {
           result = await call("POST", "/emails", email);
-          const wait = !result.ok && result.status === 429 ? result.retryAfter : undefined;
-          if (wait === undefined || waited + Math.max(wait, 1000) > SEND_WAIT_MS) {
+          const asked = !result.ok && result.status === 429 ? result.retryAfter : undefined;
+          const wait = asked === undefined ? undefined : Math.max(asked, 1000);
+          if (wait === undefined || waited + wait > SEND_WAIT_MS) {
             break;
           }
           log.warn("PostShiba asked an email's send to wait", { tenant: email.tenant, ms: wait });
           await new Promise((resolve) => setTimeout(resolve, wait));
-          waited += Math.max(wait, 1000);
+          waited += wait;
         }
       } catch (error) {
         // No answer: it may have been queued, so it isn't sent again here.

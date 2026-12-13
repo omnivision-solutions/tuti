@@ -408,8 +408,8 @@ parts as Tuti composed them, with every header Tuti sets), under PostShiba tenan
 - **Limits**: its cluster's emails in the clock's hour and in any 24 hours, a boost included, read from
   `GET /clusters/{id}` every few minutes, and its API's 300 sends a minute a key. `email.postshiba` in the config
   file sets them lower. A send PostShiba refuses as over its limits (a 429) waits as long as its `Retry-After` says
-  and is sent again: one email for up to a minute in all, a changelog's bulk call while its run has the time. A longer
-  wait fails the send for its job's next try, and leaves a changelog due.
+  and is sent again: one email for up to ten seconds in all (a second at least each time), a changelog's bulk call
+  while its run has the time. A longer wait fails the send for its job's next try, and leaves a changelog due.
 - **Attachments**: PostShiba's API takes files of its own list of kinds only (pictures, PDF, Office and
   OpenDocument files, text, CSV, zip, calendar invites, contact cards), 10 at most and 18 MB together: a reply with
   any other refuses to send, and says so.
