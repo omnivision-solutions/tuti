@@ -38,6 +38,8 @@ type OwnDomain = {
   records: { type: "CNAME"; name: string; value: string }[];
   verified: boolean;
   error: string | null;
+  /** Its return path record isn't found: it sends on DKIM alone. */
+  returnPathMissing: boolean;
   /** When an email forwarded from the address last came. */
   receivedAt: Date | null;
 };
@@ -59,10 +61,14 @@ function ownStatus(own: OwnDomain): { label: string; variant: "soft" | "outline"
     return { label: "Not on your plan", variant: "outline" };
   }
   if (own.error) {
-    return { label: "Not verified", variant: "destructive" };
+    // Verified with an error: it still sends while its team fixes it (a flattened record), or it's let go.
+    return { label: own.verified ? "Fix DNS" : "Not verified", variant: "destructive" };
   }
   if (!own.verified) {
     return { label: "Waiting for DNS", variant: "outline" };
+  }
+  if (own.returnPathMissing) {
+    return { label: "Return path missing", variant: "outline" };
   }
   return own.receivedAt ? { label: "Working", variant: "soft" } : { label: "No email received yet", variant: "outline" };
 }
@@ -103,7 +109,8 @@ export function EmailDomainSettings({
   const domain = own.address.slice(own.address.lastIndexOf("@") + 1);
   // Checked together. A failure isn't always theirs (the server's own records, or the provider lost the domain): it
   // says why above them, and they get no status.
-  const status: DnsStatus | undefined = own.verified ? "verified" : own.error ? undefined : "pending";
+  const status: DnsStatus | undefined = own.error ? undefined : own.verified ? "verified" : "pending";
+  const done = sending && !own.error && !own.returnPathMissing;
   const stands = ownStatus(own);
   return (
     <>
@@ -117,15 +124,19 @@ export function EmailDomainSettings({
           </SetupStep>
           <SetupStep
             title="Sending emails"
-            state={sending ? "done" : "current"}
+            state={done ? "done" : "current"}
             description={
-              sending
-                ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
-                : !own.included
-                  ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
-                  : own.error
-                    ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
-                    : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
+              sending && own.error
+                ? `${own.error}. Replies still come from ${own.address} for now.`
+                : sending && own.returnPathMissing
+                  ? `Your return path record, rp.${domain}, isn't found: add it as shown. Replies come from ${own.address} meanwhile.`
+                  : sending
+                    ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
+                    : !own.included
+                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
+                      : own.error
+                        ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
+                        : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
             }
             status={<Badge variant={own.verified ? "soft" : own.error ? "destructive" : "outline"}>{own.verified ? "Verified" : own.error ? "Not verified" : "Waiting for DNS"}</Badge>}
             aside={!own.verified && <OneClickDnsButton link={oneClick} />}
@@ -133,7 +144,11 @@ export function EmailDomainSettings({
             {!own.verified && !own.error && own.included && (
               <WaitingNotice>Waiting for your DNS records. Changes can take a while to show; we check again daily.</WaitingNotice>
             )}
-            <DnsRecords records={own.records.map((record) => ({ ...record, status }))} label={`DNS records for ${domain}`} />
+            <DnsRecords
+              // Verified without its return path: that record shows as missing.
+              records={own.records.map((record) => ({ ...record, status: status === "verified" && own.returnPathMissing && record.name === `rp.${domain}` ? "missing" : status }))}
+              label={`DNS records for ${domain}`}
+            />
             <div>{sending ? <TestButton projectSlug={projectSlug} /> : !own.verified && <CheckButton projectSlug={projectSlug} address={own.address} />}</div>
           </SetupStep>
           <SetupStep

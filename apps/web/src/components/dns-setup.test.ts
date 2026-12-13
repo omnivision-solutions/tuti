@@ -10,7 +10,7 @@ const { EmailDomainSettings } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
-  [...html.matchAll(/<tr[^>]*><td[^>]*>([A-Z]+)<\/td>.*?<\/tr>/g)].map(([row, type]) => `${type} ${/>(Verified|Pending|Failed)</.exec(row)?.[1] ?? ""}`.trim());
+  [...html.matchAll(/<tr[^>]*><td[^>]*>([A-Z]+)<\/td>.*?<\/tr>/g)].map(([row, type]) => `${type} ${/>(Verified|Pending|Missing|Failed)</.exec(row)?.[1] ?? ""}`.trim());
 
 const records = [
   { type: "CNAME" as const, name: "help.example.com", value: "customers.tuti.so" },
@@ -30,7 +30,7 @@ test("a custom domain's TXT record is pending until it's verified; its CNAME has
   expect(statuses(domain("verified", null))).toEqual(["CNAME", "TXT Verified"]);
 });
 
-const own = (verified: boolean, error: string | null, { included = true, received = true } = {}) =>
+const own = (verified: boolean, error: string | null, { included = true, received = true, returnPathMissing = false, records = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })) } = {}) =>
   renderToStaticMarkup(
     createElement(EmailDomainSettings, {
       projectSlug: "acme",
@@ -38,9 +38,10 @@ const own = (verified: boolean, error: string | null, { included = true, receive
       own: {
         included,
         address: "e2e-support@example.com",
-        records: [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })),
+        records,
         verified,
         error,
+        returnPathMissing,
         receivedAt: received ? new Date() : null,
       },
     }),
@@ -69,4 +70,25 @@ test("each Copy button is named for its record: numbered where a type repeats, a
   const names = (html: string) => [...html.matchAll(/aria-label="(Copy [^"]+)"/g)].map(([, name]) => name);
   expect(names(own(false, null))).toEqual(["CNAME 1", "CNAME 2", "CNAME 3"].flatMap((tag) => [`Copy ${tag} name`, `Copy ${tag} content`]).concat(["Copy forwarding from", "Copy forwarding to"]));
   expect(names(domain("pending", null))).toEqual(["Copy CNAME name", "Copy CNAME content", "Copy TXT name", "Copy TXT content"]);
+});
+
+test("a domain that sends while its record needs fixing isn't called set up: a flattened one says so, one without its return path shows that record missing", () => {
+  const records = [
+    { type: "CNAME" as const, name: "tuti._domainkey.example.com", value: "k1.dkim.tuti.email" },
+    { type: "CNAME" as const, name: "rp.example.com", value: "k1.rp.tuti.email" },
+  ];
+  const row = (html: string) => /Replies come from <span[^>]*>([^<]+)<\/span>\.<\/p><\/div><div[^>]*><span[^>]*>([^<]+)</.exec(html)?.slice(1);
+  const flattened = own(true, "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it", { records });
+  expect(row(flattened)).toEqual(["e2e-support@example.com", "Fix DNS"]);
+  expect(flattened).toContain("turn off CNAME flattening for it. Replies still come from e2e-support@example.com for now.");
+  // Its "Sending emails" step is the current one, not done.
+  const sendingStep = (html: string) => /<li aria-current="step"[^>]*>.*?<h3[^>]*>([^<]+)</.exec(html)?.[1];
+  expect(sendingStep(flattened)).toBe("Sending emails");
+
+  const noReturnPath = own(true, null, { records, returnPathMissing: true });
+  expect(row(noReturnPath)).toEqual(["e2e-support@example.com", "Return path missing"]);
+  expect(statuses(noReturnPath)).toEqual(["CNAME Verified", "CNAME Missing"]);
+  expect(sendingStep(noReturnPath)).toBe("Sending emails");
+  expect(sendingStep(own(true, null, { records }))).not.toBe("Sending emails");
+  expect(noReturnPath).toContain("Your return path record, rp.example.com, isn&#x27;t found: add it as shown.");
 });

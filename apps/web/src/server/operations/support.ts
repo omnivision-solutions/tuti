@@ -58,6 +58,8 @@ export const supportSettings = async (projectId: string) => {
                 verified: !!own?.verifiedAt,
                 checkedAt: own?.checkedAt ?? null,
                 error: own?.error ?? null,
+                // Its return path record isn't at its token: it sends on DKIM alone, and isn't called set up.
+                returnPathMissing: !!own?.returnPathMissing,
                 // Receiving: when an email forwarded from the address last came (the team forwards it to the support address).
                 receivedAt: own?.receivedAt ?? null,
               }
@@ -97,6 +99,10 @@ const supportEmailOutput = z
         verified: z.boolean().describe("Whether the records are found and the email provider has verified the domain: replies come from the address").meta({ examples: [false] }),
         checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
+        returnPathMissing: z
+          .boolean()
+          .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
+          .meta({ examples: [false] }),
         receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
       })
       .nullable()

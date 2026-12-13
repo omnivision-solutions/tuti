@@ -1670,19 +1670,27 @@ enum EmailStatus {
 /// 3 DKIM tokens from SES (the CNAMEs the team adds), and when SES last had it verified: null until
 /// then, or since SES stopped, with why in `error`, and replies come from the project's support address meanwhile.
 model EmailDomain {
-  projectId  String    @id
-  domain     String    @unique
-  address    String
+  projectId         String    @id
+  domain            String    @unique
+  address           String
   /// The provider's own DKIM tokens, on a domain added before `token`; empty on one with a token (the release before wrote its provider's selector there, which is cleared).
-  dkimTokens String[]
+  dkimTokens        String[]
   /// Where the domain's two CNAMEs lead on the server's own mail host (`<token>.dkim.<host>`, `<token>.rp.<host>`; docs/plan.md, Email providers, EP3); null on a domain added before, on its provider's own records.
-  token      String?
-  verifiedAt DateTime?
-  checkedAt  DateTime?
-  error      String?
+  token             String?
+  verifiedAt        DateTime?
+  /// When Tuti's lookup first missed its record at its token (gone, elsewhere, flattened), while it's missed; let go 7 days after it.
+  missedAt          DateTime?
+  /// When its admins were first emailed of that miss; set only on a flattened record that was sending when first missed, which keeps sending while its TXT holds the server's key.
+  missedMailedAt    DateTime?
+  /// When its admins were emailed a day or less before it's let go (no sooner than a day after this).
+  missedWarnedAt    DateTime?
+  /// Its `rp.<domain>` record isn't at its token: it sends on DKIM alone.
+  returnPathMissing Boolean   @default(false)
+  checkedAt         DateTime?
+  error             String?
   /// When an email forwarded from the address last reached the inbox (it named the address): receiving works.
-  receivedAt DateTime?
-  createdAt  DateTime  @default(now())
+  receivedAt        DateTime?
+  createdAt         DateTime  @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 

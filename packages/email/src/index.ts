@@ -5,6 +5,7 @@ export { commentEmail } from "./comment-email";
 export { conversationEmail } from "./conversation-email";
 export { conversationReplyEmail, inboxOffEmail } from "./conversation-reply-email";
 export { creditsEmail } from "./credits-email";
+export { emailDomainFlattenedEmail } from "./email-domain-flattened-email";
 export { emailLimitEmail } from "./email-limit-email";
 export { emailPausedEmail, emailPausedTeamEmail, pausedNotice } from "./email-paused-email";
 export { exportEmail } from "./export-email";
