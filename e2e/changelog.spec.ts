@@ -304,6 +304,8 @@ test("people see a published entry on the portal: they react, follow its feed an
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // It sends from its own domain: where a provider is set, the changelog's "Get updates by email" shows only then (docs/plan.md EP5).
+  await ownEmailDomain(slug);
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   await ada.goto("/feedback/feature-requests");
   await postFeedback(ada, "Dark mode");
@@ -786,6 +788,8 @@ async function twentyOneReleases(browser: Browser) {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // It sends from its own domain: where a provider is set, the changelog's "Get updates by email" shows only then (docs/plan.md EP5).
+  await ownEmailDomain(slug);
   const api = await apiFor(team, slug);
   // One more than a page holds (20): the odd ones new, the even ones fixes.
   // The newest runs long: the list shows an excerpt, the rest on its page.
@@ -1797,8 +1801,42 @@ test("readers get the changelog by email: confirmed first, each entry published 
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  // Signed out, on the portal's changelog: "Get updates by email".
+  // The team's entry: the sidebar says how it's announced.
+  await team.goto(`/app/${slug}/changelog/new`);
+  await team.getByLabel("Title").fill("Dark mode is here");
+  await team.getByRole("textbox", { name: "What changed" }).click();
+  await team.keyboard.type("Switch themes from your profile menu.");
+  await team.getByRole("button", { name: "Save draft" }).first().click();
+  await expect(team).toHaveURL(new RegExp(`/app/${slug}/changelog/1$`));
+  const announced = team.getByRole("group", { name: "Published in" });
+  const email = announced.getByRole("switch", { name: "Email" });
+  // Not before the project sends from its own domain (the server has a provider): off, with what's missing and where to set it up.
+  await expect(email).toBeDisabled();
+  await expect(email).not.toBeChecked();
+  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
+  await expect(announced.getByRole("link", { name: "Needs your own email domain" })).toHaveAttribute("href", `/app/${slug}/settings/email`);
+  await email.scrollIntoViewIfNeeded();
+  await checkpoint(team, "team-changelog-email-needs-domain");
+  await team.setViewportSize({ width: 390, height: 844 });
+  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
+  await checkpoint(team, "team-changelog-email-needs-domain-phone");
+  await team.setViewportSize({ width: 1280, height: 720 });
+  // Publish doesn't count them either.
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
+  await expect(team.getByRole("alertdialog")).not.toContainText("email");
+  await team.keyboard.press("Escape");
+  await expect(team.getByRole("alertdialog")).toHaveCount(0);
+
+  // Signed out, on the portal's changelog: "Get updates by email", once the project can email it.
   const reader = await newPerson(browser, portalUrl(slug));
+  // Not before then: no Subscribe, no box.
+  await reader.goto("/changelog");
+  await expect(reader.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
+  await expect(reader.getByRole("main").getByRole("button", { name: "Subscribe" })).toHaveCount(0);
+  await expect(reader.getByRole("region", { name: "Get updates by email" })).toHaveCount(0);
+  await checkpoint(reader, "portal-changelog-no-email");
+  await ownEmailDomain(slug);
   // A long address with nowhere to break (no hyphens past "e2e-"), to check it wraps on a phone.
   const address = `e2e-${randomUUID().replaceAll("-", "")}${randomUUID().replaceAll("-", "")}@example.com`;
   await reader.goto("/changelog");
@@ -1848,33 +1886,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   await checkpoint(reader, "portal-changelog-subscribed");
   await fitsPhone();
 
-  // The team's entry: the sidebar says how it's announced, with the one subscriber.
-  await team.goto(`/app/${slug}/changelog/new`);
-  await team.getByLabel("Title").fill("Dark mode is here");
-  await team.getByRole("textbox", { name: "What changed" }).click();
-  await team.keyboard.type("Switch themes from your profile menu.");
-  await team.getByRole("button", { name: "Save draft" }).first().click();
-  await expect(team).toHaveURL(new RegExp(`/app/${slug}/changelog/1$`));
-  const announced = team.getByRole("group", { name: "Published in" });
-  const email = announced.getByRole("switch", { name: "Email" });
-  // Not before the project sends from its own domain (the server has a provider): off, with what's missing and where to set it up.
-  await expect(email).toBeDisabled();
-  await expect(email).not.toBeChecked();
-  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
-  await expect(announced.getByRole("link", { name: "Needs your own email domain" })).toHaveAttribute("href", `/app/${slug}/settings/email`);
-  await email.scrollIntoViewIfNeeded();
-  await checkpoint(team, "team-changelog-email-needs-domain");
-  await team.setViewportSize({ width: 390, height: 844 });
-  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
-  await checkpoint(team, "team-changelog-email-needs-domain-phone");
-  await team.setViewportSize({ width: 1280, height: 720 });
-  // Publish doesn't count them either.
-  await team.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
-  await expect(team.getByRole("alertdialog")).not.toContainText("email");
-  await team.keyboard.press("Escape");
-  await expect(team.getByRole("alertdialog")).toHaveCount(0);
-  await ownEmailDomain(slug);
+  // With the one subscriber.
   await team.reload();
   await expect(email).toBeChecked();
   await expect(email).toHaveAccessibleDescription("1 subscriber");

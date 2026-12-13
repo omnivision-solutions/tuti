@@ -143,6 +143,7 @@
     "followedPostsDescription": "As they move forward and when they ship, and, for ones you voted on, the team's replies emailed to voters.",
     "changelog": "The changelog",
     "changelogDescription": "The entries {name} emails to subscribers.",
+    "changelogWaiting": "{name} isn't emailing these for now.",
     "nothing": "Email me nothing from {name}",
     "nothingDescription": "None of the emails above, whatever you follow. Replies to your messages, sign-in emails and notices that you've been let into its private portal still arrive.",
     "nothingTeamDescription": "No changelog emails, whatever's subscribed at your address. Your team's emails and sign-in emails still arrive.",

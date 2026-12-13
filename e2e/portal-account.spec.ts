@@ -6,6 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { callsTrpc, createProject, postFeedback, signUp } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
+import { query } from "./db";
 import { ownEmailDomain } from "./ses";
 
 /** The Account switches' saves (emailPreferences.update), batched or not. */
@@ -228,6 +229,23 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   await bo.reload();
   await expect(changelog).toBeChecked();
   await checkpoint(bo, "portal-account-changelog");
+  // While the project can't email its changelog (its domain unverified), his switch says so and still turns it off: it
+  // stays where it is, under the keyboard. Back on once it can.
+  const domain = `${slug}.example.com`;
+  await query(`UPDATE email_domain SET "verifiedAt" = NULL WHERE domain = $1`, [domain]);
+  await bo.reload();
+  await expect(changelog).toHaveAccessibleDescription("Acme isn't emailing these for now.");
+  await changelog.uncheck();
+  await expect(bo.getByText("Email settings saved")).toBeVisible();
+  await expect(changelog).not.toBeChecked();
+  await expect(changelog).toBeFocused();
+  await query(`UPDATE email_domain SET "verifiedAt" = now() WHERE domain = $1`, [domain]);
+  await bo.reload();
+  await expect(changelog).toHaveAccessibleDescription("The entries Acme emails to subscribers.");
+  await changelog.check();
+  await expect(bo.getByText("Email settings saved")).toBeVisible();
+  await bo.reload();
+  await expect(changelog).toBeChecked();
   // The changelog page agrees: no form asking him to subscribe, a line saying he gets it, and its link back here.
   await bo.goto("/changelog");
   // (In the rail on wide screens, after the list below them: the copy for the other width is hidden.)

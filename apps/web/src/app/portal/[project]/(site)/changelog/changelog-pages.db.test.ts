@@ -295,6 +295,21 @@ test("the email box agrees with the reader's Account: the form signed out or not
   expect(await emailBox()).toBe("form");
 });
 
+test("where there's no email box (no email here, or the project can't email its changelog), an entry's page ends without an empty section for it", async () => {
+  onPortalHost(project.slug);
+  vi.stubEnv("SMTP_HOST", "");
+  expect(await emailBox(1)).toBeUndefined();
+  const page = (await ChangelogEntryPage({ params: Promise.resolve({ project: project.slug, number: "1" }), searchParams: Promise.resolve({}) } as never)) as ReactNode;
+  // A ruled-off section with nothing in it.
+  const emptySection = (node: ReactNode): boolean =>
+    Array.isArray(node)
+      ? node.some(emptySection)
+      : isValidElement<{ children?: ReactNode; className?: string }>(node) &&
+        ((typeof node.type === "string" && /\bborder-t\b/.test(node.props.className ?? "") && node.props.children == null) || emptySection(node.props.children));
+  expect(emptySection(page)).toBe(false);
+  vi.unstubAllEnvs();
+});
+
 test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {
   const { userId: ownerId } = await prisma.teamMember.findFirstOrThrow({ where: { projectId: project.id }, select: { userId: true } });
   const reader = await signUp("Reader");

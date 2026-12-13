@@ -143,6 +143,7 @@
     "followedPostsDescription": "À chaque avancée et à leur livraison et, pour celles que vous avez votées, les réponses de l’équipe envoyées aux votants.",
     "changelog": "Les nouveautés",
     "changelogDescription": "Les entrées que {name} envoie par e-mail à ses abonnés.",
+    "changelogWaiting": "{name} ne les envoie pas par e-mail pour l'instant.",
     "nothing": "Ne plus rien recevoir de {name}",
     "nothingDescription": "Aucun des e-mails ci-dessus, quoi que vous suiviez. Les réponses à vos messages, les e-mails de connexion et les avis d’accès à son portail privé arrivent toujours.",
     "nothingTeamDescription": "Aucun e-mail des nouveautés, quel que soit l’abonnement de votre adresse. Les e-mails de votre équipe et de connexion arrivent toujours.",
