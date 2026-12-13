@@ -85,7 +85,12 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
       return;
     }
     if ((await api?.get(own.domain))?.projectId === projectId) {
-      await api!.forget(projectId, own.domain);
+      await api!.forget(projectId, own.domain).catch(async (error: unknown) => {
+        // The domain is kept (this rolls back), but may be off a tenant its setup says it's on: outside the rollback,
+        // the setup is forgotten, so the next email sets its tenant up again. Only locks are held here, not its row.
+        await prisma.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+        throw error;
+      });
     }
     await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
     await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
