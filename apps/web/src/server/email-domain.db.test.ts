@@ -1925,6 +1925,26 @@ test("another domain's flattened TXT holding a key the server doesn't sign with:
   expect(sent.text).not.toContain("support address");
 });
 
+test("the changelog's domain stopped while the only other one is taking a new key: its admins are told the changelog moves, not that it waits", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "changelog", address: `news@${b}` });
+  // The first's key step standing: the changelog waits it out, then goes from there.
+  await prisma.emailDomainKey.updateMany({ where: { domain: a }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  flatten(b, `v=DKIM1; k=rsa; p=${other}`);
+  // B's daily check alone (the first's would end its step first).
+  await checkEmailDomain(project.id, new Date(), "daily", b);
+  expect(await prisma.emailDomainKey.findFirst({ where: { domain: a } })).toMatchObject({ openedAt: expect.any(Date) });
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.text).toContain(`Changelog emails don't come from ${b} until it's fixed.`);
+  expect(sent.text).not.toContain("Changelog emails wait");
+});
+
 test("its first domain answered flattened while replies go from another: its admins' email names only what goes from the first", async () => {
   const { owner, project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];

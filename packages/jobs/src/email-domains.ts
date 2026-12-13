@@ -672,12 +672,14 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
   });
   // What goes from it while it sends (its senders' kinds, as ownSender picks them), and which of that another of the
   // team's domains carries while it doesn't.
+  // The changelog waits out another domain's key step rather than leaving it (steadyChangelogSender), so for it those
+  // steps count as done.
   const withIt =
-    (sends: boolean) =>
+    (sends: boolean, kind: EmailKind) =>
     <Domain extends { domain: string; verifiedAt: Date | null; keys: unknown[] }>(own: Domain) =>
-    own.domain === domain ? { ...own, verifiedAt: sends ? (own.verifiedAt ?? now) : null, keys: [] } : own;
+      own.domain === domain ? { ...own, verifiedAt: sends ? (own.verifiedAt ?? now) : null, keys: [] } : kind === "CHANGELOG" ? { ...own, keys: [] } : own;
   const senderOf = (sends: boolean, kind: EmailKind) =>
-    ownSender({ ...project, emailDomain: project.emailDomain && withIt(sends)(project.emailDomain), emailDomains: project.emailDomains.map(withIt(sends)) }, kind);
+    ownSender({ ...project, emailDomain: project.emailDomain && withIt(sends, kind)(project.emailDomain), emailDomains: project.emailDomains.map(withIt(sends, kind)) }, kind);
   const kinds = EMAIL_KINDS.filter((kind) => senderOf(true, kind)?.domain === domain);
   if (!emailConfigured() || !process.env.APP_URL) {
     log.warn("A team's email domain is answered flattened, and this server can't email its admins (SMTP_HOST or APP_URL isn't set)", { projectId, domain });
