@@ -18,9 +18,11 @@ export function ChangelogMonths({ months, current, recent, earlier }: { months: 
   const at = months.findIndex((month) => month.key === current);
   const [shown, setShown] = useState(at < 0 ? null : { from: at, to: at });
   const fold = useRef<HTMLDetailsElement>(null);
+  // Opened as the reader reaches the folded months, not at each one after: closed by hand there, it stays closed.
+  const reached = !!shown && shown.to >= recent;
   useEffect(() => {
-    if (shown && shown.to >= recent && fold.current) fold.current.open = true;
-  }, [shown, recent]);
+    if (reached && fold.current) fold.current.open = true;
+  }, [reached]);
   useEffect(() => {
     const update = () => {
       // On screen, below the header. Entries are newest first, as the months are.
