@@ -172,4 +172,10 @@ test("senders show once a domain is verified, on the plan; a kind left to the de
   });
   expect(unsent).toContain("Acme &lt;e2e-news@b.example.com&gt; (not in use)");
   expect(unsent).toContain("Use default (e2e-support@a.example.com)");
+  // Its domain verified but taking a new key: paused for the step's hour, then used again (the changelog waits for it),
+  // so it stays the kind's sender, never one to clear.
+  const stepping = screen([at("a.example.com", { verified: true }), at("b.example.com", { verified: true, sending: false })], {
+    senders: [{ kind: "changelog", name: null, address: "e2e-news@b.example.com" }],
+  });
+  expect(stepping).not.toContain("(not in use)");
 });

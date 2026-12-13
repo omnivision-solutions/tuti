@@ -67,6 +67,12 @@ type OwnDomain = {
 const sendsFrom = (own: Omit<OwnDomain, "defaults">, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.sending && address.endsWith(`@${domain.domain}`));
 
 /**
+ * On one of the project's verified domains, on its plan: a sender there stays the kind's (a new key under way pauses it
+ * for its hour, then it's used again, and the changelog waits for it), so it's never offered as one to clear.
+ */
+const keptFor = (own: Omit<OwnDomain, "defaults">, address: string) => own.included && own.domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
+
+/**
  * Where replies come from once a domain is removed, as ownSender works it out without it: the replies' sender or the
  * default one on a domain that still sends, else the first domain (the next taking the first's place), else the support
  * address.
@@ -522,7 +528,7 @@ const KINDS: { kind: Exclude<SenderKind, "default">; label: string; description:
 /** Who each kind of email comes from: the default sender, then each kind's own, or "Use default". */
 function Senders({ projectSlug, projectName, own: given }: { projectSlug: string; projectName: string; own: OwnDomain }) {
   // A sender whose domain is removed or not verified isn't used (ownSender): its row shows the default, and it isn't offered.
-  const own = { ...given, senders: given.senders.filter((sender) => sendsFrom(given, sender.address)) };
+  const own = { ...given, senders: given.senders.filter((sender) => keptFor(given, sender.address)) };
   // Offered: each verified domain's address and its updates@ (what emails came from before senders), and any set.
   const addresses = [
     ...new Set([
