@@ -30,6 +30,7 @@ import { keepingFields } from "@/lib/forms";
 import { EMAIL_FORWARDING_DOCS, type MailProvider } from "@/lib/mail-providers";
 import type { OneClickDns } from "@/server/domain-connect";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
+import { formatDeadline } from "@tuti/shared/dates";
 
 type OwnDomain = {
   /** On the project's plan: once downgraded, a verified address waits, and replies come from the support address. */
@@ -115,7 +116,7 @@ export function EmailDomainSettings({
   const done = sending && !own.error && !own.returnPathMissing;
   // Missed: the date it's removed unless the record is fixed.
   const removal = own.fixBy
-    ? ` Fix it by ${new Date(own.fixBy).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" })}, or ${domain} is removed.`
+    ? ` Fix it before ${formatDeadline(new Date(own.fixBy))}, or ${domain} is removed.`
     : "";
   const stands = ownStatus(own);
   return (

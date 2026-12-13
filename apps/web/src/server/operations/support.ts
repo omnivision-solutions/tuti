@@ -101,7 +101,7 @@ const supportEmailOutput = z
         verified: z
           .boolean()
           .describe(
-            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` the last day to fix it)",
+            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` when to fix it by)",
           ).meta({ examples: [false] }),
         checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
@@ -109,7 +109,7 @@ const supportEmailOutput = z
           .boolean()
           .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
           .meta({ examples: [false] }),
-        fixBy: when("The last day to fix its DNS record: if it's still missing after that, the domain is removed; null while it isn't missing").optional(),
+        fixBy: when("When its DNS record must be fixed by: if it's still missing then, the domain is removed; null while it isn't missing").optional(),
         receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
       })
       .nullable()

@@ -100,16 +100,16 @@ test("a domain that sends while its record needs fixing isn't called set up: a f
   expect(own(true, null, { records })).not.toContain(">Check DNS<");
 });
 
-test("a domain whose record is missed says the last day to fix it, sending or stopped", () => {
+test("a domain whose record is missed says when to fix it before, with its hour in UTC, sending or stopped", () => {
   const fixBy = new Date("2026-12-20T04:00:00Z");
   const flattened = "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it";
-  expect(own(true, flattened, { fixBy })).toContain("Replies still come from e2e-support@example.com for now. Fix it by December 20, or example.com is removed.");
+  expect(own(true, flattened, { fixBy })).toContain("Replies still come from e2e-support@example.com for now. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.");
   const stopped = own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { fixBy });
-  expect(stopped).toContain("until it&#x27;s verified again. Fix it by December 20, or example.com is removed.");
+  expect(stopped).toContain("until it&#x27;s verified again. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.");
   expect(own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown")).not.toContain("is removed");
   // Off the plan, it's still let go: the error and the date show after the plan's line.
   expect(own(true, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { included: false, fixBy })).toContain(
-    "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it by December 20, or example.com is removed.",
+    "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.",
   );
 });
 
