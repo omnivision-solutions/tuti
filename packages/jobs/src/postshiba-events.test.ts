@@ -30,6 +30,9 @@ test("PostShiba's events, in Tuti's shape: a hard bounce or a refusal, a complai
     { event: "unsubscribe", sg_event_id: "capsule-8", ...reply },
     { event: "dropped", reason: "firewall", sg_event_id: "capsule-9", ...reply },
     { event: "delivered", sg_event_id: "capsule-10", test: true, ...reply },
+    // Sent with the time it went out (its unique args): a bounce or complaint is the email's, not the event's.
+    { event: "bounce", type: "bounce", reason: "550 5.1.1 no such user", sg_event_id: "capsule-11", ...reply, unique_args: { project: "proj1", email: "reply", sent: "1789990000000" } },
+    { event: "spamreport", sg_event_id: "capsule-12", ...reply, unique_args: { project: "proj1", email: "reply", sent: "1789990000000" } },
   ]);
   const ids = ["<reply-1@tuti.email>", "<ps-1@postshiba.test>"];
   const base = { messageIds: ids, sentAt: null, projectId: "proj1", reply: true, recipients: [], diagnostic: null, permanent: false };
@@ -41,6 +44,8 @@ test("PostShiba's events, in Tuti's shape: a hard bounce or a refusal, a complai
       { ...base, id: "capsule-4", type: "bounced", projectId: "proj2", reply: false, recipients: ["e2e-kim@example.com"], diagnostic: "554 5.7.1 refused" },
       { ...base, id: "capsule-5", type: "complained", recipients: ["e2e-kim@example.com"] },
       { ...base, id: "capsule-6", type: "suppressed", recipients: ["e2e-kim@example.com"] },
+      { ...base, id: "capsule-11", type: "bounced", permanent: true, recipients: ["e2e-kim@example.com"], diagnostic: "550 5.1.1 no such user", sentAt: new Date(1_789_990_000_000) },
+      { ...base, id: "capsule-12", type: "complained", recipients: ["e2e-kim@example.com"], sentAt: new Date(1_789_990_000_000) },
     ],
   });
 });

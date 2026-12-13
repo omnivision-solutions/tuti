@@ -65,6 +65,8 @@ test("PostShiba: an email from the default address goes out under the shared ten
     headers: { "Message-ID": `<reply-${acme.slug}@${DOMAIN}>`, "In-Reply-To": `<first-${acme.slug}@example.com>`, "Auto-Submitted": "auto-replied" },
   });
   expect(sent.html).toContain("Acme");
+  // When it went out, in its unique args: PostShiba's events don't say it otherwise.
+  expect(Number(sent.uniqueArgs.sent)).toBeGreaterThan(Date.now() - 60_000);
   // It goes out with Tuti's Message-ID, which the next reply names: PostShiba's own id isn't kept in its place.
   expect(reply).toBe(sent.messageId);
   expect(emailProvider().deliveredMessageId(reply)).toBeNull();
@@ -90,6 +92,14 @@ test("PostShiba: the server's host changed (SUPPORT_EMAIL_DOMAIN), the new one i
   ]);
   expect(fake.logins).toEqual([shared]);
   expect(fake.sent.at(-1)).toMatchObject({ tenant: "tuti-projects", from: `${acme.slug}@${next}` });
+});
+
+test("PostShiba: adding the server's host is one of the hourly calls: none left, it isn't added and the email waits", async () => {
+  const acme = await project();
+  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  await prisma.emailProviderHour.createMany({ data: [0, 1].map((n) => ({ provider: "postshiba", hour: new Date(hour + n * 3_600_000), calls: 45 })) });
+  await expect(emailProvider().sending(acme.id, DOMAIN)).rejects.toThrow(/added next hour/);
+  expect(fake.domains.size).toBe(0);
 });
 
 test("PostShiba: a shared tenant and host made by hand are taken as they are, with a login of the server's own", async () => {

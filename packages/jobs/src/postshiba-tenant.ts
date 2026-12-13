@@ -65,6 +65,10 @@ async function hostReady(api: PostShiba, host: string, tenantId: string) {
     throw new Error(`PostShiba has ${host} on its tenant ${domain.tenant}: move it to ${SHARED_TENANT}, which projects' email from the default address goes under`);
   }
   if (!domain) {
+    // One of the hourly calls, as its checks and the tenant's login are.
+    if (!(await spend("postshiba", new Date(), false))) {
+      throw new Error(`PostShiba's API calls for this hour are spent: ${host} is added next hour`);
+    }
     const key = projectEmailDkimKey();
     domain = (await api.addDomain(host, tenantId, key ? { selector: DKIM_SELECTOR, privateKey: key.privateKey } : undefined)) ?? (await api.domain(host))!;
   }

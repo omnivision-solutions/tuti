@@ -42,13 +42,15 @@ export function postShibaEvent(event: PostShibaEvent): EmailEvent | null {
     return null;
   }
   const args = event.unique_args ?? {};
+  // When the email went out: given with it (its unique args), else the processed event's own time.
+  const sent = typeof args.sent === "string" && /^\d+$/.test(args.sent) ? new Date(Number(args.sent)) : null;
   return {
     id: event.sg_event_id,
     type,
     permanent: type === "bounced" && event.type === "bounce",
     // The Message-ID it went out with (the one Tuti set: PostShiba keeps it), and PostShiba's own.
     messageIds: [bracketed(event["smtp-id"]), bracketed(event.sg_message_id)].filter((id, i, ids): id is string => !!id && ids.indexOf(id) === i),
-    sentAt: type === "sent" && event.timestamp ? new Date(event.timestamp * 1000) : null,
+    sentAt: sent ?? (type === "sent" && event.timestamp ? new Date(event.timestamp * 1000) : null),
     projectId: typeof args.project === "string" ? args.project : null,
     reply: args.email === "reply",
     recipients: type === "bounced" || type === "complained" || type === "suppressed" ? (event.email ? [event.email.toLowerCase()] : []) : [],

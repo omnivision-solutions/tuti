@@ -186,7 +186,9 @@ function postShibaProvider(): EmailProvider {
             headers: parts.headers,
             ...(parts.attachments && { attachments: parts.attachments.map((a) => ({ filename: a.filename, content_type: a.contentType, content: a.content.toString("base64") })) }),
             tenant,
-            unique_args: args,
+            // When it went out, which PostShiba's events don't say (their time is the event's): a bounce or complaint
+            // counts on the day of the email, and not against a project resumed since (EP2).
+            unique_args: { ...args, sent: String(Date.now()) },
           }),
       };
     },
