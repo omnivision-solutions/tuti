@@ -1,8 +1,10 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { checkEmailDomain, workEmailKeySteps } from "@tuti/jobs";
 import { startDnsFake } from "@tuti/testkit";
 import { startPostShibaFake } from "@tuti/testkit/postshiba";
-import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -53,10 +55,13 @@ test("PostShiba: a team's domain goes into its project's own tenant with the ser
   expect(atFake(domain)).toMatchObject({ tenantId: tenant.id, key: { selector: "tuti" }, verified: false });
   expect(fake.logins).toContain(tenant.id);
 
-  // Its records found now, but PostShiba checks again only when asked: the short job asks, and the domain sends.
+  // Its records found now, but PostShiba checks again only when asked: the short job asks, a few minutes after the
+  // check that followed the key, and the domain sends.
   fake.findable.add(domain);
-  await handlers.workEmailKeySteps({}, log);
-  expect(fake.calls).toContain(`POST /sending_domains/${atFake(domain)!.id}/verify`);
+  const checks = () => fake.calls.filter((c) => c === `POST /sending_domains/${atFake(domain)!.id}/verify`).length;
+  const asked = checks();
+  await workEmailKeySteps({}, log, new Date(Date.now() + 5 * 60_000));
+  expect(checks()).toBe(asked + 1);
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
 });
 
@@ -70,4 +75,48 @@ test("PostShiba: domain calls stop at its API's hourly limit (60 a key, 10 of th
   // Held back for the next hour: nothing given to PostShiba.
   expect(atFake(domain)).toBeUndefined();
   expect(await prisma.emailDomainKey.findFirst({ where: { domain } })).toMatchObject({ heldSince: expect.any(Date) });
+});
+
+test("PostShiba: a step whose check doesn't pass asks for it every few minutes, so its hour leaves room for another project's tenant and login", async () => {
+  const start = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { project, team, domain } = await setup();
+  // Given at minute 0 and checked then; PostShiba doesn't find the records all hour.
+  await call(checkEmailDomainOperation, team, {});
+  for (let minute = 1; minute < 60; minute++) {
+    vi.setSystemTime(start + minute * 60_000);
+    await checkEmailDomain(project.id, new Date(), "minute");
+  }
+  const id = atFake(domain)!.id;
+  // Its check at minute 0, then every 5 minutes: 12 of the hour's 45 calls, not one a minute.
+  expect(fake.calls.filter((c) => c === `POST /sending_domains/${id}/verify`)).toHaveLength(12);
+  expect(atFake(domain)).toMatchObject({ verified: false });
+
+  // Another project's domain, in the same hour, gets its tenant and its login.
+  const other = await setup();
+  await call(checkEmailDomainOperation, other.team, {});
+  const tenant = [...fake.tenants.values()].find((t) => t.slug === `project-${other.project.id}`)!;
+  expect(fake.logins).toContain(tenant.id);
+  expect(atFake(other.domain)).toMatchObject({ tenantId: tenant.id });
+});
+
+test("PostShiba: after a change of key, the run that gives it asks for PostShiba's check, so a domain whose record holds the key sends again in that run", async () => {
+  const { team, domain } = await setup();
+  fake.findable.add(domain);
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true });
+
+  // The operator changes the server's key, and its record holds the new one.
+  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+  dns.txt(`*.dkim.${DOMAIN}`, [`v=DKIM1; k=rsa; p=${pair.publicKey.export({ type: "spki", format: "der" }).toString("base64")}`]);
+  const id = atFake(domain)!.id;
+  const before = fake.calls.length;
+  // One run gives it (PostShiba stops it sending) and asks for the check, which passes: the step ends there.
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
+  expect(fake.calls.slice(before)).toEqual(expect.arrayContaining([`PATCH /sending_domains/${id}`, `POST /sending_domains/${id}/verify`]));
+  expect(await prisma.emailDomainKey.findFirst({ where: { domain } })).toMatchObject({ openedAt: null });
+  expect(atFake(domain)).toMatchObject({ verified: true });
 });

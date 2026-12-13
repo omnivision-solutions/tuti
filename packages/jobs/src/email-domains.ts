@@ -160,6 +160,8 @@ const HELD = Symbol("held");
  * spent from it too), less 10 kept for whatever else calls it by hand.
  */
 const PROVIDER_CALLS_PER_HOUR: Record<string, number> = { postshiba: 50 };
+/** How often a step asks the provider for its check while the key it was given isn't verified. */
+const CHECK_EVERY_MS = 5 * 60_000;
 
 /**
  * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`, or the provider's
@@ -262,8 +264,20 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       }
       return fn();
     };
-    // A step standing asks the provider for its check of the key it was given (PostShiba checks again on its own for minutes only).
-    let identity = await call(() => api.get(domain.domain, !!step));
+    // A step standing asks the provider for its check of the key it was given (PostShiba checks again on its own for minutes
+    // only): every few minutes at most, claimed so two runs at once ask once, since each check is one of its hourly calls.
+    // The team's check, once an hour at most, asks each time.
+    const check =
+      !!step &&
+      (teamCall ||
+        (
+          await keys.updateMany({
+            where: { domain: domain.domain, provider, openedAt: step.openedAt, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] },
+            data: { checkAskedAt: now },
+          })
+        ).count > 0);
+    // Between its checks a step reads the provider's state, which PostShiba's hourly limit doesn't count.
+    let identity = await (!check && provider in PROVIDER_CALLS_PER_HOUR ? api.get(domain.domain) : call(() => api.get(domain.domain, check)));
     if (identity === HELD) {
       return domain;
     }
@@ -367,8 +381,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
             } else if (!(await api.add(domain.domain, projectId, signing))) {
               return "elsewhere" as const;
             }
-            // Its hour starts again from the key taken.
-            return keysOf(domain.first, tx).update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null } });
+            // Its hour starts again from the key taken, and the check asked for just below is its last.
+            return keysOf(domain.first, tx).update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, checkAskedAt: now } });
           }).catch((error: unknown) => {
             log.warn("The email provider refused a team's domain's key: given again at the next run", { projectId, domain: domain.domain, provider, error });
             return "refused" as const;

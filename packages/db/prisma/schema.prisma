@@ -1736,6 +1736,7 @@ model ProjectEmailDomainKey {
   hourEndsAt   DateTime?
   heldSince    DateTime?
   teamCalledAt DateTime?
+  checkAskedAt DateTime?
 
   emailDomain ProjectEmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
@@ -1759,6 +1760,8 @@ model EmailDomainKey {
   heldSince    DateTime?
   /// When the team's own check last called the provider for it, past the step's hour (once an hour at most).
   teamCalledAt DateTime?
+  /// When the step last asked the provider for its check (PostShiba's verify, one of its hourly calls): every few minutes at most.
+  checkAskedAt DateTime?
 
   emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
