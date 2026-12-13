@@ -147,14 +147,18 @@ test("projects' addresses on the host are off until set, and the setting is true
   expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_ON_HOST is yes: it can be true or false");
 });
 
-test("the receiver: unset, mail comes in by the signed POST alone (production's settings start); set, it's a listed provider with its receiving secret", () => {
+test("the receiver: unset, mail comes in by the signed POST alone (production's settings start); set, it's a listed provider (ses: the same signed POST, by its Lambda) with its receiving secret", () => {
   // Production: SES alone, PostShiba's key parked under another name, no receiver.
   set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", PARKED_POSTSHIBA_API_KEY: "key" });
   expect(() => assertProjectEmailSettings()).not.toThrow();
   expect(projectEmailReceiver()).toBeNull();
 
+  // Named as the sender is: SES's Lambda, the signed POST, with no settings of its own.
   set({ PROJECT_EMAIL_RECEIVER: "ses" });
-  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is ses: it can be postshiba, or unset");
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailReceiver()).toBe("ses");
+  set({ PROJECT_EMAIL_RECEIVER: "smtp" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is smtp: it can be ses, postshiba, or unset");
   set({ PROJECT_EMAIL_RECEIVER: "postshiba", POSTSHIBA_INBOUND_SECRET: "inbox-secret" });
   expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is postshiba, which PROJECT_EMAIL_PROVIDERS doesn't list");
   expect(projectEmailReceiver()).toBeNull();
@@ -168,4 +172,10 @@ test("the receiver: unset, mail comes in by the signed POST alone (production's 
   // Its secret without it would go unused: a mistake, never "off".
   set({ PROJECT_EMAIL_RECEIVER: "" });
   expect(() => assertProjectEmailSettings()).toThrow("POSTSHIBA_INBOUND_SECRET is set, but PROJECT_EMAIL_RECEIVER isn't postshiba");
+  set({ PROJECT_EMAIL_RECEIVER: "ses" });
+  expect(() => assertProjectEmailSettings()).toThrow("POSTSHIBA_INBOUND_SECRET is set, but PROJECT_EMAIL_RECEIVER isn't postshiba");
+
+  // Only one listed: SES can't be the receiver of a server without it.
+  set({ ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])), PROJECT_EMAIL_PROVIDERS: "postshiba", PROJECT_EMAIL_SENDER: "", POSTSHIBA_INBOUND_SECRET: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is ses, which PROJECT_EMAIL_PROVIDERS doesn't list");
 });
