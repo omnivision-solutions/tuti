@@ -1086,6 +1086,15 @@ test("a change of key: given only once the server's record holds it; while its s
   await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
   expect(mailbox.emails.filter((e) => e.to.includes(subscriber))).toEqual([]);
+  // A day at most: a step the hourly limit holds back longer doesn't keep it from its subscribers.
+  const { openedAt } = await stepOf(domain);
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt: new Date(openedAt!.getTime() - DAY) } });
+  const late = await call(createChangelogEntry, team, { title: "Late news", body: "Hi." });
+  const lateEntry = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: late.number } });
+  await prisma.changelogEntry.update({ where: { id: lateEntry.id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  expect(await handlers.changelogEmailed({ entryId: lateEntry.id }, log)).toEqual({ emailed: 1 });
+  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt } });
 
   // The next minute gives it again, and SES takes it; verified, the step ends and the domain sends again.
   await handlers.workEmailKeySteps({}, log);
@@ -1097,7 +1106,7 @@ test("a change of key: given only once the server's record holds it; while its s
   expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
   expect((await reply("After")).from).toContain(`<support@${domain}>`);
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
-  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).toContain(`updates@${domain}`);
+  expect(mailbox.emails.findLast((e) => e.to.includes(subscriber))!.from).toContain(`updates@${domain}`);
 });
 
 test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {

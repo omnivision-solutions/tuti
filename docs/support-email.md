@@ -327,7 +327,8 @@ calls SES: it gives the key until SES takes it (each minute for an hour, then da
 key SES already took (SES checks a domain again whenever it gets one), then reads SES's state each
 minute for an hour after, and daily from then, until SES has the domain verified. While a step stands
 nothing is sent from the domain (replies, sign-in links and the project's other emails come from its
-support address, and changelog emails wait), and Settings still shows it verified. Still unverified at
+support address, changelog emails wait for a day at most, and a test email is refused), and Settings
+still shows it verified. Still unverified at
 the hour, it shows that the server's records aren't set up (or what the team's record lacks), and the
 server logs it. A team's own Check calls SES for it only once an hour, past the step's hour.
 

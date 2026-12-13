@@ -407,8 +407,11 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   if (await projectEmailWaits(projectId)) {
     return { waiting: "the project's email is paused" };
   }
-  // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default address meanwhile.
-  if (planIncludes(project.plan, "emailDomain") && (await prisma.emailDomainKey.count({ where: { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where } }))) {
+  // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default
+  // address meanwhile; a day at most (a step the provider's hourly limit holds back can stand longer), so it's always
+  // sent well within the resubmits' RESUBMIT_FOR_HOURS.
+  const steps = { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where, openedAt: { gt: new Date(Date.now() - 24 * 3_600_000) } };
+  if (planIncludes(project.plan, "emailDomain") && (await prisma.emailDomainKey.count({ where: steps }))) {
     return { waiting: "its email domain is taking a new key" };
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
