@@ -2,22 +2,23 @@ import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 
 /**
  * Which provider sends projects' email (docs/plan.md, Email providers): `PROJECT_EMAIL_PROVIDERS` lists those a server
- * has set up, each with its keys under its name (`SES_*`), and `PROJECT_EMAIL_SENDER`
- * names the one that sends (unset: the only one listed). A server with one still needs `SMTP_HOST`, for its own email. With none listed, projects' email goes over Tuti's own
+ * has set up, each with its keys under its name (`SES_*`, `POSTSHIBA_*`), and `PROJECT_EMAIL_SENDER`
+ * names the one that sends (unset: the only one listed; with several listed it must be named). A server with one still needs `SMTP_HOST`, for its own email. With none listed, projects' email goes over Tuti's own
  * `SMTP_*`, with no tenants, own domains or events. Tuti's own email (sign-in codes, invites, billing) is always `SMTP_*`.
  */
 const SETTINGS = {
   ses: ["SES_REGION", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY", "SES_CONFIGURATION_SET", "SES_EVENTS_TOPIC_ARN"],
+  postshiba: ["POSTSHIBA_API_KEY", "POSTSHIBA_TEAM_ID", "POSTSHIBA_CLUSTER_ID", "POSTSHIBA_WEBHOOK_SECRET"],
 } as const;
 
 export type ProjectEmailProvider = keyof typeof SETTINGS;
 
 /**
  * Whether a provider sends from any subdomain of a host it has verified, so from projects' old addresses
- * (`support@<name>.<SUPPORT_EMAIL_DOMAIN>`). PostShiba verifies exact hosts only (EP8 adds it here as `false`):
- * listing one that can't needs `PROJECT_EMAIL_ON_HOST` (EP7).
+ * (`support@<name>.<SUPPORT_EMAIL_DOMAIN>`). PostShiba verifies exact hosts only: listing one that can't needs
+ * `PROJECT_EMAIL_ON_HOST` (EP7).
  */
-const SENDS_FROM_SUBDOMAINS: Record<ProjectEmailProvider, boolean> = { ses: true };
+const SENDS_FROM_SUBDOMAINS: Record<ProjectEmailProvider, boolean> = { ses: true, postshiba: false };
 
 const NAMES = Object.keys(SETTINGS) as ProjectEmailProvider[];
 
@@ -83,6 +84,10 @@ export function assertProjectEmailSettings() {
   const named = env.PROJECT_EMAIL_SENDER?.trim().toLowerCase();
   if (named && !listed.some((name) => name === named)) {
     throw new Error(`PROJECT_EMAIL_SENDER is ${named}, which PROJECT_EMAIL_PROVIDERS doesn't list`);
+  }
+  // Nothing changes over on its own: with several listed, which one sends is never the list's order.
+  if (!named && listed.length > 1) {
+    throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${listed.join(", ")}: set PROJECT_EMAIL_SENDER to the one that sends`);
   }
   // Unset, teams can't add domains (setEmailDomain says why) and the server runs on; set and unreadable is a mistake.
   if (env.PROJECT_EMAIL_DKIM_KEY?.trim()) {

@@ -13,10 +13,14 @@ import type { JobLogger, JobResult } from "./index";
 const SERVER_RECORDS_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
 /** A domain on the server's records that was verified and stopped: kept, saying why, until it's fixed (as one on a provider's records is). */
 const RECORD_LOST_ERROR = "Its DKIM record is no longer found: check it with your DNS provider";
+/** A domain that was verified, which the provider stopped verifying while its record is found: waiting for the provider's check. */
+const RECHECKING_ERROR = "Its record is right: the email provider is checking it again";
+/** One whose provider, asked to check it, still didn't verify it: asked again by the daily check (and the team's). */
+const CHECK_FAILED_ERROR = "Its record is right, but the email provider's check didn't pass: it's checked again daily";
 /** Leads what a domain that was verified is told when its record changed in a way the team can fix (flattened, elsewhere). */
 const STOPPED = "It stopped sending: ";
 /** A domain that was verified and lost its record: it keeps saying so, and is never let go as never verified. */
-const lostError = (error: string | null) => error === RECORD_LOST_ERROR || !!error?.startsWith(STOPPED);
+const lostError = (error: string | null) => error === RECORD_LOST_ERROR || error === RECHECKING_ERROR || error === CHECK_FAILED_ERROR || !!error?.startsWith(STOPPED);
 
 /** The `p=` of a DKIM record, whitespace dropped: two records hold the same key when theirs are the same. */
 const publicKey = (record: string) => /(?:^|;)\s*p=([^;]*)/i.exec(record)?.[1]?.replace(/\s/g, "") ?? null;
@@ -155,12 +159,21 @@ const HOUR_MS = 60 * 60_000;
 const HELD = Symbol("held");
 
 /**
- * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`): a step's or the
- * daily check's, or a team's own check's, from a tenth kept for those alone, so teams checking can't use up what a change
- * of key and the daily check need. False when this hour's are spent.
+ * The most domain calls an hour a provider's API takes, below `email.domainCallsPerHour`: PostShiba's 60 an hour a key
+ * for adding domains, running their checks and making logins (tenants' logins and the server's own host's checks are
+ * spent from it too), less 10 kept for whatever else calls it by hand.
  */
-async function spend(provider: string, now: Date, team: boolean) {
-  const limit = config().email.domainCallsPerHour;
+const PROVIDER_CALLS_PER_HOUR: Record<string, number> = { postshiba: 50 };
+/** How often a step asks the provider for its check while the key it was given isn't verified. */
+const CHECK_EVERY_MS = 5 * 60_000;
+
+/**
+ * Spends one of the provider's calls this hour (UTC) on teams' domains (`email.domainCallsPerHour`, or the provider's
+ * own limit where that's lower): a step's or the daily check's, or a team's own check's, from a tenth kept for those
+ * alone, so teams checking can't use up what a change of key and the daily check need. False when this hour's are spent.
+ */
+export async function spend(provider: string, now: Date, team: boolean) {
+  const limit = Math.min(config().email.domainCallsPerHour, PROVIDER_CALLS_PER_HOUR[provider] ?? Infinity);
   const share = Math.floor(limit / 10);
   const hour = new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
   const rows = await prisma.$queryRaw<unknown[]>`
@@ -216,28 +229,31 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     let step: EmailDomainKey | null = row?.openedAt ? row : null;
     const inHour = (at: EmailDomainKey) => !!at.heldSince || now < at.hourEndsAt!;
     // The short job: a step in its hour, and once more after it, to move a domain still unverified off its own address.
-    if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!))) {
+    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back, or its team asked).
+    if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!)) && !(!step && row?.heldSince)) {
       return domain;
     }
     // The team's check during a step shows what the last run stored: no call in its hour, and after it one (a read) an
     // hour at most per project, whichever of its domains it's for, from the teams' share.
     const teamCall = !!step && by === "team";
-    if (step && teamCall) {
+    // A team's call to the provider: one an hour at most per project, whichever of its domains it's for (a step's read, or
+    // a lapsed domain's check), from the teams' share.
+    const teamMayCall = async (openedAt: Date | null) => {
       const names = (await projectDomains(projectId)).map((own) => own.domain);
       const calledLately = (db: Prisma.TransactionClient) =>
         Promise.all(
           [true, false].map((first) => keysOf(first, db).findFirst({ where: { provider, domain: { in: names }, teamCalledAt: { gt: new Date(now.getTime() - HOUR_MS) } }, select: { domain: true } })),
         ).then((found) => found.some(Boolean));
-      if (inHour(step) || (await calledLately(prisma)) || !(await spend(provider, now, true))) {
-        return domain;
+      if ((await calledLately(prisma)) || !(await spend(provider, now, true))) {
+        return false;
       }
       // Under the project's lock: two checks at once of two of its domains make one call.
-      const stamped = await withEmailDomainLocks([projectId], async (tx) =>
-        !(await calledLately(tx)) && (await keysOf(domain.first, tx).updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt }, data: { teamCalledAt: now } })).count > 0,
+      return withEmailDomainLocks([projectId], async (tx) =>
+        !(await calledLately(tx)) && (await keysOf(domain.first, tx).updateMany({ where: { domain: domain.domain, provider, openedAt }, data: { teamCalledAt: now } })).count > 0,
       );
-      if (!stamped) {
-        return domain;
-      }
+    };
+    if (step && teamCall && (inHour(step) || !(await teamMayCall(step.openedAt)))) {
+      return domain;
     }
     // A call the step makes, from the hourly limit: held back, the step waits for the short job, its hour with it.
     const call = async <T>(fn: () => Promise<T>): Promise<T | typeof HELD> => {
@@ -255,8 +271,25 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       }
       return fn();
     };
-    let identity = await call(() => api.get(domain.domain));
+    // A step standing asks the provider for its check of the key it was given (PostShiba checks again on its own for minutes
+    // only): every few minutes at most, claimed so two runs at once ask once, since each check is one of its hourly calls.
+    // The team's check, once an hour at most, asks each time.
+    const check =
+      !!step &&
+      (teamCall ||
+        (
+          await keys.updateMany({
+            where: { domain: domain.domain, provider, openedAt: step.openedAt, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] },
+            data: { checkAskedAt: now },
+          })
+        ).count > 0);
+    // Between its checks a step reads the provider's state, which PostShiba's hourly limit doesn't count.
+    let identity = await (!check && provider in PROVIDER_CALLS_PER_HOUR ? api.get(domain.domain) : call(() => api.get(domain.domain, check)));
     if (identity === HELD) {
+      // Not asked after all (the hourly limit held it back): the claim let go, so the next run with calls left asks.
+      if (check && !teamCall) {
+        await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt, checkAskedAt: now }, data: { checkAskedAt: null } });
+      }
       return domain;
     }
     const currentKey = key && fingerprint(publicKey(key.record)!);
@@ -308,6 +341,45 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // The key the provider signs with: the one it took, or for a domain it took before steps were written down (the
     // release before gave it), the current one, the only one there was. None where it doesn't have the domain.
     let taken = identity?.projectId !== projectId ? null : row ? row.taken : currentKey;
+    // One PostShiba stopped verifying with no step standing (its own check failed, a DNS blip): it checks an unverified
+    // domain again only when asked, so one whose record Tuti finds, holding the key it took, is asked, every few minutes at
+    // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
+    // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
+    // A team's check asks from the teams' share, one an hour per project (`teamMayCall`); one the hourly limit holds back
+    // is left to the short job (`heldSince`), which asks once calls are left. Unverified meanwhile, asked or not, it's told the
+    // provider is checking it again (`RECHECKING_ERROR`), whatever an earlier run said: its record is found, so it's no DNS
+    // problem of the team's.
+    const noStep = { domain: domain.domain, provider, openedAt: null };
+    const lapsed = !step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified;
+    // Asked in this run, and still not verified: its check didn't pass (not one under way), until an ask passes.
+    let checkFailed = false;
+    if (lapsed) {
+      const claimed =
+        (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
+      // The team's ask, and the short job's for it (`heldForTeam`), from the teams' share.
+      const forTeam = by === "team" || (by === "minute" && !!row?.heldForTeam);
+      if (claimed && (forTeam ? await teamMayCall(null) : await spend(provider, now, false))) {
+        identity = await api.get(domain.domain, true);
+        checkFailed = !identity?.verified;
+        if (checkFailed) {
+          log.warn("The email provider's check of a team's domain didn't pass, though its record is found: checked again daily", { projectId, domain: domain.domain, provider });
+        }
+        await keys.updateMany({ where: noStep, data: { heldSince: null, heldForTeam: false } });
+      } else {
+        if (claimed) {
+          await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });
+        }
+        // Not asked: the short job asks, a team's as soon as the project's hour allows, one the hourly limit held back once
+        // calls are left. One a recent or concurrent run asked isn't queued (unless the team asks); the short job's own run
+        // keeps its mark and tries the next minute.
+        if (by === "team" || (claimed && by !== "minute")) {
+          await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now, heldForTeam: by === "team" } });
+        }
+      }
+    } else if (!step && row?.heldSince) {
+      // Nothing to ask any more (it's verified again, or its record is gone): off the short job.
+      await keys.updateMany({ where: noStep, data: { heldSince: null, heldForTeam: false } });
+    }
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
     let refused = false;
@@ -359,8 +431,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
             } else if (!(await api.add(domain.domain, projectId, signing))) {
               return "elsewhere" as const;
             }
-            // Its hour starts again from the key taken.
-            return keysOf(domain.first, tx).update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null } });
+            // Its hour starts again from the key taken, and the check asked for just below is its last.
+            return keysOf(domain.first, tx).update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, checkAskedAt: now } });
           }).catch((error: unknown) => {
             log.warn("The email provider refused a team's domain's key: given again at the next run", { projectId, domain: domain.domain, provider, error });
             return "refused" as const;
@@ -377,7 +449,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         }
         if (typeof outcome === "object" || outcome === "taken" || outcome === "elsewhere") {
           // Then its state, as the provider has it now.
-          const read = await call(() => api.get(domain.domain));
+          const read = await call(() => api.get(domain.domain, true));
           identity = read !== HELD ? read : identity && { ...identity, verified: false };
           if (outcome === "taken") {
             step = await keys.findUnique({ where });
@@ -464,7 +536,18 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? RECORD_LOST_ERROR : null,
+      // Lapsed with its record found, it says the provider is checking it again, or that its check didn't pass (kept by runs
+      // that don't ask), which still mark it as verified once.
+      error:
+        verified || given
+          ? null
+          : domain.verifiedAt || lostError(domain.error)
+            ? lapsed
+              ? checkFailed || domain.error === CHECK_FAILED_ERROR
+                ? CHECK_FAILED_ERROR
+                : RECHECKING_ERROR
+              : RECORD_LOST_ERROR
+            : null,
       ...looked,
     });
     return current();
@@ -755,7 +838,8 @@ export async function workEmailKeySteps(_: unknown, log: JobLogger, now = new Da
   }
   // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it); a project's
   // first domain's and its others'.
-  const where = { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] };
+  // And domains with no step whose check waits for this job (`heldSince`).
+  const where = { provider, OR: [{ openedAt: { not: null }, hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] };
   const select = { domain: true, emailDomain: { select: { projectId: true } } };
   const steps = [...(await prisma.emailDomainKey.findMany({ where, select })), ...(await prisma.projectEmailDomainKey.findMany({ where, select }))];
   let failed = 0;

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./postgres": "./src/postgres.ts",
     "./smtp": "./src/smtp-fake.ts",
+    "./postshiba": "./src/postshiba-fake.ts",
     "./ses": "./src/ses-fake.ts"
   },
   "scripts": {

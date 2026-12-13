@@ -92,6 +92,10 @@ export const serverEnv = {
   SES_SECRET_ACCESS_KEY: "",
   SES_CONFIGURATION_SET: "",
   SES_EVENTS_TOPIC_ARN: "",
+  POSTSHIBA_API_KEY: "",
+  POSTSHIBA_TEAM_ID: "",
+  POSTSHIBA_CLUSTER_ID: "",
+  POSTSHIBA_WEBHOOK_SECRET: "",
   EMAIL_FROM: "Tuti Test <test@example.com>",
   // Support email on: journeys post received mail to /api/inbound/email, signed like a receiver would.
   SUPPORT_EMAIL_DOMAIN: SUPPORT_EMAIL_DOMAIN,

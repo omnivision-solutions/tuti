@@ -1,7 +1,10 @@
 import { deliveredMessageId, type RawSend, sesMessageId } from "@tuti/email";
-import { projectEmailSender } from "@tuti/shared";
+import { projectEmailProviders, projectEmailSender } from "@tuti/shared";
+import { postShiba } from "@tuti/shared/postshiba";
 import { ses } from "@tuti/shared/ses";
 
+import { postShibaEvents } from "./postshiba-events";
+import { hostLapsed, ownTenant, postShibaTenant, SHARED_TENANT, tenantProject } from "./postshiba-tenant";
 import { sesEvents } from "./ses-events";
 import { sesTenant } from "./ses-tenant";
 
@@ -66,8 +69,12 @@ export type EmailProvider = {
      * already has the domain (`get` says whose).
      */
     add(domain: string, projectId: string, key?: { selector: string; privateKey: string }): Promise<{ tokens: string[] } | null>;
-    /** A domain the provider has: whether it may send, its DKIM tokens, the project it was added for and its return path (null: the provider's own). */
-    get(domain: string): Promise<{ verified: boolean; failed?: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
+    /**
+     * A domain the provider has: whether it may send, its DKIM tokens, the project it was added for and its return path
+     * (null: the provider's own). `check`: has the provider check its records first, where it has a call for that and
+     * doesn't check again on its own (PostShiba's verify); a step waiting for a key's check asks it (EP3).
+     */
+    get(domain: string, check?: boolean): Promise<{ verified: boolean; failed?: boolean; tokens: string[]; projectId: string | null; returnPath: string | null } | null>;
     /** Gives a domain the provider has another key (the server's, after a change of key): the provider checks it again. */
     setKey(domain: string, key: { selector: string; privateKey: string }): Promise<void>;
     /** Has a domain's mail use `name` as its return path, and the provider's own while that isn't found. */
@@ -78,7 +85,7 @@ export type EmailProvider = {
     records(domain: string, tokens: string[]): { type: "CNAME"; name: string; value: string }[];
   } | null;
   /** Reads the provider's webhook for its emails' events (/api/email/events), or null: it has none (plain SMTP). */
-  events: ((body: string) => Promise<EmailEvents>) | null;
+  events: ((body: string, headers: Headers) => Promise<EmailEvents>) | null;
   /**
    * Reads the provider's sending limits from its API, and its own count of the emails it sent in its rolling day (null:
    * it gives none); or null: it can't say (plain SMTP), and the config file's are used.
@@ -146,7 +153,118 @@ function sesProvider(): EmailProvider {
   };
 }
 
+/** PostShiba's API sends at most this many emails a minute per key (`POST /emails`), whatever its cluster takes. */
+const POSTSHIBA_SENDS_PER_MINUTE = 300;
+
+/**
+ * PostShiba (EP8): through its API (`POST /emails`, the email's parts; it keeps every header Tuti sets), under a tenant by
+ * the domain it's from (packages/jobs/src/postshiba-tenant.ts). Its unique args come back on its events, as SES's tags do.
+ * Teams' domains are on the server's own records (EP3), each in its project's own tenant, whose slug names the project.
+ */
+function postShibaProvider(): EmailProvider {
+  const api = postShiba()!;
+  const domainOf = async (domain: string) => {
+    const found = await api.domain(domain);
+    if (!found) {
+      throw new Error(`PostShiba doesn't have ${domain}`);
+    }
+    return found;
+  };
+  return {
+    sending: async (projectId, domain, ownDomain, email) => {
+      const tenant = await postShibaTenant(api, ownDomain ? ownTenant(projectId) : SHARED_TENANT, ownDomain ? undefined : domain);
+      const args = { project: projectId, ...(email === "reply" && { email: "reply" }) };
+      return {
+        send: async (_raw, to, parts) => {
+          try {
+            return await api.sendEmail({
+              from: parts.from,
+              to,
+              subject: parts.subject,
+              text: parts.text,
+              html: parts.html,
+              ...(parts.replyTo && { reply_to: parts.replyTo }),
+              headers: parts.headers,
+              ...(parts.attachments && { attachments: parts.attachments.map((a) => ({ filename: a.filename, content_type: a.contentType, content: a.content.toString("base64") })) }),
+              tenant,
+              // When it went out, which PostShiba's events don't say (their time is the event's): a bounce or complaint
+              // counts on the day of the email, and not against a project resumed since (EP2).
+              unique_args: { ...args, sent: String(Date.now()) },
+            });
+          } catch (error) {
+            // From the default address, refused as unverified: PostShiba stopped verifying the host, checked again next email.
+            if (!ownDomain && String(error).endsWith(" domain_unverified")) {
+              await hostLapsed(domain);
+            }
+            throw error;
+          }
+        },
+      };
+    },
+    // It sends with the Message-ID Tuti set (replies name that one); its events carry both, its own id too.
+    deliveredMessageId: () => null,
+    domains: {
+      // Into the project's own tenant, made with its first domain (with the login its sends need).
+      add: async (domain, projectId, key) => {
+        // Its id (found, as the setup just made it or found it).
+        const slug = await postShibaTenant(api, ownTenant(projectId));
+        const tenant = await api.tenant(slug, slug);
+        const added = await api.addDomain(domain, tenant, key);
+        return added && { tokens: added.manual ? [added.selector] : [] };
+      },
+      get: async (domain, check) => {
+        let found = await api.domain(domain);
+        if (found && check) {
+          found = await api.verify(found.id);
+        }
+        // Its own checks keep going while it's verified; it gives up on none, so it's never `failed`.
+        return found && { verified: found.sendingAllowed, tokens: found.manual ? [found.selector] : [], projectId: tenantProject(found.tenant), returnPath: found.returnPath.name };
+      },
+      setKey: async (domain, key) => api.setKey((await domainOf(domain)).id, key),
+      // Always `rp.<domain>`: nothing to set.
+      setReturnPath: async () => {},
+      forget: async (_projectId, domain) => {
+        const found = await api.domain(domain);
+        if (found) {
+          await api.removeDomain(found.id);
+        }
+      },
+      // Every domain at PostShiba is on the server's own records (EP3): none has PostShiba's.
+      records: () => [],
+    },
+    // Its signed webhook.
+    events: postShibaEvents,
+    // Its cluster's clock hour and rolling 24 hours, and the API's sends a minute; it gives no count of its own.
+    limits: async () => {
+      const { perHour, perDay } = await api.cluster();
+      const windows = [
+        { max: POSTSHIBA_SENDS_PER_MINUTE, ms: 60_000, rolling: true },
+        { max: perHour, ms: HOUR_MS, rolling: false },
+        { max: perDay, ms: DAY_MS, rolling: true },
+      ];
+      return { windows, sent: null };
+    },
+    // Its limits are its cluster's: the team and cluster the settings name.
+    account: async () => `postshiba/${process.env.POSTSHIBA_TEAM_ID}/${process.env.POSTSHIBA_CLUSTER_ID}`,
+  };
+}
+
+/**
+ * The reader for a request to the events webhook (/api/email/events), or null where no provider listed has events:
+ * every listed provider's are heard, not only the sender's, so a change of sender still counts the late bounces and
+ * complaints of the one that sent before. PostShiba's by its signature header, Amazon SES's (SNS) otherwise; each checks
+ * its own signature. ponytail: one address told apart by its request; an address per provider with EP12.
+ */
+export function emailEventsReader(headers: Headers): EmailProvider["events"] {
+  const listed = projectEmailProviders();
+  if (listed.includes("postshiba") && (headers.has("x-capsule-signature") || !listed.includes("ses"))) {
+    return postShibaEvents;
+  }
+  return listed.includes("ses") ? sesEvents : null;
+}
+
 /** The provider this server sends projects' email with. */
 export function emailProvider(): EmailProvider {
-  return projectEmailSender() === "ses" ? sesProvider() : smtp;
+  const sender = projectEmailSender();
+  return sender === "ses" ? sesProvider() : sender === "postshiba" ? postShibaProvider() : smtp;
 }

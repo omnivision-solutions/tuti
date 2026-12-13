@@ -13,6 +13,8 @@ const SES = {
   SES_CONFIGURATION_SET: "tuti-support",
   SES_EVENTS_TOPIC_ARN: "arn:aws:sns:us-east-1:000000000000:tuti-ses-events",
 };
+/** PostShiba fully set: its keys (placeholders). */
+const POSTSHIBA = { POSTSHIBA_API_KEY: "key", POSTSHIBA_TEAM_ID: "team", POSTSHIBA_CLUSTER_ID: "cluster", POSTSHIBA_WEBHOOK_SECRET: "secret" };
 /** The server's own mail server and the host projects' addresses are on, which one with a provider needs too. */
 const OWN = { SMTP_HOST: "smtp.example.com", SUPPORT_EMAIL_DOMAIN: "tuti.email" };
 const set = (env: Record<string, string>) => {
@@ -21,7 +23,7 @@ const set = (env: Record<string, string>) => {
   }
 };
 // Whatever a local .env holds: nothing listed, nothing set.
-beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", PROJECT_EMAIL_ON_HOST: "", ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])) }));
+beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", PROJECT_EMAIL_ON_HOST: "", ...Object.fromEntries([...Object.keys(SES), ...Object.keys(POSTSHIBA)].map((name) => [name, ""])) }));
 afterEach(() => vi.unstubAllEnvs());
 
 test("with no provider listed, projects' email has none: the server starts, and SES is off", () => {
@@ -75,6 +77,23 @@ test("a sender that isn't listed, or a provider Tuti doesn't have, stops the ser
 
   set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses, mailpigeon", PROJECT_EMAIL_SENDER: "" });
   expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_PROVIDERS lists mailpigeon");
+});
+
+test("with several providers listed, the one that sends must be named: the list's order never picks it", () => {
+  set({ ...SES, ...POSTSHIBA, PROJECT_EMAIL_PROVIDERS: "ses, postshiba", PROJECT_EMAIL_ON_HOST: "true" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_PROVIDERS lists ses, postshiba: set PROJECT_EMAIL_SENDER to the one that sends");
+  set({ PROJECT_EMAIL_SENDER: "postshiba" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailSender()).toBe("postshiba");
+  // PostShiba alone, unnamed, sends; it verifies exact hosts only, so it needs projects' addresses on the host.
+  set({ ...Object.fromEntries(Object.keys(SES).map((name) => [name, ""])), PROJECT_EMAIL_PROVIDERS: "postshiba", PROJECT_EMAIL_SENDER: "" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailSender()).toBe("postshiba");
+  expect(senderSendsFromSubdomains()).toBe(false);
+  set({ PROJECT_EMAIL_ON_HOST: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_PROVIDERS lists postshiba, which can't send from projects' old addresses");
+  set({ PROJECT_EMAIL_ON_HOST: "true", POSTSHIBA_WEBHOOK_SECRET: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("missing POSTSHIBA_WEBHOOK_SECRET");
 });
 
 test("a configuration set too long to name tenants after stops the server", () => {

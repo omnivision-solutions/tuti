@@ -46,9 +46,11 @@ const project = () => prisma.project.create({ data: { slug: `p-${randomUUID().sl
 /** What SES was given for one of a project's emails, handed to the provider as sendEmail hands it over. */
 async function sent(projectId: string, own?: string, email?: "reply" | "other") {
   const { send } = await emailProvider().sending(projectId, DOMAIN, own, email);
-  const id = await send!(Buffer.from(`From: <support@${own ?? DOMAIN}>\r\nTo: <e2e-kim@example.com>\r\nSubject: Hello\r\n\r\nHi\r\n`), ["e2e-kim@example.com"]);
+  const id = await send!(Buffer.from(`From: <support@${own ?? DOMAIN}>\r\nTo: <e2e-kim@example.com>\r\nSubject: Hello\r\n\r\nHi\r\n`), ["e2e-kim@example.com"], parts(own));
   return ses.sent.find((email) => email.messageId === id)!;
 }
+/** The same email's parts, as sendEmail hands them over beside it. */
+const parts = (own?: string) => ({ from: `support@${own ?? DOMAIN}`, subject: "Hello", text: "Hi", html: "<p>Hi</p>", headers: {} });
 const tenantOf = async (projectId: string, own?: string, email?: "reply" | "other") => (await sent(projectId, own, email)).tenant!;
 
 test("SES: the default address under one shared tenant, a project's own domain under its own, each suppressing bounces only, at the longest configuration set", async () => {
@@ -129,11 +131,11 @@ test("SES: a send SES fails (5xx) isn't sent again by the client, since SES may 
 
   answers = [500];
   const before = sends();
-  await expect(send!(raw, ["e2e-kim@example.com"])).rejects.toThrow(/SES didn.t send the email/);
+  await expect(send!(raw, ["e2e-kim@example.com"], parts())).rejects.toThrow(/SES didn.t send the email/);
   expect(sends() - before).toBe(1);
 
   answers = [429];
-  const id = await send!(raw, ["e2e-kim@example.com"]);
+  const id = await send!(raw, ["e2e-kim@example.com"], parts());
   expect(sends() - before).toBe(3);
   expect(ses.sent.at(-1)!.messageId).toBe(id);
 });
@@ -152,7 +154,7 @@ test("SES: the Message-ID kept from SES's answer is the one its events name, wit
   // SES's event for it, as SNS posts it: its id and the tags it was sent with.
   const email = ses.sent.find((sent) => sent.messageId === answer)!;
   const tags = Object.fromEntries(Object.entries(email.tags).map(([name, value]) => [name, [value]]));
-  const read = await emailProvider().events!(JSON.stringify(ses.sns("Notification", JSON.stringify({ eventType: "Delivery", mail: { messageId: answer, timestamp: new Date().toISOString(), tags } }))));
+  const read = await emailProvider().events!(JSON.stringify(ses.sns("Notification", JSON.stringify({ eventType: "Delivery", mail: { messageId: answer, timestamp: new Date().toISOString(), tags } }))), new Headers());
   expect(read).toMatchObject({ events: [{ type: "delivered", messageIds: expect.arrayContaining([delivered]), projectId: acme.id, reply: true }] });
 });
 

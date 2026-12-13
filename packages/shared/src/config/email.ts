@@ -13,7 +13,7 @@ const share = z
 
 /**
  * Projects' email through each provider (docs/plan.md, Email providers, EP14): limits for the whole server, every worker
- * together, which changelog emails keep within, less the share left for other mail. Amazon SES's are read from its API;
+ * together, which changelog emails keep within, less the share left for other mail. Amazon SES's and PostShiba's are read from their APIs;
  * these only set them lower. Plain SMTP says nothing, so its section holds the limits themselves. Add a section only once
  * no release before this one runs: those refuse keys they don't know.
  */
@@ -24,6 +24,14 @@ export const email = z
         perSecond: z.number().positive().optional().describe("Emails a second at most, lower than SES's sending rate (read from SES)"),
         perHour: z.number().int().positive().optional().describe("Emails in any hour at most"),
         perDay: z.number().int().positive().optional().describe("Emails in any 24 hours at most, lower than SES's quota (read from SES)"),
+        otherMailShare: share,
+      })
+      .optional(),
+    postshiba: z
+      .strictObject({
+        perSecond: z.number().positive().optional().describe("Emails a second at most"),
+        perHour: z.number().int().positive().optional().describe("Emails in any hour at most, lower than the cluster's hourly limit (read from PostShiba)"),
+        perDay: z.number().int().positive().optional().describe("Emails in any 24 hours at most, lower than the cluster's (read from PostShiba)"),
         otherMailShare: share,
       })
       .optional(),

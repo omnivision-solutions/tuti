@@ -1736,6 +1736,9 @@ model ProjectEmailDomainKey {
   hourEndsAt   DateTime?
   heldSince    DateTime?
   teamCalledAt DateTime?
+  checkAskedAt DateTime?
+  /// With no step, its check waits for the short job (`heldSince`) at a team's asking: asked from the teams' share then.
+  heldForTeam  Boolean   @default(false)
 
   emailDomain ProjectEmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
@@ -1759,12 +1762,27 @@ model EmailDomainKey {
   heldSince    DateTime?
   /// When the team's own check last called the provider for it, past the step's hour (once an hour at most).
   teamCalledAt DateTime?
+  /// When the step last asked the provider for its check (PostShiba's verify, one of its hourly calls): every few minutes at most.
+  checkAskedAt DateTime?
+  /// With no step, its check waits for the short job (`heldSince`) at a team's asking: asked from the teams' share then.
+  heldForTeam  Boolean   @default(false)
 
   emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
   @@id([domain, provider])
   @@index([openedAt])
   @@map("email_domain_key")
+}
+
+/// A tenant Tuti set up at an email provider (docs/plan.md, Email providers, EP8): PostShiba's, as `<team>/<cluster>/<slug>`,
+/// once it has the SMTP login on that cluster its API sends need (the password isn't kept), and for the shared one the server's own mail host verified.
+model EmailTenant {
+  provider  String
+  name      String
+  createdAt DateTime @default(now())
+
+  @@id([provider, name])
+  @@map("email_tenant")
 }
 
 /// Calls to a provider's API about teams' domains, by hour (UTC): the steps' and the daily check's, and teams' own checks' (their share kept apart). Kept a day.

@@ -913,6 +913,36 @@
           },
           "additionalProperties": false
         },
+        "postshiba": {
+          "type": "object",
+          "properties": {
+            "perSecond": {
+              "description": "Emails a second at most",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "perHour": {
+              "description": "Emails in any hour at most, lower than the cluster's hourly limit (read from PostShiba)",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "perDay": {
+              "description": "Emails in any 24 hours at most, lower than the cluster's (read from PostShiba)",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherMailShare": {
+              "default": 0.1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.9,
+              "description": "The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest"
+            }
+          },
+          "additionalProperties": false
+        },
         "smtp": {
           "type": "object",
           "properties": {
