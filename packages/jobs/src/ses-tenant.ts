@@ -18,7 +18,10 @@ export async function sesTenant(api: Ses, projectId: string, domain: string, tea
   // wrote (its tenant has another name). A line per tenant the project sends under, the shared one and its own, so mail
   // switching between them (an inbox-off answer from the default address between replies from its own domain) sets each up once.
   const identities = [api.identityArn(teamDomain ?? domain)];
-  const setUp = [tenant, ...identities].join(" ");
+  // A team's domain's line names its row too (its token, new each time it's added): one removed and added back, by a
+  // release that leaves the project's lines as they are (the release before, for a further domain), is set up again.
+  const row = teamDomain ? await domainToken(teamDomain) : null;
+  const setUp = [tenant, ...identities, ...(row ? [row] : [])].join(" ");
   const current = async (db: Prisma.TransactionClient) =>
     ((await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { sesTenant: true } })).sesTenant ?? "").split("\n");
   if (!(await current(prisma)).includes(setUp)) {
@@ -44,3 +47,6 @@ export async function sesTenant(api: Ses, projectId: string, domain: string, tea
   }
   return tenant;
 }
+
+const domainToken = async (domain: string) =>
+  ((await prisma.emailDomain.findUnique({ where: { domain }, select: { token: true } })) ?? (await prisma.projectEmailDomain.findUnique({ where: { domain }, select: { token: true } })))?.token ?? null;

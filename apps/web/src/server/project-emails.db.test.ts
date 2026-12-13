@@ -350,6 +350,20 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
   expect(froms(await sendSome(project, team))).toMatchObject({ reply: `"Olive Owner at Acme Support" <help@${second}>`, changelog: `"Acme News" <news@${second}>` });
 });
 
+test("a domain the release before removed (its setup line left behind) and added back is set up on the project's tenant again", async () => {
+  const { project, team, second } = await withSenders();
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
+  const tenant = `tuti-test_${project.id}`;
+  expect(ses.tenants.get(tenant)!.resources).toContain(identity(second));
+  // As the release before removes a further domain: off the tenant and gone, the project's setup left as it was.
+  ses.tenants.get(tenant)!.resources.delete(identity(second));
+  await prisma.projectEmailDomain.delete({ where: { domain: second } });
+  // Added back and verified: its next email associates it with the tenant again, or SES would refuse it.
+  await verifiedDomain(project.id, second, false);
+  expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
+  expect(ses.tenants.get(tenant)!.resources).toContain(identity(second));
+});
+
 test("a sender whose domain goes falls back to the default sender, and that to the support address; added back, it sends again", async () => {
   const { project, team, subdomain, first, second } = await withSenders();
   // Sent from once, so the project's tenant has it.
