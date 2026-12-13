@@ -232,7 +232,7 @@ export const setEmailSender = defineOperation({
   name: "support.setEmailSender",
   title: "Set an email sender",
   summary:
-    "Choose who a kind of email comes from: a name and an address on one of your verified domains. A kind without its own goes from the default sender, and so does one whose domain is removed or stops being verified; with no default, as before. Replies still come back to the project's support address.",
+    "Choose who a kind of email comes from: a name and an address on one of your verified domains. A kind without its own goes from the default sender, and so does one whose domain is removed or stops being verified; with no default, as before. Replies still come back to the project's support address. Replies' sender (or the default one, while replies have none) becomes its domain's address (`email.ownDomain.domains`), the one to forward to the support address.",
   method: "POST",
   path: "/support/email-sender",
   scope: "write",
@@ -266,6 +266,14 @@ export const setEmailSender = defineOperation({
     }
     const data = { address, name: name || null };
     await prisma.projectEmailSender.upsert({ where: { projectId_kind: { projectId, kind } }, create: { projectId, kind, ...data }, update: data });
+    // The address replies come from is the one people write to: its domain's (forwarding, the docs' escalation) follows
+    // it, as a domain added by name has only support@ it. Another address hasn't been forwarded yet.
+    const replies = kind === "CONVERSATIONS" || (kind === "DEFAULT" && !(await prisma.projectEmailSender.findUnique({ where: { projectId_kind: { projectId, kind: "CONVERSATIONS" } } })));
+    if (replies) {
+      const where = { projectId, domain, address: { not: address } };
+      const moved = { address, receivedAt: null };
+      await Promise.all([prisma.emailDomain.updateMany({ where, data: moved }), prisma.projectEmailDomain.updateMany({ where, data: moved })]);
+    }
     return supportSettings(projectId);
   },
 });

@@ -2493,30 +2493,34 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await checkpoint(owner, "own-domain-verified-phone");
   await owner.setViewportSize(desktop);
 
-  // A test of the domain, from its ⋯ menu: it comes from the domain's own address, whatever the senders say.
+  // Replies now come from it, so it's the domain's address to forward.
+  await expect(row("Forwarding")).toContainText(`Forward hello@${domain} here.`);
+
+  // A test of the domain, from its ⋯ menu: it comes from the domain's own address.
   const sent = trpcRequest(owner, "support.testEmailDomain");
   await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
   await owner.getByRole("menuitem", { name: "Send a test email" }).click();
   await sent;
   await expect(owner.getByText("Test email sent to you")).toBeVisible();
   const test = await latestEmailTo(owner.email, { subject: /A test from/ });
-  expect(test.from).toBe(`"Acme" <support@${domain}>`);
+  expect(test.from).toBe(`"Acme" <hello@${domain}>`);
 
   // Forwarded by Google: still to the team's address, and it lands in the Inbox.
   await receive(
     supportAddress,
-    [`From: Kim Lee <e2e-kim@example.com>`, `To: support@${domain}`, `X-Forwarded-For: support@${domain} ${supportAddress}`, "Subject: Forwarded?", `Message-ID: <${randomUUID()}@mail.example.com>`, "", "Hello"].join("\r\n"),
+    [`From: Kim Lee <e2e-kim@example.com>`, `To: hello@${domain}`, `X-Forwarded-For: hello@${domain} ${supportAddress}`, "Subject: Forwarded?", `Message-ID: <${randomUUID()}@mail.example.com>`, "", "Hello"].join("\r\n"),
   );
   await owner.reload();
   await expect(row("Forwarding").getByText("Forwarded", { exact: true })).toBeVisible();
-  await expect(row("Forwarding")).toContainText(`Emails to support@${domain} land in the Inbox.`);
+  await expect(row("Forwarding")).toContainText(`Emails to hello@${domain} land in the Inbox.`);
 
-  // The default sender cleared: replies come from the domain's address again.
+  // The default sender cleared: replies come from the domain's address, which it became. Opened, the choice set has focus.
   await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
+  await expect(row("Default sender").getByRole("radio", { name: "Custom sender" })).toBeFocused();
   await row("Default sender").locator("label").filter({ hasText: "Use default" }).click();
   await expect(row("Default sender").getByRole("radio", { name: "Use default" })).toBeChecked();
   await row("Default sender").getByRole("button", { name: "Save" }).click();
-  await expect(row("Conversations (replies)")).toContainText(`Use default (support@${domain})`);
+  await expect(row("Conversations (replies)")).toContainText(`Use default (hello@${domain})`);
   // Unset, it shows who its emails come from, and isn't saved until a field changes.
   await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
   await expect(row("Default sender").getByRole("radio")).toHaveCount(0);
