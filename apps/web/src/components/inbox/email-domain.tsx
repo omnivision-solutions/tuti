@@ -139,7 +139,7 @@ export function EmailDomainSettings({
                   : sending
                     ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
                     : !own.included
-                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.${own.error ? ` ${own.error}.` : ""}${removal}`
+                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.${own.error ? ` ${own.error}.${removal}` : deadline ? ` Add its DNS records before ${deadline}, or ${domain} is removed.` : ""}`
                       : own.error
                         ? `${own.error}. Replies come from ${supportAddress} until it's verified again.${removal}`
                         : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.${deadline ? ` Add them before ${deadline}, or ${domain} is removed.` : ""}`

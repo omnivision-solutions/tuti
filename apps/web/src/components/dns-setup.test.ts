@@ -109,7 +109,8 @@ test("a domain whose record is missed says when to fix it before, with its hour 
   expect(own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown")).not.toContain("is removed");
   // Never verified, its records not in yet: no error, but it's let go too, so the date shows.
   expect(own(false, null, { fixBy })).toContain("then check. Until then, replies come from e2e-inbox@example.com. Add them before 20 December 2026, 04:00 UTC, or example.com is removed.");
-  expect(own(false, null, { fixBy, included: false })).toContain("until it does. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.");
+  // Off the plan with no error, the records are what's missing, not the plan: upgrading alone wouldn't keep it.
+  expect(own(false, null, { fixBy, included: false })).toContain("until it does. Add its DNS records before 20 December 2026, 04:00 UTC, or example.com is removed.");
   // Off the plan, it's still let go: the error and the date show after the plan's line.
   expect(own(true, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { included: false, fixBy })).toContain(
     "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it before 20 December 2026, 04:00 UTC, or example.com is removed.",
