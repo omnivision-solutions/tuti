@@ -633,11 +633,12 @@ export function AskQuestionBar() {
       data-ask-bar
       className="sticky bottom-[calc(1.125rem+env(safe-area-inset-bottom))] z-30 mt-2 flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-5 shadow-[0_10px_32px_-6px_oklch(0_0_0/0.2),0_2px_6px_oklch(0_0_0/0.08)] focus-within:ring-3 focus-within:ring-ring/50 dark:shadow-[0_10px_32px_-4px_oklch(0_0_0/0.75),0_2px_8px_oklch(0_0_0/0.5)]"
     >
-      {/* While the bar is on the page: what scrolls into view (a link tabbed to, a match found) stops above it. Where the
+      {/* While the bar is on the page: what scrolls into view (a link tabbed to, a match found) stops above it, unless it's
+          the bar's own field: held at the window's bottom, inside that padding, it would scroll the page on every key. Where the
           article's column runs within the launcher's reach (its 56px, 20px from the window's edge), the bar ends clear of it
           on the launcher's side: at the right below 69rem beside the tree, at the left only on phones (the tree is there
           from tablet width), and on either side below 80rem without a tree (or in reading mode where it hides the tree: `data-reading-hides`). */}
-      <style>{`html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } } @media (width < 80rem) { html:is([data-docs-reading]:has(aside[data-reading-hides] [data-docs-tree]), :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } html:is([data-docs-reading]:has(aside[data-reading-hides] [data-docs-tree]), :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
+      <style>{`html:not(:has([data-ask-bar]:focus-within)) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } } @media (width < 80rem) { html:is([data-docs-reading]:has(aside[data-reading-hides] [data-docs-tree]), :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } html:is([data-docs-reading]:has(aside[data-reading-hides] [data-docs-tree]), :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
       <input
         ref={field}
         value={question}
