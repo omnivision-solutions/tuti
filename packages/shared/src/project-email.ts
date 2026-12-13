@@ -21,7 +21,7 @@ const SENDS_FROM_SUBDOMAINS: Record<ProjectEmailProvider, boolean> = { ses: true
 
 const NAMES = Object.keys(SETTINGS) as ProjectEmailProvider[];
 
-/** Amazon SES's tenants are named `<configuration set>-<project id>` (25 characters), and SES allows 64. */
+/** Amazon SES's tenants are named `<configuration set>_<project id>` (25 characters), and SES allows 64. */
 const MAX_CONFIGURATION_SET_LENGTH = 38;
 
 const names = (value: string | undefined) => [...new Set((value ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean))];

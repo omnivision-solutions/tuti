@@ -73,7 +73,7 @@ const smtp: EmailProvider = {
   events: null,
 };
 
-/** Amazon SES: over its own SMTP login, each project under its tenant (packages/jobs/src/ses-tenant.ts). */
+/** Amazon SES: over its own SMTP login, under a tenant by the domain it's from (packages/jobs/src/ses-tenant.ts). */
 function sesProvider(): EmailProvider {
   const api = ses()!;
   const env = process.env;
@@ -91,9 +91,12 @@ function sesProvider(): EmailProvider {
       },
       // Its MAIL FROM, falling back to SES's own while the name's MX isn't found.
       setReturnPath: (domain, name) => api.setMailFrom(domain, name),
-      // Off the project's tenant first: SES won't delete an identity a tenant uses.
+      // Off every tenant that may hold it first, the one a release before EP4 named after it and the project's own: SES
+      // won't delete an identity a tenant uses. The earlier one first, so a failure there leaves the domain sending.
       forget: async (projectId, domain) => {
-        await api.dissociate(api.tenant(projectId), api.identityArn(domain));
+        for (const tenant of [api.earlierTenant(projectId), api.tenant(projectId)]) {
+          await api.dissociate(tenant, api.identityArn(domain));
+        }
         await api.removeDomain(domain);
       },
       // Easy DKIM's three CNAMEs.
