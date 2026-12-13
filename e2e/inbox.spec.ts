@@ -2076,8 +2076,8 @@ test("with an address for the project, an email to it lands in the inbox without
   await expect(row("Support address")).toContainText("Forward your own address here.");
   await expect(owner.getByText("No email received yet")).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
-  await expect(row("Send from your own address")).toContainText(`Replies come from ${address}.`);
-  await expect(owner.getByRole("button", { name: "Set up", exact: true })).toBeVisible();
+  await expect(row("Domains")).toContainText("Verify up to 10 domains to send email from your own addresses.");
+  await expect(row("Domains").getByRole("button", { name: "Add domain" })).toBeVisible();
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 1440, height: 900 });
   // On a wide screen the address is beside its label.
@@ -2337,7 +2337,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   await expect(paused).toHaveCount(0);
 });
 
-test("the team's own address: add it, put its two records in DNS, check, a test email comes from it, and its forwarded emails land in the Inbox", async ({ browser }, testInfo) => {
+test("the team's own domain: add it, its two records in a dialog, put them in DNS, check, a sender set, a test email comes from it, and its forwarded emails land in the Inbox", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const domain = `${slug}.example.com`;
@@ -2347,99 +2347,137 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   await expect(owner.getByText(supportAddress).first()).toBeVisible();
+  const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
+  // No senders before a domain is verified.
+  await expect(owner.getByText("Default sender")).toHaveCount(0);
 
   // Its email is at Google Workspace: the guide to forwarding it there.
   await publishMx(domain, ["aspmx.l.google.com", "alt1.aspmx.l.google.com"]);
-  // One row until it's started: "Set up" shows the steps under it, the address first; Cancel hides them again.
-  const ownRow = owner.locator('[data-slot="setting-row"]').filter({ hasText: "Send from your own address" });
-  const setUp = owner.getByRole("button", { name: "Set up", exact: true });
-  await expect(setUp).toHaveAttribute("aria-expanded", "false");
-  await expect(owner.getByRole("region", { name: "Sending emails" })).toHaveCount(0);
-  await setUp.click();
-  await expect(owner.getByLabel("Your company's address")).toBeFocused();
-  await expect(owner.getByRole("region", { name: "Receiving emails" })).toBeVisible();
-  await checkpoint(owner, "own-address-started");
-  await ownRow.getByRole("button", { name: "Cancel" }).click();
-  await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
-  await setUp.click();
-  await owner.getByLabel("Your company's address").fill(`support@${domain}`);
+  // "Add domain" asks for an address on it; Cancel closes it.
+  const add = row("Domains").getByRole("button", { name: "Add domain" });
+  await add.click();
+  const adding = owner.getByRole("dialog", { name: "Add a domain" });
+  await expect(adding.getByLabel("Your company's address")).toBeFocused();
+  await checkpoint(owner, "own-domain-add");
+  // An address it refuses says why; opened again, the form starts empty, without it.
+  await adding.getByLabel("Your company's address").fill(`e2e-help@${SUPPORT_EMAIL_DOMAIN}`);
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  await expect(adding.getByText("Use an address on your own domain")).toBeVisible();
+  // It kept focus while it was pending, so the keyboard's place isn't lost.
+  await expect(adding.getByRole("button", { name: "Add domain" })).toBeFocused();
+  await adding.getByRole("button", { name: "Cancel" }).click();
+  await expect(adding).toHaveCount(0);
+  await add.click();
+  await expect(adding.getByLabel("Your company's address")).toHaveValue("");
+  await expect(adding.getByText("Use an address on your own domain")).toHaveCount(0);
+  await adding.getByLabel("Your company's address").fill(`support@${domain}`);
   const added = trpcRequest(owner, "support.setEmailDomain");
-  await owner.getByRole("button", { name: "Use this address" }).click();
-  // As the project's first: a stale form never adds a further domain Settings can't show.
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  // As the project's first: a stale form never adds a further domain beside one another admin added meanwhile.
   expect((await added).postData()).toContain('"first":true');
-  await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
-  // The row says where it stands and where replies come from meanwhile; a setup under way opens showing its steps.
-  await expect(ownRow).toContainText("Waiting for DNS");
-  await expect(ownRow).toContainText(`Replies come from ${supportAddress}.`);
-  await expect(setUp).toHaveCount(0);
-  await owner.reload();
-  await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
-  const receiving = owner.getByRole("region", { name: "Receiving emails" });
-  await expect(receiving).toContainText(`${domain}'s email is at Google Workspace. There, forward support@${domain} to your support address`);
-  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/help/forward-from-google-workspace");
-  await expect(receiving.getByText("Waiting for an email")).toBeVisible();
-  const records = owner.getByRole("table", { name: `DNS records for ${domain}` }).getByRole("row").filter({ hasText: "CNAME" });
-  // Its DKIM record and its return path, each a CNAME into the server's own mail host.
+  await expect(adding).toHaveCount(0);
+  const domainRow = row(domain);
+  await expect(domainRow.getByText("Waiting for DNS")).toBeVisible();
+  // Forwarding is a line under the support address: where its email is, and that provider's guide.
+  await expect(row("Forwarding")).toContainText("Waiting for an email");
+  await expect(row("Forwarding").getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/help/forward-from-google-workspace");
+
+  // Its records are in a dialog: its DKIM record and its return path, each a CNAME into the server's own mail host.
+  await domainRow.getByRole("button", { name: "View DNS records" }).click();
+  const dialog = owner.getByRole("dialog", { name: `DNS records for ${domain}` });
+  const records = dialog.getByRole("list", { name: `DNS records for ${domain}` }).getByRole("listitem");
   await expect(records).toHaveCount(2);
   await expect(records.nth(0)).toContainText(`tuti._domainkey.${domain}`);
   await expect(records.nth(1)).toContainText(`rp.${domain}`);
   for (const record of await records.all()) {
     await expect(record).toContainText(`.${SUPPORT_EMAIL_DOMAIN}`);
+    await expect(record).toContainText("TTL: Auto");
     await expect(record).toContainText("Pending");
   }
-  await checkpoint(owner, "own-address-records");
-  // On a phone the steps fit the screen.
+  await expect(dialog).toContainText("Changes can take a while; we check again daily.");
+  await checkpoint(owner, "own-domain-records");
+  // On a phone the dialog fits the screen.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
-  await expect(ownRow).toContainText("Waiting for DNS");
-  expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await checkpoint(owner, "own-address-records-phone");
+  expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  await checkpoint(owner, "own-domain-records-phone");
   await owner.setViewportSize(desktop);
-  // Not in DNS yet. The check names the domain the screen shows, not whichever is first when it runs.
+  // Not in DNS yet. The check names the domain the dialog shows, not whichever is first when it runs.
   const checked = trpcRequest(owner, "support.checkEmailDomain");
-  await owner.getByRole("button", { name: "Check DNS" }).click();
+  await dialog.getByRole("button", { name: "Check DNS" }).click();
   expect((await checked).postData()).toContain(`"domain":"${domain}"`);
   await expect(owner.getByText(/Not found yet/)).toBeVisible();
-  // That check wrote a miss: the step says when the domain is removed unless its records go in (support.get's fixBy), and
-  // the longer line still fits a phone.
-  const deadline = owner.getByText("Add them before", { exact: false }).filter({ hasText: ` UTC, or ${domain} is removed.` });
+  await owner.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // That check wrote a miss: the row says when the domain is removed unless its records go in (support.get's fixBy).
+  const deadline = domainRow.getByText(/^Add its records before .+ UTC, or it's removed\.$/);
   await expect(deadline).toBeVisible();
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await checkpoint(owner, "own-address-deadline-phone");
+  await checkpoint(owner, "own-domain-deadline-phone");
   await owner.setViewportSize(desktop);
 
-  // The team adds them: Tuti finds them and gives SES the domain with the server's key, and SES finds the key as soon
-  // as it has it (the team's own checks don't call SES again in the hour after, the short job does).
-  for (const record of await records.all()) {
-    const cell = (label: string) => record.locator(`td[data-label="${label}"] code`).innerText();
-    await publishCname((await cell("Name")).replace(/\s/g, ""), (await cell("Content")).replace(/\s/g, ""));
-  }
+  // The team adds its DKIM record: Tuti finds it and gives SES the domain with the server's key, and SES finds the key
+  // as soon as it has it. Without its return path it sends, and the dialog says which record is missing.
+  await domainRow.getByRole("button", { name: "View DNS records" }).click();
+  const value = (record: Locator, field: string) => record.getByRole("definition").filter({ has: owner.getByRole("button", { name: new RegExp(` ${field}$`) }) }).locator("code").innerText();
+  const publish = async (record: Locator) => publishCname((await value(record, "name")).replace(/\s/g, ""), (await value(record, "content")).replace(/\s/g, ""));
+  await publish(records.nth(0));
   await verifySesDomain(domain);
-  await owner.getByRole("button", { name: "Check DNS" }).click();
-  await expect(owner.getByText(`support@${domain} is verified`)).toBeVisible();
-  // Found: the miss is cleared, and with it the deadline.
+  await dialog.getByRole("button", { name: "Check DNS" }).click();
+  await expect(owner.getByText(`Your return path record, rp.${domain}, isn't found yet.`)).toBeVisible();
+  await expect(dialog.getByText("Return path missing")).toBeVisible();
+  await expect(records.nth(0)).toContainText("Verified");
+  await expect(records.nth(1)).toContainText("Missing");
+  // Where rp. holds the team's other records it can't go: the domain sends without it.
+  await expect(dialog).toContainText(`Already using rp.${domain} for something else? Leave it: ${domain} still sends, signed, without it.`);
+  await checkpoint(owner, "own-domain-return-path-missing");
+  await publish(records.nth(1));
+  await dialog.getByRole("button", { name: "Check DNS" }).click();
+  await expect(owner.getByText(`${domain} is verified`)).toBeVisible();
+  // Verified: the dialog closes, and its row shows no records, only its state; the miss is cleared, and with it the deadline.
+  await expect(dialog).toHaveCount(0);
+  await expect(domainRow.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(domainRow.getByRole("button", { name: "View DNS records" })).toHaveCount(0);
   await expect(deadline).toHaveCount(0);
-  // Every email to its users, not replies alone: the rest come from updates@ the same domain (projectSender).
-  await expect(owner.getByText(`Replies come from support@${domain}, your other emails to users from updates@${domain}.`, { exact: false })).toBeVisible();
-  // Sending works; nothing forwarded from it yet.
-  await expect(ownRow).toContainText(`Replies come from support@${domain}.`);
-  await expect(ownRow).toContainText("No email received yet");
-  // On a phone the address breaks where it must, beside the status, and never runs under it.
+  // Focus goes to its ⋯ menu, its records' button gone.
+  await expect(domainRow.getByRole("button", { name: `Actions for ${domain}` })).toBeFocused();
+  // Another address on it isn't another domain: refused, so where replies come from doesn't change unseen.
+  await add.click();
+  await adding.getByLabel("Your company's address").fill(`e2e-news@${domain}`);
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  await expect(adding.getByText(`${domain} is already added`)).toBeVisible();
+  await adding.getByRole("button", { name: "Cancel" }).click();
+  await expect(adding).toHaveCount(0);
+
+  // Senders: none set, replies come from the domain's address and the rest from updates@ it, as each row says.
+  await expect(owner.getByRole("combobox", { name: "Default sender" })).toContainText(`Use default (updates@${domain})`);
+  const changelog = owner.getByRole("combobox", { name: "Changelog" });
+  await expect(changelog).toContainText(`Use default (updates@${domain})`);
+  await expect(owner.getByRole("combobox", { name: "Conversations (replies)" })).toContainText(`Use default (support@${domain})`);
+  await owner.getByRole("combobox", { name: "Default sender" }).click();
+  const setSender = trpcRequest(owner, "support.setEmailSender");
+  await owner.getByRole("option", { name: `Acme <updates@${domain}>` }).click();
+  const asked = (await setSender).postData();
+  expect(asked).toContain('"kind":"default"');
+  expect(asked).toContain(`"address":"updates@${domain}"`);
+  await expect(owner.getByText(`Default sender: Acme <updates@${domain}>`)).toBeVisible();
+  // Every kind left to the default now says it comes from that one; reloaded, it's kept.
+  await owner.reload();
+  await expect(owner.getByRole("combobox", { name: "Default sender" })).toContainText(`Acme <updates@${domain}>`);
+  await expect(owner.getByRole("combobox", { name: "Conversations (replies)" })).toContainText(`Use default (updates@${domain})`);
+  await checkpoint(owner, "own-domain-verified");
   await owner.setViewportSize({ width: 390, height: 844 });
-  await expect(ownRow.getByText(`support@${domain}`, { exact: true })).toHaveCSS("overflow-wrap", "anywhere");
-  const line = (await ownRow.getByText("Replies come from").boundingBox())!;
-  expect(line.x + line.width).toBeLessThanOrEqual((await ownRow.getByText("No email received yet").boundingBox())!.x);
-  expect(await ownRow.getByText("Replies come from").evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
-  await checkpoint(owner, "own-address-sending-phone");
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "own-domain-verified-phone");
   await owner.setViewportSize(desktop);
-  for (const record of await records.all()) {
-    await expect(record).toContainText("Verified");
-  }
+
+  // A test of the domain, from its ⋯ menu: it comes from the domain's own address, whatever the senders say.
   const sent = trpcRequest(owner, "support.testEmailDomain");
-  await owner.getByRole("button", { name: "Send a test email" }).click();
+  await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
+  await owner.getByRole("menuitem", { name: "Send a test email" }).click();
   await sent;
   await expect(owner.getByText("Test email sent to you")).toBeVisible();
   const test = await latestEmailTo(owner.email, { subject: /A test from/ });
@@ -2451,21 +2489,21 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
     [`From: Kim Lee <e2e-kim@example.com>`, `To: support@${domain}`, `X-Forwarded-For: support@${domain} ${supportAddress}`, "Subject: Forwarded?", `Message-ID: <${randomUUID()}@mail.example.com>`, "", "Hello"].join("\r\n"),
   );
   await owner.reload();
-  await expect(receiving.getByText("Forwarded", { exact: true })).toBeVisible();
-  await expect(receiving).toContainText(`Emails to support@${domain} land in the Inbox.`);
-  await expect(ownRow).toContainText("Working");
-  await expect(ownRow).not.toContainText("No email received yet");
-  await checkpoint(owner, "own-address-verified");
+  await expect(row("Forwarding").getByText("Forwarded", { exact: true })).toBeVisible();
+  await expect(row("Forwarding")).toContainText(`Emails to support@${domain} land in the Inbox.`);
 
-  await owner.getByRole("button", { name: "Remove address" }).click();
+  await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
+  await owner.getByRole("menuitem", { name: "Remove domain" }).click();
   // The removal names the domain the dialog shows, so a stale tab's never removes one moved in since.
   const removed = trpcRequest(owner, "support.removeEmailDomain");
   await owner.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   expect((await removed).postData()).toContain(`"domain":"${domain}"`);
-  await expect(owner.getByText(`support@${domain} removed`)).toBeVisible();
-  // Back to the one row, its steps closed.
-  await expect(setUp).toHaveAttribute("aria-expanded", "false");
-  await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
+  await expect(owner.getByText(`${domain} removed`)).toBeVisible();
+  await expect(add).toBeFocused();
+  // Back to "Add domain" alone: no domain, no forwarding, no senders.
+  await expect(domainRow).toHaveCount(0);
+  await expect(row("Forwarding")).toHaveCount(0);
+  await expect(owner.getByText("Default sender")).toHaveCount(0);
 });
 
 test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter put a link to the article where the cursor is, and the visitor sees it in the widget", async ({ browser }, testInfo) => {

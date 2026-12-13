@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -43,8 +43,7 @@ export const supportSettings = async (projectId: string) => {
         translateConversations: true,
         emailPausedAt: true,
         emailPausedReason: true,
-        plan: true,
-        emailSenders: { select: { kind: true, name: true, address: true } },
+        ...ownSenderSelect(),
       },
     }),
     prisma.mailSubdomain.findUnique({ where: { projectId }, select: { subdomain: true } }),
@@ -53,10 +52,14 @@ export const supportSettings = async (projectId: string) => {
   ]);
   // A domain's records (the two leading to the server's own host; a domain added before, its provider's own), its
   // verification and when it was last checked; replies come from the first once verified.
+  // Those taking a new key at the sender (EP3): verified, but nothing goes from them till it's done.
+  const stepping = new Set([project.emailDomain, ...project.emailDomains].filter((own) => own && own.keys.length > 0).map((own) => own!.domain));
   const view = (own: OwnDomain) => ({
     address: own.address,
     records: own.token ? ownDomainRecords(own.domain, own.token, domain!) : domains!.records(own.domain, own.dkimTokens),
     verified: !!own.verifiedAt,
+    // As sendingDomain has it: verified, no new key under way, a provider with teams' domains, and on the plan.
+    sending: !!own.verifiedAt && !stepping.has(own.domain) && !!domains && planIncludes(project.plan, "emailDomain"),
     checkedAt: own.checkedAt,
     error: own.error,
     returnPathMissing: own.returnPathMissing,
@@ -84,12 +87,25 @@ export const supportSettings = async (projectId: string) => {
           ownDomain: domains
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
-                ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
+                ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, sending: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
                 domains: owns.map((own) => ({ domain: own.domain, ...view(own) })),
                 senders: SENDER_KINDS.flatMap((kind) => {
                   const sender = project.emailSenders.find((stored) => stored.kind === SENDER_KIND[kind]);
                   return sender ? [{ kind, name: sender.name, address: sender.address }] : [];
                 }),
+                // Worked out by ownSender, as each is sent: what a kind comes from without its own sender. The default
+                // sender's without it: what a kind other than replies, without its own, comes from.
+                defaults: Object.fromEntries(
+                  SENDER_KINDS.map((kind) => {
+                    const senders = kind === "default" ? [] : project.emailSenders.filter((stored) => stored.kind !== SENDER_KIND[kind]);
+                    // The changelog waits out a domain's key step and then goes from it (steadyChangelogSender): steps count as done.
+                    const done = <Domain extends { keys: unknown[] }>(own: Domain) => ({ ...own, keys: [] });
+                    const domains =
+                      kind === "changelog" ? { emailDomain: project.emailDomain && done(project.emailDomain), emailDomains: project.emailDomains.map(done) } : {};
+                    const from = ownSender({ ...project, ...domains, emailSenders: senders }, kind === "default" ? "FEEDBACK" : SENDER_KIND[kind]);
+                    return [kind, from && { name: from.name, address: from.address }];
+                  }),
+                ) as Record<keyof typeof SENDER_KIND, { name: string | null; address: string } | null>,
               }
             : null,
         }
@@ -98,6 +114,16 @@ export const supportSettings = async (projectId: string) => {
 };
 
 const when = (description: string) => z.string().nullable().describe(`${description} (ISO 8601)`).meta({ examples: ["2026-11-18T09:30:00.000Z"] });
+
+/** Who a kind of email comes from on one of the team's verified domains; null: the project's Tuti address. */
+const senderFrom = (description: string) =>
+  z
+    .object({
+      name: z.string().nullable().describe("The name it's from; null: the project's").meta({ examples: [null] }),
+      address: z.string().describe("The address it's from").meta({ examples: ["updates@example.com"] }),
+    })
+    .nullable()
+    .describe(description);
 
 /** One of the team's own domains, as `email.ownDomain` shows its first. */
 const ownDomainFields = {
@@ -111,6 +137,10 @@ const ownDomainFields = {
       }),
     )
     .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
+  sending: z
+    .boolean()
+    .describe("Whether mail goes from it now: verified, and not taking a new key (a sender on it gives way to the next meanwhile)")
+    .meta({ examples: [true] }),
   verified: z
     .boolean()
     .describe(
@@ -155,6 +185,15 @@ const supportEmailOutput = z
             }),
           )
           .describe("The senders set (`support.setEmailSender`), in the order of their kinds; a kind without one goes from `default`'s, and with none set as before"),
+        defaults: z
+          .object({
+            default: senderFrom("Without a default sender: who a kind other than replies, without its own sender, comes from; null: your Tuti address"),
+            conversations: senderFrom("Without its own sender: who replies come from; null: your Tuti address"),
+            changelog: senderFrom("Without its own sender: who the changelog comes from; null: it isn't emailed"),
+            feedback: senderFrom("Without its own sender: who feedback updates come from; null: your Tuti address"),
+            signIn: senderFrom("Without its own sender: who sign-in emails come from; null: your Tuti address"),
+          })
+          .describe("Who each kind of email comes from without its own sender, as it's sent: only senders on domains that send count"),
       })
       .nullable()
       .describe("Sending from your own domain (the fields here are its first domain's); null where the server doesn't offer it"),
@@ -266,10 +305,14 @@ export const setEmailDomain = defineOperation({
       .boolean()
       .optional()
       .describe("Only the first domain: an address on another domain than a first the project has is refused (409), not added beside it"),
+    adding: z
+      .boolean()
+      .optional()
+      .describe("Only a new domain: an address on a domain the project already has is refused (409), not made that domain's address"),
   }),
   example: { address: "support@example.com" },
   output: settingsOutput,
-  run: async ({ projectId }, { address: given, first: onlyFirst }) => {
+  run: async ({ projectId }, { address: given, first: onlyFirst, adding }) => {
     const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
@@ -290,6 +333,11 @@ export const setEmailDomain = defineOperation({
       // Settings adds a first alone: one another admin added meanwhile isn't joined by a domain it can't show.
       if (onlyFirst && first && first.domain !== domain) {
         throw new OperationError(409, "domain_set", `Remove ${first.domain} first`);
+      }
+      // Settings' "Add domain" adds one: an address on one it has (another admin's, since the page was read) would change
+      // where that domain's emails come from, unseen.
+      if (adding && current) {
+        throw new OperationError(409, "domain_added", `${domain} is already added`);
       }
       if (!current) {
         // Each is checked daily and held at the provider, whose account has room for so many: no project takes it all.

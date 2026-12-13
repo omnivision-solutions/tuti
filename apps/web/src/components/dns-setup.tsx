@@ -149,19 +149,40 @@ export function DnsRecords({ records, label }: { records: DnsRecord[]; label: st
   );
 }
 
-/** Labelled values to copy, a row each (an address to forward, and where to). */
-export function CopyRows({ rows, label }: { rows: { label: string; value: string; name: string }[]; label: string }) {
+/**
+ * DNS records as a list in a dialog (Settings → Inbox › Email's): each its type, TTL and state on one line, then its
+ * name and content, each to select or copy.
+ */
+export function DnsRecordList({ records, label }: { records: DnsRecord[]; label: string }) {
   return (
-    <dl aria-label={label} className="divide-y rounded-lg border text-sm">
-      {rows.map((row) => (
-        <div key={row.label} className="flex items-baseline gap-3 px-3 py-2">
-          <dt className="w-14 shrink-0 text-xs text-muted-foreground">{row.label}</dt>
-          <dd className="min-w-0 flex-1">
-            <CopyValue value={row.value} label={row.name} />
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <ul aria-label={label} className="divide-y overflow-hidden rounded-lg border bg-muted/40">
+      {records.map((record, i) => {
+        const tag = records.filter((other) => other.type === record.type).length > 1 ? `${record.type} ${i + 1}` : record.type;
+        return (
+          <li key={`${record.type} ${record.name}`} className="flex flex-col gap-2.5 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-md border bg-card px-1.5 py-0.5 font-mono text-xs font-semibold">{record.type}</span>
+              <span className="flex-1 text-xs text-muted-foreground">TTL: Auto</span>
+              {record.status && <DnsStatusPill status={record.status} />}
+            </div>
+            <dl className="flex flex-col gap-2">
+              {[
+                { name: "Name", value: record.name },
+                { name: "Content", value: record.value },
+              ].map((field) => (
+                // On phones each label goes over its field, so a value keeps the width to stay on a line or two.
+                <div key={field.name} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                  <dt className="w-14 shrink-0 text-xs text-muted-foreground">{field.name}</dt>
+                  <dd className="min-w-0 flex-1 rounded-md border bg-card py-1 pr-1 pl-2.5">
+                    <CopyValue value={field.value} label={`${tag} ${field.name.toLowerCase()}`} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

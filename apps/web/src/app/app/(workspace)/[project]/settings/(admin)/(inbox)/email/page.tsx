@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { pausedNotice } from "@tuti/email";
 import { CopyValue } from "@/components/dns-setup";
-import { EmailDomainSettings } from "@/components/inbox/email-domain";
+import { EmailDomainSettings, ForwardingRow } from "@/components/inbox/email-domain";
 import { GetSupportAddressButton } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
@@ -19,13 +19,13 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
-  const [, settings] = await Promise.all([trpc.settings.access({ project: slug }), trpc.support.get({ project: slug })]);
+  const [, settings, project] = await Promise.all([trpc.settings.access({ project: slug }), trpc.support.get({ project: slug }), trpc.project.get({ project: slug })]);
   const email = settings.email;
   if (!email) {
     notFound();
   }
-  // While the own address waits: its DKIM records added by its DNS provider in one click, and who receives its email
-  // (for how to forward it). Not awaited: each shows once its lookup is in.
+  // While the first domain waits: its records added by its DNS provider in one click, and who receives its address's
+  // email (for how to forward it). Not awaited: each shows once its lookup is in.
   const own = email.ownDomain;
   const oneClick = own?.included && !own.verified && own.records.length === 3 ? trpc.settings.emailDomainConnect({ project: slug }).then((found) => found.oneClick, () => null) : null;
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
@@ -42,6 +42,7 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
             >
               <CopyValue value={email.address} label="support address" />
             </SettingRow>
+            {own?.address && <ForwardingRow address={own.address} receivedAt={own.receivedAt} receiver={receiver} />}
             {email.paused && (
               <SettingBlock>
                 <p className="rounded-lg border border-destructive/40 p-3 text-sm">{pausedNotice(email.paused.reason)}</p>
@@ -54,18 +55,16 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
           </SettingRow>
         )}
       </SettingsCard>
-      {/* Sending from the team's own address: where the server has Amazon SES, once the project has its support address. */}
-      {email.address && email.ownDomain && (
-        <SettingsCard id="own-address">
-          <EmailDomainSettings
-            projectSlug={slug}
-            own={email.ownDomain}
-            supportAddress={email.address}
-            oneClick={oneClick}
-            receiver={receiver}
-            upgrade={email.ownDomain.included ? null : upgradePrompt("emailDomain", slug, true)}
-          />
-        </SettingsCard>
+      {/* The team's own domains and senders: where the server's email provider has them, once the project has its support address. */}
+      {email.address && own && (
+        <EmailDomainSettings
+          projectSlug={slug}
+          projectName={project.name}
+          own={own}
+          supportAddress={email.address}
+          oneClick={oneClick}
+          upgrade={own.included ? null : upgradePrompt("emailDomain", slug, true)}
+        />
       )}
     </SettingsPane>
   );

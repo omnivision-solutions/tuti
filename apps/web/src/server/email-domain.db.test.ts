@@ -1833,15 +1833,21 @@ test("a project can have up to 10 domains", async () => {
   await call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` });
 });
 
-test("Settings' form adds a first domain alone: once another admin added one, its address on another domain is refused; the API's adds it beside the first", async () => {
+test("Settings' form adds a first domain alone, and a new domain only: once another admin added one, its address on another domain is refused, as is one on a domain it has; the API's adds it beside the first", async () => {
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
   await call(setEmailDomain, team, { address: `support@${a}`, first: true });
   await expect(call(setEmailDomain, team, { address: `support@${b}`, first: true })).rejects.toMatchObject({ status: 409, code: "domain_set", message: `Remove ${a} first` });
   expect(await prisma.projectEmailDomain.count({ where: { projectId: project.id } })).toBe(0);
   // Another address on the first still changes.
-  expect((await call(setEmailDomain, team, { address: `help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `help@${a}` });
+  expect((await call(setEmailDomain, team, { address: `e2e-help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `e2e-help@${a}` });
   expect((await call(setEmailDomain, team, { address: `support@${b}` })).email!.ownDomain!.domains.map((own) => own.domain)).toEqual([a, b]);
+  // Its "Add domain" adds one: an address on a domain the project has is refused, that domain's address unchanged.
+  for (const first of [true, undefined]) {
+    await expect(call(setEmailDomain, team, { address: `e2e-news@${a}`, adding: true, first })).rejects.toMatchObject({ status: 409, code: "domain_added", message: `${a} is already added` });
+  }
+  await expect(call(setEmailDomain, team, { address: `e2e-news@${b}`, adding: true })).rejects.toMatchObject({ status: 409, code: "domain_added" });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-help@${a}`, `support@${b}`]);
 });
 
 test("moving the next domain in waits for the release before giving that domain to another project as its first: never both projects'", async () => {
@@ -1982,11 +1988,34 @@ test("its first domain answered flattened while replies go from another: its adm
   expect(sent.text).not.toMatch(/replies/i);
 });
 
+test("support.get says who each kind falls back to, as it's sent: none set, the first's address for replies and updates@ it for the rest; a default sender while its domain sends", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `e2e-support@${domain}` });
+    await verify(domain, team);
+  }
+  const defaults = async () => (await call(getSupportSettings, team, {})).email!.ownDomain!.defaults;
+  const first = (address: string) => ({ name: null, address });
+  const firstDomain = { default: first(`updates@${a}`), conversations: first(`e2e-support@${a}`), changelog: first(`updates@${a}`), feedback: first(`updates@${a}`), signIn: first(`updates@${a}`) };
+  expect(await defaults()).toEqual(firstDomain);
+
+  // A default sender: every kind from it; the default sender's own fallback stays the first domain's.
+  await call(setEmailSender, team, { kind: "default", address: `e2e-news@${b}`, name: "Acme News" });
+  const news = { name: "Acme News", address: `e2e-news@${b}` };
+  expect(await defaults()).toEqual({ default: first(`updates@${a}`), conversations: news, changelog: news, feedback: news, signIn: news });
+
+  // Its domain taking a new key doesn't send meanwhile, though Settings still shows it verified: the fallback; but the
+  // changelog waits for the key and then goes from it.
+  await prisma.projectEmailDomainKey.updateMany({ where: { domain: b }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  expect(await defaults()).toEqual({ ...firstDomain, changelog: news });
+});
+
 test("the short job works the key step of a domain added after the first", async () => {
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
-  await call(setEmailDomain, team, { address: `support@${a}` });
-  await call(setEmailDomain, team, { address: `support@${b}` });
+  await call(setEmailDomain, team, { address: `e2e-support@${a}` });
+  await call(setEmailDomain, team, { address: `e2e-support@${b}` });
   await publish(b);
   await call(checkEmailDomainOperation, team, { domain: b });
   expect(await stepOf(b)).toMatchObject({ openedAt: expect.any(Date) });
@@ -1994,4 +2023,25 @@ test("the short job works the key step of a domain added after the first", async
   await handlers.workEmailKeySteps({}, log);
   expect(await rowOf(b)).toMatchObject({ verifiedAt: expect.any(Date) });
   expect(await stepOf(b)).toMatchObject({ openedAt: null });
+});
+
+test("a verified domain taking a new key reads as verified but not sending, so Settings shows no sender on it in use", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `e2e-support@${domain}` });
+  await verify(domain, team);
+  const own = async () => (await call(getSupportSettings, team, {})).email!.ownDomain!.domains[0]!;
+  expect(await own()).toMatchObject({ verified: true, sending: true });
+  await prisma.emailDomainKey.upsert({
+    where: { domain_provider: { domain, provider: "ses" } },
+    create: { domain, provider: "ses", openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) },
+    update: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) },
+  });
+  expect(await own()).toMatchObject({ verified: true, sending: false });
+
+  // Its step done, but the project on a plan without its own domains: nothing goes from it either.
+  await prisma.emailDomainKey.updateMany({ where: { domain }, data: { openedAt: null, hourEndsAt: null } });
+  expect(await own()).toMatchObject({ verified: true, sending: true });
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  expect(await own()).toMatchObject({ verified: true, sending: false });
 });
