@@ -263,8 +263,9 @@ const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "misse
     setup.missedAt.getTime() + MISSED_FOR_MS,
     !setup.missedMailedAt ? 0 : setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : now.getTime() + DAY_MS,
   );
-  // Due already, yet kept (a run that got no clear answer): the next run, a day on, at the earliest.
-  return new Date(due <= now.getTime() + SLACK_MS ? now.getTime() + DAY_MS : due);
+  // Past due by more than the run's hour, yet kept (that run got no clear answer): the next run, a day on, at the earliest.
+  // Before then it's still due, as the run that removes it may be just about to: never a later moment than the real one.
+  return new Date(now.getTime() > due + SLACK_MS ? now.getTime() + DAY_MS : due);
 };
 
 /**

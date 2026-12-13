@@ -675,6 +675,9 @@ test("when to fix a missed domain before is never a moment that has passed, emai
   const missedAt = new Date("2026-12-01T05:23:00Z");
   // Within its 7 days: an hour before it's let go, on the hour.
   expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-03T05:23:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
+  // In the hour before the run that removes it, and until an hour after: still its own moment, never a later one.
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T04:40:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T06:00:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
   // Past them, kept (a run that got no clear answer), emailed or not, its second email not yet tried: the next run, a day on.
   const now = new Date("2026-12-09T05:23:00Z");
   expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-10T04:00:00Z"));
