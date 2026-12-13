@@ -289,7 +289,8 @@ async function sendEveryKind(owner: TestUser, project: Awaited<ReturnType<typeof
   };
 }
 
-const froms = (sent: Record<string, { from: string } | undefined>) => Object.fromEntries(Object.entries(sent).map(([kind, email]) => [kind, email?.from]));
+const froms = (sent: object) =>
+  Object.fromEntries(Object.entries(sent).flatMap(([kind, email]: [string, unknown]) => (email && typeof email === "object" && "from" in email ? [[kind, email.from]] : [])));
 
 const identity = (domain: string) => `arn:aws:ses:us-east-1:000000000000:identity/${domain}`;
 
@@ -342,6 +343,11 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
   const setUps = ses.calls.filter((path) => path.includes("/tenants")).length;
   await sendSome(project, team);
   expect(ses.calls.filter((path) => path.includes("/tenants"))).toHaveLength(setUps);
+
+  // Conversations given a named sender of their own: replies go from it, the teammate's name at the sender's.
+  const withConversations = await call(setEmailSender, team, { kind: "conversations", address: `help@${second}`, name: "Acme Support" });
+  expect(withConversations.email!.ownDomain!.senders).toContainEqual({ kind: "conversations", name: "Acme Support", address: `help@${second}` });
+  expect(froms(await sendSome(project, team))).toMatchObject({ reply: `"Olive Owner at Acme Support" <help@${second}>`, changelog: `"Acme News" <news@${second}>` });
 });
 
 test("a sender whose domain goes falls back to the default sender, and that to the support address; added back, it sends again", async () => {

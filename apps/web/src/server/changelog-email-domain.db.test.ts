@@ -171,6 +171,10 @@ test("with the changelog's sender on another domain, a key step on the first doe
   await call(publishChangelogEntry, team, { number: two.number, emailSubscribers: true });
   const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: two.number } });
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  // Still waiting once its step has stood past a day (the provider's limit, or the operator, holding it): never from the first.
+  await prisma.projectEmailDomainKey.update({ where: { domain_provider: { domain: news, provider: "ses" } }, data: { openedAt: new Date(Date.now() - 2 * 24 * 3_600_000) } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  expect(entryEmails()).toHaveLength(1);
   await prisma.projectEmailDomainKey.update({ where: { domain_provider: { domain: news, provider: "ses" } }, data: { openedAt: null, hourEndsAt: null } });
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toMatchObject({ emailed: 1 });
   expect(entryEmails().map((email) => email.from)).toEqual([`"${project.name}" <hello@${news}>`, `"${project.name}" <hello@${news}>`]);

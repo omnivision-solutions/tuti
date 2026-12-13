@@ -158,14 +158,14 @@ async function steadyChangelogSender(projectId: string) {
   return { project, sender };
 }
 
-/** Whether the domain the changelog goes from (steadyChangelogSender) is taking a new key at the sender, its step opened since `since`. */
-export async function changelogKeyStep(projectId: string, since: Date): Promise<boolean> {
+/** Whether the domain the changelog goes from (steadyChangelogSender) is taking a new key at the sender. */
+export async function changelogKeyStep(projectId: string): Promise<boolean> {
   const { project, sender } = await steadyChangelogSender(projectId);
   if (!sender) {
     return false;
   }
   // In whichever table the domain is: `email_domain_key` for the project's first, `project_email_domain_key` for the others.
-  const where = { domain: sender.domain, ...stepsAtSender().where, openedAt: { gt: since } };
+  const where = { domain: sender.domain, ...stepsAtSender().where };
   const count = project.emailDomain?.domain === sender.domain ? prisma.emailDomainKey.count({ where }) : prisma.projectEmailDomainKey.count({ where });
   return (await count) > 0;
 }

@@ -384,16 +384,16 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   if (await projectEmailWaits(projectId)) {
     return { waiting: "the project's email is paused" };
   }
-  // The domain it goes from (its sender's, EP9) is taking a new key (EP3): its subscribers get it from there once that's done, not from the default
-  // address meanwhile. Said so for a day; a step that stands longer (one the provider's hourly limit holds back) still
-  // doesn't send it from the default address, since only the team's own domain sends it (below).
+  // The domain it goes from (its sender's, EP9) is taking a new key (EP3): its subscribers get it from there once that's
+  // done, however long the step stands (one the provider's hourly limit or the operator holds), never from another address
+  // meanwhile: the default address, or another of the team's domains it didn't pick for it.
   // While a step holds it, due from now: the safety net, which looks back RESUBMIT_FOR_HOURS, keeps bringing it back
   // however long the step stands (its record waiting on the operator, say), and sends it once it's done.
   const keyStep = async () => {
     await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
     return { waiting: "its email domain is taking a new key" };
   };
-  if (await changelogKeyStep(projectId, new Date(Date.now() - 24 * 3_600_000))) {
+  if (await changelogKeyStep(projectId)) {
     return keyStep();
   }
   // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
@@ -402,7 +402,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   const sender = await projectSender(projectId, "CHANGELOG", undefined, { ownOnly: !!emailProvider().domains });
   if (!sender) {
     const needs = await changelogEmailNeeds(projectId);
-    // Nothing missing but a key step standing past its day: still the step it waits for.
+    // Nothing missing but a key step standing (one begun since the check above): still the step it waits for.
     return needs ? { waiting: `the project can't email its changelog yet (${needs})` } : keyStep();
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
