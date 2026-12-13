@@ -526,6 +526,7 @@ model Project {
   emailDays                ProjectEmailDay[]
   emailMonths              ProjectEmailMonth[]
   emailDomain              EmailDomain?
+  emailDomains             ProjectEmailDomain[]
   votes                    Vote[]
   comments                 Comment[]
   ssoIdentities            SsoIdentity[]
@@ -1698,6 +1699,32 @@ model EmailDomain {
   @@map("email_domain")
 }
 
+/// A project's own domains after its first, which stays in `email_domain` (docs/plan.md, Email providers, EP3): the release
+/// before reads that table alone, one row per project, and sends from none of these. The same columns, so the oldest moves
+/// into `email_domain` as it is when the first is removed. A domain is in one of the two tables, one project's.
+model ProjectEmailDomain {
+  domain            String    @id
+  projectId         String
+  address           String
+  /// Always empty (every domain here has a token): kept so a row moves into `email_domain` as it is.
+  dkimTokens        String[]  @default([])
+  token             String
+  verifiedAt        DateTime?
+  missedAt          DateTime?
+  missedMailedAt    DateTime?
+  missedWarnedAt    DateTime?
+  returnPathMissing Boolean   @default(false)
+  checkedAt         DateTime?
+  error             String?
+  receivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_email_domain")
+}
+
 /// A team's domain at a provider (docs/plan.md, Email providers, EP3): the key it took, and the step giving it the server's current key while one stands. Goes with the domain.
 model EmailDomainKey {
   domain       String
@@ -1714,6 +1741,8 @@ model EmailDomainKey {
   /// When the team's own check last called the provider for it, past the step's hour (once an hour at most).
   teamCalledAt DateTime?
 
+  /// No foreign key in the database: a domain may be in either table (`email_domain`, `project_email_domain`), and a
+  /// trigger removes its rows once it's in neither. Reached from `email_domain`'s side only.
   emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
   @@id([domain, provider])

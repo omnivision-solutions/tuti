@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, projectAddress, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -24,13 +24,25 @@ export const MAX_DRAFT_INSTRUCTIONS = 2000;
 export const supportSettings = async (projectId: string) => {
   const domain = supportDomain();
   const domains = emailProvider().domains;
-  const [project, subdomain, last, own] = await Promise.all([
+  const [project, subdomain, last, owns] = await Promise.all([
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, supportDraftInstructions: true, language: true, teamLanguage: true, translateConversations: true, emailPausedAt: true, emailPausedReason: true, plan: true },
     }),
     prisma.mailSubdomain.findUnique({ where: { projectId }, select: { subdomain: true } }),
     prisma.inboundEmail.findFirst({ where: { projectId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-    prisma.emailDomain.findUnique({ where: { projectId } }),
+    projectDomains(projectId),
   ]);
+  // A domain's records (the two leading to the server's own host; a domain added before, its provider's own), its
+  // verification and when it was last checked; replies come from the first once verified.
+  const view = (own: OwnDomain) => ({
+    address: own.address,
+    records: own.token ? ownDomainRecords(own.domain, own.token, domain!) : domains!.records(own.domain, own.dkimTokens),
+    verified: !!own.verifiedAt,
+    checkedAt: own.checkedAt,
+    error: own.error,
+    returnPathMissing: own.returnPathMissing,
+    fixBy: fixBy(own),
+    receivedAt: own.receivedAt,
+  });
   return {
     inbox: project.supportInbox,
     // Drafts-only instructions, kept from before drafts read AI answers' own (docs/plan.md ST24): shortened or emptied, never added to.
@@ -48,22 +60,12 @@ export const supportSettings = async (projectId: string) => {
           // Paused (on a server selling plans, when its bounces or complaints went over): replies wait to be emailed till it's resumed.
           paused: plansEnabled() && project.emailPausedAt ? { at: project.emailPausedAt, reason: project.emailPausedReason ?? "" } : null,
           // Sending from the team's own domain: offered where the server's email provider has teams' domains (`included`: on the project's plan).
+          // Its first domain's fields (the one replies come from), and every domain it has (EP3; one screen for them comes with EP10).
           ownDomain: domains
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
-                address: own?.address ?? null,
-                // The records to add (the two leading to the server's own host; a domain added before, its provider's own), its
-                // verification and when it was last checked; replies come from it once verified.
-                records: !own ? [] : own.token ? ownDomainRecords(own.domain, own.token, domain) : domains.records(own.domain, own.dkimTokens),
-                verified: !!own?.verifiedAt,
-                checkedAt: own?.checkedAt ?? null,
-                error: own?.error ?? null,
-                // Its return path record isn't at its token: it sends on DKIM alone, and isn't called set up.
-                returnPathMissing: !!own?.returnPathMissing,
-                // Its record missed: the last day to fix it before it's let go.
-                fixBy: own ? fixBy(own) : null,
-                // Receiving: when an email forwarded from the address last came (the team forwards it to the support address).
-                receivedAt: own?.receivedAt ?? null,
+                ...(owns[0] ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
+                domains: owns.map((own) => ({ domain: own.domain, ...view(own) })),
               }
             : null,
         }
@@ -72,6 +74,34 @@ export const supportSettings = async (projectId: string) => {
 };
 
 const when = (description: string) => z.string().nullable().describe(`${description} (ISO 8601)`).meta({ examples: ["2026-11-18T09:30:00.000Z"] });
+
+/** One of the team's own domains, as `email.ownDomain` shows its first. */
+const ownDomainFields = {
+  address: z.string().nullable().describe("The address replies come from once it's verified; null when not set").meta({ examples: ["support@example.com"] }),
+  records: z
+    .array(
+      z.object({
+        type: z.literal("CNAME").describe("The record's type").meta({ examples: ["CNAME"] }),
+        name: z.string().describe("Its name").meta({ examples: ["tuti._domainkey.example.com"] }),
+        value: z.string().describe("Its value").meta({ examples: ["k3x9q2m7d4w8b5n1c6v0.dkim.tuti.email"] }),
+      }),
+    )
+    .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
+  verified: z
+    .boolean()
+    .describe(
+      "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` when to fix it by)",
+    )
+    .meta({ examples: [false] }),
+  checkedAt: when("When it was last checked; null before it has"),
+  error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
+  returnPathMissing: z
+    .boolean()
+    .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
+    .meta({ examples: [false] }),
+  fixBy: when("When its DNS record must be fixed by: if it's still missing then, the domain is removed; null while it isn't missing").optional(),
+  receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
+};
 
 const supportEmailOutput = z
   .object({
@@ -88,32 +118,13 @@ const supportEmailOutput = z
     ownDomain: z
       .object({
         included: z.boolean().describe("Whether the project's plan includes email from your own domain").meta({ examples: [true] }),
-        address: z.string().nullable().describe("The address replies come from once it's verified; null when not set").meta({ examples: ["support@example.com"] }),
-        records: z
-          .array(
-            z.object({
-              type: z.literal("CNAME").describe("The record's type").meta({ examples: ["CNAME"] }),
-              name: z.string().describe("Its name").meta({ examples: ["tuti._domainkey.example.com"] }),
-              value: z.string().describe("Its value").meta({ examples: ["k3x9q2m7d4w8b5n1c6v0.dkim.tuti.email"] }),
-            }),
-          )
-          .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
-        verified: z
-          .boolean()
-          .describe(
-            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` when to fix it by)",
-          ).meta({ examples: [false] }),
-        checkedAt: when("When it was last checked; null before it has"),
-        error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
-        returnPathMissing: z
-          .boolean()
-          .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
-          .meta({ examples: [false] }),
-        fixBy: when("When its DNS record must be fixed by: if it's still missing then, the domain is removed; null while it isn't missing").optional(),
-        receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
+        ...ownDomainFields,
+        domains: z
+          .array(z.object({ domain: z.string().describe("The domain").meta({ examples: ["example.com"] }), ...ownDomainFields }))
+          .describe("Every domain of your own the project has, its first (the one above, which replies come from) first"),
       })
       .nullable()
-      .describe("Sending from your own domain; null where the server doesn't offer it"),
+      .describe("Sending from your own domain (the fields here are its first domain's); null where the server doesn't offer it"),
   })
   .meta({ id: "SupportEmail", description: "The support inbox's email" });
 
@@ -145,6 +156,16 @@ const domainAndParents = (domain: string) =>
     .slice(0, -1)
     .map((_, i, labels) => domain.split(".").slice(i).join("."));
 
+/** Which of the project's own domains (`email.ownDomain.domains`); unset: its first. */
+const ownDomainInput = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .optional()
+  .describe("Which of your domains (`email.ownDomain.domains`); unset: the first")
+  .meta({ examples: ["example.com"] });
+
 export const setEmailDomain = defineOperation({
   name: "support.setEmailDomain",
   title: "Set the email domain",
@@ -160,7 +181,7 @@ export const setEmailDomain = defineOperation({
       .email()
       .max(254)
       .describe(
-        "The address to send from (`support@yourcompany.com`). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
+        "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from. A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
       )
       .meta({ examples: ["support@example.com"] }),
   }),
@@ -178,19 +199,20 @@ export const setEmailDomain = defineOperation({
     if (!domain.includes(".") || domain === support || domain.endsWith(`.${support}`)) {
       throw new OperationError(400, "invalid_domain", "Use an address on your own domain");
     }
-    // One change at a time to the project's domain, and to this domain and those above it.
+    // One change at a time to the project's domains, and to this domain and those above it.
+    await projectDomains(projectId);
     await withEmailDomainLocks([projectId, ...domainAndParents(domain)], async (tx) => {
-      const current = await tx.emailDomain.findUnique({ where: { projectId } });
-      if (current && current.domain !== domain) {
-        throw new OperationError(409, "domain_set", `Remove ${current.domain} first`);
-      }
+      const first = await tx.emailDomain.findUnique({ where: { projectId } });
+      const further = first?.domain === domain ? null : await tx.projectEmailDomain.findFirst({ where: { projectId, domain } });
+      const current = first?.domain === domain ? first : further;
       if (!current) {
         // Every new domain signs with the server's key (docs/plan.md, Email providers, EP3); a server without it keeps the
         // domains it has, and their addresses can still change.
         if (!projectEmailDkimKey()) {
           throw new OperationError(409, "dkim_key_missing", "This server can't add domains until its operator sets its DKIM key (PROJECT_EMAIL_DKIM_KEY)");
         }
-        if (await tx.emailDomain.findUnique({ where: { domain } })) {
+        // In either table: a domain is one project's.
+        if ((await tx.emailDomain.findUnique({ where: { domain } })) || (await tx.projectEmailDomain.findUnique({ where: { domain } }))) {
           throw new OperationError(409, "domain_taken", "Another project sends from this domain");
         }
         // SES has one identity per domain, and a domain sends as a verified domain above it allows.
@@ -209,11 +231,16 @@ export const setEmailDomain = defineOperation({
             throw new OperationError(409, "domain_taken", "This domain is set up for sending elsewhere");
           }
         }
-        // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them (checkEmailDomain).
-        await tx.emailDomain.create({ data: { projectId, domain, address, dkimTokens: [], token: randomBytes(10).toString("hex") } });
+        // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them
+        // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it. Nothing
+        // left of the domain at a provider before it is kept (its rows are removed with it, but one written as it went stays).
+        await tx.emailDomainKey.deleteMany({ where: { domain } });
+        const data = { projectId, domain, address, token: randomBytes(10).toString("hex") };
+        await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
       } else {
         // Another address on the domain hasn't been forwarded yet.
-        await tx.emailDomain.update({ where: { projectId }, data: { address, ...(address !== current.address && { receivedAt: null }) } });
+        const data = { address, ...(address !== current.address && { receivedAt: null }) };
+        await (current === first ? tx.emailDomain.update({ where: { projectId }, data }) : tx.projectEmailDomain.update({ where: { domain }, data }));
       }
     });
     return supportSettings(projectId);
@@ -229,10 +256,10 @@ export const checkEmailDomainOperation = defineOperation({
   scope: "write",
   access: "admin",
   errors: [404],
-  input: z.object({}),
+  input: z.object({ domain: ownDomainInput }),
   output: settingsOutput,
-  run: async ({ projectId }) => {
-    if (!(await checkEmailDomain(projectId))) {
+  run: async ({ projectId }, { domain }) => {
+    if (!(await checkEmailDomain(projectId, undefined, "team", domain))) {
       throw new OperationError(404, "not_found", "No domain to check");
     }
     return supportSettings(projectId);
@@ -353,15 +380,16 @@ export const getEmailReceiver = defineOperation({
 export const removeEmailDomain = defineOperation({
   name: "support.removeEmailDomain",
   title: "Remove the email domain",
-  summary: "Stop sending from your own domain: replies come from the project's support address again, and the email provider forgets the domain",
+  summary:
+    "Stop sending from your own domain, and the email provider forgets it. Removing the first, replies come from the project's support address again until the next of its domains (`email.ownDomain.domains`), which takes its place, is verified.",
   method: "DELETE",
   path: "/support/email-domain",
   scope: "write",
   access: "admin",
-  input: z.object({}),
+  input: z.object({ domain: ownDomainInput }),
   output: settingsOutput,
-  run: async ({ projectId }) => {
-    await dropEmailDomain(projectId);
+  run: async ({ projectId }, { domain }) => {
+    await dropEmailDomain(projectId, undefined, domain);
     return supportSettings(projectId);
   },
 });

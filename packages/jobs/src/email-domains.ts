@@ -81,6 +81,57 @@ function lookupError(domain: EmailDomain, found: Found["dkim"]) {
   return !lost ? said : said ? STOPPED + said[0]!.toLowerCase() + said.slice(1) : RECORD_LOST_ERROR;
 }
 
+/**
+ * A project's own domain, in either table (docs/plan.md, Email providers, EP3): its first in `email_domain`, one per
+ * project, as the release before reads and writes it (and the only one anything is sent from until senders come, EP9), or
+ * one added after it, in `project_email_domain`.
+ */
+export type OwnDomain = EmailDomain & { first: boolean };
+
+/** The table a domain is in. Both have the same columns, and only those are used through it (never `findUnique`). */
+const tableOf = (first: boolean, db: Prisma.TransactionClient = prisma) => (first ? db.emailDomain : (db.projectEmailDomain as unknown as Prisma.TransactionClient["emailDomain"]));
+
+/** A project's domain by name, in either table; without a name, its first. */
+async function ownDomain(projectId: string, name?: string | null, db: Prisma.TransactionClient = prisma): Promise<OwnDomain | null> {
+  const first = await db.emailDomain.findUnique({ where: { projectId } });
+  if (!name || first?.domain === name) {
+    return first && { ...first, first: true };
+  }
+  const further = await db.projectEmailDomain.findFirst({ where: { projectId, domain: name } });
+  return further && { ...further, first: false };
+}
+
+/**
+ * With its first domain gone, a project's oldest other one moves into `email_domain`, as it is: its token, its first-missed
+ * day and the emails sent for it are the domain's own. Under the project's lock (`withEmailDomainLocks`).
+ */
+async function moveFirstIn(tx: Prisma.TransactionClient, projectId: string) {
+  if (await tx.emailDomain.findUnique({ where: { projectId }, select: { projectId: true } })) {
+    return;
+  }
+  const next = await tx.projectEmailDomain.findFirst({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] });
+  if (next) {
+    // In first, so the trigger that goes with the row (the domain in neither table) keeps its `email_domain_key` rows.
+    await tx.emailDomain.create({ data: next });
+    await tx.projectEmailDomain.delete({ where: { domain: next.domain } });
+  }
+}
+
+/**
+ * A project's own domains, its first first. Where the release before removed its first, knowing nothing of the others,
+ * one of them is moved in first.
+ */
+export async function projectDomains(projectId: string): Promise<OwnDomain[]> {
+  const read = () => Promise.all([prisma.emailDomain.findUnique({ where: { projectId } }), prisma.projectEmailDomain.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] })]);
+  let [first, further] = await read();
+  if (!first && further.length > 0) {
+    await withEmailDomainLocks([projectId], (tx) => moveFirstIn(tx, projectId));
+    [first, further] = await read();
+  }
+  // One the release before added again as the first while it was a further one is that.
+  return [...(first ? [{ ...first, first: true }] : []), ...further.filter((own) => own.domain !== first?.domain).map((own) => ({ ...own, first: false }))];
+}
+
 /** Who checks a domain: its team (Check DNS), the daily check, or the short job working the steps in their hour. */
 export type CheckedBy = "team" | "daily" | "minute";
 
@@ -120,21 +171,21 @@ async function spend(provider: string, now: Date, team: boolean) {
  * (`by` "minute") works steps in their hour, the daily check after; the team's check calls no provider in a step's hour,
  * and after it once an hour at most, from the teams' share of the limit.
  */
-export async function checkEmailDomain(projectId: string, now = new Date(), by: CheckedBy = "team") {
+export async function checkEmailDomain(projectId: string, now = new Date(), by: CheckedBy = "team", name?: string | null): Promise<OwnDomain | null> {
   const api = emailProvider().domains;
-  const domain = await prisma.emailDomain.findUnique({ where: { projectId } });
+  const domain = name ? await ownDomain(projectId, name) : ((await projectDomains(projectId))[0] ?? null);
   if (!api || !domain) {
     return null;
   }
   // Kept only for the domain asked about: one removed and replaced meanwhile isn't this answer's.
   const keep = (data: Prisma.EmailDomainUpdateManyMutationInput, where: Prisma.EmailDomainWhereInput = {}) =>
     // Only over the state read: a check that ran meanwhile (the team's, during the daily one) isn't undone by this older answer.
-    prisma.emailDomain.updateMany({
+    tableOf(domain.first).updateMany({
       // The no-answer stop below changes only `verifiedAt` and `error`, so they're part of the state read too.
       where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt, verifiedAt: domain.verifiedAt, error: domain.error, ...where },
       data: { checkedAt: now, ...data },
     });
-  const current = () => prisma.emailDomain.findUnique({ where: { projectId } });
+  const current = () => ownDomain(projectId, domain.domain);
 
   if (domain.token) {
     const returnPath = `rp.${domain.domain}`;
@@ -152,14 +203,20 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       return domain;
     }
     // The team's check during a step shows what the last run stored: no call in its hour, and after it one (a read) an
-    // hour at most, from the teams' share.
+    // hour at most per project, whichever of its domains it's for, from the teams' share.
     const teamCall = !!step && by === "team";
     if (step && teamCall) {
-      if (inHour(step) || (step.teamCalledAt && now.getTime() - step.teamCalledAt.getTime() < HOUR_MS) || !(await spend(provider, now, true))) {
+      const names = (await projectDomains(projectId)).map((own) => own.domain);
+      const calledLately = (db: Prisma.TransactionClient) =>
+        db.emailDomainKey.findFirst({ where: { provider, domain: { in: names }, teamCalledAt: { gt: new Date(now.getTime() - HOUR_MS) } }, select: { domain: true } });
+      if (inHour(step) || (await calledLately(prisma)) || !(await spend(provider, now, true))) {
         return domain;
       }
-      const { count } = await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt, teamCalledAt: step.teamCalledAt }, data: { teamCalledAt: now } });
-      if (count === 0) {
+      // Under the project's lock: two checks at once of two of its domains make one call.
+      const stamped = await withEmailDomainLocks([projectId], async (tx) =>
+        !(await calledLately(tx)) && (await tx.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt }, data: { teamCalledAt: now } })).count > 0,
+      );
+      if (!stamped) {
         return domain;
       }
     }
@@ -214,7 +271,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
           return current();
         }
         if (domain.verifiedAt && identity?.projectId === projectId && !identity.verified) {
-          await prisma.emailDomain.updateMany({
+          await tableOf(domain.first).updateMany({
             where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt },
             data: { verifiedAt: null, error: RECORD_LOST_ERROR },
           });
@@ -238,11 +295,16 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // A domain whose key the provider took and then gave up on (it stopped looking for the record, and looks again only when
     // given a key), with no step or one past its hour: given it again, so a record fixed since is found.
     const gaveUp = identity?.projectId === projectId && !!identity.failed && (!step || !inHour(step));
+    // Another project's in the other table, added before this: the release before, which reads only `email_domain`, gave
+    // it this one meanwhile. Never given while that stands.
+    const twin =
+      identity?.projectId !== projectId &&
+      !!(await tableOf(!domain.first).findFirst({ where: { domain: domain.domain, projectId: { not: projectId }, createdAt: { lt: domain.createdAt } }, select: { domain: true } }));
     if (found && currentKey && (taken !== currentKey || gaveUp) && !teamCall) {
       const ours = identity?.projectId === projectId;
       // Given only once Tuti finds the record: a new domain's own, at its token; a change of key, the server's `*.dkim`
       // holding it (until then the providers keep the key they have, which the record may still hold).
-      const ready = ours ? found.keyReady : !identity && found.dkim === "found";
+      const ready = ours ? found.keyReady : !identity && found.dkim === "found" && !twin;
       if (ours && !found.keyReady) {
         log.warn(`PROJECT_EMAIL_DKIM_KEY changed and the server's DKIM record (*.dkim.${host}) doesn't hold it yet: the provider keeps the key it has`, { projectId, domain: domain.domain });
       }
@@ -260,7 +322,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
           withEmailDomainLocks([projectId, domain.domain], async (tx) => {
             // Still the domain it was meant for, not one removed (or replaced) meanwhile, and the key not taken meanwhile:
             // a provider checks a domain again when given one, so one taken is never given again.
-            const still = await tx.emailDomain.findUnique({ where: { projectId } });
+            const still = await ownDomain(projectId, domain.domain, tx);
             if (still?.domain !== domain.domain || still.createdAt.getTime() !== domain.createdAt.getTime()) {
               return "gone" as const;
             }
@@ -323,7 +385,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       // Not given: its error is what the lookup found (any the release before wrote, that the provider doesn't have it, is
       // cleared, as are the provider's tokens it wrote); its record found and its key not taken yet, none, until the
       // step's hour is over: then the server's (nothing for its team to fix).
-      const waiting = !identity && found!.dkim === "found";
+      const waiting = !identity && found!.dkim === "found" && !twin;
       if (waiting && hourOver) {
         log.warn("A team's domain's step ended its hour without the email provider taking the key", { projectId, domain: domain.domain, provider });
       }
@@ -483,8 +545,8 @@ export const fixBy = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "
  * Tried is enough (nobody to send it to, or no way to send, is logged): the domain is let go a day after either way.
  */
 async function tellFlattened(projectId: string, domain: string, { first, sending }: { first: boolean; sending: boolean }, now: Date) {
-  const setup = await prisma.emailDomain.findUnique({ where: { projectId } });
-  if (!setup?.missedAt || setup.domain !== domain) {
+  const setup = await ownDomain(projectId, domain);
+  if (!setup?.missedAt) {
     return;
   }
   const letGo = setup.missedAt.getTime() + MISSED_FOR_MS;
@@ -492,7 +554,7 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     if (setup.missedWarnedAt || now.getTime() < letGo - DAY_MS - SLACK_MS) {
       return;
     }
-    const { count } = await prisma.emailDomain.updateMany({ where: { projectId, domain, missedAt: setup.missedAt, missedWarnedAt: null }, data: { missedWarnedAt: now } });
+    const { count } = await tableOf(setup.first).updateMany({ where: { projectId, domain, missedAt: setup.missedAt, missedWarnedAt: null }, data: { missedWarnedAt: now } });
     if (count === 0) {
       return;
     }
@@ -572,11 +634,12 @@ export async function forgetDeletedProjectDomain(projectId: string, domain: stri
 }
 
 /**
- * Stops a project sending from its own domain: the provider forgets it (if it's still the project's), and the
- * project's tenant is set up again before its next email, so the same domain added back is associated anew.
+ * Removes one of a project's own domains (`name`; none: its first): the provider forgets it (if it's still the project's).
+ * Its first removed, the project's oldest other domain moves in (`moveFirstIn`), and its tenant is set up again before its
+ * next email, so the domain it sends from (or the same one added back) is associated anew.
  */
-export async function dropEmailDomain(projectId: string, only: (setup: EmailDomain) => boolean = () => true) {
-  const first = await prisma.emailDomain.findUnique({ where: { projectId } });
+export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain) => boolean = () => true, name?: string | null) {
+  const first = await ownDomain(projectId, name);
   if (!first) {
     return;
   }
@@ -584,16 +647,19 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
   let forgetting = false;
   await withEmailDomainLocks([projectId, first.domain], async (tx) => {
     // Still the setup it was meant for (`only`), not one changed or added meanwhile.
-    const own = await tx.emailDomain.findUnique({ where: { projectId } });
-    if (!own || own.domain !== first.domain || own.createdAt.getTime() !== first.createdAt.getTime() || !only(own)) {
+    const own = await ownDomain(projectId, first.domain, tx);
+    if (!own || own.createdAt.getTime() !== first.createdAt.getTime() || !only(own)) {
       return;
     }
     if ((await api?.get(own.domain))?.projectId === projectId) {
       forgetting = true;
       await api!.forget(projectId, own.domain);
     }
-    await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
-    await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+    await tableOf(own.first, tx).deleteMany({ where: { projectId, domain: own.domain } });
+    if (own.first) {
+      await moveFirstIn(tx, projectId);
+      await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+    }
   }).catch(async (error: unknown) => {
     // Failed once the provider was asked to forget it (the forgetting, or the transaction after it): the domain is kept,
     // but may be off a tenant its setup says it's on, so the setup is forgotten and the next email sets its tenant up again.
@@ -616,15 +682,23 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   if (!api) {
     return { skipped: "This server's email provider has no teams' domains" };
   }
-  const domains = await prisma.emailDomain.findMany({ select: { projectId: true } });
+  // Projects whose first domain the release before removed, knowing nothing of the others: one of those moves in.
+  for (const { projectId } of await prisma.projectEmailDomain.findMany({ where: { project: { emailDomain: null } }, distinct: ["projectId"], select: { projectId: true } })) {
+    await projectDomains(projectId);
+  }
+  // Both tables' (a further one the release before added again as a first is checked as that).
+  const firsts = await prisma.emailDomain.findMany({ select: { projectId: true, domain: true } });
+  const both = new Set(firsts.map((own) => `${own.projectId} ${own.domain}`));
+  const further = await prisma.projectEmailDomain.findMany({ select: { projectId: true, domain: true } });
+  const domains = [...firsts, ...further.filter((own) => !both.has(`${own.projectId} ${own.domain}`))];
   // Without the key (or the host) there's no lookup: a miss written down earlier isn't confirmed, so nothing is let go for it.
   const looksUp = canLookUp();
   let failed = 0;
   let dropped = 0;
-  for (const { projectId } of domains) {
+  for (const { projectId, domain } of domains) {
     try {
       // Only a check that got its answer (one with no clear DNS answer, or without the server's key, changed nothing) lets a domain go.
-      const answered = await checkEmailDomain(projectId, now, "daily");
+      const answered = await checkEmailDomain(projectId, now, "daily", domain);
       const checked = answered?.checkedAt?.getTime() === now.getTime() ? answered : null;
       // A domain with a token: still missed 7 days after its first miss. One on a provider's records: never verified
       // (one that was and stopped says why, and stays for the team to fix).
@@ -632,7 +706,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
         setup.token ? looksUp && missedTooLong(setup, now) : neverVerified(setup) && now.getTime() - setup.createdAt.getTime() > UNVERIFIED_FOR_MS;
       if (checked && goes(checked)) {
         // Only the domain as this run found it: not one fixed, or missed anew, meanwhile.
-        await dropEmailDomain(projectId, (setup) => goes(setup) && setup.missedAt?.getTime() === checked.missedAt?.getTime());
+        await dropEmailDomain(projectId, (setup) => goes(setup) && setup.missedAt?.getTime() === checked.missedAt?.getTime(), domain);
         dropped++;
       }
     } catch (error) {
@@ -658,11 +732,15 @@ export async function workEmailKeySteps(_: unknown, log: JobLogger, now = new Da
   const steps = await prisma.emailDomainKey.findMany({
     // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it).
     where: { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] },
-    select: { emailDomain: { select: { projectId: true } } },
+    select: { domain: true },
   });
   let failed = 0;
-  for (const { emailDomain } of steps) {
-    await checkEmailDomain(emailDomain.projectId, now, "minute").catch((error: unknown) => {
+  for (const { domain } of steps) {
+    // In either table.
+    const own =
+      (await prisma.emailDomain.findUnique({ where: { domain }, select: { projectId: true } })) ??
+      (await prisma.projectEmailDomain.findUnique({ where: { domain }, select: { projectId: true } }));
+    await (own ? checkEmailDomain(own.projectId, now, "minute", domain) : Promise.resolve()).catch((error: unknown) => {
       failed++;
       log.warn(`Working a team's domain's key step failed: ${String(error)}`);
     });
