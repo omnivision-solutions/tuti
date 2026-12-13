@@ -46,8 +46,9 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
   // The portal's words in the page's language.
   const [{ t, language }, { t: f }] = await Promise.all([pageTranslator("account"), pageTranslator("feedback")]);
   // Its switch wherever the changelog is emailed to their address (changelogReach): the team's too, who get it like anyone.
-  // Not to an address on the project's block list: nothing is emailed there.
-  const changelogShown = changelog.reach !== null && changelog.reach !== "private" && changelog.reach !== "blocked" && emailConfigured();
+  // Not to an address on the project's block list (nothing is emailed there), once it's proven theirs: the block is nobody else's business.
+  const blockedHere = changelog.reach === "blocked" && changelog.proven;
+  const changelogShown = changelog.reach !== null && changelog.reach !== "private" && !blockedHere && emailConfigured();
   const why = {
     team: <p>{t("noTeamEmails", { name: project.name })}</p>,
     elsewhere: (
@@ -188,7 +189,7 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
               <div className="rounded-xl bg-card px-4 py-3.5 text-sm text-muted-foreground shadow-card ring-1 ring-card-edge sm:px-5 sm:py-4">
                 {why[never]}
                 {/* The team's changelog switch is gone too: why. */}
-                {never === "team" && changelog.reach === "blocked" && why.blocked}
+                {never === "team" && blockedHere && why.blocked}
               </div>
             ),
           )}

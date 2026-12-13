@@ -44,7 +44,8 @@ test("the Account's email switches for people its emails about posts may reach; 
   // Not confirmed yet (signed in only on a server that sends no email, server/session.ts): the switches (confirming is all
   // it takes), and above them what to do, with Resend email.
   const smtp = process.env.SMTP_HOST;
-  actAs(await person("Unconfirmed", false));
+  const unproven = await person("Unconfirmed", false);
+  actAs(unproven);
   const unconfirmed = await account();
   expect(unconfirmed).toContain(switches);
   expect(unconfirmed).not.toContain("about posts.");
@@ -55,6 +56,15 @@ test("the Account's email switches for people its emails about posts may reach; 
   expect(unconfirmed.match(stop)![0]).toContain('disabled=""');
   expect(confirmed.match(stop)![0]).not.toContain('disabled=""');
   vi.stubEnv("SMTP_HOST", smtp);
+  // With email set up (signed in without a password, server/session.ts), an address on the project's block list that
+  // isn't proven theirs tells them nothing: their changelog switch stays, as for any address.
+  await prisma.account.deleteMany({ where: { userId: unproven.id, providerId: "credential" } });
+  const before = await account();
+  expect(before).toContain('id="email-changelog"');
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: unproven.email.toLowerCase(), reason: "COMPLAINT" } });
+  const unprovenBlocked = await account();
+  expect(unprovenBlocked).toContain('id="email-changelog"');
+  expect(unprovenBlocked).not.toContain("no longer emails");
 
   // The team: audienceReach never emails it about posts (the changelog, which it gets like anyone, keeps its switch).
   actAs(owner);

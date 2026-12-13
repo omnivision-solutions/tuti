@@ -79,7 +79,8 @@ type Db = Pick<typeof prisma, "$queryRaw" | "project">;
  * - "private": the portal is private and they can't read it (readsPortalSql), so it isn't emailed to them.
  * - "opted-out": they've turned all of the project's emails off ("Unsubscribe" in a shipped email, say). That wins,
  *   however the subscription was made, until they turn them back on (a confirmation link's page).
- * - "blocked": the address is on the project's block list (it complained, or bounced for good: emailBlocks), so nothing is emailed to it.
+ * - "blocked": the address is on the project's block list (it complained, or bounced for good: emailBlocks), so nothing is
+ *   emailed to it. Before "opted-out": turning the project's emails back on there would send nothing either.
  */
 export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "opted-out" | "blocked";
 
@@ -138,7 +139,7 @@ export async function changelogReach(
   const blocked = (await emailBlocks(projectId, [subscriber.email], db)).size > 0;
   // Paused only where projects are paused at all (projectEmailWaits).
   const paused = plansEnabled() && project.emailPausedAt !== null;
-  return !subscriber.confirmed ? "unconfirmed" : !reads ? "private" : optedOut ? "opted-out" : blocked ? "blocked" : paused ? "paused" : "gets";
+  return !subscriber.confirmed ? "unconfirmed" : !reads ? "private" : blocked ? "blocked" : optedOut ? "opted-out" : paused ? "paused" : "gets";
 }
 
 /** Whether ChangelogReach means it's (or will be) emailed to them. */

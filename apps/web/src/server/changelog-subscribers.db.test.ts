@@ -378,11 +378,12 @@ describe("subscribing", () => {
     const sent = emailsTo(ada.email).length;
     expect((await emailsOn(adaToken)).status).toBe(403);
     expect(emailsTo(ada.email)).toHaveLength(sent);
-    // Opted out and on the project's block list (it marked an email as spam): the usual answer, nothing sent, and none
-    // of its few links a day spent, as the changelog never goes to it.
+    // Opted out and on the project's block list (it marked an email as spam): the block wins (changelogReach), so back to
+    // the page, which says so; nothing sent, and none of its few links a day spent, as the changelog never goes to it.
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
     await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
-    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}&sent=1`);
+    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}`);
+    expect(await page({ token: adaToken })).not.toContain("Email me a link");
     expect(emailsTo(ada.email)).toHaveLength(sent);
     expect(await prisma.signInLink.count({ where: { projectId: project.id, sent: true, blocked: true } })).toBe(0);
   });
@@ -468,7 +469,7 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     expect(await subscriberCount(project.id)).toBe(emailed ? 1 : 0);
   });
 
-  test("a confirmation link opened once its address is on the block list says so, with nothing to confirm", async () => {
+  test("a confirmation link opened once its address is on the block list says so, with nothing to confirm or turn back on", async () => {
     const email = newAddress();
     expect(await subscribe(email)).toEqual({ sentTo: email });
     const link = await confirmationTo(email);
@@ -476,6 +477,16 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     const says = await page({ confirm: link });
     expect(says).toContain(`${project.name}'s changelog is no longer emailed to ${email}.`);
     expect(says).not.toContain("Confirm subscription");
+    // Opted out too: the block wins, so no button turns emails back on to send nothing.
+    const ada = await signUp("Ada");
+    await optOut(ada.id);
+    const adaEmail = ada.email.toLowerCase();
+    expect(await subscribe(adaEmail)).toEqual({ sentTo: adaEmail });
+    const adaLink = await confirmationTo(adaEmail);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: adaEmail, reason: "COMPLAINT" } });
+    const adaSays = await page({ confirm: adaLink });
+    expect(adaSays).toContain(`${project.name}'s changelog is no longer emailed to ${adaEmail}.`);
+    expect(adaSays).not.toContain(`Turn ${project.name}'s emails back on`);
   });
 
   test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, blocked, already sent", async () => {
