@@ -829,6 +829,10 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   const letGo = formatDeadline(fixMoment((await row(project.id)).missedAt!.getTime() + 7 * DAY));
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(1);
+  // Its only domain, every kind going from it: "your emails", still sent for now, and stopping if it's let go.
+  const told = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject === `Turn off CNAME flattening for ${domain}`)!;
+  expect(told.text).toContain(`Your emails still come from ${domain} for now.`);
+  expect(told.text).toContain(`Otherwise ${domain} is removed from ${project.name}, and your emails stop coming from it.`);
   expect(flattenedEmails(member.email, domain)).toEqual([]);
   expect(mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(domain))!.text).toContain(letGo);
 
