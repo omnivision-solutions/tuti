@@ -2359,9 +2359,15 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   const adding = owner.getByRole("dialog", { name: "Add a domain" });
   await expect(adding.getByLabel("Your company's address")).toBeFocused();
   await checkpoint(owner, "own-domain-add");
+  // An address it refuses says why; opened again, the form starts empty, without it.
+  await adding.getByLabel("Your company's address").fill(`help@${SUPPORT_EMAIL_DOMAIN}`);
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  await expect(adding.getByText("Use an address on your own domain")).toBeVisible();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
   await add.click();
+  await expect(adding.getByLabel("Your company's address")).toHaveValue("");
+  await expect(adding.getByText("Use an address on your own domain")).toHaveCount(0);
   await adding.getByLabel("Your company's address").fill(`support@${domain}`);
   const added = trpcRequest(owner, "support.setEmailDomain");
   await adding.getByRole("button", { name: "Add domain" }).click();
@@ -2434,6 +2440,15 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(domainRow.getByText("Verified", { exact: true })).toBeVisible();
   await expect(domainRow.getByRole("button", { name: "View DNS records" })).toHaveCount(0);
   await expect(deadline).toHaveCount(0);
+  // Focus goes to its ⋯ menu, its records' button gone.
+  await expect(domainRow.getByRole("button", { name: `Actions for ${domain}` })).toBeFocused();
+  // Another address on it isn't another domain: refused, so where replies come from doesn't change unseen.
+  await add.click();
+  await adding.getByLabel("Your company's address").fill(`news@${domain}`);
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  await expect(adding.getByText(`${domain} is already added.`)).toBeVisible();
+  await adding.getByRole("button", { name: "Cancel" }).click();
+  await expect(adding).toHaveCount(0);
 
   // Senders: each kind from the default, which (none set) is the domain's address for replies and updates@ it for the rest.
   const changelog = owner.getByRole("combobox", { name: "Changelog" });
@@ -2481,6 +2496,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await owner.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   expect((await removed).postData()).toContain(`"domain":"${domain}"`);
   await expect(owner.getByText(`${domain} removed`)).toBeVisible();
+  await expect(add).toBeFocused();
   // Back to "Add domain" alone: no domain, no forwarding, no senders.
   await expect(domainRow).toHaveCount(0);
   await expect(row("Forwarding")).toHaveCount(0);

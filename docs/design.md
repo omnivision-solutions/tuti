@@ -1143,7 +1143,9 @@ widths, in light and dark (in development only).
     is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
-    for the only owner).
+    for the only owner). Inbox › Email's Domains is the exception, as its approved design has it: the card's first row
+    is its title, line and "Add domain"; each domain's state is on its row, with "View DNS records" beside it while
+    it waits or needs a fix, and its other actions under ⋯; with none, the first row alone.
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
     on a line (grey for a built-in step, "Edit" or "Open" to its settings' page (the spam filter's, its rules counted
     beside its name; Tuti AI's); green with a ring where the team's own go,

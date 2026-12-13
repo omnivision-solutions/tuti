@@ -115,19 +115,24 @@ test("checking by hand says what it found: set up; still sending with its DNS to
   expect(checkedToast(name, { verified: false, error: null, returnPathMissing: false }).text).toContain("Not found yet");
 });
 
-test("removing a domain says what comes next: for the first, the support address or the next domain, which takes its place; for another, the default sender", () => {
+test("removing a domain says where replies come from next, as ownSender works it out without it: a sender still sending, the first (the next taking its place), or the support address", () => {
   const support = "support@acme.tuti.email";
-  const own = (next: boolean | null, included = true) => ({
+  type Sender = { kind: "default" | "conversations"; name: null; address: string };
+  const own = (next: boolean | null, { included = true, senders = [] as Sender[] } = {}) => ({
     included,
-    senders: [],
+    senders,
     domains: [at("a.example.com", { verified: true }), ...(next === null ? [] : [at("b.example.com", { verified: next, address: "e2e-hello@b.example.com" })])],
   });
-  expect(removedNote(own(null), "a.example.com", support)).toBe(`Replies come from ${support} again.`);
-  expect(removedNote(own(true), "a.example.com", support)).toBe("Replies come from e2e-hello@b.example.com instead.");
+  expect(removedNote(own(null), "a.example.com", support)).toBe(`Replies come from ${support}.`);
+  expect(removedNote(own(true), "a.example.com", support)).toBe("Replies come from e2e-hello@b.example.com.");
   expect(removedNote(own(false), "a.example.com", support)).toBe(`e2e-hello@b.example.com takes its place: replies come from ${support} until it's verified.`);
   // On a plan without it, from the support address either way.
-  expect(removedNote(own(true, false), "a.example.com", support)).toBe(`Replies come from ${support} again.`);
-  expect(removedNote(own(true), "b.example.com", support)).toBe("Emails set to come from it come from your default sender again.");
+  expect(removedNote(own(true, { included: false }), "a.example.com", support)).toBe(`Replies come from ${support}.`);
+  // Another domain: the first stays.
+  expect(removedNote(own(true), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
+  // The replies' sender, else the default one, where its domain still sends; never one on the domain removed.
+  expect(removedNote(own(true, { senders: [{ kind: "conversations", name: null, address: "help@b.example.com" }] }), "a.example.com", support)).toBe("Replies come from help@b.example.com.");
+  expect(removedNote(own(true, { senders: [{ kind: "default", name: null, address: "news@b.example.com" }] }), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
 });
 
 test("senders show once a domain is verified, on the plan; a kind left to the default says what that is, as ownSender sends it", () => {

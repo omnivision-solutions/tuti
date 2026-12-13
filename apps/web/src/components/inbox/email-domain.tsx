@@ -2,7 +2,7 @@
 
 import { ClockIcon, ExternalLinkIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Suspense, use, useActionState, useState, useTransition } from "react";
+import { Suspense, use, useActionState, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -59,17 +59,25 @@ type OwnDomain = {
   senders: { kind: SenderKind; name: string | null; address: string }[];
 };
 
-/** What removing a domain leads to: for the first, replies from the support address again, or the next domain, which takes its place. */
+/** On one of the project's verified domains, on its plan: a sender there is used (ownSender). */
+const sendsFrom = (own: OwnDomain, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
+
+/**
+ * Where replies come from once a domain is removed, as ownSender works it out without it: the replies' sender or the
+ * default one on a domain that still sends, else the first domain (the next taking the first's place), else the support
+ * address.
+ */
 export function removedNote(own: OwnDomain, domain: string, supportAddress: string) {
-  if (own.domains[0]?.domain !== domain) {
-    return "Emails set to come from it come from your default sender again.";
+  const rest = own.domains.filter((other) => other.domain !== domain);
+  const sender = (["conversations", "default"] as const).map((kind) => own.senders.find((set) => set.kind === kind)).find((set) => set && sendsFrom(own, set.address, rest));
+  if (sender) {
+    return `Replies come from ${sender.address}.`;
   }
-  const next = own.domains[1];
-  // On a plan without it, from the support address whatever the next one's state.
-  if (next?.address && own.included) {
-    return next.verified ? `Replies come from ${next.address} instead.` : `${next.address} takes its place: replies come from ${supportAddress} until it's verified.`;
+  const first = rest[0];
+  if (first?.address && own.included && (first.verified || own.domains[0]?.domain === domain)) {
+    return first.verified ? `Replies come from ${first.address}.` : `${first.address} takes its place: replies come from ${supportAddress} until it's verified.`;
   }
-  return `Replies come from ${supportAddress} again.`;
+  return `Replies come from ${supportAddress}.`;
 }
 
 /** Sends with nothing left to fix: its row shows no records. */
@@ -144,7 +152,7 @@ export function EmailDomainSettings({
         <SettingRow label="Domains" description="Verify up to 10 domains to send email from your own addresses.">
           {/* One child: on phones it goes under the line at the card's width, the button at its own. */}
           <div className="flex">
-            <AddDomain projectSlug={projectSlug} first={own.domains.length === 0} upgrade={upgrade} />
+            <AddDomain projectSlug={projectSlug} domains={own.domains.map((domain) => domain.domain)} upgrade={upgrade} />
           </div>
         </SettingRow>
         {own.domains.map((domain, i) => (
@@ -167,8 +175,10 @@ export function EmailDomainSettings({
   );
 }
 
-function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first: boolean; upgrade?: UpgradePrompt | null }) {
+function AddDomain({ projectSlug, domains, upgrade }: { projectSlug: string; domains: string[]; upgrade?: UpgradePrompt | null }) {
   const [open, setOpen] = useState(false);
+  // Each opening a fresh form: no address or error left from the last.
+  const [opened, setOpened] = useState(0);
   return (
     <>
       {upgrade && (
@@ -176,56 +186,74 @@ function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first
           {upgrade.title}
         </span>
       )}
-      <Button variant="outline" size="sm" aria-haspopup="dialog" {...(upgrade && { "aria-describedby": "email-domain-plan" })} onClick={() => setOpen(true)}>
+      <Button
+        id={ADD_DOMAIN}
+        variant="outline"
+        size="sm"
+        aria-haspopup="dialog"
+        {...(upgrade && { "aria-describedby": "email-domain-plan" })}
+        onClick={() => {
+          setOpened(opened + 1);
+          setOpen(true);
+        }}
+      >
         <PlusIcon aria-hidden /> Add domain
       </Button>
       {upgrade ? (
         <UpgradeDialog prompt={upgrade} open={open} onOpenChange={setOpen} />
       ) : (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent>
-            {/* Its own component, unmounted with the dialog: opened again, it starts empty, without the last error. */}
-            <AddDomainForm projectSlug={projectSlug} first={first} onAdded={() => setOpen(false)} />
-          </DialogContent>
-        </Dialog>
+        <AddDomainDialog key={opened} projectSlug={projectSlug} domains={domains} open={open} onOpenChange={setOpen} />
       )}
     </>
   );
 }
 
-function AddDomainForm({ projectSlug, first, onAdded }: { projectSlug: string; first: boolean; onAdded: () => void }) {
+const ADD_DOMAIN = "add-email-domain";
+
+function AddDomainDialog({ projectSlug, domains, open, onOpenChange }: { projectSlug: string; domains: string[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const trpc = useTRPCClient();
   const router = useRouter();
+  const first = domains.length === 0;
   const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
+    const address = String(formData.get("address") ?? "").trim();
+    // On a domain already listed the server would change that domain's address (where replies come from), not add one.
+    const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+    if (domains.includes(domain)) {
+      return { error: `${domain} is already added.` };
+    }
     try {
       // The first alone: a stale form never adds a domain beside one another admin added meanwhile as a first.
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), ...(first && { first: true }) });
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address, ...(first && { first: true }) });
     } catch (error) {
       return { error: errorMessage(error) };
     }
     // Closed with the refresh that lists it.
-    onAdded();
+    onOpenChange(false);
     router.refresh();
     return {};
   }, {});
   return (
-    <form {...keepingFields(action)} className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>Add a domain</DialogTitle>
-        <DialogDescription>{first ? "Replies come from this address once its domain is verified." : "An address on the domain to send from."}</DialogDescription>
-      </DialogHeader>
-      <Field data-invalid={state.error ? true : undefined}>
-        <FieldLabel htmlFor="email-domain-address">Your company&apos;s address</FieldLabel>
-        <Input id="email-domain-address" name="address" autoFocus type="email" required maxLength={254} placeholder="support@yourcompany.com" autoComplete="off" aria-invalid={state.error ? true : undefined} />
-        {state.error && <FieldError>{state.error}</FieldError>}
-      </Field>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Adding…" : "Add domain"}
-        </Button>
-      </DialogFooter>
-    </form>
+    <Dialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>
+      <DialogContent>
+        <form {...keepingFields(action)} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>Add a domain</DialogTitle>
+            <DialogDescription>{first ? "Replies come from this address once its domain is verified." : "An address on the domain to send from."}</DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={state.error ? true : undefined}>
+            <FieldLabel htmlFor="email-domain-address">Your company&apos;s address</FieldLabel>
+            <Input id="email-domain-address" name="address" autoFocus type="email" required maxLength={254} placeholder="support@yourcompany.com" autoComplete="off" aria-invalid={state.error ? true : undefined} />
+            {state.error && <FieldError>{state.error}</FieldError>}
+          </Field>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Adding…" : "Add domain"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -272,11 +300,13 @@ function DomainRow({
   );
 }
 
+const actionsId = (domain: string) => `email-domain-actions-${domain}`;
+
 /** A domain's ⋯ menu: a test email from the first (as replies go), and removing it. */
 function DomainMenu({ projectSlug, domain, first, included, onRemove }: { projectSlug: string; domain: Domain; first: boolean; included: boolean; onRemove: () => void }) {
   return (
     <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${domain.domain}`} />}>
+        <DropdownMenuTrigger render={<Button id={actionsId(domain.domain)} variant="ghost" size="icon-sm" aria-label={`Actions for ${domain.domain}`} />}>
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-44">
@@ -307,11 +337,13 @@ function RecordsDialog({
 }) {
   const stands = domainStatus(domain, included);
   const statuses = recordStatuses(domain);
+  // Verified, its row loses "View DNS records" with the refresh: focus goes to its ⋯ menu instead.
+  const verified = useRef(false);
   // Verified, its return path not found: maybe `rp` holds the team's other records, where it can't go (docs/plan.md, EP3).
   const returnPathTaken = serverRecords(domain) && domain.verified && domain.returnPathMissing;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" finalFocus={() => (verified.current ? document.getElementById(actionsId(domain.domain)) : true)}>
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-8">
             <DialogTitle className="leading-snug wrap-anywhere">DNS records for {domain.domain}</DialogTitle>
@@ -338,7 +370,14 @@ function RecordsDialog({
           </p>
           <div className="flex flex-wrap gap-2">
             {!domain.verified && <OneClickDnsButton link={oneClick} />}
-            <CheckButton projectSlug={projectSlug} domain={domain.domain} onVerified={() => onOpenChange(false)} />
+            <CheckButton
+              projectSlug={projectSlug}
+              domain={domain.domain}
+              onVerified={() => {
+                verified.current = true;
+                onOpenChange(false);
+              }}
+            />
           </div>
         </DialogFooter>
       </DialogContent>
@@ -420,9 +459,11 @@ function RemoveDialog({ projectSlug, domain, note, open, onOpenChange }: { proje
   const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  // Removed: its row goes, so focus goes to "Add domain".
+  const removed = useRef(false);
   return (
     <AlertDialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>
-      <AlertDialogContent closeDisabled={pending}>
+      <AlertDialogContent closeDisabled={pending} finalFocus={() => (removed.current ? document.getElementById(ADD_DOMAIN) : true)}>
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">Remove {domain}?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -444,6 +485,7 @@ function RemoveDialog({ projectSlug, domain, note, open, onOpenChange }: { proje
                   return;
                 }
                 toast.success(`${domain} removed`);
+                removed.current = true;
                 startTransition(() => onOpenChange(false));
                 router.refresh();
               })
@@ -470,9 +512,8 @@ const KINDS: { kind: Exclude<SenderKind, "default">; label: string; description:
  * the project's Tuti address.
  */
 export function defaultAddress(own: OwnDomain, kind: Exclude<SenderKind, "default">) {
-  const sends = (address: string) => own.domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
   const fallback = own.senders.find((sender) => sender.kind === "default");
-  if (fallback && sends(fallback.address)) {
+  if (fallback && sendsFrom(own, fallback.address)) {
     return fallback.address;
   }
   const first = own.domains[0];
@@ -483,7 +524,9 @@ export function defaultAddress(own: OwnDomain, kind: Exclude<SenderKind, "defaul
 }
 
 /** Who each kind of email comes from: the default sender, then each kind's own, or "Use default". */
-function Senders({ projectSlug, projectName, own }: { projectSlug: string; projectName: string; own: OwnDomain }) {
+function Senders({ projectSlug, projectName, own: given }: { projectSlug: string; projectName: string; own: OwnDomain }) {
+  // A sender whose domain is removed or not verified isn't used (ownSender): its row shows the default, and it isn't offered.
+  const own = { ...given, senders: given.senders.filter((sender) => sendsFrom(given, sender.address)) };
   // Offered: each verified domain's address and its updates@ (what emails came from before senders), and any set.
   const addresses = [
     ...new Set([
