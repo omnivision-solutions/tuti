@@ -671,7 +671,7 @@ test("an older check's answer doesn't restore sending that a no-answer check sto
   expect(await row(project.id)).toMatchObject({ verifiedAt: null });
 });
 
-test("when to fix a missed domain before is never a moment that has passed, emailed or not", () => {
+test("when to fix a missed domain before is never later than the real moment, and moves on once that has passed and it was kept", () => {
   const missedAt = new Date("2026-12-01T05:23:00Z");
   // Within its 7 days: an hour before it's let go, on the hour.
   expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-03T05:23:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));

@@ -115,9 +115,8 @@ export function EmailDomainSettings({
   const status: DnsStatus | undefined = own.error ? undefined : own.verified ? "verified" : "pending";
   const done = sending && !own.error && !own.returnPathMissing;
   // Missed: the date it's removed unless the record is fixed.
-  const removal = own.fixBy
-    ? ` Fix it before ${formatDeadline(new Date(own.fixBy))}, or ${domain} is removed.`
-    : "";
+  const deadline = own.fixBy ? formatDeadline(new Date(own.fixBy)) : null;
+  const removal = deadline ? ` Fix it before ${deadline}, or ${domain} is removed.` : "";
   const stands = ownStatus(own);
   return (
     <>
@@ -140,10 +139,10 @@ export function EmailDomainSettings({
                   : sending
                     ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
                     : !own.included
-                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.${own.error ? ` ${own.error}.${removal}` : ""}`
+                      ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.${own.error ? ` ${own.error}.` : ""}${removal}`
                       : own.error
                         ? `${own.error}. Replies come from ${supportAddress} until it's verified again.${removal}`
-                        : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
+                        : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.${deadline ? ` Add them before ${deadline}, or ${domain} is removed.` : ""}`
             }
             status={
               <Badge variant={own.error ? "destructive" : own.verified ? "soft" : "outline"}>{own.error ? (own.verified ? "Fix DNS" : "Not verified") : own.verified ? "Verified" : "Waiting for DNS"}</Badge>
