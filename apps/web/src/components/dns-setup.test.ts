@@ -84,6 +84,7 @@ test("a domain that sends while its record needs fixing isn't called set up: a f
   // Its "Sending emails" step is the current one, not done.
   const sendingStep = (html: string) => /<li aria-current="step"[^>]*>.*?<h3[^>]*>([^<]+)</.exec(html)?.[1];
   expect(sendingStep(flattened)).toBe("Sending emails");
+  expect(flattened).not.toContain(">Verified<");
 
   const noReturnPath = own(true, null, { records, returnPathMissing: true });
   expect(row(noReturnPath)).toEqual(["e2e-support@example.com", "Return path missing"]);

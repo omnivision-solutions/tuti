@@ -138,7 +138,9 @@ export function EmailDomainSettings({
                         ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
                         : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
             }
-            status={<Badge variant={own.verified ? "soft" : own.error ? "destructive" : "outline"}>{own.verified ? "Verified" : own.error ? "Not verified" : "Waiting for DNS"}</Badge>}
+            status={
+              <Badge variant={own.error ? "destructive" : own.verified ? "soft" : "outline"}>{own.error ? (own.verified ? "Fix DNS" : "Not verified") : own.verified ? "Verified" : "Waiting for DNS"}</Badge>
+            }
             aside={!own.verified && <OneClickDnsButton link={oneClick} />}
           >
             {!own.verified && !own.error && own.included && (
