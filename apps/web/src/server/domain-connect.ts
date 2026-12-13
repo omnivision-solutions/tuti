@@ -17,9 +17,10 @@ const PROVIDER_ID = "tuti.so";
 /** The public key's TXT record, under the templates' syncPubKeyDomain (tuti.so). */
 const KEY_HOST = "_dck1";
 
-/** Tuti's templates (infra/domain-connect/tuti.so.<service>.json), with the variables each takes. */
+/** Tuti's templates (infra/domain-connect/tuti.so.<service>.json), with the variables each takes (never `host` or `domain`: the link's own). */
 type Templates = {
   "email-domain": { dkim1: string; dkim2: string; dkim3: string };
+  "email-records": { token: string; mailhost: string };
   "custom-domain": { target: string; token: string };
 };
 

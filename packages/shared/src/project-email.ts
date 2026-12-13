@@ -1,3 +1,5 @@
+import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
+
 /**
  * Which provider sends projects' email (docs/plan.md, Email providers): `PROJECT_EMAIL_PROVIDERS` lists those a server
  * has set up, each with its keys and an SMTP login of its own under its name (`SES_*`), and `PROJECT_EMAIL_SENDER`
@@ -82,6 +84,10 @@ export function assertProjectEmailSettings() {
   if (named && !listed.some((name) => name === named)) {
     throw new Error(`PROJECT_EMAIL_SENDER is ${named}, which PROJECT_EMAIL_PROVIDERS doesn't list`);
   }
+  // Unset, teams can't add domains (setEmailDomain says why) and the server runs on; set and unreadable is a mistake.
+  if (env.PROJECT_EMAIL_DKIM_KEY?.trim()) {
+    projectEmailDkimKey();
+  }
   const onHost = env.PROJECT_EMAIL_ON_HOST?.trim();
   if (onHost && onHost !== "true" && onHost !== "false") {
     throw new Error(`PROJECT_EMAIL_ON_HOST is ${onHost}: it can be true or false`);
@@ -93,4 +99,55 @@ export function assertProjectEmailSettings() {
   if (listed.includes("ses") && env.SES_CONFIGURATION_SET!.length > MAX_CONFIGURATION_SET_LENGTH) {
     throw new Error(`SES_CONFIGURATION_SET can be ${MAX_CONFIGURATION_SET_LENGTH} characters at most: projects' tenants are named after it`);
   }
+}
+
+/** The DKIM selector teams' domains sign under: their record is `tuti._domainkey.<domain>` on every server. */
+export const DKIM_SELECTOR = "tuti";
+
+/**
+ * The server's DKIM key for teams' domains (docs/plan.md, Email providers, EP3): `PROJECT_EMAIL_DKIM_KEY`, an RSA key
+ * of 1024 or 2048 bits (what Amazon SES takes), as PEM (its line breaks may be written `\n`) or its base64 alone. Its
+ * private half is given to the provider with every domain; `record` is the TXT the operator publishes at
+ * `*.dkim.<SUPPORT_EMAIL_DOMAIN>`, which every team's record leads to. Null where it isn't set; throws where it can't be read.
+ */
+export function projectEmailDkimKey(): { privateKey: string; record: string } | null {
+  const value = process.env.PROJECT_EMAIL_DKIM_KEY?.trim().replace(/\\n/g, "\n");
+  if (!value) {
+    return null;
+  }
+  let key: KeyObject;
+  try {
+    key = value.includes("-----BEGIN")
+      ? createPrivateKey(value)
+      : (() => {
+          const der = Buffer.from(value.replace(/\s/g, ""), "base64");
+          try {
+            return createPrivateKey({ key: der, format: "der", type: "pkcs8" });
+          } catch {
+            return createPrivateKey({ key: der, format: "der", type: "pkcs1" });
+          }
+        })();
+  } catch (error) {
+    throw new Error(`PROJECT_EMAIL_DKIM_KEY can't be read as a private key: ${String(error)}`);
+  }
+  const bits = key.asymmetricKeyDetails?.modulusLength;
+  if (key.asymmetricKeyType !== "rsa" || (bits !== 1024 && bits !== 2048)) {
+    throw new Error(`PROJECT_EMAIL_DKIM_KEY must be an RSA key of 1024 or 2048 bits: it's ${key.asymmetricKeyType}${bits ? ` of ${bits} bits` : ""}`);
+  }
+  return {
+    // PKCS #1, as Amazon SES's steps for a key of one's own export it (without the PEM's lines around it).
+    privateKey: key.export({ type: "pkcs1", format: "der" }).toString("base64"),
+    record: `v=DKIM1; k=rsa; p=${createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64")}`,
+  };
+}
+
+/**
+ * The two CNAMEs a team adds for a domain with this token (EP3): its DKIM record and its return path, each leading into
+ * the server's own mail host (`host`, SUPPORT_EMAIL_DOMAIN), never to a provider, so they outlive a change of provider.
+ */
+export function ownDomainRecords(domain: string, token: string, host: string): { type: "CNAME"; name: string; value: string }[] {
+  return [
+    { type: "CNAME", name: `${DKIM_SELECTOR}._domainkey.${domain}`, value: `${token}.dkim.${host}` },
+    { type: "CNAME", name: `rp.${domain}`, value: `${token}.rp.${host}` },
+  ];
 }

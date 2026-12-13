@@ -25,12 +25,18 @@ export type Ses = {
   /** Undoes that (nothing if it isn't): SES won't delete an identity a tenant still uses. */
   dissociate(tenant: string, resourceArn: string): Promise<void>;
   /**
-   * Adds a team's domain (Easy DKIM, its mail naming the configuration set), tagged with the project
-   * it's for; null if SES already has it (see `identity` for whose it is).
+   * Adds a team's domain (its mail naming the configuration set), tagged with the project it's for: signed with the
+   * server's own key under `key.selector` where it's given (DKIM of one's own, EP3), else Easy DKIM's three records;
+   * null if SES already has it (see `identity` for whose it is).
    */
-  addDomain(domain: string, projectId: string): Promise<{ tokens: string[] } | null>;
-  /** A domain SES has: whether it may send (its DKIM records found), its DKIM tokens, and the project it was added for. */
-  identity(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null } | null>;
+  addDomain(domain: string, projectId: string, key?: { selector: string; privateKey: string }): Promise<{ tokens: string[] } | null>;
+  /**
+   * A domain SES has: whether it may send (its DKIM records found), its DKIM tokens (a key of one's own: its selector),
+   * the project it was added for, and its MAIL FROM domain (null: SES's own).
+   */
+  identity(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null; mailFrom: string | null } | null>;
+  /** Has a domain's mail go out with `mailFrom` as its return path (MAIL FROM), and SES's own while its MX isn't found. */
+  setMailFrom(domain: string, mailFrom: string): Promise<void>;
   /** Removes a domain (nothing if SES doesn't have it). */
   removeDomain(domain: string): Promise<void>;
 };
@@ -111,11 +117,12 @@ export function ses(): Ses | null {
     dissociate: async (tenant, resourceArn) => {
       await call("POST", "/tenants/resources/delete", { TenantName: tenant, ResourceArn: resourceArn });
     },
-    addDomain: async (domain, projectId) => {
+    addDomain: async (domain, projectId, key) => {
       const answer = await call("POST", "/identities", {
         EmailIdentity: domain,
         ConfigurationSetName: env.SES_CONFIGURATION_SET,
         Tags: [{ Key: PROJECT_TAG, Value: projectId }],
+        ...(key && { DkimSigningAttributes: { DomainSigningSelector: key.selector, DomainSigningPrivateKey: key.privateKey } }),
       });
       if (answer === "missing") {
         throw new Error(`SES couldn't add ${domain}`);
@@ -132,7 +139,13 @@ export function ses(): Ses | null {
         verified: answer.VerifiedForSendingStatus === true,
         tokens: tokens(answer),
         projectId: tags.find((tag) => tag.Key === PROJECT_TAG)?.Value ?? null,
+        mailFrom: (answer.MailFromAttributes as { MailFromDomain?: string } | undefined)?.MailFromDomain || null,
       };
+    },
+    setMailFrom: async (domain, mailFrom) => {
+      if ((await call("PUT", `/identities/${encodeURIComponent(domain)}/mail-from`, { MailFromDomain: mailFrom, BehaviorOnMxFailure: "USE_DEFAULT_VALUE" })) === "missing") {
+        throw new Error(`SES doesn't have ${domain}`);
+      }
     },
     removeDomain: async (domain) => {
       await call("DELETE", `/identities/${encodeURIComponent(domain)}`);

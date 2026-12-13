@@ -1,17 +1,29 @@
-import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
+import { createPrivateKey, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export type SesFakeTenant = { suppression: unknown; resources: Set<string> };
-export type SesFakeIdentity = { tags: Record<string, string>; tokens: string[]; configurationSet: string | undefined; verified: boolean };
+export type SesFakeIdentity = {
+  tags: Record<string, string>;
+  tokens: string[];
+  configurationSet: string | undefined;
+  verified: boolean;
+  /** A key of one's own (SES's EXTERNAL signing): its selector and the private key given, base64. */
+  signing?: { selector: string; privateKey: string };
+  /** Its MAIL FROM domain and what SES does while that domain's MX isn't found. */
+  mailFrom?: { domain: string; behaviorOnMxFailure: string };
+};
 
 export type SesFake = {
   url: string;
   /**
-   * Env vars that make this fake the server's provider for projects' email (all of SES's settings). Its SMTP is the
-   * test's own mail fake (SMTP_HOST and SMTP_PORT as they are when this is read), signed in to as SES_SMTP_USERNAME.
+   * Env vars that make this fake the server's provider for projects' email (all of SES's settings, and the server's
+   * DKIM key for teams' domains, made for this fake). Its SMTP is the test's own mail fake (SMTP_HOST and SMTP_PORT as
+   * they are when this is read), signed in to as SES_SMTP_USERNAME.
    */
   env: Record<string, string>;
+  /** The TXT the operator publishes at `*.dkim.<SUPPORT_EMAIL_DOMAIN>` for `env`'s PROJECT_EMAIL_DKIM_KEY: its public half. */
+  dkimRecord: string;
   /** Tenants by name: their suppression settings and the ARNs associated with them. */
   tenants: Map<string, SesFakeTenant>;
   /** Domains added, by name; set `verified` to have SES find their DKIM records. */
@@ -57,6 +69,8 @@ export async function startSesFake(): Promise<SesFake> {
   const failing = new Set<string>();
   const key = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const otherKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const dkim = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const dkimKey = dkim.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   let confirmations = 0;
   const topicArn = "arn:aws:sns:us-east-1:000000000000:tuti-test-events";
   let url = "";
@@ -163,10 +177,34 @@ export async function startSesFake(): Promise<SesFake> {
         if (identities.has(domain)) {
           return answer(400, { message: `Email identity ${domain} already exist.` }, "AlreadyExistsException");
         }
-        const tokens = [1, 2, 3].map((n) => `${domain.replace(/\W/g, "")}token${n}`);
+        // A key of one's own: SES takes an RSA key of 1024 or 2048 bits, base64 (PKCS #1), and answers with its selector.
+        const given = body.DkimSigningAttributes as { DomainSigningSelector?: string; DomainSigningPrivateKey?: string } | undefined;
+        const signing = given && { selector: String(given.DomainSigningSelector), privateKey: String(given.DomainSigningPrivateKey) };
+        if (signing) {
+          const bits = (() => {
+            try {
+              return createPrivateKey({ key: Buffer.from(signing.privateKey, "base64"), format: "der", type: "pkcs1" }).asymmetricKeyDetails?.modulusLength;
+            } catch {
+              return undefined;
+            }
+          })();
+          if (!/^[a-zA-Z0-9+/]+={0,2}$/.test(signing.privateKey) || (bits !== 1024 && bits !== 2048) || !/^[a-z0-9-]{1,63}$/i.test(signing.selector)) {
+            return answer(400, { message: "Invalid DKIM signing attributes" }, "BadRequestException");
+          }
+        }
+        const tokens = signing ? [signing.selector] : [1, 2, 3].map((n) => `${domain.replace(/\W/g, "")}token${n}`);
         const tags = Object.fromEntries(((body.Tags as { Key: string; Value: string }[] | undefined) ?? []).map((tag) => [tag.Key, tag.Value]));
-        identities.set(domain, { tags, tokens, configurationSet: body.ConfigurationSetName as string | undefined, verified: false });
+        identities.set(domain, { tags, tokens, configurationSet: body.ConfigurationSetName as string | undefined, verified: false, ...(signing && { signing }) });
         return answer(200, { IdentityType: "DOMAIN", VerifiedForSendingStatus: false, DkimAttributes: { Status: "PENDING", Tokens: tokens } });
+      }
+      const mailFromPath = /^\/v2\/email\/identities\/([^/]+)\/mail-from$/.exec(path);
+      if (mailFromPath && req.method === "PUT") {
+        const identity = identities.get(decodeURIComponent(mailFromPath[1]!));
+        if (!identity) {
+          return answer(404, { message: "Email identity does not exist." }, "NotFoundException");
+        }
+        identity.mailFrom = { domain: String(body.MailFromDomain), behaviorOnMxFailure: String(body.BehaviorOnMxFailure) };
+        return answer(200);
       }
       const identityPath = /^\/v2\/email\/identities\/([^/]+)$/.exec(path);
       const identity = identityPath && identities.get(decodeURIComponent(identityPath[1]!));
@@ -177,7 +215,14 @@ export async function startSesFake(): Promise<SesFake> {
         return answer(200, {
           IdentityType: "DOMAIN",
           VerifiedForSendingStatus: identity.verified,
-          DkimAttributes: { Status: identity.verified ? "SUCCESS" : "PENDING", Tokens: identity.tokens },
+          DkimAttributes: {
+            Status: identity.verified ? "SUCCESS" : "PENDING",
+            Tokens: identity.tokens,
+            SigningAttributesOrigin: identity.signing ? "EXTERNAL" : "AWS_SES",
+          },
+          ...(identity.mailFrom && {
+            MailFromAttributes: { MailFromDomain: identity.mailFrom.domain, MailFromDomainStatus: "PENDING", BehaviorOnMxFailure: identity.mailFrom.behaviorOnMxFailure },
+          }),
           Tags: Object.entries(identity.tags).map(([Key, Value]) => ({ Key, Value })),
         });
       }
@@ -211,8 +256,10 @@ export async function startSesFake(): Promise<SesFake> {
         SES_SMTP_PORT: process.env.SMTP_PORT ?? "",
         SES_SMTP_USERNAME: "fake-ses-smtp",
         SES_SMTP_PASSWORD: "fake-ses-smtp-password",
+        PROJECT_EMAIL_DKIM_KEY: dkimKey,
       };
     },
+    dkimRecord: `v=DKIM1; k=rsa; p=${dkim.publicKey.export({ type: "spki", format: "der" }).toString("base64")}`,
     tenants,
     identities,
     calls,

@@ -8,6 +8,7 @@
     "./hatchet": "./src/hatchet.ts",
     "./storage": "./src/storage.ts",
     "./ses": "./src/ses.ts",
+    "./dns": "./src/dns.ts",
     "./webhook-url": "./src/webhook-url.ts",
     "./post-urls": "./src/post-urls.ts",
     "./inbound-signature": "./src/inbound-signature.ts",
