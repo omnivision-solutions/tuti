@@ -1,6 +1,6 @@
 import { billingFile, configFile, creditsOn } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { cappedProjects, claimProjectEmail, creditBalance, emailsThisMonth, grantCredits, grantLicenseCredits, handlers, releaseProjectEmail, takeBackCredits } from "@tuti/jobs";
+import { cappedProjects, chargeProjectEmail, claimProjectEmail, creditBalance, emailsThisMonth, grantCredits, grantLicenseCredits, handlers, releaseProjectEmail, takeBackCredits } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -383,6 +383,42 @@ test("a grant owed after an upgrade that appears between the check before an ema
   expect(await balance(project.id)).toBe(before);
   const { creditsThrough } = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
   expect((await prisma.creditGrant.findFirstOrThrow({ where: { planLicenseId: license.id, kind: "EMAIL", expiresAt: creditsThrough, credits: 3 } })).remaining.toNumber()).toBe(2);
+});
+
+test("a charge whose write in its own transaction fails rolls back whole: a license's credit and purchased credits stay; a give-back in a transaction that rolls back gives nothing", async () => {
+  const { project, license, before } = await spentLicense(1);
+  const emailCredits = async () => (await prisma.creditGrant.findMany({ where: { planLicenseId: license.id, kind: "EMAIL" } })).reduce((sum, grant) => sum + grant.remaining.toNumber(), 0);
+  const name = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).name;
+  const named = await name();
+  // A write in the charge's transaction (a changelog row put in flight, EP8), then refused.
+  const within = async (tx: Parameters<NonNullable<Parameters<typeof chargeProjectEmail>[2]>>[0]) => {
+    await tx.project.update({ where: { id: project.id }, data: { name: "Changed" } });
+    return false;
+  };
+
+  // Paid with purchased credits (the license's spent): nothing taken.
+  expect(await chargeProjectEmail(project.id, new Date(), within)).toBe("lost");
+  expect(await balance(project.id)).toBe(before);
+  expect(await name()).toBe(named);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
+
+  // One of the license's: its credit stays.
+  await prisma.creditGrant.updateMany({ where: { planLicenseId: license.id, kind: "EMAIL" }, data: { remaining: 1 } });
+  expect(await chargeProjectEmail(project.id, new Date(), within)).toBe("lost");
+  expect(await emailCredits()).toBe(1);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
+
+  // Taken, then given back in a transaction that rolls back: still taken.
+  const claim = await claimProjectEmail(project.id);
+  expect(claim).toEqual(included());
+  await expect(
+    prisma.$transaction(async (tx) => {
+      await releaseProjectEmail(project.id, claim!, tx);
+      throw new Error("rolled back");
+    }),
+  ).rejects.toThrow("rolled back");
+  expect(await emailCredits()).toBe(0);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 2 });
 });
 
 test("a free trial's email waits at its own allowance: its credits were given, not bought", async () => {
