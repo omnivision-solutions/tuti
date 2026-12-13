@@ -457,15 +457,17 @@ test("with plans off, a charge whose own step reports its row lost rolls back wh
 
 test("a paid email the new project's daily cap holds back is charged nothing, and the owner isn't told credits are low", async () => {
   const { owner, project, before } = await spentLicense(1);
-  // In its first week, with today's emails all claimed.
-  await prisma.project.update({ where: { id: project.id }, data: { createdAt: new Date() } });
+  // In its first week, with today's emails all claimed (one time throughout, so the day can't turn in between).
+  const now = new Date();
+  const day = new Date(now.toISOString().slice(0, 10));
+  await prisma.project.update({ where: { id: project.id }, data: { createdAt: now } });
   await prisma.projectEmailDay.upsert({
-    where: { projectId_day: { projectId: project.id, day: new Date(new Date().toISOString().slice(0, 10)) } },
-    create: { projectId: project.id, day: new Date(new Date().toISOString().slice(0, 10)), claimed: 200 },
+    where: { projectId_day: { projectId: project.id, day } },
+    create: { projectId: project.id, day, claimed: 200 },
     update: { claimed: 200 },
   });
   // Paid from the one purchased credit, it would leave them under credits.low: held instead, nothing charged or said.
-  expect(await chargeProjectEmail(project.id)).toBe("held");
+  expect(await chargeProjectEmail(project.id, now)).toBe("held");
   expect(await balance(project.id)).toBe(before);
   expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"))).toEqual([]);
 });
