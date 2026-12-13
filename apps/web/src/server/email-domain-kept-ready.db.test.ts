@@ -191,10 +191,13 @@ test("SES kept ready: it gets the domain, its host logged while it isn't verifie
 });
 
 test("PostShiba kept ready: its calls come from its hourly limit, and a deleted project's domain is forgotten at both", async () => {
+  // The server's host and its shared tenant set up first (whatever ran before), so the spent hour below is the team's alone.
+  await handlers.checkEmailDomains({}, log);
   const { project, team, domain } = await setup();
   await verifyAtSes(domain, team);
   // This hour's and the next's spent: nothing given to PostShiba.
   const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  await prisma.emailProviderHour.deleteMany();
   await prisma.emailProviderHour.createMany({ data: [0, 1].map((n) => ({ provider: "postshiba", hour: new Date(hour + n * 3_600_000), calls: 45 })) });
   const before = postShiba.calls.length;
   await handlers.checkEmailDomains({}, log);
