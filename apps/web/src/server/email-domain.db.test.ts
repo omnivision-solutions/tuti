@@ -1829,7 +1829,7 @@ test("a project can have up to 10 domains", async () => {
   await call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` });
 });
 
-test("Settings' form adds a first domain alone: once another admin added one, its address on another domain is refused; the API's adds it beside the first", async () => {
+test("Settings' form adds a first domain alone, and a new domain only: once another admin added one, its address on another domain is refused, as is one on a domain it has; the API's adds it beside the first", async () => {
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
   await call(setEmailDomain, team, { address: `support@${a}`, first: true });
@@ -1838,6 +1838,12 @@ test("Settings' form adds a first domain alone: once another admin added one, it
   // Another address on the first still changes.
   expect((await call(setEmailDomain, team, { address: `help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `help@${a}` });
   expect((await call(setEmailDomain, team, { address: `support@${b}` })).email!.ownDomain!.domains.map((own) => own.domain)).toEqual([a, b]);
+  // Its "Add domain" adds one: an address on a domain the project has is refused, that domain's address unchanged.
+  for (const first of [true, undefined]) {
+    await expect(call(setEmailDomain, team, { address: `news@${a}`, adding: true, first })).rejects.toMatchObject({ status: 409, code: "domain_added", message: `${a} is already added` });
+  }
+  await expect(call(setEmailDomain, team, { address: `news@${b}`, adding: true })).rejects.toMatchObject({ status: 409, code: "domain_added" });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`help@${a}`, `support@${b}`]);
 });
 
 test("moving the next domain in waits for the release before giving that domain to another project as its first: never both projects'", async () => {

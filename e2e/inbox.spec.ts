@@ -2446,7 +2446,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await add.click();
   await adding.getByLabel("Your company's address").fill(`news@${domain}`);
   await adding.getByRole("button", { name: "Add domain" }).click();
-  await expect(adding.getByText(`${domain} is already added.`)).toBeVisible();
+  await expect(adding.getByText(`${domain} is already added`)).toBeVisible();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
 

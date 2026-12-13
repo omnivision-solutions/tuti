@@ -139,6 +139,10 @@ test("senders show once a domain is verified, on the plan; a kind left to the de
   expect(screen([at("a.example.com")])).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })], { included: false })).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })])).toContain("Default sender");
+  // A sender whose domain doesn't send (not verified, or removed) isn't used: its row shows the default it gives way to.
+  const unsent = screen([at("a.example.com", { verified: true }), at("b.example.com")], { senders: [{ kind: "changelog", name: null, address: "news@b.example.com" }] });
+  expect(unsent).toContain("Use default (updates@a.example.com)");
+  expect(unsent).not.toContain("news@b.example.com");
   const own = (verified: boolean, senders: { kind: "default"; name: null; address: string }[] = []) => ({ included: true, senders, domains: [at("a.example.com", { verified }), at("b.example.com", { verified: true })] });
   // None set: replies from the first's address, the rest from updates@ it.
   expect(defaultAddress(own(true), "conversations")).toBe("e2e-support@a.example.com");

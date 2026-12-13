@@ -266,10 +266,14 @@ export const setEmailDomain = defineOperation({
       .boolean()
       .optional()
       .describe("Only the first domain: an address on another domain than a first the project has is refused (409), not added beside it"),
+    adding: z
+      .boolean()
+      .optional()
+      .describe("Only a new domain: an address on a domain the project already has is refused (409), not made that domain's address"),
   }),
   example: { address: "support@example.com" },
   output: settingsOutput,
-  run: async ({ projectId }, { address: given, first: onlyFirst }) => {
+  run: async ({ projectId }, { address: given, first: onlyFirst, adding }) => {
     const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
@@ -290,6 +294,11 @@ export const setEmailDomain = defineOperation({
       // Settings adds a first alone: one another admin added meanwhile isn't joined by a domain it can't show.
       if (onlyFirst && first && first.domain !== domain) {
         throw new OperationError(409, "domain_set", `Remove ${first.domain} first`);
+      }
+      // Settings' "Add domain" adds one: an address on one it has (another admin's, since the page was read) would change
+      // where that domain's emails come from, unseen.
+      if (adding && current) {
+        throw new OperationError(409, "domain_added", `${domain} is already added`);
       }
       if (!current) {
         // Each is checked daily and held at the provider, whose account has room for so many: no project takes it all.

@@ -152,7 +152,7 @@ export function EmailDomainSettings({
         <SettingRow label="Domains" description="Verify up to 10 domains to send email from your own addresses.">
           {/* One child: on phones it goes under the line at the card's width, the button at its own. */}
           <div className="flex">
-            <AddDomain projectSlug={projectSlug} domains={own.domains.map((domain) => domain.domain)} upgrade={upgrade} />
+            <AddDomain projectSlug={projectSlug} first={own.domains.length === 0} upgrade={upgrade} />
           </div>
         </SettingRow>
         {own.domains.map((domain, i) => (
@@ -175,7 +175,7 @@ export function EmailDomainSettings({
   );
 }
 
-function AddDomain({ projectSlug, domains, upgrade }: { projectSlug: string; domains: string[]; upgrade?: UpgradePrompt | null }) {
+function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first: boolean; upgrade?: UpgradePrompt | null }) {
   const [open, setOpen] = useState(false);
   // Each opening a fresh form: no address or error left from the last.
   const [opened, setOpened] = useState(0);
@@ -202,7 +202,7 @@ function AddDomain({ projectSlug, domains, upgrade }: { projectSlug: string; dom
       {upgrade ? (
         <UpgradeDialog prompt={upgrade} open={open} onOpenChange={setOpen} />
       ) : (
-        <AddDomainDialog key={opened} projectSlug={projectSlug} domains={domains} open={open} onOpenChange={setOpen} />
+        <AddDomainDialog key={opened} projectSlug={projectSlug} first={first} open={open} onOpenChange={setOpen} />
       )}
     </>
   );
@@ -210,20 +210,14 @@ function AddDomain({ projectSlug, domains, upgrade }: { projectSlug: string; dom
 
 const ADD_DOMAIN = "add-email-domain";
 
-function AddDomainDialog({ projectSlug, domains, open, onOpenChange }: { projectSlug: string; domains: string[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+function AddDomainDialog({ projectSlug, first, open, onOpenChange }: { projectSlug: string; first: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const trpc = useTRPCClient();
   const router = useRouter();
-  const first = domains.length === 0;
   const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
-    const address = String(formData.get("address") ?? "").trim();
-    // On a domain already listed the server would change that domain's address (where replies come from), not add one.
-    const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
-    if (domains.includes(domain)) {
-      return { error: `${domain} is already added.` };
-    }
     try {
-      // The first alone: a stale form never adds a domain beside one another admin added meanwhile as a first.
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address, ...(first && { first: true }) });
+      // A new domain only: one on a domain the project has (another admin's since the page was read) is refused, not made
+      // that domain's address; and the first alone, never one beside a first another admin added meanwhile.
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), adding: true, ...(first && { first: true }) });
     } catch (error) {
       return { error: errorMessage(error) };
     }
@@ -289,7 +283,7 @@ function DomainRow({
             onClick={() => setViewing(true)}
             className="border-highlight-foreground/25 bg-highlight font-semibold text-highlight-foreground hover:bg-highlight/70 hover:text-highlight-foreground dark:border-highlight-foreground/25 dark:bg-highlight dark:hover:bg-highlight/70"
           >
-            View DNS records
+            View DNS records<span className="sr-only"> for {domain.domain}</span>
           </Button>
         )}
         <DomainMenu projectSlug={projectSlug} domain={domain} first={first} included={included} onRemove={() => setRemoving(true)} />
