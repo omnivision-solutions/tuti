@@ -270,6 +270,9 @@ export const setEmailSender = defineOperation({
   },
 });
 
+/** A domain name: dot-separated labels of letters, digits and inner hyphens. */
+const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
 /** Own domains a project can have (EP3). */
 export const MAX_EMAIL_DOMAINS = 10;
 
@@ -297,10 +300,19 @@ export const setEmailDomain = defineOperation({
     address: z
       .email()
       .max(254)
+      .optional()
       .describe(
-        "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
+        "The address to send from (`support@yourcompany.com`), or `domain` alone. One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
       )
       .meta({ examples: ["support@example.com"] }),
+    domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(253)
+      .optional()
+      .describe("Instead of `address`: the domain alone (`yourcompany.com`). A new one's address is `support@` it; one the project has keeps its own")
+      .meta({ examples: ["example.com"] }),
     first: z
       .boolean()
       .optional()
@@ -312,17 +324,21 @@ export const setEmailDomain = defineOperation({
   }),
   example: { address: "support@example.com" },
   output: settingsOutput,
-  run: async ({ projectId }, { address: given, first: onlyFirst, adding }) => {
+  run: async ({ projectId }, { address: given, domain: named, first: onlyFirst, adding }) => {
     const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
     }
     await requirePlan(projectId, "emailDomain");
-    const address = given.toLowerCase();
-    const domain = address.slice(address.lastIndexOf("@") + 1);
+    // The domain alone (Settings' "Add domain"): pasted as a link or not.
+    const address = given?.toLowerCase() ?? null;
+    const domain = address ? address.slice(address.lastIndexOf("@") + 1) : (named ?? "").replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
+    if (!address && !HOSTNAME.test(domain)) {
+      throw new OperationError(400, "invalid_domain", "Enter a domain like yourcompany.com");
+    }
     if (!domain.includes(".") || domain === support || domain.endsWith(`.${support}`)) {
-      throw new OperationError(400, "invalid_domain", "Use an address on your own domain");
+      throw new OperationError(400, "invalid_domain", address ? "Use an address on your own domain" : "Use your own domain");
     }
     // One change at a time to the project's domains, and to this domain and those above it.
     await projectDomains(projectId);
@@ -371,9 +387,10 @@ export const setEmailDomain = defineOperation({
         }
         // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them
         // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it.
-        const data = { projectId, domain, address, token: randomBytes(10).toString("hex") };
+        // The domain alone: support@ it, as Settings asked for before (replies come from the first's address until a sender says otherwise).
+        const data = { projectId, domain, address: address ?? `support@${domain}`, token: randomBytes(10).toString("hex") };
         await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
-      } else {
+      } else if (address) {
         // Another address on the domain hasn't been forwarded yet.
         const data = { address, ...(address !== current.address && { receivedAt: null }) };
         await (current === first ? tx.emailDomain.update({ where: { projectId }, data }) : tx.projectEmailDomain.update({ where: { domain }, data }));

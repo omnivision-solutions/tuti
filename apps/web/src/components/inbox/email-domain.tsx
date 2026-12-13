@@ -2,8 +2,9 @@
 
 import { ClockIcon, ExternalLinkIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Suspense, use, useActionState, useRef, useState, useTransition } from "react";
+import { Suspense, use, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
 import {
   AlertDialog,
@@ -25,6 +26,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
@@ -180,11 +182,8 @@ export function EmailDomainSettings({
   return (
     <>
       <SettingsCard id="domains">
-        <SettingRow label="Domains" description="Verify up to 10 domains to send email from your own addresses.">
-          {/* One child: on phones it goes under the line at the card's width, the button at its own. */}
-          <div className="flex">
-            <AddDomain projectSlug={projectSlug} first={own.domains.length === 0} upgrade={upgrade} />
-          </div>
+        <SettingRow label={<CardHeading>Domains</CardHeading>} inline>
+          <AddDomain projectSlug={projectSlug} first={own.domains.length === 0} upgrade={upgrade} />
         </SettingRow>
         {own.domains.map((domain, i) => (
           <DomainRow
@@ -205,6 +204,9 @@ export function EmailDomainSettings({
     </>
   );
 }
+
+/** A card's title inside it, on its first row (the Domains and Senders cards). */
+const CardHeading = ({ children }: { children: string }) => <h2 className="text-[0.9375rem] font-semibold">{children}</h2>;
 
 function AddDomain({ projectSlug, first, upgrade }: { projectSlug: string; first: boolean; upgrade?: UpgradePrompt | null }) {
   const [open, setOpen] = useState(false);
@@ -246,9 +248,9 @@ function AddDomainDialog({ projectSlug, first, open, onOpenChange }: { projectSl
   const router = useRouter();
   const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
     try {
-      // A new domain only: one on a domain the project has (another admin's since the page was read) is refused, not made
-      // that domain's address; and the first alone, never one beside a first another admin added meanwhile.
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), adding: true, ...(first && { first: true }) });
+      // A new domain only: one the project has (another admin's since the page was read) is refused; and the first
+      // alone, never one beside a first another admin added meanwhile.
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, domain: String(formData.get("domain") ?? "").trim(), adding: true, ...(first && { first: true }) });
     } catch (error) {
       return { error: errorMessage(error) };
     }
@@ -259,19 +261,30 @@ function AddDomainDialog({ projectSlug, first, open, onOpenChange }: { projectSl
   }, {});
   return (
     <Dialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <form {...keepingFields(action)} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Add a domain</DialogTitle>
-            <DialogDescription>{first ? "Replies come from this address once its domain is verified." : "An address on the domain to send from."}</DialogDescription>
+            <DialogTitle>Add domain</DialogTitle>
           </DialogHeader>
           <Field data-invalid={state.error ? true : undefined}>
-            <FieldLabel htmlFor="email-domain-address">Your company&apos;s address</FieldLabel>
-            <Input id="email-domain-address" name="address" autoFocus type="email" required maxLength={254} placeholder="support@yourcompany.com" autoComplete="off" aria-invalid={state.error ? true : undefined} />
+            <FieldLabel htmlFor="email-domain-name">Domain</FieldLabel>
+            <Input
+              id="email-domain-name"
+              name="domain"
+              autoFocus
+              required
+              maxLength={253}
+              placeholder="yourcompany.com"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="url"
+              aria-invalid={state.error ? true : undefined}
+            />
             {state.error && <FieldError>{state.error}</FieldError>}
           </Field>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="ghost" disabled={pending} />}>Cancel</DialogClose>
             <Button type="submit" disabled={pending} focusableWhenDisabled>
               {pending ? "Adding…" : "Add domain"}
             </Button>
@@ -302,10 +315,13 @@ function DomainRow({
   const [removing, setRemoving] = useState(false);
   const stands = domainStatus(domain, included);
   return (
-    <SettingRow label={<span className="wrap-anywhere">{domain.domain}</span>} description={domainLine(domain)}>
+    <SettingRow label={<span className="font-mono font-normal wrap-anywhere">{domain.domain}</span>} description={domainLine(domain)}>
       {/* One child: on phones its state and buttons go under its name, as a row. */}
       <div className="flex items-center gap-2">
-        <Badge variant={stands.variant}>{stands.label}</Badge>
+        <Badge variant={stands.variant}>
+          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+          {stands.label}
+        </Badge>
         {!done(domain) && (
           <Button
             variant="outline"
@@ -518,110 +534,240 @@ function RemoveDialog({ projectSlug, domain, note, open, onOpenChange }: { proje
   );
 }
 
-const KINDS: { kind: Exclude<SenderKind, "default">; label: string; description: string }[] = [
-  { kind: "conversations", label: "Conversations (replies)", description: "Your replies in the Inbox" },
-  { kind: "changelog", label: "Changelog", description: "Product updates and release notes" },
-  { kind: "feedback", label: "Feedback updates", description: "Status changes and comments" },
-  { kind: "signIn", label: "Sign-in links", description: "Sign-in links, password resets and invites" },
+const KINDS: { kind: SenderKind; label: string }[] = [
+  { kind: "default", label: "Default sender" },
+  { kind: "conversations", label: "Conversations (replies)" },
+  { kind: "changelog", label: "Changelog" },
+  { kind: "feedback", label: "Feedback updates" },
+  { kind: "signIn", label: "Sign-in links" },
 ];
 
-/** Who each kind of email comes from: the default sender, then each kind's own, or "Use default". */
+/** Who each kind of email comes from: a row each, its sender and Edit, which opens it to choose name, address and domain. */
 function Senders({ projectSlug, projectName, own: given }: { projectSlug: string; projectName: string; own: OwnDomain }) {
-  // A sender whose domain is removed or not verified isn't used (ownSender): its row shows the default, and it isn't offered.
+  // A sender whose domain is removed or not verified isn't used (ownSender): its row says so, and Use default clears it.
   const own = { ...given, senders: given.senders.filter((sender) => keptFor(given, sender.address)) };
-  // Offered: each verified domain's address and its updates@ (what emails came from before senders), and any set.
-  const addresses = [
-    ...new Set([
-      ...own.domains.filter((domain) => domain.verified).flatMap((domain) => [domain.address, `updates@${domain.domain}`].filter((address): address is string => !!address)),
-      ...own.senders.map((sender) => sender.address),
-    ]),
-  ];
-  const named = (address: string) => own.senders.find((sender) => sender.address === address)?.name ?? null;
+  const domains = own.domains.filter((domain) => domain.verified).map((domain) => domain.domain);
   return (
     <SettingsCard id="senders">
-      <SettingRow
-        label="Senders"
-        description="Choose who each kind of email comes from on a verified domain."
-        info="A sender whose domain is removed or stops being verified gives way to the default."
-      />
-      <SenderRow projectSlug={projectSlug} kind="default" label="Default sender" description="For any kind without its own" own={own} stored={given.senders} addresses={addresses} named={named} projectName={projectName} />
+      <SettingRow label={<CardHeading>Senders</CardHeading>} />
       {KINDS.map((kind) => (
-        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} stored={given.senders} addresses={addresses} named={named} projectName={projectName} />
+        <SenderRow key={kind.kind} projectSlug={projectSlug} {...kind} own={own} stored={given.senders} domains={domains} projectName={projectName} />
       ))}
     </SettingsCard>
   );
 }
 
-/** Not a sender: what the kind falls back to (`defaults`). */
-const USE_DEFAULT = "use-default";
+const named = (name: string | null | undefined, address: string, projectName: string) => `${name || projectName} <${address}>`;
 
 function SenderRow({
   projectSlug,
   kind,
   label,
-  description,
   own,
   stored,
-  addresses,
-  named,
+  domains,
   projectName,
 }: {
   projectSlug: string;
   kind: SenderKind;
   label: string;
-  description: string;
   own: OwnDomain;
   /** Every sender set, used or not: one not used stays set (it's used again once its domain sends) until cleared here. */
   stored: OwnDomain["senders"];
-  addresses: string[];
-  named: (address: string) => string | null;
+  /** The project's verified domains, to send from. */
+  domains: string[];
   projectName: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  // While it's open: who it would come from, as its fields say.
+  const [draft, setDraft] = useState("");
+  // Closed by Cancel or Save: focus goes back to its Edit button.
+  const closed = useRef(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!editing && closed.current) {
+      closed.current = false;
+      edit.current?.focus();
+    }
+  }, [editing]);
+  const current = own.senders.find((sender) => sender.kind === kind);
+  // Set, but its domain doesn't send: shown as such, so Use default clears it.
+  const unused = current ? null : stored.find((sender) => sender.kind === kind);
+  const fallback = own.defaults[kind];
+  const useDefault = `Use default (${fallback?.address ?? (kind === "changelog" ? "not sent" : "your Tuti address")})`;
+  // The default sender has no default of its own: unset, it shows who its emails come from.
+  const shown = current ?? unused ?? (kind === "default" ? fallback : null);
+  const text = shown ? `${named(shown.name, shown.address, projectName)}${unused ? " (not in use)" : ""}` : useDefault;
+  const close = () => {
+    closed.current = true;
+    setEditing(false);
+  };
+  return (
+    <div data-slot="setting-row" className={cn("transition-colors first:rounded-t-xl last:rounded-b-xl", editing ? "bg-muted/40" : "hover:bg-muted/40")}>
+      <div className="flex flex-col gap-x-5 gap-y-2.5 px-4 py-3.75 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:px-5">
+        <div className="shrink-0 text-sm @min-[34rem]/settings:basis-48 @min-[34rem]/settings:flex-1">{label}</div>
+        {editing ? (
+          <span className="truncate text-sm">{draft}</span>
+        ) : (
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <span className={cn("truncate text-sm", !current && "text-muted-foreground")}>{text}</span>
+            <Button ref={edit} variant="outline" size="sm" onClick={() => setEditing(true)} aria-label={`Edit ${label}`}>
+              Edit
+            </Button>
+          </div>
+        )}
+      </div>
+      {editing && (
+        <SenderEditor
+          projectSlug={projectSlug}
+          kind={kind}
+          label={label}
+          start={current ?? unused ?? fallback}
+          custom={kind === "default" || !!(current ?? unused)}
+          useDefault={useDefault}
+          domains={domains}
+          projectName={projectName}
+          onFrom={setDraft}
+          onClose={close}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A sender opened: Use default or a custom one (the default sender has no default), its name, address and domain. */
+function SenderEditor({
+  projectSlug,
+  kind,
+  label,
+  start,
+  custom: startCustom,
+  useDefault,
+  domains,
+  projectName,
+  onFrom,
+  onClose,
+}: {
+  projectSlug: string;
+  kind: SenderKind;
+  label: string;
+  /** Who it comes from now: its fields start from it. */
+  start: { name: string | null; address: string } | null;
+  custom: boolean;
+  useDefault: string;
+  domains: string[];
+  projectName: string;
+  /** Told who it would come from, as its fields change, for its row's line. */
+  onFrom: (from: string) => void;
+  onClose: () => void;
 }) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const at = start ? start.address.lastIndexOf("@") : -1;
+  const startDomain = start?.address.slice(at + 1);
+  const [custom, setCustom] = useState(startCustom);
+  const [name, setName] = useState(start?.name || projectName);
+  const [local, setLocal] = useState(start ? start.address.slice(0, at) : "");
+  const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : (domains[0] ?? ""));
+  const form = useRef<HTMLFormElement>(null);
+  // Opened: focus on its first control, the Edit button that opened it gone.
+  useEffect(() => form.current?.querySelector<HTMLElement>("input:checked, input")?.focus(), []);
   const id = `sender-${kind}`;
-  const current = own.senders.find((sender) => sender.kind === kind);
-  // Set, but its domain doesn't send: shown as such, so choosing the default clears it.
-  const unused = current ? null : stored.find((sender) => sender.kind === kind);
-  const items: Record<string, string> = {
-    [USE_DEFAULT]: `Use default (${own.defaults[kind]?.address ?? (kind === "changelog" ? "not sent" : "your Tuti address")})`,
-    ...Object.fromEntries(addresses.map((address) => [address, `${(current?.address === address ? current.name : named(address)) ?? projectName} <${address}>`])),
-    ...(unused && { [unused.address]: `${unused.name ?? projectName} <${unused.address}> (not in use)` }),
-  };
+  const address = `${local.trim()}@${domain}`;
+  const from = custom ? named(name.trim(), address, projectName) : useDefault;
+  useEffect(() => onFrom(from), [from, onFrom]);
   return (
-    <SettingRow label={label} description={description} htmlFor={id}>
-      <Select
-        items={items}
-        value={(current ?? unused)?.address ?? USE_DEFAULT}
-        // Read-only while it saves, not disabled: the trigger keeps keyboard focus.
-        readOnly={pending}
-        onValueChange={(value) =>
-          startTransition(async () => {
-            const address = value === USE_DEFAULT || value === null ? null : String(value);
-            try {
-              await trpc.support.setEmailSender.mutate({ project: projectSlug, kind, address, ...(address && { name: named(address) }) });
-            } catch (error) {
-              toast.error(errorMessage(error));
-              return;
-            }
-            toast.success(`${label}: ${items[String(value)]}`);
-            router.refresh();
-          })
-        }
-      >
-        <SelectTrigger id={id} aria-describedby={`${id}-description`} className={`w-full @min-[34rem]/settings:w-72 ${current ? "" : "bg-muted/50 text-muted-foreground dark:bg-muted/50"}`}>
-          <SelectValue className="truncate" />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(items).map(([value, text]) => (
-            <SelectItem key={value} value={value}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </SettingRow>
+    <form
+      ref={form}
+      onKeyDown={(event) => event.key === "Escape" && !pending && onClose()}
+      onSubmit={(event) => {
+        event.preventDefault();
+        startTransition(async () => {
+          try {
+            // The project's name unchanged: none of its own, so it follows the project's.
+            await trpc.support.setEmailSender.mutate({ project: projectSlug, kind, address: custom ? address : null, ...(custom && { name: name.trim() === projectName ? null : name.trim() }) });
+          } catch (error) {
+            toast.error(errorMessage(error));
+            return;
+          }
+          toast.success(`${label}: ${from}`);
+          startTransition(onClose);
+          router.refresh();
+        });
+      }}
+      className="flex flex-col gap-4 px-4 pb-4 @min-[34rem]/settings:px-5 @min-[34rem]/settings:pb-5"
+    >
+      {kind !== "default" && (
+        <Segmented
+          name={`${id}-mode`}
+          aria-label={`${label}: sender`}
+          value={custom ? "custom" : "default"}
+          onValueChange={(value) => setCustom(value === "custom")}
+          options={[
+            { value: "default", label: "Use default" },
+            { value: "custom", label: "Custom sender" },
+          ]}
+        />
+      )}
+      {custom && (
+        <div className="grid gap-3 @min-[40rem]/settings:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
+          <Field>
+            <FieldLabel htmlFor={`${id}-name`}>Sender name</FieldLabel>
+            <Input id={`${id}-name`} value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder={projectName} autoComplete="off" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-email`}>Sender email</FieldLabel>
+            <div className="flex h-9 items-center rounded-lg border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background">
+              <input
+                id={`${id}-email`}
+                value={local}
+                onChange={(event) => setLocal(event.target.value)}
+                required
+                pattern="[^@\s]+"
+                maxLength={64}
+                placeholder="support"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="h-full min-w-0 flex-1 bg-transparent pl-2.5 font-mono text-base outline-none placeholder:text-muted-foreground/75 md:text-sm"
+              />
+              <span aria-hidden className="pr-2.5 pl-1 font-mono text-sm text-muted-foreground select-none">
+                @
+              </span>
+            </div>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-domain`}>Domain</FieldLabel>
+            <Select items={Object.fromEntries(domains.map((one) => [one, one]))} value={domain} onValueChange={(value) => value && setDomain(String(value))}>
+              <SelectTrigger id={`${id}-domain`} className="w-full font-mono">
+                <SelectValue className="truncate" />
+              </SelectTrigger>
+              <SelectContent>
+                {domains.map((one) => (
+                  <SelectItem key={one} value={one} className="font-mono">
+                    {one}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+          From: <span className="text-foreground/80">{from}</span>
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending} focusableWhenDisabled>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 }
 

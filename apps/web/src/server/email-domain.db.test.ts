@@ -132,6 +132,25 @@ test("its two CNAMEs lead to the server's own host; SES gets the domain, with th
   expect(ses.calls.filter((c) => c === `PUT /v2/email/identities/${domain}/mail-from`)).toHaveLength(1);
 });
 
+test("a domain added by name alone (Settings' Add domain): its address is support@ it, and one the project has keeps its own", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  // Pasted as a link: the domain it names.
+  const settings = await call(setEmailDomain, team, { domain: `https://${domain.toUpperCase()}/`, adding: true, first: true });
+  expect(settings.email!.ownDomain).toMatchObject({ address: `support@${domain}`, domains: [{ domain, address: `support@${domain}` }] });
+  // A second, beside the first, the same way.
+  await call(setEmailDomain, team, { domain: `news.${domain}`, adding: true });
+  expect((await rowOf(`news.${domain}`)).address).toBe(`support@news.${domain}`);
+  // One it has: refused when adding, and its address unchanged otherwise.
+  await call(setEmailDomain, team, { address: `help@${domain}` });
+  await expect(call(setEmailDomain, team, { domain, adding: true })).rejects.toMatchObject({ status: 409, code: "domain_added" });
+  expect((await call(setEmailDomain, team, { domain })).email!.ownDomain!.address).toBe(`help@${domain}`);
+  // Not a domain, or the server's own: said in words.
+  await expect(call(setEmailDomain, team, { domain: "not a domain" })).rejects.toMatchObject({ status: 400, message: "Enter a domain like yourcompany.com" });
+  await expect(call(setEmailDomain, team, {})).rejects.toMatchObject({ status: 400, message: "Enter a domain like yourcompany.com" });
+  await expect(call(setEmailDomain, team, { domain: `x.${DOMAIN}` })).rejects.toMatchObject({ status: 400, message: "Use your own domain" });
+});
+
 test("a domain is one project's alone, and none SES has for anything else (or under it) can be taken", async () => {
   const { project, team } = await setup();
   const other = await setup();

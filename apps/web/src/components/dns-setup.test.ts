@@ -58,8 +58,8 @@ const rows = (html: string) =>
   html
     .split('data-slot="setting-row"')
     .flatMap((row) => {
-      const name = /<span class="wrap-anywhere">([^<]+)</.exec(row)?.[1];
-      return name ? [[name, /data-slot="badge"[^>]*>([^<]+)</.exec(row)?.[1], /<p[^>]*>([^<]*)<\/p>/.exec(row)?.[1] ?? "", row.includes("View DNS records")]] : [];
+      const name = /<span class="[^"]*wrap-anywhere">([^<]+)</.exec(row)?.[1];
+      return name ? [[name, /data-slot="badge"[^>]*>(?:<span[^>]*><\/span>)?([^<]+)</.exec(row)?.[1], /<p[^>]*>([^<]*)<\/p>/.exec(row)?.[1] ?? "", row.includes("View DNS records")]] : [];
     });
 
 test("each domain is a row with its state on the right; only one waiting or needing a fix offers its records, and a line says what's wrong", () => {

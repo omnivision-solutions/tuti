@@ -2076,7 +2076,8 @@ test("with an address for the project, an email to it lands in the inbox without
   await expect(row("Support address")).toContainText("Forward your own address here.");
   await expect(owner.getByText("No email received yet")).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
-  await expect(row("Domains")).toContainText("Verify up to 10 domains to send email from your own addresses.");
+  // Its heading alone: no line under it.
+  await expect(row("Domains").locator("p")).toHaveCount(0);
   await expect(row("Domains").getByRole("button", { name: "Add domain" })).toBeVisible();
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 1440, height: 900 });
@@ -2353,28 +2354,31 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
 
   // Its email is at Google Workspace: the guide to forwarding it there.
   await publishMx(domain, ["aspmx.l.google.com", "alt1.aspmx.l.google.com"]);
-  // "Add domain" asks for an address on it; Cancel closes it.
+  // "Add domain" asks for the domain alone; Cancel closes it.
   const add = row("Domains").getByRole("button", { name: "Add domain" });
   await add.click();
-  const adding = owner.getByRole("dialog", { name: "Add a domain" });
-  await expect(adding.getByLabel("Your company's address")).toBeFocused();
+  const adding = owner.getByRole("dialog", { name: "Add domain" });
+  const domainField = adding.getByRole("textbox", { name: "Domain" });
+  await expect(domainField).toBeFocused();
   await checkpoint(owner, "own-domain-add");
-  // An address it refuses says why; opened again, the form starts empty, without it.
-  await adding.getByLabel("Your company's address").fill(`e2e-help@${SUPPORT_EMAIL_DOMAIN}`);
+  // A domain it refuses says why; opened again, the form starts empty, without it.
+  await domainField.fill(SUPPORT_EMAIL_DOMAIN);
   await adding.getByRole("button", { name: "Add domain" }).click();
-  await expect(adding.getByText("Use an address on your own domain")).toBeVisible();
+  await expect(adding.getByText("Use your own domain")).toBeVisible();
   // It kept focus while it was pending, so the keyboard's place isn't lost.
   await expect(adding.getByRole("button", { name: "Add domain" })).toBeFocused();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
   await add.click();
-  await expect(adding.getByLabel("Your company's address")).toHaveValue("");
-  await expect(adding.getByText("Use an address on your own domain")).toHaveCount(0);
-  await adding.getByLabel("Your company's address").fill(`support@${domain}`);
+  await expect(domainField).toHaveValue("");
+  await expect(adding.getByText("Use your own domain")).toHaveCount(0);
+  await domainField.fill(domain);
   const added = trpcRequest(owner, "support.setEmailDomain");
   await adding.getByRole("button", { name: "Add domain" }).click();
   // As the project's first: a stale form never adds a further domain beside one another admin added meanwhile.
-  expect((await added).postData()).toContain('"first":true');
+  const asked = (await added).postData();
+  expect(asked).toContain('"first":true');
+  expect(asked).toContain(`"domain":"${domain}"`);
   await expect(adding).toHaveCount(0);
   const domainRow = row(domain);
   await expect(domainRow.getByText("Waiting for DNS")).toBeVisible();
@@ -2444,30 +2448,45 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(deadline).toHaveCount(0);
   // Focus goes to its ⋯ menu, its records' button gone.
   await expect(domainRow.getByRole("button", { name: `Actions for ${domain}` })).toBeFocused();
-  // Another address on it isn't another domain: refused, so where replies come from doesn't change unseen.
+  // Added again: refused, so where replies come from doesn't change unseen.
   await add.click();
-  await adding.getByLabel("Your company's address").fill(`e2e-news@${domain}`);
+  await domainField.fill(domain);
   await adding.getByRole("button", { name: "Add domain" }).click();
   await expect(adding.getByText(`${domain} is already added`)).toBeVisible();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
 
   // Senders: none set, replies come from the domain's address and the rest from updates@ it, as each row says.
-  await expect(owner.getByRole("combobox", { name: "Default sender" })).toContainText(`Use default (updates@${domain})`);
-  const changelog = owner.getByRole("combobox", { name: "Changelog" });
-  await expect(changelog).toContainText(`Use default (updates@${domain})`);
-  await expect(owner.getByRole("combobox", { name: "Conversations (replies)" })).toContainText(`Use default (support@${domain})`);
-  await owner.getByRole("combobox", { name: "Default sender" }).click();
+  await expect(row("Default sender")).toContainText(`Acme <updates@${domain}>`);
+  await expect(row("Changelog")).toContainText(`Use default (updates@${domain})`);
+  await expect(row("Conversations (replies)")).toContainText(`Use default (support@${domain})`);
+  // Edit opens the row: its name, the address's part before the @, and the domain, from the verified ones.
+  await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
+  const sender = row("Default sender");
+  await expect(sender.getByRole("textbox", { name: "Sender name" })).toHaveValue("Acme");
+  await expect(sender.getByRole("textbox", { name: "Sender email" })).toHaveValue("updates");
+  await expect(sender.getByRole("combobox", { name: "Domain" })).toContainText(domain);
+  await sender.getByRole("textbox", { name: "Sender name" }).fill("Acme Team");
+  await sender.getByRole("textbox", { name: "Sender email" }).fill("hello");
+  await expect(sender).toContainText(`From: Acme Team <hello@${domain}>`);
+  await checkpoint(owner, "own-domain-sender-edit");
   const setSender = trpcRequest(owner, "support.setEmailSender");
-  await owner.getByRole("option", { name: `Acme <updates@${domain}>` }).click();
-  const asked = (await setSender).postData();
-  expect(asked).toContain('"kind":"default"');
-  expect(asked).toContain(`"address":"updates@${domain}"`);
-  await expect(owner.getByText(`Default sender: Acme <updates@${domain}>`)).toBeVisible();
+  await sender.getByRole("button", { name: "Save" }).click();
+  const set = (await setSender).postData();
+  expect(set).toContain('"kind":"default"');
+  expect(set).toContain(`"address":"hello@${domain}"`);
+  expect(set).toContain('"name":"Acme Team"');
+  await expect(owner.getByText(`Default sender: Acme Team <hello@${domain}>`)).toBeVisible();
+  await expect(row("Default sender").getByRole("button", { name: "Edit Default sender" })).toBeFocused();
+  // A kind's own: Use default hides its fields; Cancel leaves it as it was.
+  await row("Changelog").getByRole("button", { name: "Edit Changelog" }).click();
+  await expect(row("Changelog").getByRole("radio", { name: "Use default" })).toBeChecked();
+  await expect(row("Changelog").getByRole("textbox", { name: "Sender name" })).toHaveCount(0);
+  await row("Changelog").getByRole("button", { name: "Cancel" }).click();
   // Every kind left to the default now says it comes from that one; reloaded, it's kept.
   await owner.reload();
-  await expect(owner.getByRole("combobox", { name: "Default sender" })).toContainText(`Acme <updates@${domain}>`);
-  await expect(owner.getByRole("combobox", { name: "Conversations (replies)" })).toContainText(`Use default (updates@${domain})`);
+  await expect(row("Default sender")).toContainText(`Acme Team <hello@${domain}>`);
+  await expect(row("Conversations (replies)")).toContainText(`Use default (hello@${domain})`);
   await checkpoint(owner, "own-domain-verified");
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

@@ -334,7 +334,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await ownAddress.getByRole("button", { name: "Not now" }).click();
   await expect(ownAddress).toBeHidden();
   await expect(setUp).toBeVisible();
-  await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
+  await expect(owner.getByRole("textbox", { name: "Domain" })).toHaveCount(0);
 
   // A private portal and reader groups are on Business: Private looks like any other option and says what it needs.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
