@@ -273,6 +273,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `duplicates.typing.model` | `"typesafe/jev-1.14"` | While a title is typed, on the portal and in the widget: the decision model saying which similar posts to suggest voting on instead; OpenRouter only (elsewhere, and with `off`, similarity alone) |
 | `email.changelogPerSecond` | `10` | Changelog emails to subscribers sent a second, across every project, by each worker process (with several workers, divide your mail provider's sending rate between them) |
 | `email.changelogPerDay` | `40000` | Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes. Each list sending at once may pass it by up to 500, so keep it well under your mail provider's daily quota, with room for the other emails; 0: no limit |
+| `email.domainCallsPerHour` | `1000` | Calls to the mail provider's API about teams' own domains an hour while one takes a new key or waits for its check (giving the key, reading its state), a tenth of them kept for teams' own checks; the rest wait for the next hour. Keep it under your provider account's limit |
 | `screenshots.model` | `"bu-4.0-mini"` | The agent's model, a Browser Use model id |
 | `screenshots.retryModel` | `"bu-4.0"` | The model a run is tried once more with when the first fails as a whole (not when a screenshot or two weren't reached) |
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |

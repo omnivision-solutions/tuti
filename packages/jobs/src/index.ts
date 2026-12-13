@@ -14,7 +14,7 @@ import { pruneDocsSearches } from "./docs-searches";
 import { deleteOldHistory } from "./history";
 import { grantPlanLicenseCredits } from "./plan-licenses";
 export { historySince, inSomePlansHistory, pastConversations, visibleConversations, visibleConversationsSql } from "./history";
-import { checkEmailDomains } from "./email-domains";
+import { checkEmailDomains, workEmailKeySteps } from "./email-domains";
 import { tellEmailPauses } from "./email-pause";
 import { codeChange, retryCodeChanges } from "./code-changes";
 import { verifyArticle } from "./verify";
@@ -77,7 +77,7 @@ export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";
 export { resumePause, resumeToken, tellPaused } from "./email-pause";
 export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
-export { checkEmailDomain, dropEmailDomain, fixBy, forgetDeletedProjectDomain, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
+export { type CheckedBy, checkEmailDomain, checkEmailDomains, dropEmailDomain, fixBy, forgetDeletedProjectDomain, sendsFrom, stepsAtSender, UNVERIFIED_FOR_MS, withEmailDomainLocks, workEmailKeySteps } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
 export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";
 export { ANNOUNCEMENT_WAITS_MS, applyGlossaryChanges, behindOf, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, languageTranslationSize, planGlossaryChanges, type BehindList, type Draft, entryTranslationsPending, languageTranslationsDone, lostAfterMs, markProductSettingBehind, nameBatch, nameVersion, otherReasons, PRODUCT_SETTING_CHANGED, queueArticleTranslations, removedChanged, queueChangelogTranslations, queueEntryVersion, queueLanguageTranslations, queueVersion, retryBatch, retryDelay, sourceAdded, sourceChanged, translateArticle, translateChangelogEntry, TRANSLATION_WAITS, translationInstructions, translationSource, versionPublished } from "./article-translation";
@@ -139,6 +139,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   checkPushReceipts: (input, log) => checkPushReceipts(input, log),
   pruneInboundEmails,
   checkEmailDomains,
+  workEmailKeySteps,
   tellEmailPauses,
   sendConversationReplies,
   wakeConversations,
