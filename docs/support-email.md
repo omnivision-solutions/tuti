@@ -212,7 +212,11 @@ configuration set's region:
    tuti-ses-sending` shows it too).
 2. Update. Without that policy this release's sends are refused (SES answers that the user isn't allowed), each
    logged and tried again as a failed send is.
-3. Once every web app and worker runs this release, remove the SMTP user: take `SES_SMTP_*` out of the web app's and
+3. If the server's own mail (`SMTP_*`: sign-in links, invitations) goes through the same SMTP user, keep it, and the
+   stack as it is, until that mail moves to other credentials: the steps below delete that user, and redeploying the
+   stack does too, which stops the server's own mail. Until then the policy of step 1 stays, since it's what lets
+   the API user send. Otherwise:
+   once every web app and worker runs this release, remove the SMTP user: take `SES_SMTP_*` out of the web app's and
    the worker's settings, delete its keys (`aws iam list-access-keys --user-name <SMTP user>`, then `aws iam
    delete-access-key --user-name <SMTP user> --access-key-id <key id>` for each: CloudFormation won't delete a user
    that has keys), then run `infra/ses-sending/deploy.sh` again, with `APP_URL` as before: it deletes the SMTP user
