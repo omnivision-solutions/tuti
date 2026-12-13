@@ -358,6 +358,8 @@ test("parsing imported HTML requests nothing: no stylesheet, iframe or script it
     window.document.body.innerHTML = html;
     const parsed = new window.DOMParser().parseFromString("<!DOCTYPE html><html><body></body></html>", "text/html");
     parsed.body.innerHTML = html;
+    // And HTML given to the parser itself, as htmlToContent's second parse does.
+    new window.DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, "text/html");
     // Resolves once every load the HTML started has finished: a request it made has reached the server.
     await window.happyDOM.waitUntilComplete();
     expect(requested).toEqual([]);
