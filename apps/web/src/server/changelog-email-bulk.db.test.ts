@@ -431,6 +431,29 @@ test("a list past PostShiba's requests a minute goes in one call: a bulk call is
   expect(got().every((n) => n === 1)).toBe(true);
 });
 
+test("many small calls in one minute keep to PostShiba's requests a minute less the share, a call one request: those past it wait for the next minute, everyone emailed once", async () => {
+  // Most of every window left for other mail: 29 requests a minute (300 × 0.1, rounded down in floating point), room
+  // enough for the copies.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
+  const entries = [];
+  for (let i = 0; i < 5; i++) {
+    entries.push(await due(1));
+  }
+  const started = clock;
+  // Other entries' calls just made: 26 of the minute's 29.
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 26 }, () => ({ at: new Date(started) })) });
+  const at: number[] = [];
+  onBulk(() => {
+    at.push(clock - started);
+  });
+  for (const entry of entries) {
+    expect(await entry.run()).toEqual({ emailed: 1 });
+  }
+  expect(at).toEqual([0, 0, 0, 60_000, 60_000]);
+  expect(entries.map((entry) => entry.got())).toEqual([[1], [1], [1], [1], [1]]);
+});
+
 test("a call PostShiba refuses with a short Retry-After is sent again after it: everyone emailed once and charged once", async () => {
   const { got, run, months } = await due(3, { billing: billingFile() });
   const started = clock;

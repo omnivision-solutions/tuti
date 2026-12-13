@@ -2596,6 +2596,16 @@ model ChangelogEmail {
   @@map("changelog_email")
 }
 
+/// A changelog bulk call made to the sending provider's API (docs/plan.md EP8; @tuti/jobs send-limits.ts takeRequestSlot):
+/// a window counting the API's requests (PostShiba's a minute per key) counts these, one a call whatever its copies.
+model ChangelogEmailCall {
+  id BigInt   @id @default(autoincrement())
+  at DateTime
+
+  @@index([at])
+  @@map("changelog_email_call")
+}
+
 /// A sending provider's reading of its own count of the emails it sent in the last 24 hours (docs/plan.md, Email
 /// providers, EP14; @tuti/jobs send-limits.ts), by the account it came from (`ses/<account>/<region>`). Without a count
 /// (`sent` null): the account alone was read. `changed`: its account differs from the reading stored before it.

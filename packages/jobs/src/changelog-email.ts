@@ -607,8 +607,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
         called = true;
         return bulkSend(email);
       },
-      // A call is one request: the windows counting requests don't size it.
-      windows: () => windows.filter((window) => !window.requests),
+      windows: () => windows,
       counts: () => counts,
       clock: CHANGELOG_RUN.clock,
       wait: CHANGELOG_RUN.wait,

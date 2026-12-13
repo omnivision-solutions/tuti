@@ -242,6 +242,55 @@ async function accountCount(tx: Prisma.TransactionClient, window: LimitWindow & 
 const AHEAD_MS = 60_000;
 
 /**
+ * Room now (`now` in milliseconds) for one bulk call in the windows counting the API's requests (`requests`: PostShiba's
+ * a minute per key, less the share left for other mail), which count calls (`changelog_email_call`), not copies: "ok",
+ * its call stored at the limiter's time; `{ wait }`, the milliseconds until there's room; "full", a window longer than a
+ * wait has none. As takeSendSlots does, under a lock of its own, and the limiter's time the latest call's if later.
+ */
+export async function takeRequestSlot(windows: LimitWindow[], now: number): Promise<"ok" | "full" | { wait: number }> {
+  const requests = windows.filter((window) => window.requests);
+  if (requests.length === 0) {
+    return "ok";
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 1)`;
+    const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
+      SELECT max("at") AS "latest" FROM "changelog_email_call" WHERE "at" <= ${new Date(now + AHEAD_MS)}`;
+    const time = Math.max(now, latest?.getTime() ?? 0);
+    const end = new Date(time);
+    let wait = 0;
+    for (const window of requests) {
+      if (window.max <= 0) {
+        return "full";
+      }
+      const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
+      const within = Prisma.sql`"at" ${Prisma.raw(window.rolling ? ">" : ">=")} ${start} AND "at" <= ${end}`;
+      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email_call" WHERE ${within}`;
+      if (count < window.max) {
+        continue;
+      }
+      if (window.ms > WAIT_WINDOW_MS) {
+        return "full";
+      }
+      if (!window.rolling) {
+        wait = Math.max(wait, start.getTime() + window.ms - now);
+        continue;
+      }
+      // Room comes back as the oldest call past what fits leaves the window.
+      const [row] = await tx.$queryRaw<{ at: Date }[]>`SELECT "at" FROM "changelog_email_call" WHERE ${within} ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
+      wait = Math.max(wait, (row?.at.getTime() ?? 0) + window.ms - now, 1);
+    }
+    if (wait > 0) {
+      return { wait };
+    }
+    // None older than the longest window counts again.
+    await tx.changelogEmailCall.deleteMany({ where: { at: { lt: new Date(time - Math.max(...requests.map((window) => window.ms))) } } });
+    await tx.changelogEmailCall.create({ data: { at: end } });
+    return "ok";
+  });
+}
+
+/**
  * Room for one changelog email now (`now` in milliseconds) in every window, for a claim this run holds: "ok", its slot
  * taken (`slotAt` written on the claim, which every worker's count then holds, sent or not); `{ wait }`, the
  * milliseconds until a short window (WAIT_WINDOW_MS) has room; "full", a longer one has none; "lost", the claim isn't

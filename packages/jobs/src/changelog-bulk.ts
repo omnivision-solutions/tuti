@@ -7,16 +7,18 @@ import { chargeProjectEmail, type EmailClaim, releaseProjectEmail } from "./emai
 import { type BulkAnswer, type BulkEmail, emailProvider } from "./email-provider";
 import type { JobLogger } from "./index";
 import { lockProject } from "./running-draft";
-import { type LimitWindow, type LongCounts, takeSendSlots } from "./send-limits";
+import { type LimitWindow, type LongCounts, takeRequestSlot, takeSendSlots } from "./send-limits";
 
 /**
  * Changelog emails through a provider's bulk send (docs/plan.md EP8): one call for up to BULK_MAX subscribers, sent
  * exactly once though the call takes no idempotency key.
  *
  * - A row is claimed (changelog-email.ts), given its room in the sending limits (takeSendSlots, the call sized to the
- *   smallest room any window has left), then charged (chargeProjectEmail) in one short transaction per row that also
+ *   smallest room any window counting copies has left), then charged (chargeProjectEmail) in one short transaction per row that also
  *   puts it in flight: the call's `reference` and `sentAt` written on it, with the charge's month and credits. So the
  *   release before, which knows only `sentAt`, never takes a row in flight, and a row it can take never carries a charge.
+ * - Each call, a split's halves and a call sent again after a Retry-After among them, first takes its room in the windows
+ *   counting the API's requests (takeRequestSlot): one a call, whatever its copies.
  * - The call's answer marks its rows accepted (`acceptedAt`), or a known refusal releases them (`reference` and `sentAt`
  *   cleared, their charge given back). A lost answer leaves them in flight, and once their claims are old a run looks
  *   the call up by its reference (lookUpInFlight): accepted, or not, or kept in flight while it can't tell, but no longer
@@ -236,8 +238,11 @@ export function bulkRun(run: {
       }
     });
 
-  /** What a call came to. `later`: may pass later, its rows released (`keep`: their claims kept, to send again after `wait`). */
-  type Called = "ok" | { stop: "later"; wait: number | null } | { stop: "full" | "lost" } | { stop: "failed"; error: string };
+  /**
+   * What a call came to. `later`: may pass later, its rows released (`keep`: their claims kept, to send again after
+   * `wait`); `cut`: not made, the requests window's room coming back past the run's time, its rows released.
+   */
+  type Called = "ok" | { stop: "later"; wait: number | null } | { stop: "full" | "lost" | "cut" } | { stop: "failed"; error: string };
 
   const counted = { emailed: 0, dropped: 0 };
 
@@ -247,6 +252,22 @@ export function bulkRun(run: {
    * (413) in halves too, dropping nobody. Halves already taken stay sent when a later one is refused.
    */
   const call = async (rows: BulkPerson[], reference: string, compose: (rows: BulkPerson[], reference: string) => BulkEmail): Promise<Called> => {
+    for (;;) {
+      const slot = await takeRequestSlot(run.windows(), run.clock());
+      if (slot === "ok") {
+        break;
+      }
+      if (slot !== "full" && Date.now() + slot.wait <= run.until && !run.ending()) {
+        await run.wait(slot.wait);
+        continue;
+      }
+      // No room within the run's time: its rows let go and their charges given back, for the next run.
+      await releaseCall(projectId, entryId, reference, false);
+      for (const row of rows) {
+        held.delete(row.id);
+      }
+      return slot === "full" ? { stop: "full" } : { stop: "cut" };
+    }
     const answer = await run.send(compose(rows, reference));
     if (answer.accepted) {
       await acceptCall(entryId, reference);
@@ -336,7 +357,7 @@ export function bulkRun(run: {
         queue.splice(0, BULK_MAX);
         continue;
       }
-      const room = await serial(() => takeSendSlots(batch.map((person) => ({ entryId, subscriberId: person.id, claimedAt: held.get(person.id)!, person })), run.windows(), run.clock(), run.counts()));
+      const room = await serial(() => takeSendSlots(batch.map((person) => ({ entryId, subscriberId: person.id, claimedAt: held.get(person.id)!, person })), run.windows().filter((window) => !window.requests), run.clock(), run.counts()));
       if (room === "full") {
         out.full = true;
         break;
@@ -407,6 +428,8 @@ export function bulkRun(run: {
             out.failed = { count: rows.length - (counted.emailed + counted.dropped - done), error: called.error };
           } else if (called.stop === "lost") {
             out.lost = true;
+          } else if (called.stop === "cut") {
+            out.cut = true;
           } else {
             out.full = true;
           }
