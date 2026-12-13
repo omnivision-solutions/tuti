@@ -2548,6 +2548,9 @@ model ChangelogEmail {
   claimedAt    DateTime  @default(now())
   /// When the sending limits gave it its room (@tuti/jobs send-limits.ts), sent or not: every worker's windows count it from then.
   slotAt       DateTime?
+  /// The sending provider's account it went through (send-limits.ts; null: before EP14's part 2, by the release before,
+  /// or while the account couldn't be read), so a new account doesn't count the old one's sends.
+  account      String?
   sentAt       DateTime?
 
   entry      ChangelogEntry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
@@ -2560,6 +2563,21 @@ model ChangelogEmail {
   @@index([sentAt])
   @@index([slotAt])
   @@map("changelog_email")
+}
+
+/// A sending provider's reading of its own count of the emails it sent in the last 24 hours (docs/plan.md, Email
+/// providers, EP14; @tuti/jobs send-limits.ts), by the account it came from (`ses/<account>/<region>`). Without a count
+/// (`sent` null): the account alone was read. `changed`: its account differs from the reading stored before it.
+/// Kept two days.
+model EmailSendReading {
+  account String
+  at      DateTime
+  sent    Int?
+  changed Boolean  @default(false)
+
+  @@id([account, at])
+  @@index([at])
+  @@map("email_send_reading")
 }
 
 enum ChangelogReactionKind {

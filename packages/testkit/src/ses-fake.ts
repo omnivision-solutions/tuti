@@ -51,6 +51,10 @@ export type SesFake = {
   quota: { MaxSendRate: number; Max24HourSend: number };
   /** Whether the account may send (`GetAccount`'s `SendingEnabled`): false as when SES pauses it, its quota kept. */
   sendingEnabled: boolean;
+  /** SES's own count of the emails it sent in the last 24 hours (`GetAccount`'s `SentLast24Hours`); undefined: left out of the answer. */
+  sentLast24Hours: number | undefined;
+  /** The AWS account the keys are of, as STS's `GetCallerIdentity` answers it (`POST /sts/`; failing with `failing.add("/sts/")`). */
+  account: string;
   /**
    * Called with each SES call before it's answered: it may wait (to hold the answer back), and a status
    * it returns is the answer instead (500: a failure of that call alone); "cut-off" starts a 200 and
@@ -97,7 +101,7 @@ function signingOf(given: unknown): { selector: string; privateKey: string } | "
 /**
  * A local stand-in for Amazon SES's API (v2): the calls Tuti makes. Tenants, created with their own
  * suppression list (a name SES would refuse refused), and resources associated with them; domains (identities), with their DKIM
- * tokens and tags; emails sent under a tenant (`SendEmail`, a tenant it doesn't have refused as SES does), then delivered; the account's sending limits (`GetAccount`).
+ * tokens and tags; emails sent under a tenant (`SendEmail`, a tenant it doesn't have refused as SES does), then delivered; the account's sending limits and count (`GetAccount`), and STS's `GetCallerIdentity`.
  * A repeated create answers SES's
  * `AlreadyExistsException`. Requests must be signed; signatures themselves aren't checked. And SNS's
  * side of the events: signed messages, the certificate, and the link that confirms a subscription.
@@ -173,6 +177,17 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
       }
       if (failing.has(path)) {
         return answer(500, { message: "Internal failure" }, "InternalFailure");
+      }
+      // STS's GetCallerIdentity (a form, answered in XML), which every key may call.
+      if (req.method === "POST" && path === "/sts/") {
+        if (new URLSearchParams(Buffer.concat(chunks).toString()).get("Action") !== "GetCallerIdentity") {
+          return res.writeHead(400).end();
+        }
+        return res
+          .writeHead(200, { "content-type": "text/xml" })
+          .end(
+            `<GetCallerIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><GetCallerIdentityResult><Arn>arn:aws:iam::${fake.account}:user/tuti-test</Arn><UserId>AIDAFAKE</UserId><Account>${fake.account}</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`,
+          );
       }
       const body = (chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}) as Record<string, unknown>;
       // A hook that throws (or rejects) answers 500, rather than leaving the call waiting for its deadline.
@@ -321,7 +336,7 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
         return answer(200);
       }
       if (req.method === "GET" && path === "/v2/email/account") {
-        return answer(200, { SendQuota: { ...fake.quota, SentLast24Hours: 0 }, SendingEnabled: fake.sendingEnabled, ProductionAccessEnabled: true });
+        return answer(200, { SendQuota: { ...fake.quota, SentLast24Hours: fake.sentLast24Hours }, SendingEnabled: fake.sendingEnabled, ProductionAccessEnabled: true });
       }
       answer(404, { message: "Not found" }, "NotFoundException");
     });
@@ -353,6 +368,8 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
     failing,
     quota: { MaxSendRate: 14, Max24HourSend: 50000 },
     sendingEnabled: true,
+    sentLast24Hours: 0,
+    account: "000000000000",
     sns,
     get confirmations() {
       return confirmations;

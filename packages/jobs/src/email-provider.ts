@@ -79,8 +79,13 @@ export type EmailProvider = {
   } | null;
   /** Reads the provider's webhook for its emails' events (/api/email/events), or null: it has none (plain SMTP). */
   events: ((body: string) => Promise<EmailEvents>) | null;
-  /** Reads the provider's sending limits from its API, or null: it can't say (plain SMTP), and the config file's are used. */
-  limits: (() => Promise<SendWindow[]>) | null;
+  /**
+   * Reads the provider's sending limits from its API, and its own count of the emails it sent in its rolling day (null:
+   * it gives none); or null: it can't say (plain SMTP), and the config file's are used.
+   */
+  limits: (() => Promise<{ windows: SendWindow[]; sent: number | null }>) | null;
+  /** Reads which of the provider's accounts the server sends through (its key), or null: it has none (plain SMTP). */
+  account: (() => Promise<string>) | null;
 };
 
 /** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
@@ -90,6 +95,7 @@ const smtp: EmailProvider = {
   domains: null,
   events: null,
   limits: null,
+  account: null,
 };
 
 /**
@@ -129,11 +135,14 @@ function sesProvider(): EmailProvider {
     },
     // Through SNS.
     events: sesEvents,
-    // Its sending rate and rolling 24 hours (-1: none).
+    // Its sending rate and rolling 24 hours (-1: none), and its count of those 24 hours.
     limits: async () => {
-      const { maxSendRate, max24HourSend } = await api.sendQuota();
-      return [...(maxSendRate > 0 ? [perSecond(maxSendRate)] : []), ...(max24HourSend >= 0 ? [{ max: max24HourSend, ms: DAY_MS, rolling: true }] : [])];
+      const { maxSendRate, max24HourSend, sentLast24Hours } = await api.sendQuota();
+      const windows = [...(maxSendRate > 0 ? [perSecond(maxSendRate)] : []), ...(max24HourSend >= 0 ? [{ max: max24HourSend, ms: DAY_MS, rolling: true }] : [])];
+      return { windows, sent: sentLast24Hours };
     },
+    // The AWS account (STS) and region.
+    account: () => api.account(),
   };
 }
 
