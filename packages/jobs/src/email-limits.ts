@@ -162,6 +162,13 @@ async function grantLicenseMonth(projectId: string, license: NonNullable<ReturnT
   await grantLicenseEmails(projectId, license.id, now);
 }
 
+/**
+ * How long a charge or give-back waits (its transaction under the project's lock): a project's go one at a time, so a
+ * burst of its emails (a changelog's rows, replies and comment emails at once) queues behind the lock, longer than
+ * Prisma's defaults (2 s for a connection, 5 s in all) allow.
+ */
+const CHARGE_WAIT = { maxWait: 10_000, timeout: 30_000 };
+
 /** A charge's transaction rolled back: the email waits (`held`, `limit`: the month's limit, whose team is told), its row was lost, or the license's month is due first (`grant`). */
 class Undone extends Error {
   constructor(readonly why: "held" | "limit" | "lost" | "grant") {
@@ -282,7 +289,7 @@ export async function chargeProjectEmail(
         throw new Undone("lost");
       }
       return charged;
-    });
+    }, CHARGE_WAIT);
   let charged: { claim: EmailClaim; low: boolean } | Undone;
   try {
     charged = await attempt(false);
@@ -378,7 +385,7 @@ export async function releaseProjectEmail(projectId: string, claim: EmailClaim, 
       }
     }
   };
-  await (tx ? giveBack(tx) : prisma.$transaction(giveBack));
+  await (tx ? giveBack(tx) : prisma.$transaction(giveBack, CHARGE_WAIT));
 }
 
 /**
