@@ -155,6 +155,19 @@ test("a key step standing past the resubmits' 48 hours: the entry it holds stays
   expect(entryEmails()).toHaveLength(1);
 });
 
+test("a key step opened less than a day ago keeps the entry it holds due from now too, so the resubmits don't drop it meanwhile", async () => {
+  const { project, team } = await setup();
+  const domain = await ownDomain(project.id, project.slug);
+  await prisma.emailDomainKey.create({ data: { domain, provider: "ses", openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  const { number } = await call(createChangelogEntry, team, { title: "Held a little", body: "Hi." });
+  await call(publishChangelogEntry, team, { number, emailSubscribers: true });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } });
+  // Due since nearly 48 hours: one more wait without a refresh, and the resubmits would let it go.
+  await prisma.changelogEntry.update({ where: { id }, data: { subscribersEmailDueAt: new Date(Date.now() - 47 * 3_600_000) } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  expect((await prisma.changelogEntry.findUniqueOrThrow({ where: { id } })).subscribersEmailDueAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+});
+
 test("an entry already emailed (imported so, or by an earlier publish) isn't said not to have been", async () => {
   const { project, team } = await setup();
   const { number } = await call(createChangelogEntry, team, { title: "Imported", body: "Sent by the other tool." });

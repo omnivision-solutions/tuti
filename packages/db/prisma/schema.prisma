@@ -2500,6 +2500,8 @@ model ChangelogEmail {
   subscriberId String
   /// When a run took this subscriber on; an unsent claim this old is a crashed run's, and is taken over.
   claimedAt    DateTime  @default(now())
+  /// When the sending limits gave it its room (@tuti/jobs send-limits.ts), sent or not: every worker's windows count it from then.
+  slotAt       DateTime?
   sentAt       DateTime?
 
   entry      ChangelogEntry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
@@ -2507,8 +2509,10 @@ model ChangelogEmail {
 
   @@id([entryId, subscriberId])
   @@index([subscriberId])
-  /// The server's changelog emails of the last 24 hours are counted by it (email.changelogPerDay).
+  /// The sending limits' windows count by these (a row without a slot, sent before them, by when it was sent). Also
+  /// indexed as coalesce("slotAt", "sentAt"), what they count by (a migration's index Prisma can't express).
   @@index([sentAt])
+  @@index([slotAt])
   @@map("changelog_email")
 }
 

@@ -1,7 +1,7 @@
 import { type Doc, emailImageKey, fromPlainText } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { changelogEmail, sendEmail } from "@tuti/email";
-import { config, type JobInput, languageLimit, liveLanguages, planIncludes, plansEnabled } from "@tuti/shared";
+import { type JobInput, languageLimit, liveLanguages, planIncludes, plansEnabled } from "@tuti/shared";
 import { type GroupRule, storedRule } from "@tuti/shared/group-conditions";
 import { changelogPath } from "@tuti/shared/post-urls";
 
@@ -9,7 +9,6 @@ import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedP
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { ANNOUNCEMENT_WAITS_MS, translationSource, translationsPendingIn } from "./article-translation";
 import { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
-import { pacer } from "./pace";
 import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
 import { emailBlocks } from "./email-blocks";
@@ -17,6 +16,7 @@ import { inGroupSql } from "./group-conditions-sql";
 import { emailProvider } from "./email-provider";
 import { stepsAtSender } from "./email-domains";
 import { changelogEmailNeeds, projectEmailWaits, projectSender } from "./project-sender";
+import { changelogWindows, type LongCounts, ratePerSecond, takeSendSlot } from "./send-limits";
 
 /** An unsent claim (or a due entry) this old belongs to a run that died or never started. */
 const LATE_MINUTES = 10;
@@ -41,34 +41,10 @@ export const CHANGELOG_RUN = {
   batch: 500,
   /** Sends under way at once in a run, at most: what its rate needs when each takes a couple of seconds, and no more than the database's connections bear. */
   senders: 30,
-  /** The turns' clock (a running one, in milliseconds) and their wait (pace.ts). */
-  clock: () => performance.now(),
+  /** The sending limits' clock (the server's time, in milliseconds: every worker's windows share it) and their wait (send-limits.ts). */
+  clock: () => Date.now(),
   wait: (ms: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms)),
 };
-
-/**
- * A changelog email's turn at the server's rate (email.changelogPerSecond), whichever entry's run it's from, so entries
- * sending at once share the rate (in turn) rather than each taking it.
- * ponytail: per process, so two workers send at twice the rate; a shared limiter (the database) if a second worker is added.
- */
-const turn = pacer(
-  () => config().email.changelogPerSecond,
-  () => CHANGELOG_RUN.clock(),
-  (ms) => CHANGELOG_RUN.wait(ms),
-);
-
-/**
- * How many more changelog emails may go now, across every project: changelogPerDay, less those sent in the last 24 hours.
- * Read once a batch, so entries sending at once may pass it by a batch each: the limit is set with that room.
- */
-async function dayBudget(): Promise<number> {
-  const { changelogPerDay } = config().email;
-  if (changelogPerDay === 0) {
-    return Infinity;
-  }
-  const [row] = await prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE "sentAt" > now() - interval '24 hours'`;
-  return changelogPerDay - row!.count;
-}
 
 type Db = Pick<typeof prisma, "$queryRaw" | "project">;
 
@@ -358,10 +334,10 @@ function entryImages(doc: Doc, coverId: string | null, log: JobLogger) {
 
 /**
  * A changelog entry was published with Email subscribers: emails it to the project's subscribers who had confirmed
- * by then, each once (an entry for some reader groups, to those in them), with the project's sender, daily cap and pause. Not to anyone who turned the project's emails
+ * by then, each once (an entry for some reader groups, to those in them), with the project's sender, daily cap and pause, within the server's sending limits (send-limits.ts). Not to anyone who turned the project's emails
  * off (the unsubscribe link in its other emails); from a private portal, only to those who may read it (readsPortalSql).
  *
- * One run of its chain (CHANGELOG_RUN): it sends for a few minutes, several at once at the server's rate (turn), then
+ * One run of its chain (CHANGELOG_RUN): it sends for a few minutes, several at once within the server's sending limits, then
  * queues the next run, which goes on with those not yet sent. `stop`: the worker is shutting down (a deploy), or Hatchet
  * has given up on the run: it hands over now. `at` (the next run's): the entry's due time as the run before left it; one
  * queued for a chain another run has taken over since does nothing.
@@ -487,6 +463,13 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   let cut = false;
   // Those this run has taken on.
   let taken = 0;
+  // A window of the server's sending limits longer than a short wait is full: the rest go as room comes.
+  let full = false;
+  // The sending limits' windows, read again each batch (a provider's own are read again every few minutes).
+  let windows = await changelogWindows(CHANGELOG_RUN.clock());
+  // Its long windows' counts, taken once a batch and then added to (send-limits.ts LongCounts).
+  let counts: LongCounts = new Map();
+  const until = Date.now() + CHANGELOG_RUN.ms;
   // The email's own words (docs/plan.md L5): the subscriber's language the portal serves, else its default; its Unsubscribe
   // opens the subscription's page at that language's address.
   const defaultLanguage = entry.project.language;
@@ -494,20 +477,48 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     const version = language ? versions.get(language) : undefined;
     const words = language && served.has(language) ? language : defaultLanguage;
     const wordsBase = words === defaultLanguage ? origin : `${origin}/${words.toLowerCase()}`;
-    // Their turn at the server's rate first, so they're claimed (and their consent read) only as their email goes.
-    await turn();
-    // Not once the run is ending: with several entries sending, turns come seconds apart, and a worker that's stopping has only so long.
-    if (held || stopped || broken.length > 0 || stop()) {
+    // Not once the run is ending.
+    if (held || stopped || full || broken.length > 0 || stop()) {
       cut = true;
       return;
     }
-    // Claimed before sending, so a retry or a second run doesn't email them twice.
-    const claimedAt = await claim({ id: entryId, projectId, emailedAt }, id);
-    if (claimedAt === "stop") {
-      stopped = true;
-      return;
-    }
-    if (!claimedAt) {
+    // Claimed before sending, so a retry or a second run doesn't email them twice, then room taken in the server's sending
+    // limits. Room that comes back within the run is waited for with no claim held, and they're claimed again after it:
+    // the claim reads their consent and the entry's state, so an unsubscribe, an unpublish or a group change meanwhile
+    // counts. Else they're let go, for the next run (a short window) or for when there's room (a longer one, full).
+    let claimedAt: Date;
+    for (;;) {
+      const got = await claim({ id: entryId, projectId, emailedAt }, id);
+      if (got === "stop") {
+        stopped = true;
+        return;
+      }
+      if (!got) {
+        return;
+      }
+      const room = await takeSendSlot({ entryId, subscriberId: id, claimedAt: got }, windows, CHANGELOG_RUN.clock(), counts);
+      if (room === "ok") {
+        claimedAt = got;
+        break;
+      }
+      if (room === "lost") {
+        return;
+      }
+      await prisma.changelogEmail.deleteMany({ where: { entryId, subscriberId: id, claimedAt: got } });
+      if (room !== "full" && Date.now() + room.wait <= until && !held && !stopped && !full && broken.length === 0 && !stop()) {
+        await CHANGELOG_RUN.wait(room.wait);
+        // The run may be ending since (stopping, held, or another send broke): not claimed again.
+        if (!(held || stopped || full || broken.length > 0 || stop())) {
+          continue;
+        }
+        cut = true;
+        return;
+      }
+      if (room === "full") {
+        full = true;
+      } else {
+        cut = true;
+      }
       return;
     }
     // A new project's daily cap, the month's limit (and a pause since the run began): past it, they're let go and wait.
@@ -549,22 +560,14 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     emailed++;
   };
 
-  const until = Date.now() + CHANGELOG_RUN.ms;
-  const senders = Math.min(CHANGELOG_RUN.senders, Math.ceil(config().email.changelogPerSecond * 2));
+  const senders = Math.min(CHANGELOG_RUN.senders, Math.ceil(ratePerSecond(windows) * 2));
   // Time's up (or the worker is stopping) with people maybe left: the next run's.
   let more = false;
-  // The server's day of changelog emails is full: the rest go as room comes.
-  let dayFull = false;
   let after: { at: string; id: string } | undefined;
   // Once through the list, a batch at a time: not those it's sent to already (a retry after a failed few, the runs before),
   // so each run only works through the rest. For some reader groups only: just their subscribers (each claim reads them again).
   for (;;) {
-    const budget = await dayBudget();
-    if (budget <= 0) {
-      dayFull = true;
-      break;
-    }
-    const limit = Math.min(CHANGELOG_RUN.batch, budget);
+    const limit = CHANGELOG_RUN.batch;
     const people = await audience(projectId, emailedAt, { unsentOf: entryId, groups: await entryGroups(entryId), after, limit });
     const before = { emailed, failed };
     let next = 0;
@@ -572,7 +575,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       Array.from({ length: Math.min(senders, people.length) }, async () => {
         // Each takes the next person till the batch is through, or nobody else is to be emailed now.
         // The run's time is read as each is taken (a batch at a low rate outlasts it), but for the run's first: every run sends one.
-        while (next < people.length && !held && !stopped && broken.length === 0 && !stop() && !(taken > 0 && Date.now() >= until)) {
+        while (next < people.length && !held && !stopped && !full && broken.length === 0 && !stop() && !(taken > 0 && Date.now() >= until)) {
           taken++;
           try {
             await emailTo(people[next++]!);
@@ -586,7 +589,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     if (broken.length > 0) {
       throw broken[0];
     }
-    if (held || stopped) {
+    if (held || stopped || full) {
       break;
     }
     // The mail provider is refusing most of them: no more are tried, and the run fails below for its retry (and its wait).
@@ -603,6 +606,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       break;
     }
     after = people.at(-1);
+    windows = await changelogWindows(CHANGELOG_RUN.clock());
+    counts = new Map();
   }
   if (more) {
     // Due from now, so the safety net leaves the chain be while its runs follow one another; this run's `at` names the
@@ -639,12 +644,12 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Done once everyone it's for (as they are now) has it. Not from the claims: one another run held (and so this run
   // skipped) may be let go since, past the cap; then its subscriber has none, and would be left out for good.
   const left = await audienceSize(projectId, emailedAt, entryId, await entryGroups(entryId));
-  if (left > 0 && dayFull) {
+  if (left > 0 && full) {
     // Due from now: the safety net brings it back in ten minutes, and again, however many days the list takes (its
-    // look-back is two), and it goes on as the day's count makes room.
+    // look-back is two), and it goes on as the window makes room.
     await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
-    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); the server's changelog emails for 24 hours (email.changelogPerDay) are sent, ${left} wait`);
-    return { emailed, left, waiting: "the server's daily changelog emails" };
+    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); the server's sending limits are reached, ${left} wait`);
+    return { emailed, left, waiting: "the server's sending limits" };
   }
   if (left > 0) {
     log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s), ${left} left (another run has them, or let them go)`);

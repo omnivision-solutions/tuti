@@ -7,7 +7,7 @@ import { ai, AI_REPLACED } from "./ai";
 import { autopilot, AUTOPILOT_REPLACED } from "./autopilot";
 import { credits, CREDITS_REPLACED } from "./credits";
 import { duplicates } from "./duplicates";
-import { email } from "./email";
+import { email, EMAIL_REPLACED } from "./email";
 import { screenshots } from "./screenshots";
 import { spam } from "./spam";
 import { media, MEDIA_REPLACED } from "./media";
@@ -46,6 +46,7 @@ export const configSchema = z.object({
 
 export type Config = z.output<typeof configSchema>;
 export { DEFAULT_IMAGE_MODEL } from "./ai";
+export { DEFAULT_PER_DAY, DEFAULT_PER_SECOND } from "./email";
 
 /** Env vars a section replaced, with their keys: one still set is a server not yet moved over. */
 export const CONFIG_REPLACED: Record<string, string> = {
@@ -100,7 +101,10 @@ export function checkConfig(): void {
   if (replaced.length > 0) {
     throw new Error(`Set in the config file (TUTI_CONFIG) now, not in env vars: ${replaced.map((name) => `${name} → ${CONFIG_REPLACED[name]}`).join(", ")}`);
   }
-  config();
+  const old = EMAIL_REPLACED.filter((key) => config().email[key] !== undefined);
+  if (old.length > 0) {
+    log.warn(`TUTI_CONFIG sets ${old.map((key) => `email.${key}`).join(" and ")}, replaced by the sending provider's section (email.ses, email.smtp): they're changelog emails' limits until it's set`);
+  }
   log.info(`Config: ${process.env.TUTI_CONFIG?.trim() || "no TUTI_CONFIG file, every default"}`);
 }
 
@@ -117,7 +121,7 @@ export function configTable(): string {
       if (child.type === "object") {
         walk(child, [...path, key]);
       } else {
-        rows.push(`| \`${[...path, key].join(".")}\` | \`${JSON.stringify(child.default)}\` | ${child.description ?? ""} |`);
+        rows.push(`| \`${[...path, key].join(".")}\` | ${child.default === undefined ? "none" : `\`${JSON.stringify(child.default)}\``} | ${child.description ?? ""} |`);
       }
     }
   };
