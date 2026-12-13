@@ -161,7 +161,7 @@ test("an opaque origin (a browser extension's) is no site: the settings still co
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { widgetSeenAt: true } })).widgetSeenAt).toBeNull();
 });
 
-test("with the popup on, the widget learns the latest announcement itself: its slug, title, a short plain excerpt and cover; off by default, and never for a private portal", async () => {
+test("with the popup on, the widget learns the latest announcement itself: its slug, title, a short plain excerpt and cover; on by default, and never for a private portal", async () => {
   const s3 = await startS3Fake();
   try {
     for (const [name, value] of Object.entries(s3.env)) {
@@ -194,17 +194,18 @@ test("with the popup on, the widget learns the latest announcement itself: its s
     });
     const ask = async () => (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as Record<string, unknown>;
 
-    // Off by default: only when, as before, and when this answer was made (the script's record of the visit).
+    // On by default (a new project's): the card, and when this answer was made (the script's record of the visit).
     const before = Date.now();
-    const off = await ask();
-    expect(off.announcement).toBeUndefined();
-    // Ten seconds early, so a publish still committing when this answer was made counts as after this visit.
-    expect(new Date(off.now as string).getTime()).toBeGreaterThanOrEqual(before - 11_000);
-    expect(new Date(off.now as string).getTime()).toBeLessThanOrEqual(Date.now() - 10_000);
-
-    await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: true } });
-    const { announcement } = (await ask()) as { announcement: { slug: string; title: string; excerpt: string; image: string | null } };
+    const { announcement, now } = (await ask()) as { announcement: { slug: string; title: string; excerpt: string; image: string | null }; now: string };
     expect(announcement).toEqual({ slug: "dark-mode", title: "Dark mode", excerpt: "Dark mode is here.", image: lastingImage(cover)!.url });
+    // Ten seconds early, so a publish still committing when this answer was made counts as after this visit.
+    expect(new Date(now).getTime()).toBeGreaterThanOrEqual(before - 11_000);
+    expect(new Date(now).getTime()).toBeLessThanOrEqual(Date.now() - 10_000);
+
+    // Turned off: only when, as before.
+    await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: false } });
+    expect((await ask()).announcement).toBeUndefined();
+    await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: true } });
 
     // The changelog switched off (operations/products.ts): nothing about it, card or when, as What's new refuses.
     await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });

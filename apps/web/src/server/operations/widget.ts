@@ -158,7 +158,7 @@ const GREETING_LINE = "The greeting above Home's heading, empty for “Hi there 
 const HIDDEN_LINE = "The parts turned off, gone from Home and the tabs";
 const ON_PORTAL_LINE = "Whether the launcher shows on every page of the project's own portal too (true for new projects)";
 const POPUP_LINE =
-  "Whether a new announcement pops up as a small card by the launcher (its cover, title and Read more), once per browser, for visitors who haven't seen it and were last on the site before it was published (not on a first visit); public portals only (false for new projects)";
+  "Whether a new announcement pops up as a small card by the launcher (its cover, title and Read more), once per browser, for visitors who haven't seen it and were last on the site before it was published (not on a first visit); public portals only (true for new projects)";
 
 const MESSAGES_LINE = "Whether Messages is on: people write to the team from the widget, and “Ask a person” after an AI answer";
 
@@ -177,7 +177,7 @@ const widgetOutput = z
     greeting: z.string().describe(GREETING_LINE).meta({ examples: [""] }),
     hidden: z.array(z.enum(WIDGET_PARTS)).describe(HIDDEN_LINE).meta({ examples: [["whatsNew"]] }),
     onPortal: z.boolean().describe(ON_PORTAL_LINE).meta({ examples: [true] }),
-    popup: z.boolean().describe(POPUP_LINE).meta({ examples: [false] }),
+    popup: z.boolean().describe(POPUP_LINE).meta({ examples: [true] }),
     messages: z.boolean().describe(`${MESSAGES_LINE} (false for new projects)`).meta({ examples: [true] }),
     updatedAt: z.iso.datetime().describe("When anything about the project last changed, a new post or conversation too (not only these settings): which of two reads is the later").meta({ examples: ["2026-05-04T09:30:00.000Z"] }),
   })
