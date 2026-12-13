@@ -14,8 +14,9 @@ import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
 import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
+import { emailProvider } from "./email-provider";
 import { stepsAtSender } from "./email-domains";
-import { projectEmailWaits, projectSender } from "./project-sender";
+import { changelogEmailNeeds, projectEmailWaits, projectSender } from "./project-sender";
 
 /** An unsent claim (or a due entry) this old belongs to a run that died or never started. */
 const LATE_MINUTES = 10;
@@ -242,14 +243,15 @@ export async function subscriberCount(projectId: string, entryId?: string): Prom
 }
 
 /**
- * How many subscribers an entry is still to be emailed to: 0 when none are due (never asked for, or all sent).
+ * How many subscribers an entry is still to be emailed to: 0 when none are due (never asked for, or all sent), or while it waits.
  */
 export async function subscribersLeft(entryId: string): Promise<number> {
   const entry = await prisma.changelogEntry.findUniqueOrThrow({
     where: { id: entryId },
     select: { projectId: true, subscribersEmailedAt: true, subscribersEmailDueAt: true },
   });
-  return entry.subscribersEmailedAt && entry.subscribersEmailDueAt && !(await projectEmailWaits(entry.projectId))
+  // Not while it waits (changelogEmailed): the project's email paused, or no own domain to send from (EP5).
+  return entry.subscribersEmailedAt && entry.subscribersEmailDueAt && !(await projectEmailWaits(entry.projectId)) && !(await changelogEmailNeeds(entry.projectId))
     ? audienceSize(entry.projectId, entry.subscribersEmailedAt, entryId, await entryGroups(entryId))
     : 0;
 }
@@ -408,11 +410,20 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     return { waiting: "the project's email is paused" };
   }
   // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default
-  // address meanwhile; a day at most (a step the provider's hourly limit holds back can stand longer), so it's always
-  // sent well within the resubmits' RESUBMIT_FOR_HOURS.
+  // address meanwhile. Said so for a day; a step that stands longer (one the provider's hourly limit holds back) still
+  // doesn't send it from the default address, since only the team's own domain sends it (below).
   const steps = { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where, openedAt: { gt: new Date(Date.now() - 24 * 3_600_000) } };
   if (planIncludes(project.plan, "emailDomain") && (await prisma.emailDomainKey.count({ where: steps }))) {
     return { waiting: "its email domain is taking a new key" };
+  }
+  // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
+  // up (RESUBMIT_FOR_HOURS) sends it then, and publishing again later sends the rest. The sender is worked out once, here,
+  // and sent with: a domain that lapses meanwhile can't let it go from the shared address.
+  const sender = await projectSender(projectId, undefined, { ownOnly: !!emailProvider().domains });
+  if (!sender) {
+    const needs = await changelogEmailNeeds(projectId);
+    // Nothing missing but a key step standing past its day: still the step it waits for.
+    return { waiting: needs ? `the project can't email its changelog yet (${needs})` : "its email domain is taking a new key" };
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
   // the translate job queues this again once none is on its way, and past the wait the safety net (resubmitChangelogEmails)
@@ -438,7 +449,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   }
 
   const origin = await portalAddress(project.slug);
-  const [sender, brand] = await Promise.all([projectSender(projectId), emailBrand(projectId)]);
+  const brand = await emailBrand(projectId);
   // An email-only entry has no page for readers: no link to one. `base`: the portal's address in the email's language, under
   // its prefix for a translated version (/de, as the web app's languagePrefix), the default language's own otherwise.
   const entryUrl = (base: string) => (entry.emailOnly ? null : `${base}${changelogPath(entry)}`);

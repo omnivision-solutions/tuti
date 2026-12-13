@@ -6,6 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, newPerson, signUp } from "./helpers";
 import { emailsTo, latestEmailTo } from "./mail";
+import { ownEmailDomain } from "./ses";
 
 test("an email-only entry: the team marks it in the editor, it's emailed to subscribers in full and listed nowhere on the portal", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -13,6 +14,8 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // Its changelog is emailed from its own domain (the server has a provider).
+  await ownEmailDomain(slug);
   const api = await apiFor(team, slug);
   const kim = `e2e-${randomUUID()}@example.com`;
   await api("/changelog-subscribers", { emails: [kim] });
@@ -91,6 +94,8 @@ test("an owner publishes a release note without email: Email off, no subscriber 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // Its changelog is emailed from its own domain (the server has a provider).
+  await ownEmailDomain(slug);
   const api = await apiFor(team, slug);
   const kim = `e2e-${randomUUID()}@example.com`;
   await api("/changelog-subscribers", { emails: [kim] });
