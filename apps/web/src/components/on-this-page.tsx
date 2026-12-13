@@ -53,8 +53,13 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
       lines.current.setAttribute("height", `${list.current.offsetHeight}`);
       track.setAttribute("d", d);
       accent.setAttribute("d", d);
-      const { start } = spans[shown.from]!;
-      const { end } = spans[shown.to]!;
+      const start = spans[shown.from]?.start;
+      const end = spans[shown.to]?.end;
+      // Fewer sections than were marked (the article changed under the page): nothing until they're worked out again.
+      if (start === undefined || end === undefined) {
+        accent.style.display = dot.current.style.display = "none";
+        return;
+      }
       accent.style.strokeDasharray = `${end - start} ${length}`;
       accent.style.strokeDashoffset = `${-start}`;
       dot.current.style.offsetPath = `path("${d}")`;
