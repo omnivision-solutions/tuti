@@ -87,7 +87,7 @@ export function ses(): Ses | null {
   const call = async (method: string, path: string, body?: unknown, send = false): Promise<Record<string, unknown> | "exists" | "missing"> => {
     const json = body === undefined ? undefined : JSON.stringify(body);
     // One deadline for the call and its retries: a stalled request ends rather than holding a send (and its lock).
-    const signal = AbortSignal.timeout(SES_TIMEOUT_MS + (send ? Math.ceil((json?.length ?? 0) / SEND_BYTES_PER_MS) : 0));
+    const signal = AbortSignal.timeout(SES_TIMEOUT_MS + (send ? Math.ceil(Buffer.byteLength(json ?? "") / SEND_BYTES_PER_MS) : 0));
     let response: Response;
     // The client's retries (5xx and 429), by hand: its `fetch` puts the deadline only inside the signed Request, which
     // follows it through a weak reference, so a garbage collection while SES holds its answer lost the deadline.

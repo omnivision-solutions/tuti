@@ -76,6 +76,27 @@ test("a call SES never answers ends at the deadline", async () => {
   }
 });
 
+test("an email's send has a deadline by its size (100 KB a second at the slowest), other calls 20 seconds", async () => {
+  const fake = await startSesFake();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const deadlines: number[] = [];
+  const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (deadlines.push(ms), timeout(ms)));
+  try {
+    for (const [name, value] of Object.entries(fake.env)) {
+      vi.stubEnv(name, value);
+    }
+    await ses()!.createTenant("tuti-support-project-2");
+    // 6 MB of message: 8 MB as base64 in the request, 80 seconds at 100 KB a second.
+    await ses()!.sendEmail(Buffer.alloc(6_000_000, "a"), ["e2e-kim@example.com"], "tuti-support-project-2", { project: "p" });
+    expect(deadlines[0]).toBe(20_000);
+    expect(deadlines[1]).toBeGreaterThan(20_000 + 80_000);
+    expect(deadlines[1]).toBeLessThan(20_000 + 81_000);
+  } finally {
+    deadline.mockRestore();
+    await fake.close();
+  }
+});
+
 test("a team's domain on the server's records: SES signs with the server's key under its selector, and sends from rp.<domain>, or its own MAIL FROM while that fails", async () => {
   const fake = await startSesFake();
   try {
