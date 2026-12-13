@@ -866,8 +866,9 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
       }
       return fn(tx);
     },
-    // Outlasts the provider calls made under the lock: at most a lookup and three calls to forget a domain, 20 s each.
-    { maxWait: 60_000, timeout: 120_000 },
+    // Outlasts the provider calls made under the lock: removing a domain looks it up and forgets it at each listed
+    // provider (EP12), at most four calls each, 20 s apiece, and a margin.
+    { maxWait: 60_000, timeout: 40_000 + 80_000 * Math.max(1, projectEmailProviders().length) },
   );
 }
 

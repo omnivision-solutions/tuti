@@ -242,3 +242,30 @@ test("PostShiba kept ready: the server's host is checked again daily, logged whi
   await handlers.checkEmailDomains({}, log);
   expect(atPostShiba(DOMAIN)!.verified).toBe(true);
 });
+
+test("a copy held for a project that still has the domain is left as it is, and a domain another project held first (the release before's twin) isn't given", async () => {
+  // B has the domain as its first, added before A's further one (the release before reads only email_domain).
+  const b = await setup();
+  const a = await setup();
+  const twin = `twin-${a.project.slug}.example.com`;
+  await prisma.emailDomain.update({ where: { projectId: b.project.id }, data: { domain: twin } });
+  const token = "a".repeat(20);
+  await prisma.projectEmailDomain.create({ data: { projectId: a.project.id, domain: twin, address: `support@${twin}`, token } });
+  dns.cname(`tuti._domainkey.${twin}`, `${token}.dkim.${DOMAIN}`);
+  dns.cname(`rp.${twin}`, `${token}.rp.${DOMAIN}`);
+
+  // B's copy at PostShiba stays B's.
+  const bTenant = { id: "BTnt01", slug: `project-${b.project.id}`, name: "B", suppressHardBounces: true, suspended: false };
+  postShiba.tenants.set(bTenant.id, bTenant);
+  postShiba.domains.set("BDom01", { id: "BDom01", name: twin, tenantId: bTenant.id, verified: true });
+  const warn = vi.spyOn(serverLog, "warn");
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(twin)).toMatchObject({ tenantId: bTenant.id });
+  expect(warn).toHaveBeenCalledWith("An email provider kept ready has a team's domain for another project: left as it is", expect.objectContaining({ projectId: a.project.id, domain: twin }));
+
+  // Gone from PostShiba: still not given to A while B holds it first.
+  postShiba.domains.delete("BDom01");
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(twin)).toBeUndefined();
+  expect(ses.identities.has(twin)).toBe(false);
+});
