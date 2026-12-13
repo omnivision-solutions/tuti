@@ -276,9 +276,12 @@ const refusing = (waits: number[]) => {
   });
   return () => at.map((time) => time - at[0]!);
 };
-/** Until PostShiba has had this many sends, letting its answers through (not by the faked clock, which vi.waitFor moves). */
+/**
+ * Until PostShiba has had this many sends and, after a refusal, the send has read it and started its wait (its timer, the
+ * only one on the faked clock), letting its answers through: never by the faked clock, which vi.waitFor moves.
+ */
 const reached = async (sends: () => number[], count: number) => {
-  while (sends().length < count) {
+  while (sends().length < count || vi.getTimerCount() === 0) {
     await new Promise((resolve) => setImmediate(resolve));
   }
 };
