@@ -543,12 +543,11 @@ async function answerInboxOff(projectId: string, subdomain: string, to: string, 
     const [sending, brand] = await Promise.all([emailProvider().sending(projectId, domain), emailBrand(projectId)]);
     await sendEmail({
       to,
-      smtp: sending.smtp,
+      send: sending.send,
       from: `"${brand.projectName.replace(/["\\\r\n]/g, "")}" <${projectAddress(subdomain, domain)}>`,
       headers: {
         [LOOP_HEADER]: subdomain,
         "Auto-Submitted": "auto-replied",
-        ...sending.headers,
         ...(mail.messageId && { "In-Reply-To": mail.messageId, References: mail.messageId }),
       },
       ...inboxOffEmail({ ...brand, subject: mail.subject ?? "" }),

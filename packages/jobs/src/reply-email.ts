@@ -210,7 +210,7 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
         }),
         ...sender,
         // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
-        headers: { ...sender.headers, "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        headers: { "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       }),
     );
     if (error) {

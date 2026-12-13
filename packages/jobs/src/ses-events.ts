@@ -34,7 +34,7 @@ export function sesEvent(id: string, event: SesEvent): EmailEvent | null {
         : type,
     permanent: event.bounce?.bounceType === "Permanent",
     // SES's own id, which it puts in place of Tuti's, and the one Tuti set as it came to SES.
-    messageIds: [sesMessageId(`250 Ok ${event.mail?.messageId ?? ""}`, process.env.SES_REGION ?? "us-east-1"), own && (own.startsWith("<") ? own : `<${own}>`)].filter(
+    messageIds: [sesMessageId(event.mail?.messageId, process.env.SES_REGION ?? "us-east-1"), own && (own.startsWith("<") ? own : `<${own}>`)].filter(
       (messageId): messageId is string => !!messageId,
     ),
     sentAt: Number.isNaN(sentAt) ? null : new Date(sentAt),

@@ -63,7 +63,7 @@ export async function startSmtpFake({
   const answers = new Map<string, string>();
   const server = new SMTPServer({
     authOptional: true,
-    // Any login is let in (and kept with the email): tests tell a provider's own SMTP login from the server's by it.
+    // Any login is let in (and kept with the email).
     allowInsecureAuth: true,
     onAuth: (auth, _session, callback) => callback(null, { user: auth.username }),
     disableReverseLookup: true,

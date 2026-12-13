@@ -3,18 +3,17 @@ import nodemailer, { type Transporter } from "nodemailer";
 import type { ReactElement } from "react";
 import { log } from "@tuti/shared";
 
-/** An SMTP server and who signs in to it (port 465 means TLS from the start). */
-export type SmtpLogin = { host: string; port: number; username?: string; password?: string };
+/**
+ * Sends a composed email (its raw MIME, CRLF line ends) to `to` through a provider's own API, answering with the provider's
+ * id for it (a project's email: `emailProvider` in @tuti/jobs).
+ */
+export type RawSend = (raw: Buffer, to: string[]) => Promise<string>;
 
-/** `login`, or Tuti's own: SMTP_HOST, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD. */
-function smtp(login?: SmtpLogin): Transporter {
-  const { host, port, username, password } = login ?? {
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    username: process.env.SMTP_USERNAME,
-    password: process.env.SMTP_PASSWORD,
-  };
-  return nodemailer.createTransport({ host, port, secure: port === 465, auth: username ? { user: username, pass: password } : undefined });
+/** Tuti's own SMTP: SMTP_HOST, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD. */
+function smtp(): Transporter {
+  const port = Number(process.env.SMTP_PORT || 587);
+  const username = process.env.SMTP_USERNAME;
+  return nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: username ? { user: username, pass: process.env.SMTP_PASSWORD } : undefined });
 }
 
 /** Whether emails really go out (without SMTP_HOST they're only logged). */
@@ -26,9 +25,9 @@ export const emailConfigured = () => !!process.env.SMTP_HOST;
  * `replyTo` is where replies go (e.g. the person who sent an invite); `headers` are
  * extra headers (e.g. List-Unsubscribe); `from` replaces EMAIL_FROM (a project's support
  * address, which the SMTP provider must also let it send from); `fromName` names EMAIL_FROM's sender
- * for what it's about ("Tuti AI"); `smtp` is the login it goes over when it isn't Tuti's own (a project's email,
- * over its provider's: `emailProvider` in @tuti/jobs). Returns the SMTP server's answer to the message (with its
- * id there, e.g. Amazon SES's).
+ * for what it's about ("Tuti AI"); `send` sends it through a provider's API instead of Tuti's own SMTP (a project's email,
+ * through its provider: `emailProvider` in @tuti/jobs). Returns the SMTP server's answer to the message (with its
+ * id there, e.g. Amazon SES's), or the provider's id for it.
  */
 export async function sendEmail({
   to,
@@ -40,7 +39,7 @@ export async function sendEmail({
   fromName,
   messageId,
   attachments,
-  smtp: login,
+  send,
 }: {
   to: string;
   subject: string;
@@ -53,7 +52,7 @@ export async function sendEmail({
   messageId?: string;
   /** Files sent with it, as attachments. */
   attachments?: { filename: string; contentType: string; content: Uint8Array }[];
-  smtp?: SmtpLogin;
+  send?: RawSend;
 }): Promise<string | null> {
   const [html, text] = await Promise.all([render(body), render(body, { plainText: true })]);
   if (!emailConfigured()) {
@@ -65,7 +64,7 @@ export async function sendEmail({
   if (!from) {
     throw new Error('EMAIL_FROM is not set (e.g. "Acme Feedback <feedback@example.com>")');
   }
-  const info = (await smtp(login).sendMail({
+  const mail = {
     from: !sender && fromName ? renamed(from, fromName) : from,
     to,
     subject,
@@ -75,7 +74,16 @@ export async function sendEmail({
     headers,
     messageId,
     ...(attachments?.length && { attachments: attachments.map((a) => ({ filename: a.filename, contentType: a.contentType, content: Buffer.from(a.content) })) }),
-  })) as { response?: string };
+  };
+  if (send) {
+    // Composed as the SMTP path would send it, then handed over whole.
+    const { message, envelope } = (await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" }).sendMail(mail)) as {
+      message: Buffer;
+      envelope: { to: string[] };
+    };
+    return send(message, envelope.to);
+  }
+  const info = (await smtp().sendMail(mail)) as { response?: string };
   return info.response ?? null;
 }
 
@@ -91,11 +99,10 @@ export function renamed(from: string, name: string): string {
  * us-east-1), and answers "250 Ok <id>". Null for other servers, which keep ours.
  */
 export function deliveredMessageId(response: string | null, host = process.env.SMTP_HOST ?? ""): string | null {
-  return sesMessageId(response, host.match(/^email-smtp(?:-fips)?\.([a-z0-9-]+)\.amazonaws\.com$/i)?.[1]?.toLowerCase() ?? "us-east-1");
+  return sesMessageId(response?.match(/^250 Ok (\S+)\s*$/i)?.[1], host.match(/^email-smtp(?:-fips)?\.([a-z0-9-]+)\.amazonaws\.com$/i)?.[1]?.toLowerCase() ?? "us-east-1");
 }
 
-/** The same, for Amazon SES in `region` (a server whose provider is SES knows it: SES_REGION). */
-export function sesMessageId(response: string | null, region: string): string | null {
-  const id = response?.match(/^250 Ok ([0-9a-f]+(?:-[0-9a-f]+){5,})\s*$/i)?.[1];
-  return id ? `<${id}@${region === "us-east-1" ? "email" : region}.amazonses.com>` : null;
+/** The Message-ID Amazon SES in `region` sends with, from its id for the email (its API's `MessageId`, its events' `messageId`). */
+export function sesMessageId(id: string | null | undefined, region: string): string | null {
+  return id && /^[0-9a-f]+(?:-[0-9a-f]+){5,}$/i.test(id) ? `<${id}@${region === "us-east-1" ? "email" : region}.amazonses.com>` : null;
 }
