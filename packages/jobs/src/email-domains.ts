@@ -334,6 +334,23 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // The key the provider signs with: the one it took, or for a domain it took before steps were written down (the
     // release before gave it), the current one, the only one there was. None where it doesn't have the domain.
     let taken = identity?.projectId !== projectId ? null : row ? row.taken : currentKey;
+    // One PostShiba stopped verifying with no step standing (its own check failed, a DNS blip): it checks an unverified
+    // domain again only when asked, so one whose record Tuti finds, holding the key it took, is asked, every few minutes at
+    // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
+    // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
+    if (!step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified) {
+      const claimed = await keys.updateMany({
+        where: { domain: domain.domain, provider, openedAt: null, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] },
+        data: { checkAskedAt: now },
+      });
+      if (claimed.count > 0) {
+        if (await spend(provider, now, by === "team")) {
+          identity = await api.get(domain.domain, true);
+        } else {
+          await keys.updateMany({ where: { domain: domain.domain, provider, checkAskedAt: now }, data: { checkAskedAt: null } });
+        }
+      }
+    }
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
     let refused = false;

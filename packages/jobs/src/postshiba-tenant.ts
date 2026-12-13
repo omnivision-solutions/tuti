@@ -15,6 +15,16 @@ export const ownTenant = (projectId: string) => `project-${projectId}`;
 /** The project a tenant is the own one of, from its slug (null: the shared one, or one Tuti didn't name). */
 export const tenantProject = (slug: string) => /^project-([a-z0-9]+)$/.exec(slug)?.[1] ?? null;
 
+/** What's written down (`email_tenant`) for a tenant set up on the team and cluster the settings name, and with `host`, for its host. */
+const recordName = (slug: string, host?: string) => `${process.env.POSTSHIBA_TEAM_ID}/${process.env.POSTSHIBA_CLUSTER_ID}/${slug}${host ? `@${host}` : ""}`;
+
+/**
+ * PostShiba refused an email from the server's host as unverified (it stopped verifying it: a DNS blip at its own check, a
+ * changed PROJECT_EMAIL_DKIM_KEY): the host's record is forgotten, never the tenant's (no second login), so the next email
+ * checks it again (`hostReady`, paced) and logs its records.
+ */
+export const hostLapsed = (host: string) => prisma.emailTenant.deleteMany({ where: { provider: "postshiba", name: recordName(SHARED_TENANT, host) } });
+
 /**
  * A tenant set up for sending, its slug: made where PostShiba hasn't it, with the SMTP login its API sends need (the
  * password, shown once, isn't kept: Tuti sends through the API alone), and for the shared one, `host` (SUPPORT_EMAIL_DOMAIN)
@@ -25,10 +35,10 @@ export const tenantProject = (slug: string) => /^project-([a-z0-9]+)$/.exec(slug
  * ponytail: no lock, so two first emails at once can each make a login (harmless, one more call); a lock if that bites.
  */
 export async function postShibaTenant(api: PostShiba, slug: string, host?: string): Promise<string> {
-  const name = `${process.env.POSTSHIBA_TEAM_ID}/${process.env.POSTSHIBA_CLUSTER_ID}/${slug}`;
+  const name = recordName(slug);
   // The host it carries is written down apart from the tenant (and its login): a server whose host changes
   // (SUPPORT_EMAIL_DOMAIN) has the new one added and verified, without a second login.
-  const hostName = host && `${name}@${host}`;
+  const hostName = host && recordName(slug, host);
   const done = async (record: string) => !!(await prisma.emailTenant.findUnique({ where: { provider_name: { provider: "postshiba", name: record } } }));
   const made = await done(name);
   if (made && (!hostName || (await done(hostName)))) {

@@ -4,7 +4,7 @@ import { postShiba } from "@tuti/shared/postshiba";
 import { ses } from "@tuti/shared/ses";
 
 import { postShibaEvents } from "./postshiba-events";
-import { ownTenant, postShibaTenant, SHARED_TENANT, tenantProject } from "./postshiba-tenant";
+import { hostLapsed, ownTenant, postShibaTenant, SHARED_TENANT, tenantProject } from "./postshiba-tenant";
 import { sesEvents } from "./ses-events";
 import { sesTenant } from "./ses-tenant";
 
@@ -175,21 +175,30 @@ function postShibaProvider(): EmailProvider {
       const tenant = await postShibaTenant(api, ownDomain ? ownTenant(projectId) : SHARED_TENANT, ownDomain ? undefined : domain);
       const args = { project: projectId, ...(email === "reply" && { email: "reply" }) };
       return {
-        send: (_raw, to, parts) =>
-          api.sendEmail({
-            from: parts.from,
-            to,
-            subject: parts.subject,
-            text: parts.text,
-            html: parts.html,
-            ...(parts.replyTo && { reply_to: parts.replyTo }),
-            headers: parts.headers,
-            ...(parts.attachments && { attachments: parts.attachments.map((a) => ({ filename: a.filename, content_type: a.contentType, content: a.content.toString("base64") })) }),
-            tenant,
-            // When it went out, which PostShiba's events don't say (their time is the event's): a bounce or complaint
-            // counts on the day of the email, and not against a project resumed since (EP2).
-            unique_args: { ...args, sent: String(Date.now()) },
-          }),
+        send: async (_raw, to, parts) => {
+          try {
+            return await api.sendEmail({
+              from: parts.from,
+              to,
+              subject: parts.subject,
+              text: parts.text,
+              html: parts.html,
+              ...(parts.replyTo && { reply_to: parts.replyTo }),
+              headers: parts.headers,
+              ...(parts.attachments && { attachments: parts.attachments.map((a) => ({ filename: a.filename, content_type: a.contentType, content: a.content.toString("base64") })) }),
+              tenant,
+              // When it went out, which PostShiba's events don't say (their time is the event's): a bounce or complaint
+              // counts on the day of the email, and not against a project resumed since (EP2).
+              unique_args: { ...args, sent: String(Date.now()) },
+            });
+          } catch (error) {
+            // From the default address, refused as unverified: PostShiba stopped verifying the host, checked again next email.
+            if (!ownDomain && String(error).endsWith(" domain_unverified")) {
+              await hostLapsed(domain);
+            }
+            throw error;
+          }
+        },
       };
     },
     // It sends with the Message-ID Tuti set (replies name that one); its events carry both, its own id too.

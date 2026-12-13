@@ -232,3 +232,23 @@ test("PostShiba: a send it refuses fails, naming its error, and isn't sent again
   );
   expect(fake.calls.filter((call) => call === "POST /emails").length - sends).toBe(1);
 });
+
+test("PostShiba: the host stops being verified after it was written down, the send it refuses has the next email check it again", async () => {
+  const acme = await project();
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const email = async () => sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `${acme.slug}@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...body });
+  await email();
+  const host = [...fake.domains.values()][0]!;
+  // A DNS blip at PostShiba's own check: unverified, its records findable again, and it doesn't check on its own.
+  host.verified = false;
+  await expect(email()).rejects.toThrow("domain_unverified");
+  vi.setSystemTime(Date.now() + 5 * 60_000);
+  const calls = fake.calls.length;
+  await email();
+  expect(fake.calls.slice(calls)).toContain(`POST /sending_domains/${host.id}/verify`);
+  expect(fake.sent.at(-1)!.tenant).toBe("tuti-projects");
+  expect(fake.logins).toEqual([tenantId("tuti-projects")]);
+});

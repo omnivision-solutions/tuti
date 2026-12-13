@@ -143,3 +143,25 @@ test("PostShiba: after a change of key, the run that gives it asks for PostShiba
   expect(await prisma.emailDomainKey.findFirst({ where: { domain } })).toMatchObject({ openedAt: null });
   expect(atFake(domain)).toMatchObject({ verified: true });
 });
+
+test("PostShiba: a verified domain it stops verifying with no step standing is asked for its check while Tuti finds its record, and only then", async () => {
+  const { project, team, domain } = await setup();
+  fake.findable.add(domain);
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true });
+  expect(await prisma.emailDomainKey.findFirst({ where: { domain } })).toMatchObject({ openedAt: null });
+  const id = atFake(domain)!.id;
+  const checks = () => fake.calls.filter((c) => c === `POST /sending_domains/${id}/verify`).length;
+
+  // A DNS blip at PostShiba's own check: unverified, and its record back; it checks again only when asked.
+  atFake(domain)!.verified = false;
+  const asked = checks();
+  expect(await checkEmailDomain(project.id, new Date(Date.now() + 5 * 60_000), "daily")).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect(checks()).toBe(asked + 1);
+
+  // Its own record gone (the CNAME removed): no check asked, whatever runs.
+  atFake(domain)!.verified = false;
+  dns.cname(`tuti._domainkey.${domain}`, null);
+  await checkEmailDomain(project.id, new Date(Date.now() + 10 * 60_000), "daily");
+  await checkEmailDomain(project.id, new Date(Date.now() + 15 * 60_000), "team");
+  expect(checks()).toBe(asked + 1);
+});
