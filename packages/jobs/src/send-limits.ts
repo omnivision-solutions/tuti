@@ -77,14 +77,16 @@ function lessShare(window: SendWindow, share: number): SendWindow {
 export const ratePerSecond = (windows: SendWindow[]) => Math.min(...windows.filter((w) => w.ms <= WAIT_WINDOW_MS).map((w) => (w.max * 1000) / w.ms));
 
 /**
- * SQL: a changelog email counted in a window from `start` to `end` (now): by its slot (below), or when sent where it has
- * none (sent by a release before, or before this). Not one after now, from a worker whose clock is ahead (or this one's
- * set back): counted once it's reached, it never holds a window shut till then.
+ * SQL: a changelog email counted in a window from `start` to `end` (the limiter's time, below): by its slot, or when sent
+ * where it has none (sent by a release before, or before this).
  */
 const counted = (start: Date, end: Date, rolling: boolean) => {
   const after = Prisma.raw(rolling ? ">" : ">=");
   return Prisma.sql`(("slotAt" ${after} ${start} AND "slotAt" <= ${end}) OR ("slotAt" IS NULL AND "sentAt" ${after} ${start} AND "sentAt" <= ${end}))`;
 };
+
+/** A slot further ahead than this is from a clock that's wrong (or was set back): never counted, so it can't hold a window shut. */
+const AHEAD_MS = 60_000;
 
 /**
  * Room for one changelog email now (`now` in milliseconds) in every window, for a claim this run holds: "ok", its slot
@@ -92,7 +94,9 @@ const counted = (start: Date, end: Date, rolling: boolean) => {
  * milliseconds until a short window (WAIT_WINDOW_MS) has room; "full", a longer one has none; "lost", the claim isn't
  * this run's any more. One at a time across every worker (a lock), so two never take the same room. Each window counts
  * what's stored (`changelog_email`), so a restart, a deploy or the release before never starts it at zero; a claim let
- * go (deleted) gives its slot back.
+ * go (deleted) gives its slot back. The limiter's time is `now`, or the latest slot taken if that's later (a caller that
+ * read its clock before waiting for the lock, or a worker whose clock is a little ahead), so no slot taken meanwhile is
+ * missed; a wait is from `now`.
  * ponytail: one lock and a count a window for every email; a running count per window if sending outgrows a few hundred a second.
  */
 export async function takeSendSlot(
@@ -102,14 +106,17 @@ export async function takeSendSlot(
 ): Promise<"ok" | "full" | "lost" | { wait: number }> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
+    const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
+      SELECT max("slotAt") AS "latest" FROM "changelog_email" WHERE "slotAt" <= ${new Date(now + AHEAD_MS)}`;
+    const time = Math.max(now, latest?.getTime() ?? 0);
+    const end = new Date(time);
     let wait = 0;
-    const end = new Date(now);
     // The shortest first: a wait for one of them needs no count of the longer ones (a day's is the costly count).
     for (const window of [...windows].sort((a, b) => a.ms - b.ms)) {
       if (wait > 0 && window.ms > WAIT_WINDOW_MS) {
         break;
       }
-      const start = new Date(window.rolling ? now - window.ms : Math.floor(now / window.ms) * window.ms);
+      const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
       const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, window.rolling)}`;
       if (count < window.max) {
         continue;
@@ -121,15 +128,16 @@ export async function takeSendSlot(
         wait = Math.max(wait, start.getTime() + window.ms - now);
         continue;
       }
-      // Room comes back as the oldest email past what fits leaves the window.
-      const [{ at }] = await tx.$queryRaw<[{ at: Date }]>`
+      // Room comes back as the oldest email past what fits leaves the window. None: claims let go since the count (they
+      // don't take the lock), and room's back already.
+      const [row] = await tx.$queryRaw<{ at: Date }[]>`
         SELECT coalesce("slotAt", "sentAt") AS "at" FROM "changelog_email" WHERE ${counted(start, end, true)} ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
-      wait = Math.max(wait, at.getTime() + window.ms - now, 1);
+      wait = Math.max(wait, (row?.at.getTime() ?? 0) + window.ms - now, 1);
     }
     if (wait > 0) {
       return { wait };
     }
-    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: new Date(now) } });
+    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: end } });
     return count === 1 ? "ok" : "lost";
   });
 }
