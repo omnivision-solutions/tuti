@@ -624,6 +624,7 @@ function SenderRow({
           label={label}
           start={current ?? unused ?? fallback}
           custom={kind === "default" || !!(current ?? unused)}
+          set={!!(current ?? unused)}
           useDefault={useDefault}
           domains={domains}
           projectName={projectName}
@@ -642,6 +643,7 @@ function SenderEditor({
   label,
   start,
   custom: startCustom,
+  set,
   useDefault,
   domains,
   projectName,
@@ -654,6 +656,8 @@ function SenderEditor({
   /** Who it comes from now: its fields start from it. */
   start: { name: string | null; address: string } | null;
   custom: boolean;
+  /** A sender is stored for it: the default sender's can be cleared (Use default), and none is saved unchanged. */
+  set: boolean;
   useDefault: string;
   domains: string[];
   projectName: string;
@@ -670,9 +674,11 @@ function SenderEditor({
   const [name, setName] = useState(start?.name || projectName);
   const [local, setLocal] = useState(start ? start.address.slice(0, at) : "");
   const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : (domains[0] ?? ""));
+  // The default sender unset: its fields show who its emails come from, saved only once changed.
+  const [touched, setTouched] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   // Opened: focus on its first control, the Edit button that opened it gone.
-  useEffect(() => form.current?.querySelector<HTMLElement>("input:checked, input")?.focus(), []);
+  useEffect(() => (form.current?.querySelector<HTMLElement>("input:checked") ?? form.current?.querySelector<HTMLElement>("input"))?.focus(), []);
   const id = `sender-${kind}`;
   const address = `${local.trim()}@${domain}`;
   const from = custom ? named(name.trim(), address, projectName) : useDefault;
@@ -681,6 +687,7 @@ function SenderEditor({
     <form
       ref={form}
       onKeyDown={(event) => event.key === "Escape" && !pending && onClose()}
+      onChange={() => setTouched(true)}
       onSubmit={(event) => {
         event.preventDefault();
         startTransition(async () => {
@@ -698,7 +705,7 @@ function SenderEditor({
       }}
       className="flex flex-col gap-4 px-4 pb-4 @min-[34rem]/settings:px-5 @min-[34rem]/settings:pb-5"
     >
-      {kind !== "default" && (
+      {(kind !== "default" || set) && (
         <Segmented
           name={`${id}-mode`}
           aria-label={`${label}: sender`}
@@ -739,7 +746,12 @@ function SenderEditor({
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-domain`}>Domain</FieldLabel>
-            <Select items={Object.fromEntries(domains.map((one) => [one, one]))} value={domain} onValueChange={(value) => value && setDomain(String(value))}>
+            <Select items={Object.fromEntries(domains.map((one) => [one, one]))} value={domain} onValueChange={(value) => {
+                if (value) {
+                  setDomain(String(value));
+                  setTouched(true);
+                }
+              }}>
               <SelectTrigger id={`${id}-domain`} className="w-full font-mono">
                 <SelectValue className="truncate" />
               </SelectTrigger>
@@ -762,7 +774,7 @@ function SenderEditor({
           <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={pending} focusableWhenDisabled>
+          <Button type="submit" disabled={pending || (kind === "default" && !set && !touched)} focusableWhenDisabled>
             {pending ? "Saving…" : "Save"}
           </Button>
         </div>

@@ -2511,6 +2511,18 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(row("Forwarding").getByText("Forwarded", { exact: true })).toBeVisible();
   await expect(row("Forwarding")).toContainText(`Emails to support@${domain} land in the Inbox.`);
 
+  // The default sender cleared: replies come from the domain's address again.
+  await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
+  await row("Default sender").locator("label").filter({ hasText: "Use default" }).click();
+  await expect(row("Default sender").getByRole("radio", { name: "Use default" })).toBeChecked();
+  await row("Default sender").getByRole("button", { name: "Save" }).click();
+  await expect(row("Conversations (replies)")).toContainText(`Use default (support@${domain})`);
+  // Unset, it shows who its emails come from, and isn't saved until a field changes.
+  await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
+  await expect(row("Default sender").getByRole("radio")).toHaveCount(0);
+  await expect(row("Default sender").getByRole("button", { name: "Save" })).toBeDisabled();
+  await row("Default sender").getByRole("button", { name: "Cancel" }).click();
+
   await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
   await owner.getByRole("menuitem", { name: "Remove domain" }).click();
   // The removal names the domain the dialog shows, so a stale tab's never removes one moved in since.
