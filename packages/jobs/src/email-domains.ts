@@ -107,8 +107,16 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
       try {
         found = await lookUpRecords(domain.domain, domain.token, host, key.record);
       } catch (error) {
-        // No clear answer: nothing changes.
+        // No clear answer: nothing changes, and no miss is written, except that one the provider no longer verifies stops
+        // sending (as before, when its state alone decided), so replies don't go from an address it refuses.
         log.warn("Looking up a team's email domain's records got no clear answer", { projectId, domain: domain.domain, error });
+        if (domain.verifiedAt && identity?.projectId === projectId && !identity.verified) {
+          await prisma.emailDomain.updateMany({
+            where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt },
+            data: { verifiedAt: null, error: RECORD_LOST_ERROR },
+          });
+          return current();
+        }
         return domain;
       }
       if (found.dkim === "server") {

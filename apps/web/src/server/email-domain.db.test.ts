@@ -523,6 +523,22 @@ test("a DNS provider that flattens the CNAME hides its token: it says so, and is
   expect(ses.identities.has(domain)).toBe(false);
 });
 
+test("with no clear DNS answer, a domain SES no longer verifies stops sending, and isn't let go for it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  ses.identities.get(domain)!.verified = false;
+  dns.fail(true);
+  try {
+    await handlers.checkEmailDomains({}, log);
+    expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: null, missedAt: null });
+    expect((await reply("No answer")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  } finally {
+    dns.fail(false);
+  }
+});
+
 test("a lookup with no clear answer changes nothing", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
