@@ -220,10 +220,19 @@ test("PostShiba kept ready: its calls come from its hourly limit, and a deleted 
   expect(atPostShiba(domain)).toBeUndefined();
 });
 
-test("a copy another project left at the provider kept ready, held for a project that no longer has the domain, is forgotten and the domain given", async () => {
+test("a copy another project on this server left at the provider kept ready, once it no longer has the domain, is forgotten and the domain given; one for a project this server doesn't have is left as it is", async () => {
   const { project, team, domain } = await setup();
   await verifyAtSes(domain, team);
-  postShiba.tenants.set("GoneTn", { id: "GoneTn", slug: "project-gone1", name: "Project gone1", suppressHardBounces: true, suspended: false });
+  // A project this server doesn't have: another server's on the same account, maybe sending from it.
+  postShiba.tenants.set("ElseTn", { id: "ElseTn", slug: "project-elsewhere1", name: "Project elsewhere1", suppressHardBounces: true, suspended: false });
+  postShiba.domains.set("ElseDm", { id: "ElseDm", name: domain, tenantId: "ElseTn", verified: true });
+  await handlers.checkEmailDomains({}, log);
+  expect(atPostShiba(domain)).toMatchObject({ tenantId: "ElseTn" });
+
+  // One of this server's projects, without the domain.
+  const other = await createProject(await signUp("Gus Gone"));
+  postShiba.domains.delete("ElseDm");
+  postShiba.tenants.set("GoneTn", { id: "GoneTn", slug: `project-${other.id}`, name: "Gone", suppressHardBounces: true, suspended: false });
   postShiba.domains.set("GoneDm", { id: "GoneDm", name: domain, tenantId: "GoneTn", verified: true });
   await handlers.checkEmailDomains({}, log);
   expect(atPostShiba(domain)).toMatchObject({ tenantId: tenantOf(project.id)!.id, key: { selector: "tuti" } });
