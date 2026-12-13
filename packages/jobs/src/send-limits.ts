@@ -13,8 +13,8 @@ const READ_EVERY_MS = 5 * 60_000;
 /** A window this short whose room comes back is waited for; a longer one that's full ends the run (the entry due again). */
 export const WAIT_WINDOW_MS = 60_000;
 
-/** The sender's last good reading of its limits, and when it was last asked (in the run's clock). */
-let reading: { provider: string; windows: SendWindow[] | null; askedAt: number } | null = null;
+/** The sender's last good reading of its limits, when it was last asked (in the run's clock), and that read while it's on its way. */
+let reading: { provider: string; windows: SendWindow[] | null; askedAt: number; pending?: Promise<void> } | null = null;
 
 /** The sending provider's limits from its API, read again every few minutes: the last good reading while a read fails (logged), null before any. */
 async function providerWindows(now: number): Promise<SendWindow[] | null> {
@@ -28,12 +28,22 @@ async function providerWindows(now: number): Promise<SendWindow[] | null> {
   }
   if (now - reading.askedAt >= READ_EVERY_MS) {
     reading.askedAt = now;
-    try {
-      reading.windows = await limits();
-    } catch (error) {
-      log.warn(`couldn't read ${provider}'s sending limits, ${reading.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
-    }
+    const current = reading;
+    current.pending = limits()
+      .then(
+        (windows) => {
+          current.windows = windows;
+        },
+        (error: unknown) => {
+          log.warn(`couldn't read ${provider}'s sending limits, ${current.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
+        },
+      )
+      .finally(() => {
+        current.pending = undefined;
+      });
   }
+  // A run that starts while the read is on its way waits for it, not for the defaults or the reading before.
+  await reading.pending;
   return reading.windows;
 }
 

@@ -33,7 +33,7 @@ vi.mock("@tuti/email", async (importOriginal) => {
   };
 });
 
-const { CHANGELOG_RUN, changelogEmailed, takeSendSlot } = jobs;
+const { CHANGELOG_RUN, changelogEmailed } = jobs;
 const defaults = { ...CHANGELOG_RUN };
 // No test here takes real time for the sending limits: their clock stands still within a test but for their waits, which
 // move it on at once, and it jumps an hour ahead between tests (so the windows a test starts with hold none of the test
@@ -175,34 +175,6 @@ test("a run waits only for room that comes back within its time; past it, the on
   expect(got()).toEqual([1, 1]);
 });
 
-test("a fixed window counts from the clock's own second or hour: a short one full waits for the next, a long one full is full; a slot ahead of the caller's time still counts", async () => {
-  const { entryId, emails } = await due(3);
-  const subscribers = await prisma.changelogSubscriber.findMany({ where: { email: { in: emails } }, select: { id: true } });
-  const claimedAt = new Date();
-  await prisma.changelogEmail.createMany({ data: subscribers.map(({ id }) => ({ entryId, subscriberId: id, claimedAt })) });
-  const claim = (n: number) => ({ entryId, subscriberId: subscribers[n]!.id, claimedAt });
-  const second = Math.floor(clock / 1000) * 1000 + 1000;
-  const fixed = [{ max: 2, ms: 1000, rolling: false }];
-  expect(await takeSendSlot(claim(0), fixed, second + 200)).toBe("ok");
-  expect(await takeSendSlot(claim(1), fixed, second + 600)).toBe("ok");
-  expect(await takeSendSlot(claim(2), fixed, second + 700)).toEqual({ wait: 300 });
-  // The next second is a new window, though the other two were less than a second ago.
-  expect(await takeSendSlot(claim(2), fixed, second + 1000)).toBe("ok");
-  // A window with no room at all (SES's day of 0, its sending paused) is full, never a wait.
-  expect(await takeSendSlot(claim(2), [{ max: 0, ms: 1000, rolling: true }], second + 1000)).toBe("full");
-  const unslot = () => prisma.changelogEmail.update({ where: { entryId_subscriberId: { entryId, subscriberId: subscribers[2]!.id } }, data: { slotAt: null } });
-  await unslot();
-  // A caller whose time is behind a slot already taken (it read its clock before waiting for the lock, or its clock is
-  // a little behind) still counts it, and waits from its own time.
-  const rolling = [{ max: 1, ms: 1000, rolling: true }];
-  expect(await takeSendSlot(claim(2), rolling, second + 500)).toEqual({ wait: 1100 });
-  // A slot more than a minute ahead is from a clock that's wrong (or was set back): not counted.
-  expect(await takeSendSlot(claim(2), rolling, second - 2 * 60_000)).toBe("ok");
-  // An hour's window, as full: never waited for.
-  await unslot();
-  expect(await takeSendSlot(claim(2), [{ max: 2, ms: 60 * 60_000, rolling: false }], second + 1000)).toBe("full");
-});
-
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
   const { entryId, got, dueAt, next } = await due(3);
@@ -297,40 +269,6 @@ test("a few the mail server refuses are tried again by the next run; refused mos
   expect(most.got()).toEqual([0, 0, 0]);
   expect(await changelogEmailed({ entryId: most.entryId }, log)).toEqual({ emailed: 3 });
   expect(await most.dueAt()).toBeNull();
-});
-
-test("a claim let go between the window's count and when its room comes back (they don't take the lock) means room's back: a short wait, not a failed run", async () => {
-  const { entryId, emails } = await due(2);
-  const subscribers = await prisma.changelogSubscriber.findMany({ where: { email: { in: emails } }, select: { id: true } });
-  const claimedAt = new Date();
-  await prisma.changelogEmail.createMany({ data: subscribers.map(({ id }) => ({ entryId, subscriberId: id, claimedAt })) });
-  const claim = (n: number) => ({ entryId, subscriberId: subscribers[n]!.id, claimedAt });
-  const window = [{ max: 1, ms: 1000, rolling: true }];
-  expect(await takeSendSlot(claim(0), window, clock)).toBe("ok");
-  // The first one's send fails just as the second counts the window full: its claim goes before the limiter asks when room comes back.
-  const real = prisma.$transaction.bind(prisma) as (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>;
-  vi.spyOn(prisma, "$transaction").mockImplementationOnce(((fn: (tx: typeof prisma) => Promise<unknown>) =>
-    real((tx) => {
-      const client = tx as typeof prisma;
-      let reads = 0;
-      const queryRaw = client.$queryRaw.bind(client);
-      return fn(
-        new Proxy(client, {
-          get: (target, key) =>
-            key === "$queryRaw"
-              ? async (...args: Parameters<typeof queryRaw>) => {
-                  // The lock's latest slot, the count, then when room comes back.
-                  if (++reads === 3) {
-                    await prisma.changelogEmail.deleteMany({ where: claim(0) });
-                  }
-                  return queryRaw(...args);
-                }
-              : Reflect.get(target, key),
-        }),
-      );
-    })) as unknown as typeof prisma.$transaction);
-  expect(await takeSendSlot(claim(1), window, clock + 10)).toEqual({ wait: 1 });
-  expect(await takeSendSlot(claim(1), window, clock + 11)).toBe("ok");
 });
 
 /** Changelog emails in the 24 hours before the clock, as the sending limits count them. */

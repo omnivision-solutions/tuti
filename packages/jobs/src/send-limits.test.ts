@@ -73,3 +73,14 @@ test("plain SMTP: its section's limits, else the defaults, less the share; the o
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4, changelogPerDay: 0, smtp: { perDay: 500 } } }));
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 450, ...day }]);
 });
+
+test("two runs starting together, before any reading, both wait for SES's: neither paces by the defaults meanwhile", async () => {
+  vi.resetModules();
+  const { changelogWindows: fresh } = await import("./send-limits");
+  Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0 } } }));
+  ses.quota = { MaxSendRate: 1, Max24HourSend: 200 };
+  const [first, second] = await Promise.all([fresh(0), fresh(0)]);
+  expect(first).toEqual([{ max: 1, ms: 1000, rolling: true }, { max: 200, ...day }]);
+  expect(second).toEqual(first);
+});
