@@ -143,7 +143,7 @@
     "followedPostsDescription": "有进展和发布时，以及对你投票的帖子，团队发给投票者的回复。",
     "changelog": "更新日志",
     "changelogDescription": "{name} 通过邮件发送给订阅者的条目。",
-    "changelogWaiting": "{name} 暂时不通过邮件发送这些内容。你的订阅仍然保留。",
+    "changelogWaiting": "{name} 暂时不通过邮件发送这些内容。",
     "nothing": "不再接收 {name} 的任何邮件",
     "nothingDescription": "无论你关注了什么，都不会收到上面的邮件。对你消息的回复、登录邮件以及获准进入其私密门户的通知仍会发送。",
     "nothingTeamDescription": "无论你的地址订阅了什么，都不会收到更新日志邮件。团队邮件和登录邮件仍会发送。",

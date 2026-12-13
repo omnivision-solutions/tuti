@@ -48,3 +48,38 @@ test("a save the server refuses keeps its reason", async () => {
   const reason = "Emails to your address are turned off, so the changelog can't be sent to it.";
   expect(await savedWith(failed(reason, 409))).toBe(reason);
 });
+
+test("while the project can't email its changelog, a subscriber's switch turns it off and stays usable as the page reads it again", async () => {
+  update.mockImplementation(async (input: object) => input);
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  const page = (changelog: boolean) =>
+    root.render(
+      h(NextIntlClientProvider, {
+        locale: "en",
+        messages: MESSAGES.en,
+        children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved: { ownPosts: true, followedPosts: true, unsubscribed: false, changelog }, changelogWaiting: true }),
+      }),
+    );
+  await act(async () => page(true));
+  const changelog = () => box.querySelector<HTMLInputElement>("#email-changelog")!;
+  expect(changelog().disabled).toBe(false);
+  expect(box.querySelector("#email-changelog-description")!.textContent).toBe("Acme isn't emailing these for now.");
+  await act(async () => changelog().click());
+  await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
+  expect(update).toHaveBeenCalledWith({ project: "acme", changelog: false });
+  // The save's refresh: the page's read now has it off. The switch stays usable, so it isn't taken away under the keyboard
+  // (turning it on again is refused, and says why).
+  await act(async () => page(false));
+  expect(changelog().checked).toBe(false);
+  expect(changelog().disabled).toBe(false);
+});
+
+test("while the project can't email its changelog, the switch of someone not getting it can't turn it on", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const saved = { ownPosts: true, followedPosts: true, unsubscribed: false, changelog: false };
+  await act(async () =>
+    createRoot(box).render(h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved, changelogWaiting: true }) })),
+  );
+  expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(true);
+});

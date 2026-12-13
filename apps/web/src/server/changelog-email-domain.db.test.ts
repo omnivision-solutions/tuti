@@ -268,35 +268,37 @@ test("the portal's Get updates by email: none while the project can't email its 
   expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: address } })).toBe(1);
 });
 
-test("a reader's Account: the changelog turned on only once the project can email it, and off any time", async () => {
+test("a reader's Account: while the project can't email its changelog, its switch says so and only turns it off", async () => {
   const { project } = await setup();
   const reader = await signUp("Reader");
   await onPortal(reader, project);
   actAs(reader);
   onPortalHost(project.slug);
   const page = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never)).replaceAll("&#x27;", "'");
-  // Whether the page shows the changelog's switch.
-  const changelogSwitch = async () => (await page()).includes(">The changelog<");
-  const waiting = `${project.name} isn't emailing these for now. You stay subscribed.`;
+  const waiting = `${project.name} isn't emailing these for now.`;
+  // The changelog's switch as the page opens: on, usable, and whether its line says nothing's emailed for now.
+  const changelogSwitch = async () => {
+    const html = await page();
+    const input = html.match(/<input [^>]*id="email-changelog"[^>]*>/)![0];
+    return { on: input.includes('checked=""'), disabled: input.includes('disabled=""'), waiting: html.includes(waiting) };
+  };
   const as = { actor: { kind: "user" as const, userId: reader.id }, projectId: project.id };
   expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: false });
-  expect(await changelogSwitch()).toBe(false);
+  expect(await changelogSwitch()).toEqual({ on: false, disabled: true, waiting: true });
   await expect(call(updateEmailPreferences, as, { changelog: true })).rejects.toMatchObject({ status: 403, code: "unavailable" });
   expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toBe(0);
   await ownDomain(project.id, project.slug);
   expect((await call(getPortalAccount, as, {})).changelog).toMatchObject({ canEmail: true });
-  expect(await changelogSwitch()).toBe(true);
+  expect(await changelogSwitch()).toEqual({ on: false, disabled: false, waiting: false });
   expect(await call(updateEmailPreferences, as, { changelog: true })).toMatchObject({ changelog: true });
-  expect(await page()).not.toContain(waiting);
-  // The domain gone: their switch stays, saying nothing's emailed for now, to turn it off; then it goes. On again changes
-  // nothing, so isn't refused.
+  // The domain gone: their switch, on, says nothing's emailed for now and still turns it off. On again changes nothing,
+  // so isn't refused.
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
   expect(await changelogEmailNeeds(project.id)).toBe("verify");
-  expect(await changelogSwitch()).toBe(true);
-  expect(await page()).toContain(waiting);
+  expect(await changelogSwitch()).toEqual({ on: true, disabled: false, waiting: true });
   expect(await call(updateEmailPreferences, as, { changelog: true, followedPosts: false })).toMatchObject({ changelog: true, followedPosts: false });
   expect(await call(updateEmailPreferences, as, { changelog: false })).toMatchObject({ changelog: false });
-  expect(await changelogSwitch()).toBe(false);
+  expect(await changelogSwitch()).toEqual({ on: false, disabled: true, waiting: true });
 });
 
 test("a server with no provider (plain SMTP) emails them as before", async () => {

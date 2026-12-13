@@ -143,7 +143,7 @@
     "followedPostsDescription": "Man mano che avanzano e quando vengono rilasciati e, per quelli che hai votato, le risposte del team inviate ai votanti.",
     "changelog": "Le novità",
     "changelogDescription": "Gli aggiornamenti che {name} invia via email agli iscritti.",
-    "changelogWaiting": "{name} per ora non le invia via email. L'iscrizione resta attiva.",
+    "changelogWaiting": "{name} per ora non le invia via email.",
     "nothing": "Non ricevere nulla da {name}",
     "nothingDescription": "Nessuna delle email qui sopra, qualunque cosa tu segua. Le risposte ai tuoi messaggi, le email di accesso e gli avvisi di accesso al portale privato arrivano comunque.",
     "nothingTeamDescription": "Nessuna email delle novità, qualunque cosa sia iscritta al tuo indirizzo. Le email del tuo team e quelle di accesso arrivano comunque.",

@@ -143,7 +143,7 @@
     "followedPostsDescription": "Als ze vorderen en zodra ze zijn uitgebracht, en bij die waarop je stemde de antwoorden van het team aan de stemmers.",
     "changelog": "Het nieuws",
     "changelogDescription": "De berichten die {name} naar abonnees mailt.",
-    "changelogWaiting": "{name} mailt deze nu even niet. Je blijft geabonneerd.",
+    "changelogWaiting": "{name} mailt deze nu even niet.",
     "nothing": "Niets meer van {name}",
     "nothingDescription": "Geen van de e-mails hierboven, wat je ook volgt. Antwoorden op je berichten, inlogmails en meldingen dat je toegang hebt tot het privéportaal komen nog wel.",
     "nothingTeamDescription": "Geen nieuwsmails, wat er ook op je adres is geabonneerd. Mails van je team en inlogmails komen nog wel.",

@@ -143,7 +143,7 @@
     "followedPostsDescription": "Conforme avançarem e quando forem lançadas e, nas que você votou, as respostas da equipe enviadas aos votantes.",
     "changelog": "As novidades",
     "changelogDescription": "As entradas que {name} envia por e-mail aos inscritos.",
-    "changelogWaiting": "{name} não as envia por e-mail por enquanto. Sua inscrição continua ativa.",
+    "changelogWaiting": "{name} não as envia por e-mail por enquanto.",
     "nothing": "Não receber nada de {name}",
     "nothingDescription": "Nenhum dos e-mails acima, não importa o que você siga. Respostas às suas mensagens, e-mails de login e avisos de acesso ao portal privado continuam chegando.",
     "nothingTeamDescription": "Nenhum e-mail de novidades, não importa o que esteja inscrito no seu endereço. E-mails da sua equipe e de login continuam chegando.",
