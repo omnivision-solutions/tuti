@@ -616,6 +616,21 @@ test("one stopped because its record moved to another token isn't sent from agai
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
 });
 
+test("a flattened domain still sending stops once SES stops verifying it, even with no lookup to make", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), missedAt: expect.any(Date) });
+
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
+  ses.identities.get(domain)!.verified = false;
+  await handlers.checkEmailDomains({}, log);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, error: expect.stringContaining("DKIM record is no longer found") });
+});
+
 test("a verified domain whose record moves to another token: no longer sent from, let go 7 days after its first miss, then added by another project", async () => {
   const { project, subdomain, team, reply } = await setup();
   const other = await setup();

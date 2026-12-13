@@ -175,7 +175,8 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
     // No lookup (the server's key or host unset): one stopped for a miss stays stopped as it is, since the provider's check
     // alone can't show the record is the team's (every domain's leads to the same key).
     if (!found && domain.missedAt) {
-      await keep({});
+      // ...but one still sending (flattened, its key the server's) stops once the provider stops verifying it.
+      await keep(domain.verifiedAt && !identity.verified ? { verifiedAt: null, error: RECORD_LOST_ERROR } : {});
       return current();
     }
     const verified = identity.verified;
