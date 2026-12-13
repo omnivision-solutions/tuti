@@ -600,6 +600,25 @@ function flatten(domain: string, record = ses.dkimRecord) {
 const flattenedEmails = (to: string, domain: string) =>
   mailbox.emails.filter((e) => e.to.includes(to) && e.subject.includes(domain)).map((e) => e.subject);
 
+test("a daily check whose answer comes after the team's own check recovered the domain doesn't write back the old miss", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.checkEmailDomains({}, log);
+  await rewind(project.id, 7);
+  // The daily check's lookup is held while the team fixes the record and checks it, then the record moves again.
+  dns.during(async () => {
+    await publish(domain);
+    await call(checkEmailDomainOperation, team, {});
+    await publish(domain, "0123456789abcdef0123");
+  });
+  await handlers.checkEmailDomains({}, log);
+  // Kept: the team's check cleared the old miss, and a new one starts its own 7 days.
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
+
 test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
