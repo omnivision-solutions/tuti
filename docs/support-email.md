@@ -236,7 +236,8 @@ waits for a window of a second; when a longer one is full, it stops and goes on 
 provider's, and say the share left for other mail (`otherMailShare`, a tenth unless set). Size it for the mail the
 count can't see: everything but changelog emails. Add those sections only once no release before this one runs: those
 refuse keys they don't know. Until the sending provider's section is set, the older `email.changelogPerSecond` and
-`email.changelogPerDay` still cap changelog emails (now across every worker, not each), with a warning at start.
+`email.changelogPerDay` are still changelog emails' limits, in place of the defaults (now across every worker, not
+each), with a warning at start.
 
 **Updating a server on Amazon SES**: before the update, let the API user read the account's limits, a policy of its
 own beside the stack's, with your own AWS credentials:

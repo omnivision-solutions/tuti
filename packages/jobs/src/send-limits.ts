@@ -41,8 +41,8 @@ async function providerWindows(now: number): Promise<SendWindow[] | null> {
  * The windows changelog emails keep within now (`now` in milliseconds): the provider's own (read from its API) or, before
  * any reading or for one that can't say (plain SMTP), its config section's or else today's defaults (10 a second, 40,000
  * in rolling 24 hours); then the section's own limits, which can only lower them (every window is kept). Each less the
- * share left for other mail. Where the sender's section isn't set, `email.changelogPerSecond` and `changelogPerDay` cap
- * changelog emails as they did (`changelogPerDay: 0` clearing the default daily one).
+ * share left for other mail. Where the sender's section isn't set, `email.changelogPerSecond` and `changelogPerDay` are
+ * changelog emails' limits as they were, in place of the default of their length (`changelogPerDay: 0`: no daily one).
  */
 export async function changelogWindows(now: number): Promise<SendWindow[]> {
   const email = config().email;
@@ -53,11 +53,11 @@ export async function changelogWindows(now: number): Promise<SendWindow[]> {
     ...(section?.perDay === undefined ? [] : [{ max: section.perDay, ms: DAY_MS, rolling: true }]),
   ];
   const defaults = [
-    ...(section?.perSecond === undefined ? [perSecond(DEFAULT_PER_SECOND)] : []),
-    ...(section?.perDay === undefined && !(!section && email.changelogPerDay === 0) ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
+    ...(section?.perSecond === undefined && (section || email.changelogPerSecond === undefined) ? [perSecond(DEFAULT_PER_SECOND)] : []),
+    ...(section?.perDay === undefined && (section || email.changelogPerDay === undefined) ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
   ];
   const share = section?.otherMailShare ?? 0.1;
-  const server = [...((await providerWindows(now)) ?? defaults), ...own].map((window) => ({ ...window, max: Math.max(1, Math.floor(window.max * (1 - share))) }));
+  const server = [...((await providerWindows(now)) ?? defaults), ...own].map((window) => lessShare(window, share));
   const old = section
     ? []
     : [
@@ -65,6 +65,12 @@ export async function changelogWindows(now: number): Promise<SendWindow[]> {
         ...(email.changelogPerDay ? [{ max: email.changelogPerDay, ms: DAY_MS, rolling: true }] : []),
       ];
   return [...server, ...old];
+}
+
+/** A window less the share left for other mail: under one email, one in as much longer a window. */
+function lessShare(window: SendWindow, share: number): SendWindow {
+  const max = window.max * (1 - share);
+  return max >= 1 ? { ...window, max: Math.floor(max) } : { ...window, max: 1, ms: Math.ceil(window.ms / max) };
 }
 
 /** The most changelog emails a second the windows let go (Infinity: none of them is that short). */
@@ -98,7 +104,11 @@ export async function takeSendSlot(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
     let wait = 0;
     const end = new Date(now);
-    for (const window of windows) {
+    // The shortest first: a wait for one of them needs no count of the longer ones (a day's is the costly count).
+    for (const window of [...windows].sort((a, b) => a.ms - b.ms)) {
+      if (wait > 0 && window.ms > WAIT_WINDOW_MS) {
+        break;
+      }
       const start = new Date(window.rolling ? now - window.ms : Math.floor(now / window.ms) * window.ms);
       const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, window.rolling)}`;
       if (count < window.max) {

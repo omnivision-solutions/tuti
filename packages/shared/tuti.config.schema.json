@@ -946,12 +946,12 @@
           "additionalProperties": false
         },
         "changelogPerSecond": {
-          "description": "Replaced by `email.ses` and `email.smtp`: a cap on changelog emails a second until the sending provider's section is set",
+          "description": "Replaced by `email.ses` and `email.smtp`: changelog emails a second, in place of the default, until the sending provider's section is set",
           "type": "number",
           "exclusiveMinimum": 0
         },
         "changelogPerDay": {
-          "description": "Replaced by `email.ses` and `email.smtp`: a cap on changelog emails in any 24 hours until the sending provider's section is set; 0: none",
+          "description": "Replaced by `email.ses` and `email.smtp`: changelog emails in any 24 hours, in place of the default, until the sending provider's section is set; 0: no limit",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991

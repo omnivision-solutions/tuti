@@ -35,13 +35,13 @@ export const email = z
         otherMailShare: share,
       })
       .optional(),
-    changelogPerSecond: z.number().positive().optional().describe("Replaced by `email.ses` and `email.smtp`: a cap on changelog emails a second until the sending provider's section is set"),
+    changelogPerSecond: z.number().positive().optional().describe("Replaced by `email.ses` and `email.smtp`: changelog emails a second, in place of the default, until the sending provider's section is set"),
     changelogPerDay: z
       .number()
       .int()
       .min(0)
       .optional()
-      .describe("Replaced by `email.ses` and `email.smtp`: a cap on changelog emails in any 24 hours until the sending provider's section is set; 0: none"),
+      .describe("Replaced by `email.ses` and `email.smtp`: changelog emails in any 24 hours, in place of the default, until the sending provider's section is set; 0: no limit"),
   })
   .prefault({});
 

@@ -103,7 +103,7 @@ export function checkConfig(): void {
   }
   const old = EMAIL_REPLACED.filter((key) => config().email[key] !== undefined);
   if (old.length > 0) {
-    log.warn(`TUTI_CONFIG sets ${old.map((key) => `email.${key}`).join(" and ")}, replaced by the sending provider's section (email.ses, email.smtp): they cap changelog emails until it's set`);
+    log.warn(`TUTI_CONFIG sets ${old.map((key) => `email.${key}`).join(" and ")}, replaced by the sending provider's section (email.ses, email.smtp): they're changelog emails' limits until it's set`);
   }
   log.info(`Config: ${process.env.TUTI_CONFIG?.trim() || "no TUTI_CONFIG file, every default"}`);
 }

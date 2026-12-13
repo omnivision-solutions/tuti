@@ -39,19 +39,26 @@ test("SES's limits are read from its API again every few minutes: before any rea
   ses.failing.clear();
   clock += 5 * 60_000;
   expect(await changelogWindows(clock)).toEqual([{ max: 20, ...second }, { max: 80000, ...day }, { max: 1000, ...day }]);
-  // Less the share left for other mail; a rate under one a second, one email in as many seconds.
+  // Less the share left for other mail; a rate under one a second, one email in as many seconds, and less the share
+  // one in as many more.
   ses.quota = { MaxSendRate: 0.5, Max24HourSend: 200 };
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
   clock += 5 * 60_000;
-  expect(await changelogWindows(clock)).toEqual([{ max: 1, ms: 2000, rolling: true }, { max: 100, ...day }]);
+  expect(await changelogWindows(clock)).toEqual([{ max: 1, ms: 4000, rolling: true }, { max: 100, ...day }]);
 });
 
-test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys cap changelog emails until the section is set", async () => {
+test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys are changelog emails' limits until the section is set", async () => {
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 36000, ...day }]);
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 4, perHour: 1000, otherMailShare: 0 } } }));
   expect(await changelogWindows(0)).toEqual([{ max: 4, ...second }, { max: 1000, ms: 60 * 60_000, rolling: true }, { max: 40000, ...day }]);
+  // A limit of one keeps the share by waiting longer.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1 } } }));
+  expect((await changelogWindows(0))[0]).toEqual({ max: 1, ms: 1112, rolling: true });
+  // In place of the defaults, lower or higher.
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4, changelogPerDay: 100 } }));
-  expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 36000, ...day }, { max: 4, ...second }, { max: 100, ...day }]);
+  expect(await changelogWindows(0)).toEqual([{ max: 4, ...second }, { max: 100, ...day }]);
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 20, changelogPerDay: 100000 } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 20, ...second }, { max: 100000, ...day }]);
   // 0: no daily cap, the default one cleared too.
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: 0 } }));
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }]);
