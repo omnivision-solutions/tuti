@@ -299,17 +299,6 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   };
   await expect(onScreen).toHaveText(["Who can invite", "Roles"]);
   await expect.poll(() => dotEnds("Roles")).toBe(true);
-  // In a short window only the first heading is on screen at the top of the page; at its end none is, and the section being
-  // read (the last) is in the accent, the dot sliding from one to the other.
-  const tall = visitor.viewportSize()!;
-  await visitor.setViewportSize({ width: tall.width, height: 300 });
-  await visitor.evaluate(() => window.scrollTo(0, 0));
-  await expect(onScreen).toHaveText(["Who can invite"]);
-  await expect.poll(() => dotEnds("Who can invite")).toBe(true);
-  await visitor.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect(onScreen).toHaveText(["Roles"]);
-  await expect.poll(() => dotEnds("Roles")).toBe(true);
-  await visitor.setViewportSize(tall);
   // The header stays at the top, and the heading picked shows below it, not under it.
   const banner = visitor.getByRole("banner");
   await expect(banner).toBeInViewport();
@@ -321,13 +310,17 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
-  // Moving on while "On this page" is hidden (a narrower window): shown again, it has caught up. In the short window, where
-  // one section is in the accent: the first at the top of the page.
+  // In a short window no heading is on screen at the page's end, and the section being read (the last) is in the accent;
+  // at its top only the first heading is, the dot sliding from one to the other.
   const wide = visitor.viewportSize()!;
   await visitor.setViewportSize({ width: wide.width, height: 300 });
+  await visitor.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(onScreen).toHaveText(["Roles"]);
+  await expect.poll(() => dotEnds("Roles")).toBe(true);
   await visitor.evaluate(() => window.scrollTo(0, 0));
   await expect(onScreen).toHaveText(["Who can invite"]);
   await expect.poll(() => dotEnds("Who can invite")).toBe(true);
+  // Moving on while "On this page" is hidden (a narrower window): shown again, it has caught up.
   await visitor.setViewportSize({ width: 1024, height: 300 });
   await expect(onThisPage).toBeHidden();
   // Picked from the compact menu under the title, there in its place.
