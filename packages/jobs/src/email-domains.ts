@@ -215,9 +215,10 @@ export async function dropEmailDomain(projectId: string, only: (setup: EmailDoma
     // Failed once the provider was asked to forget it (the forgetting, or the transaction after it): the domain is kept,
     // but may be off a tenant its setup says it's on, so the setup is forgotten and the next email sets its tenant up again.
     if (forgetting) {
-      await prisma.project
-        .update({ where: { id: projectId }, data: { sesTenant: null } })
-        .catch((reset: unknown) => log.warn("Forgetting a project's tenant setup after a failed removal failed", { projectId, error: reset }));
+      // Under the project's lock, so a tenant setup that read the old lines can't write them back after this.
+      await withEmailDomainLocks([projectId], (tx) => tx.project.update({ where: { id: projectId }, data: { sesTenant: null } })).catch((reset: unknown) =>
+        log.warn("Forgetting a project's tenant setup after a failed removal failed", { projectId, error: reset }),
+      );
     }
     throw error;
   });

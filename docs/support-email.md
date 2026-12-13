@@ -236,7 +236,7 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
    every web app and worker runs it: the steps below write that column, and the release
    before it reads every row as a complaint.
 2. Before updating, for each project's tenant (`aws sesv2 list-tenants`; the project's id is after the
-   configuration set and the dash), add what it suppresses to that project's block list:
+   configuration set and the dash; skip a tenant whose project no longer exists, as its rows would refuse the project's key), add what it suppresses to that project's block list:
    `aws sesv2 list-suppressed-destinations --tenant-name <tenant>` (every page), then a row in
    `email_block` per address, lowercase, with `reason` `BOUNCE` or `COMPLAINT` as SES lists it
    (`INSERT … ON CONFLICT ("projectId", "email") DO UPDATE SET "reason" = 'BOUNCE' WHERE EXCLUDED."reason" = 'BOUNCE'`,
@@ -255,7 +255,10 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
    new tenant, and SES won't delete a domain a tenant uses): a removal, or the daily check letting one
    go, fails on an old container until every web app and worker runs this release, and succeeds when
    tried again then.
-5. Once no release before this one runs anywhere (it would make them again), delete each earlier
+5. Once every web app and worker runs this release, check each earlier tenant's `SendingStatus` again
+   (as in step 3): SES may have paused one since, while the release before still sent under it, and this
+   release won't see it. Pause any such project in Tuti as in step 3.
+6. Once no release before this one runs anywhere (it would make them again), delete each earlier
    tenant: `aws sesv2 delete-tenant --tenant-name <configuration set>-<project id>`. Nothing waits on
    it meanwhile: removing a team's domain takes it off its earlier tenant too.
 

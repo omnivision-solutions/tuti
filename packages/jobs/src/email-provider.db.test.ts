@@ -158,7 +158,11 @@ test("SES: a removal that fails partway, and whose setup can't be forgotten eith
     dissociated ||= path === "/v2/email/tenants/resources/delete" && body.TenantName === mine;
     return dissociated && path === `/v2/email/identities/${own}` ? 500 : undefined;
   };
-  vi.spyOn(prisma.project, "update").mockRejectedValueOnce(new Error("database blip"));
+  // The reset of the setup (the removal's second transaction) fails too.
+  const transaction = prisma.$transaction.bind(prisma);
+  let transactions = 0;
+  vi.spyOn(prisma, "$transaction").mockImplementation(((...args: Parameters<typeof transaction>) =>
+    ++transactions === 2 ? Promise.reject(new Error("database blip")) : transaction(...args)) as never);
   onTestFinished(() => {
     ses.respond = undefined;
     vi.restoreAllMocks();
