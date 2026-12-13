@@ -16,7 +16,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 /** The Account's email switches only for people the project's emails about posts may reach (whyNotEmailedAboutPosts); the rest are told why. */
-test("the Account's email switches for people its emails about posts may reach; the team, another project's sign-on, a private portal's non-reader and an SSO user without an address are told why not", async () => {
+test("the Account's email switches for people its emails about posts may reach; the team, another project's sign-on, a private portal's non-reader, an SSO user without an address and a blocked address are told why not", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const other = await createProject(owner);
@@ -44,7 +44,8 @@ test("the Account's email switches for people its emails about posts may reach; 
   // Not confirmed yet (signed in only on a server that sends no email, server/session.ts): the switches (confirming is all
   // it takes), and above them what to do, with Resend email.
   const smtp = process.env.SMTP_HOST;
-  actAs(await person("Unconfirmed", false));
+  const unproven = await person("Unconfirmed", false);
+  actAs(unproven);
   const unconfirmed = await account();
   expect(unconfirmed).toContain(switches);
   expect(unconfirmed).not.toContain("about posts.");
@@ -55,6 +56,15 @@ test("the Account's email switches for people its emails about posts may reach; 
   expect(unconfirmed.match(stop)![0]).toContain('disabled=""');
   expect(confirmed.match(stop)![0]).not.toContain('disabled=""');
   vi.stubEnv("SMTP_HOST", smtp);
+  // With email set up (signed in without a password, server/session.ts), an address on the project's block list that
+  // isn't proven theirs tells them nothing: their changelog switch stays, as for any address.
+  await prisma.account.deleteMany({ where: { userId: unproven.id, providerId: "credential" } });
+  const before = await account();
+  expect(before).toContain('id="email-changelog"');
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: unproven.email.toLowerCase(), reason: "COMPLAINT" } });
+  const unprovenBlocked = await account();
+  expect(unprovenBlocked).toContain('id="email-changelog"');
+  expect(unprovenBlocked).not.toContain("no longer emails");
 
   // The team: audienceReach never emails it about posts (the changelog, which it gets like anyone, keeps its switch).
   actAs(owner);
@@ -93,6 +103,20 @@ test("the Account's email switches for people its emails about posts may reach; 
     expect(chose).not.toContain(switches);
     expect(chose).toContain(`${project.name}'s sign-in didn't give this account an email address, so it can't be emailed about posts.`);
   }
+
+  // On the project's block list (it complained, or bounced for good): nothing is emailed there, the changelog included.
+  const blocked = await person("Blocked", true);
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: blocked.email.toLowerCase(), reason: "COMPLAINT" } });
+  actAs(blocked);
+  const refused = await account();
+  expect(refused).not.toContain(switches);
+  expect(refused).toContain(`${project.name} no longer emails your address about posts or its changelog.`);
+  // The team's changelog switch goes too, said under why it isn't emailed about posts.
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: owner.email.toLowerCase(), reason: "BOUNCE" } });
+  actAs(owner);
+  const blockedTeam = await account();
+  expect(blockedTeam).not.toContain('id="email-changelog"');
+  expect(blockedTeam).toContain(`${project.name} doesn't email its team about posts.</p><p>${project.name} no longer emails your address about posts or its changelog.`);
 
   // A private portal they can't read (the proxy keeps them off its pages; the page says so all the same).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });

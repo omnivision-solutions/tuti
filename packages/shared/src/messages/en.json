@@ -130,6 +130,7 @@
     "elsewhere": "This account is signed in through another site's single sign-on, so {name} doesn't email it about posts. <link>Sign in</link> to choose your emails here.",
     "notReader": "{name}'s portal is private, and it doesn't email this account about posts.",
     "noAddress": "{name}'s sign-in didn't give this account an email address, so it can't be emailed about posts.",
+    "blocked": "{name} no longer emails your address about posts or its changelog.",
     "confirmEmail": "Confirm your email address to get these.",
     "browseIdeas": "Browse ideas",
     "noPosts": "You haven't posted here yet.",
@@ -417,7 +418,8 @@
       "paused": "The changelog entries {name} emails to subscribers go to {email} once {name}'s emails, paused for now, are resumed.",
       "unconfirmed": "{name}'s changelog isn't emailed to {email}.",
       "private": "{name}'s portal is private and {email} isn't one of its readers, so its changelog isn't emailed there.",
-      "optedOut": "You've turned off all of {name}'s emails, so its changelog isn't emailed to {email} either."
+      "optedOut": "You've turned off all of {name}'s emails, so its changelog isn't emailed to {email} either.",
+      "blocked": "{name}'s changelog is no longer emailed to {email}."
     }
   },
   "apiReference": {

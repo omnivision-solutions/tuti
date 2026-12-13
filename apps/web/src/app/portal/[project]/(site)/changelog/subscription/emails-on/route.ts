@@ -1,4 +1,4 @@
-import { emailBlocks, projectEmailWaits } from "@tuti/jobs";
+import { projectEmailWaits } from "@tuti/jobs";
 import { NextResponse } from "next/server";
 
 import { emailConfirmation, findSubscription } from "@/server/changelog-subscription";
@@ -11,8 +11,7 @@ import { portalHref } from "@/lib/portal-request";
  * subscription's own token is long-lived (forwarded emails have it), so it never turns them on itself. Counted with
  * the other emailed links' limits. Only where it could do something: an address the changelog would go to (a private portal's reader's), and
  * an address that's turned them off (anyone holding the token could otherwise have links sent at will); nothing while
- * the project's email is paused, nor to an address on its block list (the changelog never goes to it: counted as sending
- * nothing, the same answer, so its few links a day stay for signing in).
+ * the project's email is paused, nor to an address on its block list (changelogReach's "blocked": nothing to turn back on).
  */
 export async function POST(request: Request, { params }: RouteContext<"/portal/[project]/changelog/subscription/emails-on">) {
   const { project } = await params;
@@ -32,13 +31,12 @@ export async function POST(request: Request, { params }: RouteContext<"/portal/[
   if (await projectEmailWaits(found.projectId)) {
     return new NextResponse("Emails from here are paused for now. Try again later.", { status: 503 });
   }
-  const blocked = (await emailBlocks(found.projectId, [found.email])).size > 0;
-  const limited = await countEmailedLink(found.projectId, found.email, request.headers, blocked ? "nobody" : "address");
+  const limited = await countEmailedLink(found.projectId, found.email, request.headers, "address");
   if ("error" in limited) {
     return new NextResponse(limited.error, { status: 429 });
   }
   // Over the visitor's limit: nothing is sent, but the page says the same.
-  if (limited.id && !blocked) {
+  if (limited.id) {
     const sent = await emailConfirmation({ id: found.projectId, name: found.project.name, slug: found.project.slug }, found);
     if (sent.error) {
       return new NextResponse(sent.error, { status: 502 });

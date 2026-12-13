@@ -12,6 +12,7 @@ import { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 import { pacer } from "./pace";
 import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
+import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
 import { projectEmailWaits, projectSender } from "./project-sender";
 
@@ -78,8 +79,10 @@ type Db = Pick<typeof prisma, "$queryRaw" | "project">;
  * - "private": the portal is private and they can't read it (readsPortalSql), so it isn't emailed to them.
  * - "opted-out": they've turned all of the project's emails off ("Unsubscribe" in a shipped email, say). That wins,
  *   however the subscription was made, until they turn them back on (a confirmation link's page).
+ * - "blocked": the address is on the project's block list (it complained, or bounced for good: emailBlocks), so nothing is
+ *   emailed to it. Before "opted-out": turning the project's emails back on there would send nothing either.
  */
-export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "opted-out";
+export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "opted-out" | "blocked";
 
 /**
  * SQL: whether someone at `email` (an address, or a column) turned all of the project's emails off. It matches their
@@ -133,9 +136,10 @@ export async function changelogReach(
   const [{ optedOut, reads }] = await db.$queryRaw<[{ optedOut: boolean; reads: boolean }]>`
     SELECT ${optedOutSql(projectId, address)} AS "optedOut", ${readsPortalSql(projectId, address, await hasReaders(projectId, db))} AS "reads"`;
   const project = await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { emailPausedAt: true } });
+  const blocked = (await emailBlocks(projectId, [subscriber.email], db)).size > 0;
   // Paused only where projects are paused at all (projectEmailWaits).
   const paused = plansEnabled() && project.emailPausedAt !== null;
-  return !subscriber.confirmed ? "unconfirmed" : !reads ? "private" : optedOut ? "opted-out" : paused ? "paused" : "gets";
+  return !subscriber.confirmed ? "unconfirmed" : !reads ? "private" : blocked ? "blocked" : optedOut ? "opted-out" : paused ? "paused" : "gets";
 }
 
 /** Whether ChangelogReach means it's (or will be) emailed to them. */
@@ -170,8 +174,7 @@ const inGroupsSql = (projectId: string, groups: GroupRule[]) => Prisma.sql`EXIST
 /**
  * SQL: who an entry goes to, as `s`: the project's subscribers confirmed by the time it was published with Email
  * subscribers (`emailedAt`) that changelogReach reaches, who may read the portal (readsPortalSql, `readers` its plan's), not opted out and not on
- * the project's block list (it complained, or bounced for good: email-blocks.ts; changelogReach doesn't say that yet, so a
- * page still reads "gets" for such an address until pages have words for it) (paused still counts here:
+ * the project's block list (it complained, or bounced for good: email-blocks.ts; changelogReach's "blocked") (paused still counts here:
  * the job waits while the project's email is paused, and the editor's counts are 0 then). `unsentOf`: of those, the ones with no email of that
  * entry sent yet. `groups`: the entry's (entryGroups), whose subscribers only it goes to. The sender reads its rows and
  * the editor counts them, both from this.

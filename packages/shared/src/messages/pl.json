@@ -130,6 +130,7 @@
     "elsewhere": "To konto jest zalogowane przez logowanie jednokrotne innej witryny, więc {name} nie wysyła mu e-maili o wpisach. <link>Zaloguj się</link>, aby wybrać tutaj swoje e-maile.",
     "notReader": "Portal {name} jest prywatny i nie wysyła temu kontu e-maili o wpisach.",
     "noAddress": "Logowanie {name} nie przekazało temu kontu adresu e-mail, więc nie może ono otrzymywać e-maili o wpisach.",
+    "blocked": "{name} nie wysyła już na Twój adres e-maili o wpisach ani nowościach.",
     "confirmEmail": "Potwierdź adres e-mail, aby je otrzymywać.",
     "browseIdeas": "Przeglądaj pomysły",
     "noPosts": "Nie masz tu jeszcze żadnych wpisów.",
@@ -417,7 +418,8 @@
       "paused": "Wpisy, które {name} wysyła subskrybentom, trafią na {email}, gdy wstrzymane na razie e-maile {name} zostaną wznowione.",
       "unconfirmed": "Nowości {name} nie są wysyłane na {email}.",
       "private": "Portal {name} jest prywatny, a {email} nie należy do jego czytelników, więc nowości nie są tam wysyłane.",
-      "optedOut": "Wyłączono wszystkie e-maile od {name}, więc nowości też nie są wysyłane na {email}."
+      "optedOut": "Wyłączono wszystkie e-maile od {name}, więc nowości też nie są wysyłane na {email}.",
+      "blocked": "Nowości {name} nie są już wysyłane na {email}."
     }
   },
   "apiReference": {

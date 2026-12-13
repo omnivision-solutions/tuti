@@ -135,6 +135,12 @@ test("a board's Get updates offers the changelog by email: the form, or where a 
   expect(subscribed).not.toMatch(/<input[^>]*name="email"/);
   expect(subscribed).not.toContain("The changelog by email:");
 
+  // On the project's block list: where they stand, not a form that would send nothing.
+  await prisma.emailBlock.create({ data: { projectId: project.id, email, reason: "COMPLAINT" } });
+  const blocked = (await getUpdates()).replaceAll("&#x27;", "'");
+  expect(blocked).toContain(`${project.name}'s changelog is no longer emailed to ${email}.`);
+  expect(blocked).not.toMatch(/<input[^>]*name="email"/);
+
   // A private portal emails its changelog to its readers: whoever may read its pages (here its owner) gets the form.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   actAs(owner);

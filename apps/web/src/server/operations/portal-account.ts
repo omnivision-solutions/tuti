@@ -90,13 +90,13 @@ export const getPortalAccount = defineOperation({
     changelog: z
       .object({
         email: z.string().nullable(),
-        reach: z.enum(["unconfirmed", "private", "opted-out", "paused", "gets"]).nullable(),
+        reach: z.enum(["unconfirmed", "private", "opted-out", "blocked", "paused", "gets"]).nullable(),
         proven: z.boolean(),
       })
       .nullable(),
     posts: z.array(accountPost),
     votes: z.array(accountPost),
-    whyNot: z.enum(["team", "elsewhere", "notReader", "noAddress", "unconfirmed"]).nullable(),
+    whyNot: z.enum(["team", "elsewhere", "notReader", "noAddress", "blocked", "unconfirmed"]).nullable(),
     sso: z.boolean(),
     boards: z.boolean(),
     // Feedback is on (docs/plan.md ST37): their posts and votes link to its pages, missing while it's off.

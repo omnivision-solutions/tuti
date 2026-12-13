@@ -378,11 +378,12 @@ describe("subscribing", () => {
     const sent = emailsTo(ada.email).length;
     expect((await emailsOn(adaToken)).status).toBe(403);
     expect(emailsTo(ada.email)).toHaveLength(sent);
-    // Opted out and on the project's block list (it marked an email as spam): the usual answer, nothing sent, and none
-    // of its few links a day spent, as the changelog never goes to it.
+    // Opted out and on the project's block list (it marked an email as spam): the block wins (changelogReach), so back to
+    // the page, which says so; nothing sent, and none of its few links a day spent, as the changelog never goes to it.
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
     await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
-    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}&sent=1`);
+    expect((await emailsOn(adaToken)).headers.get("location")).toBe(`/changelog/subscription?token=${adaToken}`);
+    expect(await page({ token: adaToken })).not.toContain("Email me a link");
     expect(emailsTo(ada.email)).toHaveLength(sent);
     expect(await prisma.signInLink.count({ where: { projectId: project.id, sent: true, blocked: true } })).toBe(0);
   });
@@ -448,6 +449,13 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
       make: () => prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } }),
     },
     { reach: "opted-out", page: "You've turned off all of {name}'s emails, so its changelog isn't emailed to {email} either.", emailed: false, make: ({ userId }) => optOut(userId) },
+    // On the project's block list (it complained, or bounced for good).
+    {
+      reach: "blocked",
+      page: "{name}'s changelog isn't emailed to you {name}'s changelog is no longer emailed to {email}.",
+      emailed: false,
+      make: ({ email }) => prisma.emailBlock.create({ data: { projectId: project.id, email: email.toLowerCase(), reason: "BOUNCE" } }),
+    },
   ];
   test.each(states)("$reach", async ({ reach, page: says, emailed, make }) => {
     vi.stubEnv("BILLING_CONFIG", billingFile());
@@ -459,6 +467,26 @@ describe("one rule (changelogReach): the sender and every page agree", () => {
     expect(await page({ token })).toContain(says.replaceAll("{email}", ada.email).replaceAll("{name}", project.name));
     // The editor's count is the sender's audience.
     expect(await subscriberCount(project.id)).toBe(emailed ? 1 : 0);
+  });
+
+  test("a confirmation link opened once its address is on the block list says so, with nothing to confirm or turn back on", async () => {
+    const email = newAddress();
+    expect(await subscribe(email)).toEqual({ sentTo: email });
+    const link = await confirmationTo(email);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email, reason: "BOUNCE" } });
+    const says = await page({ confirm: link });
+    expect(says).toContain(`${project.name}'s changelog is no longer emailed to ${email}.`);
+    expect(says).not.toContain("Confirm subscription");
+    // Opted out too: the block wins, so no button turns emails back on to send nothing.
+    const ada = await signUp("Ada");
+    await optOut(ada.id);
+    const adaEmail = ada.email.toLowerCase();
+    expect(await subscribe(adaEmail)).toEqual({ sentTo: adaEmail });
+    const adaLink = await confirmationTo(adaEmail);
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: adaEmail, reason: "COMPLAINT" } });
+    const adaSays = await page({ confirm: adaLink });
+    expect(adaSays).toContain(`${project.name}'s changelog is no longer emailed to ${adaEmail}.`);
+    expect(adaSays).not.toContain(`Turn ${project.name}'s emails back on`);
   });
 
   test("the editor's counts are the sender's audience, counted in the database: paused (none), private, unconfirmed, opted out, blocked, already sent", async () => {
@@ -1472,6 +1500,18 @@ describe("the Account's changelog switch", () => {
     );
     // Refused, it changed nothing: her opt-out and her post switches are as they were.
     expect(await emailPreferences(project.id, ada.id)).toEqual({ ownPosts: true, followedPosts: true, unsubscribed: true, changelog: false });
+  });
+
+  test("an address on the block list can't turn the changelog on, opted out or not, and the refused update writes no subscriber", async () => {
+    const ada = await verified("Ada");
+    const as = { actor: { kind: "user" as const, userId: ada.id }, projectId: project.id };
+    actAs(ada);
+    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ changelog: false });
+    await prisma.emailBlock.create({ data: { projectId: project.id, email: ada.email.toLowerCase(), reason: "COMPLAINT" } });
+    for (const update of [{ changelog: true }, { unsubscribed: false, changelog: true }]) {
+      await expect(call(updateEmailPreferences, as, update)).rejects.toThrow("This project's emails aren't sent to your address, so the changelog can't be sent to it.");
+    }
+    expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: ada.email } })).toBe(0);
   });
 
   test("a private portal's reader has the switch, and turning it on subscribes them", async () => {

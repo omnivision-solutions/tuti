@@ -130,6 +130,7 @@
     "elsewhere": "Ce compte est connecté via l’authentification unique d’un autre site : {name} ne lui envoie donc pas d’e-mails à propos des publications. <link>Connectez-vous</link> pour choisir vos e-mails ici.",
     "notReader": "Le portail de {name} est privé et n’envoie pas d’e-mails à ce compte à propos des publications.",
     "noAddress": "La connexion de {name} n’a pas fourni d’adresse e-mail à ce compte : il ne peut donc pas recevoir d’e-mails à propos des publications.",
+    "blocked": "{name} n’envoie plus d’e-mails à votre adresse à propos des publications ou de ses nouveautés.",
     "confirmEmail": "Confirmez votre adresse e-mail pour les recevoir.",
     "browseIdeas": "Parcourir les idées",
     "noPosts": "Vous n’avez encore rien publié ici.",
@@ -417,7 +418,8 @@
       "paused": "Les entrées que {name} envoie par e-mail à ses abonnés arriveront à {email} dès que les e-mails de {name}, en pause pour l’instant, reprendront.",
       "unconfirmed": "Les nouveautés de {name} ne sont pas envoyées à {email}.",
       "private": "Le portail de {name} est privé et {email} ne fait pas partie de ses lecteurs : ses nouveautés n’y sont donc pas envoyées.",
-      "optedOut": "Vous avez désactivé tous les e-mails de {name} : ses nouveautés ne sont donc pas non plus envoyées à {email}."
+      "optedOut": "Vous avez désactivé tous les e-mails de {name} : ses nouveautés ne sont donc pas non plus envoyées à {email}.",
+      "blocked": "Les nouveautés de {name} ne sont plus envoyées à {email}."
     }
   },
   "apiReference": {

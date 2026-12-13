@@ -67,7 +67,7 @@ export const updateEmailPreferences = defineOperation({
       .boolean()
       .optional()
       .describe(
-        "The changelog entries emailed to subscribers, at the address the project's emails go to: on confirms it at once, off is the unsubscribe link in every changelog email; a private portal emails only its readers (refused for anyone else). `true` is refused while emails to that address are turned off (`unsubscribed`, or another account's at the same address; `unsubscribed: false` in the same update counts)",
+        "The changelog entries emailed to subscribers, at the address the project's emails go to: on confirms it at once, off is the unsubscribe link in every changelog email; a private portal emails only its readers (refused for anyone else). `true` is refused while emails to that address are turned off (`unsubscribed`, or another account's at the same address; `unsubscribed: false` in the same update counts), and while the address is on the project's block list (it marked an email as spam, or bounced for good)",
       ),
     language: z
       .enum(LANGUAGE_CODES)
@@ -103,6 +103,10 @@ export const updateEmailPreferences = defineOperation({
     // As the changelog's own box has it: not where no email is sent, to a private portal's readers, nor without an address.
     if (input.changelog && (!emailConfigured() || !changelog?.email || changelog.reach === "private")) {
       throw new OperationError(403, "unavailable", "Updates by email aren't available here.");
+    }
+    // An address on the project's block list (it complained, or bounced for good) gets nothing, the changelog included.
+    if (input.changelog && changelog?.reach === "blocked") {
+      throw new OperationError(409, "email_blocked", "This project's emails aren't sent to your address, so the changelog can't be sent to it.");
     }
     // The opt-out wins (changelogReach), theirs or another account's at the address: on, it would send nothing. Decided
     // before any write, so a refused update changes nothing: turning their own back on in it leaves only the others'.

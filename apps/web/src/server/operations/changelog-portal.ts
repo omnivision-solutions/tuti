@@ -249,11 +249,14 @@ export const getPortalChangelogByEmail = defineOperation({
     }
     const session = await getSession();
     const emails = session ? await accountEmails(projectId, session.user.id) : null;
-    // Where they stand, as the subscription pages say it: getting it (or will, once paused emails resume), or their own
-    // opt-out (another account's at the address isn't theirs to undo on Account: they get the form).
+    // Where they stand, as the subscription pages say it: getting it (or will, once paused emails resume), their own
+    // opt-out (another account's at the address isn't theirs to undo on Account: they get the form), or their address on
+    // the project's block list (the form would send it nothing).
     const { email, reach, proven } = emails?.changelog ?? {};
     const standing =
-      email && reach && (emails?.preferences.changelog || (emails?.preferences.unsubscribed && proven && reach === "opted-out")) ? { reach, email } : null;
+      email && reach && (emails?.preferences.changelog || (proven && ((emails?.preferences.unsubscribed && reach === "opted-out") || reach === "blocked")))
+        ? { reach, email }
+        : null;
     // Their address filled in, unless it's a stand-in (".invalid": an account without one).
     const formEmail = session && !session.user.email.endsWith(".invalid") ? session.user.email : null;
     return { configured: true, name: project.name, standing, formEmail };
