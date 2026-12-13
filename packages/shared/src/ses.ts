@@ -16,9 +16,22 @@ export type Ses = {
   /** The ARNs of an identity (a domain verified in SES) and of the configuration set, for tenants. */
   identityArn(domain: string): string;
   configurationSetArn: string;
-  /** A project's tenant: named after the configuration set too, so two servers on one SES account keep apart. */
-  tenant(projectId: string): string;
-  /** Creates a tenant, with its own suppression list (nothing if it's there). */
+  /**
+   * A tenant (docs/plan.md, Email providers, EP4): a project's own, which its own domains send under
+   * (`<configuration set>_<project id>`), or with null the one every project's mail from the default address shares
+   * (`<configuration set>_shared`). Named after the configuration set too, so two servers on one SES account keep apart;
+   * the `_` is a name no release before gave, so a tenant one made is never sent under as it is.
+   */
+  tenant(projectId: string | null): string;
+  /**
+   * The tenant releases before EP4 gave each project (`<configuration set>-<project id>`, suppressing complaints too):
+   * never sent under, only taken off a domain it may still hold, and deleted by hand (docs/support-email.md).
+   */
+  earlierTenant(projectId: string): string;
+  /**
+   * Creates a tenant (nothing if it's there), with its own suppression list of hard bounces alone: Tuti keeps
+   * complaints itself, per project (`email_block`), so one project's complaint never stops another's mail.
+   */
   createTenant(name: string): Promise<void>;
   /** Lets a tenant's mail use a resource (SES refuses mail naming a tenant that a resource it uses isn't associated with). */
   associate(tenant: string, resourceArn: string): Promise<void>;
@@ -103,12 +116,12 @@ export function ses(): Ses | null {
     configurationSet: env.SES_CONFIGURATION_SET!,
     identityArn: (domain) => arn(`identity/${domain}`),
     configurationSetArn: arn(`configuration-set/${env.SES_CONFIGURATION_SET}`),
-    tenant: (projectId) => `${env.SES_CONFIGURATION_SET}-${projectId}`,
+    tenant: (projectId) => `${env.SES_CONFIGURATION_SET}_${projectId ?? "shared"}`,
+    earlierTenant: (projectId) => `${env.SES_CONFIGURATION_SET}-${projectId}`,
     createTenant: async (name) => {
       await call("POST", "/tenants", {
         TenantName: name,
-        // Its own list: an address that complained about one project isn't suppressed for another.
-        SuppressionAttributes: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" },
+        SuppressionAttributes: { SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" },
       });
     },
     associate: async (tenant, resourceArn) => {

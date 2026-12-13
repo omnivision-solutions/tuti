@@ -115,7 +115,7 @@ test("its two CNAMEs lead to the server's own host; SES gets the domain, with th
   expect(email.from).toBe(`"Olive Owner at ${project.name}" <support@${domain}>`);
   // Replies still come back to the conversation's own address.
   expect(email.replyTo).toContain(`@${subdomain}.${DOMAIN}`);
-  const tenant = `tuti-test-${project.id}`;
+  const tenant = `tuti-test_${project.id}`;
   expect(email.headers["x-ses-tenant"]).toBe(tenant);
   expect(ses.tenants.get(tenant)!.resources).toContain(`arn:aws:ses:us-east-1:000000000000:identity/${domain}`);
   // Its return path set once: SES has it since.
@@ -184,7 +184,7 @@ test("on a server selling plans, it needs Pro; without SES it isn't offered", as
 test("removed and added back, the same domain is associated with the tenant again before its next email", async () => {
   const { project, team, reply } = await setup();
   const domain = `${project.slug}.example.com`;
-  const tenant = `tuti-test-${project.id}`;
+  const tenant = `tuti-test_${project.id}`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await verify(domain, team);
   await reply("Before");
@@ -339,7 +339,7 @@ test("Send a test email: from the verified address, to the admin who asked, unde
   const email = mailbox.emails.filter((e) => e.to.includes(owner.email)).at(-1)!;
   // Over the provider's own SMTP login, as replies go.
   expect(email).toMatchObject({ from: `"${project.name}" <support@${domain}>`, subject: `A test from support@${domain}`, login: ses.env.SES_SMTP_USERNAME });
-  expect(email.headers["x-ses-tenant"]).toBe(`tuti-test-${project.id}`);
+  expect(email.headers["x-ses-tenant"]).toBe(`tuti-test_${project.id}`);
 });
 
 test("Send a test email only when replies do come from it: not on a plan without it; a failed send says why", async () => {
