@@ -65,6 +65,7 @@ const asProvider = () => Object.entries(ses.env).forEach(([name, value]) => vi.s
 afterEach(() => {
   ses.failing.clear();
   ses.quota = { MaxSendRate: 14, Max24HourSend: 50000 };
+  ses.sentLast24Hours = 0;
 });
 
 const log = { info: () => {}, warn: () => {} };
@@ -305,6 +306,13 @@ const inDay = async () =>
     await prisma.$queryRaw<[{ count: number }]>`
       SELECT count(*)::int AS "count" FROM "changelog_email" WHERE coalesce("slotAt", "sentAt") > ${new Date(clock - 24 * 60 * 60_000)}`
   )[0].count;
+/** inDay's, as SES's day counts them: not those plain SMTP sent (their account its own), only SES's and those with none. */
+const inSesDay = async () =>
+  (
+    await prisma.$queryRaw<[{ count: number }]>`
+      SELECT count(*)::int AS "count" FROM "changelog_email" WHERE coalesce("slotAt", "sentAt") > ${new Date(clock - 24 * 60 * 60_000)}
+        AND ("account" IS NULL OR "account" LIKE 'ses/%')`
+  )[0].count;
 
 test("past a window longer than a wait the rest wait, due however many days the list takes, and go as there's room", async () => {
   // Room for three more, whatever this file's other tests sent.
@@ -345,23 +353,63 @@ async function sentBefore(entryId: string, emails: string[], count: number, ago:
   await prisma.changelogEmail.createMany({ data: subscribers.map(({ id }) => ({ entryId, subscriberId: id, claimedAt: at, sentAt: at })) });
 }
 
-test("on SES, its quota read from its API less the share for other mail, and emails a release before sent count: a new changelog sends only what's left", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
-  const { entryId, emails, got } = await due(14);
-  // SES from here, and the project's own verified domain, which is what sends its changelog where a provider is set (EP5).
+/**
+ * SES from here on, for an entry `due` published: and its project's own verified domain, which is what sends a changelog
+ * where a provider is set (EP5). After publishing, since a project without one isn't emailed on publish.
+ */
+async function onSes(entryId: string) {
   asProvider();
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   const { projectId } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } });
   const domain = `${randomUUID()}.example.com`;
   await prisma.emailDomain.create({ data: { projectId, domain, address: `support@${domain}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(domain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: ses.env.SES_CONFIGURATION_SET, verified: true });
+}
+
+test("on SES, its quota read from its API less the share for other mail, and emails a release before sent count: a new changelog sends only what's left", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
+  const { entryId, emails, got } = await due(14);
+  await onSes(entryId);
   // Ten sent an hour ago, with no slot; room for two after them, past the half left for other mail.
   await sentBefore(entryId, emails, 10, 60 * 60_000);
-  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inDay()) + 2) };
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inSesDay()) + 2) };
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, left: 2, waiting: "the server's sending limits" });
   expect(sum(got())).toBe(2);
   expect(sum(got().slice(0, 10))).toBe(0);
   expect(ses.calls.filter((c) => c === "GET /v2/email/account")).not.toHaveLength(0);
+});
+
+test("on SES, its own count of the last 24 hours, other mail the stored sends can't see, is counted where it's more; each email records the account it went through", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
+  const { entryId, got } = await due(40);
+  await onSes(entryId);
+  // SES's count: the changelog emails this file's tests stored, and 60 of other mail. Its day less the half left for
+  // other mail has room for 30 more.
+  const stored = await inDay();
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * (stored + 60 + 30) };
+  ses.sentLast24Hours = stored + 60;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 30, left: 10, waiting: "the server's sending limits" });
+  expect(sum(got())).toBe(30);
+  const accounts = await prisma.changelogEmail.findMany({ where: { entryId }, select: { account: true }, distinct: ["account"] });
+  expect(accounts).toEqual([{ account: "ses/000000000000/us-east-1" }]);
+  expect(ses.calls).toContain("POST /sts/");
+});
+
+test("through plain SMTP, each email records it as its account, so after a switch to SES its sends are never taken for SES's own", async () => {
+  const { entryId } = await due(2);
+  expect(await changelogEmailed({ entryId }, log)).toMatchObject({ emailed: 2 });
+  expect(await prisma.changelogEmail.findMany({ where: { entryId }, select: { account: true }, distinct: ["account"] })).toEqual([{ account: "smtp" }]);
+});
+
+test("on SES with the old email.changelogPerDay and no section, it stays a cap on changelog emails: SES's count of other mail doesn't fill it", async () => {
+  const { entryId, got } = await due(5);
+  await onSes(entryId);
+  // Room for three changelog emails under the old cap; SES's own day has plenty, though its count is far past the cap.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: (await inDay()) + 3 } }));
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 100000 };
+  ses.sentLast24Hours = 40000;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, left: 2, waiting: "the server's sending limits" });
+  expect(sum(got())).toBe(3);
 });
 
 test("email.changelogPerDay: 0, where the sender's section isn't set, clears the default day: a server sends past 40,000 in 24 hours", async () => {

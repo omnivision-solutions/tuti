@@ -258,7 +258,11 @@ waits for a window of a second; when a longer one is full, it stops and goes on 
 
 - **Amazon SES**: its sending rate and its quota for 24 hours, read from SES (`GetAccount`) every few minutes, so a
   raised quota needs no change here. A failed read keeps the last good one (logged); before any, `email.ses`'s limits
-  where set, else 10 a second and 40,000 in 24 hours.
+  where set, else 10 a second and 40,000 in 24 hours. The same answer gives SES's own count of the last 24 hours, which
+  sees the other mail the changelog's count can't (and changelog emails whose entry, subscriber or project was deleted
+  since): the day counts it where it's more, corrected for the changelog emails sent since and for the minutes SES's
+  count lags. Its readings are kept by AWS account and region, read with STS's `GetCallerIdentity` (no grant needed),
+  so keys of another account don't count the old one's sends.
 - **`SMTP_*`** (no provider listed): `email.smtp`'s limits, 10 a second and 40,000 in 24 hours unless set.
 
 `email.ses` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
@@ -279,9 +283,15 @@ aws iam put-user-policy --user-name <API user> --policy-name read-limits-before-
 ```
 
 Without it, the release paces changelog emails by the config file's limits or the defaults, and logs each failed read.
+
 Once every web app and worker runs it, run `infra/ses-sending/deploy.sh` again (it puts `ses:GetAccount` in the
 stack's own policy), then delete that policy: `aws iam delete-user-policy --user-name <API user> --policy-name
 read-limits-before-stack`.
+
+When updating to the release that counts SES's own count by account, don't change the sending provider
+(`PROJECT_EMAIL_SENDER`) or move SES's keys to another AWS account from 24 hours before the update until 24 hours after
+the release before it has stopped running: changelog emails sent before it don't record their account, so they're
+counted as the current account's.
 
 #### Sending from `<name>@<domain>`
 
@@ -392,6 +402,13 @@ it's first missed, and a day before it's let go.
 
 A domain added before these records keeps SES's own (Easy DKIM's 3 CNAMEs), shown and checked as
 before, until it's removed and added again.
+
+A project can add more domains through the API (`support.setEmailDomain` with an address on another
+domain; `support.checkEmailDomain` and `support.removeEmailDomain` take a `domain`). Each is checked,
+given to SES and let go on its own, as above, but replies come from the first alone until senders per
+kind of mail come. A project has 10 at most. The first stays in `email_domain`, the others in
+`project_email_domain` (their keys at each provider in `project_email_domain_key`); removing the first
+moves the oldest other one into its place, its records and their state with it.
 
 **The server's DKIM key and its two wildcard records.** Before teams can add domains, the server
 needs a key of its own and two records on `SUPPORT_EMAIL_DOMAIN`; without the key, adding a domain is

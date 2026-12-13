@@ -212,8 +212,9 @@ export async function receiveEmail(recipient: string, auth: Authentication, raw:
   // failure here mustn't fail it (a retry would add it again).
   const forwarded = outcome === "added" ? forwardedFrom(mail.headerLines, domain!) : [];
   if (forwarded.length > 0) {
-    await prisma.emailDomain
-      .updateMany({ where: { projectId, address: { in: forwarded } }, data: { receivedAt: new Date() } })
+    // Any of its own domains' addresses (EP3).
+    const where = { projectId, address: { in: forwarded } };
+    await Promise.all([prisma.emailDomain.updateMany({ where, data: { receivedAt: new Date() } }), prisma.projectEmailDomain.updateMany({ where, data: { receivedAt: new Date() } })])
       .catch((error: unknown) => log.warn("Recording a forwarded email failed", { projectId, inboundEmailId: row.id, error }));
   }
   return { status: 200, outcome };

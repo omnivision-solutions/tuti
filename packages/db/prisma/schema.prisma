@@ -526,6 +526,7 @@ model Project {
   emailDays                ProjectEmailDay[]
   emailMonths              ProjectEmailMonth[]
   emailDomain              EmailDomain?
+  emailDomains             ProjectEmailDomain[]
   votes                    Vote[]
   comments                 Comment[]
   ssoIdentities            SsoIdentity[]
@@ -1698,6 +1699,51 @@ model EmailDomain {
   @@map("email_domain")
 }
 
+/// A project's own domains after its first, which stays in `email_domain` (docs/plan.md, Email providers, EP3): the release
+/// before reads that table alone, one row per project, and sends from none of these. The same columns, so the oldest moves
+/// into `email_domain` as it is when the first is removed. A domain is in one of the two tables, one project's.
+model ProjectEmailDomain {
+  domain            String    @id
+  projectId         String
+  address           String
+  /// Always empty (every domain here has a token): kept so a row moves into `email_domain` as it is.
+  dkimTokens        String[]  @default([])
+  token             String
+  verifiedAt        DateTime?
+  missedAt          DateTime?
+  missedMailedAt    DateTime?
+  missedWarnedAt    DateTime?
+  returnPathMissing Boolean   @default(false)
+  checkedAt         DateTime?
+  error             String?
+  receivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  project Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  keys    ProjectEmailDomainKey[]
+
+  @@index([projectId])
+  @@map("project_email_domain")
+}
+
+/// `email_domain_key`'s rows for the domains in `project_email_domain` (EP3), the same columns: apart, since the release
+/// before reads `email_domain_key` through each row's `email_domain` one. They move into it with their domain.
+model ProjectEmailDomainKey {
+  domain       String
+  provider     String
+  taken        String?
+  openedAt     DateTime?
+  hourEndsAt   DateTime?
+  heldSince    DateTime?
+  teamCalledAt DateTime?
+
+  emailDomain ProjectEmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
+
+  @@id([domain, provider])
+  @@index([openedAt])
+  @@map("project_email_domain_key")
+}
+
 /// A team's domain at a provider (docs/plan.md, Email providers, EP3): the key it took, and the step giving it the server's current key while one stands. Goes with the domain.
 model EmailDomainKey {
   domain       String
@@ -2502,6 +2548,9 @@ model ChangelogEmail {
   claimedAt    DateTime  @default(now())
   /// When the sending limits gave it its room (@tuti/jobs send-limits.ts), sent or not: every worker's windows count it from then.
   slotAt       DateTime?
+  /// The sending provider's account it went through (send-limits.ts; null: before EP14's part 2, by the release before,
+  /// or while the account couldn't be read), so a new account doesn't count the old one's sends.
+  account      String?
   sentAt       DateTime?
 
   entry      ChangelogEntry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
@@ -2514,6 +2563,21 @@ model ChangelogEmail {
   @@index([sentAt])
   @@index([slotAt])
   @@map("changelog_email")
+}
+
+/// A sending provider's reading of its own count of the emails it sent in the last 24 hours (docs/plan.md, Email
+/// providers, EP14; @tuti/jobs send-limits.ts), by the account it came from (`ses/<account>/<region>`). Without a count
+/// (`sent` null): the account alone was read. `changed`: its account differs from the reading stored before it.
+/// Kept two days.
+model EmailSendReading {
+  account String
+  at      DateTime
+  sent    Int?
+  changed Boolean  @default(false)
+
+  @@id([account, at])
+  @@index([at])
+  @@map("email_send_reading")
 }
 
 enum ChangelogReactionKind {

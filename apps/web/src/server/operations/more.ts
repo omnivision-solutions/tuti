@@ -309,7 +309,8 @@ export const deleteProject = defineOperation({
         // Its domains, let go of outside Tuti once the rows are gone.
         const [customDomain, emailDomain, slack] = await Promise.all([
           tx.customDomain.findUnique({ where: { projectId }, select: { hostname: true, cloudflareId: true } }),
-          tx.emailDomain.findUnique({ where: { projectId }, select: { domain: true } }),
+          // Its first and any others (EP3).
+          Promise.all([tx.emailDomain.findMany({ where: { projectId }, select: { domain: true } }), tx.projectEmailDomain.findMany({ where: { projectId }, select: { domain: true } })]).then((both) => both.flat()),
           tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } }),
         ]);
         await tx.project.delete({ where: { id: projectId } });
@@ -324,10 +325,8 @@ export const deleteProject = defineOperation({
       forgetCustomDomain(gone.customDomain.hostname);
       await releaseCustomHostname(gone.customDomain.cloudflareId);
     }
-    if (gone?.emailDomain) {
-      await forgetDeletedProjectDomain(projectId, gone.emailDomain.domain).catch((error: unknown) =>
-        log.error("Removing a deleted project's email domain at SES failed", { projectId, error }),
-      );
+    for (const { domain } of gone?.emailDomain ?? []) {
+      await forgetDeletedProjectDomain(projectId, domain).catch((error: unknown) => log.error("Removing a deleted project's email domain at SES failed", { projectId, error }));
     }
     if (gone?.slack?.botToken && gone.slack.teamId) {
       await revokeDeletedProjectSlack(gone.slack.teamId, gone.slack.botToken).catch((error: unknown) =>

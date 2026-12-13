@@ -204,7 +204,7 @@ test("two deletes at once both answer, and a plan paid for while one asks Stripe
   expect(await prisma.project.count({ where: { id: paid.project.id } })).toBe(1);
 });
 
-test("deleting lets go of the project's custom domain at Cloudflare, its email domain at SES and its Slack token", async () => {
+test("deleting lets go of the project's custom domain at Cloudflare, its email domains at SES and its Slack token", async () => {
   const [cloudflare, sesFake, slack] = await Promise.all([startCloudflareFake(), startSesFake(), startSlackFake()]);
   try {
     vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.net", cloudflareZoneId: FAKE_CLOUDFLARE_ZONE } }));
@@ -218,6 +218,10 @@ test("deleting lets go of the project's custom domain at Cloudflare, its email d
     const domain = `${project.slug}.example.com`;
     await ses()!.addDomain(domain, project.id);
     await prisma.emailDomain.create({ data: { projectId: project.id, domain, address: `help@${domain}`, dkimTokens: [] } });
+    // And one added after it (EP3).
+    const further = `${project.slug}.example.org`;
+    await ses()!.addDomain(further, project.id);
+    await prisma.projectEmailDomain.create({ data: { projectId: project.id, domain: further, address: `help@${further}`, token: "abcdefabcdefabcdefab" } });
     const exchange = await fetch(`${slack.env.SLACK_URL}/api/oauth.v2.access`, {
       method: "POST",
       body: new URLSearchParams({ client_id: slack.env.SLACK_CLIENT_ID, client_secret: slack.env.SLACK_CLIENT_SECRET, code: slack.code({ team: { id: `T-${project.id}`, name: "Acme" }, user: { id: "U-1" } }) }),
@@ -228,6 +232,7 @@ test("deleting lets go of the project's custom domain at Cloudflare, its email d
     await call(deleteProject, as, { name: project.name });
     expect(cloudflare.hostnames().filter((entry) => entry.hostname === hostname)).toEqual([]);
     expect(sesFake.identities.has(domain)).toBe(false);
+    expect(sesFake.identities.has(further)).toBe(false);
     expect(slack.calls.filter((c) => c.method === "auth.revoke").map((c) => c.token)).toEqual([token]);
   } finally {
     await Promise.all([cloudflare.close(), sesFake.close(), slack.close()]);
