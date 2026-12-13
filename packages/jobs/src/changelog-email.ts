@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { type Doc, emailImageKey, fromPlainText } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { changelogEmail, sendEmail } from "@tuti/email";
+import { changelogEmail, renderEmail, sendEmail } from "@tuti/email";
 import { type JobInput, languageLimit, liveLanguages, planIncludes, plansEnabled } from "@tuti/shared";
 import { type GroupRule, storedRule } from "@tuti/shared/group-conditions";
 import { changelogPath } from "@tuti/shared/post-urls";
@@ -13,7 +15,8 @@ import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
 import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
-import { emailProvider } from "./email-provider";
+import { bulkRun, inFlight, lookUpInFlight } from "./changelog-bulk";
+import { emailProvider, literalLiquid } from "./email-provider";
 import { stepsAtSender } from "./email-domains";
 import { changelogEmailNeeds, projectEmailWaits, projectSender } from "./project-sender";
 import { changelogWindows, type LongCounts, ratePerSecond, takeSendSlot } from "./send-limits";
@@ -376,6 +379,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   }
   // Every clear is of the due time this run read, so one set since (published again) stays.
   const dueAsRead = { id: entryId, subscribersEmailDueAt: entry.subscribersEmailDueAt };
+  // Bulk calls in flight whose run died, or whose answer was lost (changelog-bulk.ts): looked up before anything else.
+  await lookUpInFlight(entry.projectId, entryId, late(), log);
   // Taken off the portal meanwhile: still due, so publishing it again sends the rest.
   if (!entry.publishedAt) {
     return { waiting: "the entry isn't published" };
@@ -401,7 +406,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
   // up (RESUBMIT_FOR_HOURS) sends it then, and publishing again later sends the rest. The sender is worked out once, here,
   // and sent with: a domain that lapses meanwhile can't let it go from the shared address.
-  const sender = await projectSender(projectId, undefined, { ownOnly: !!emailProvider().domains });
+  const sender = await projectSender(projectId, undefined, { ownOnly: !!emailProvider().domains, bulk: true });
   if (!sender) {
     const needs = await changelogEmailNeeds(projectId);
     // Nothing missing but a key step standing past its day: still the step it waits for.
@@ -564,9 +569,120 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Time's up (or the worker is stopping) with people maybe left: the next run's.
   let more = false;
   let after: { at: string; id: string } | undefined;
+  // Through the provider's bulk send (EP8, changelog-bulk.ts): a call for each email's subscribers, read a batch at a time.
+  if (sender.bulk) {
+    const bulkSend = sender.bulk;
+    // Each subscriber's unsubscribe link is filled in by the provider, per copy (its Liquid), where this stands.
+    const tokenHere = `tuti${randomUUID().replace(/-/g, "")}`;
+    const contents = new Map<string, Promise<{ subject: string; html: string; text: string }>>();
+    // The email in a subscriber's language (as emailTo has it): one per version and words, composed once.
+    const contentFor = (language: string | null) => {
+      const version = language ? versions.get(language) : undefined;
+      const words = language && served.has(language) ? language : defaultLanguage;
+      const key = `${version ? language : ""}|${words}`;
+      if (!contents.has(key)) {
+        const wordsBase = words === defaultLanguage ? origin : `${origin}/${words.toLowerCase()}`;
+        const base = version ? `${origin}/${language!.toLowerCase()}` : origin;
+        const { subject, body } = changelogEmail({
+          ...brand,
+          ...(version
+            ? { entryTitle: version.title, doc: version.doc, coverUrl: version.coverUrl, mediaUrls: version.mediaUrls, lang: language! }
+            : { entryTitle: entry.title, doc, ...images, lang: defaultLanguage }),
+          entryUrl: entryUrl(base),
+          publishedAt,
+          unsubscribeUrl: `${wordsBase}/changelog/subscription?token=${tokenHere}`,
+          language: words,
+        });
+        const fill = (text: string) => literalLiquid(text).replaceAll(tokenHere, "{{ token }}");
+        contents.set(key, renderEmail(body).then(({ html, text }) => ({ subject: literalLiquid(subject), html: fill(html), text: fill(text) })));
+      }
+      return { key, content: contents.get(key)! };
+    };
+    let called = false;
+    const bulk = bulkRun({
+      projectId,
+      entryId,
+      claim: (subscriberId) => claim({ id: entryId, projectId, emailedAt }, subscriberId),
+      send: (email) => {
+        called = true;
+        return bulkSend(email);
+      },
+      windows: () => windows,
+      counts: () => counts,
+      clock: CHANGELOG_RUN.clock,
+      wait: CHANGELOG_RUN.wait,
+      until,
+      // Every run makes one call, whatever its time.
+      ending: () => stop() || (called && Date.now() >= until),
+      log,
+    });
+    try {
+      for (;;) {
+        const limit = CHANGELOG_RUN.batch;
+        const people = await audience(projectId, emailedAt, { unsentOf: entryId, groups: await entryGroups(entryId), after, limit });
+        const groups = new Map<string, typeof people>();
+        for (const person of people) {
+          const { key } = contentFor(person.language);
+          groups.set(key, [...(groups.get(key) ?? []), person]);
+        }
+        for (const group of groups.values()) {
+          if (held || stopped || full || cut || failed > 0) {
+            break;
+          }
+          const content = await contentFor(group[0]!.language).content;
+          const out = await bulk.send(group, (rows, reference) => ({
+            from: sender.from ?? process.env.EMAIL_FROM ?? "",
+            ...(sender.replyTo && { replyTo: sender.replyTo }),
+            ...content,
+            // One-click unsubscribe (RFC 8058): mail apps POST to each copy's own List-Unsubscribe URL.
+            headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+            reference,
+            messages: rows.map((row) => {
+              const token = encodeURIComponent(row.token);
+              return {
+                to: row.email,
+                variables: { token },
+                headers: { "List-Unsubscribe": `<${origin}/changelog/subscription/unsubscribe?token=${token}>` },
+                // On its events: a dropped copy finds its row (changelog-bulk.ts dropCopy).
+                args: { entry: entryId, subscriber: row.id },
+              };
+            }),
+          }));
+          emailed += out.emailed;
+          held ||= !!out.held;
+          stopped ||= !!out.stopped;
+          // A lost answer ends the run too: the call is looked up once its claims are old.
+          full ||= !!out.full || !!out.lost;
+          cut ||= !!out.cut;
+          if (out.failed) {
+            failed += out.failed.count;
+            log.warn(`couldn't email changelog entry ${entryId} to ${out.failed.count} subscriber(s): ${out.failed.error}`);
+          }
+        }
+        if (held || stopped || full || failed > 0) {
+          break;
+        }
+        if (cut || (people.length === limit && (stop() || Date.now() >= until))) {
+          more = true;
+          break;
+        }
+        if (people.length < limit) {
+          break;
+        }
+        after = people.at(-1);
+        windows = await changelogWindows(CHANGELOG_RUN.clock());
+        counts = new Map();
+      }
+    } finally {
+      bulk.end();
+    }
+  }
   // Once through the list, a batch at a time: not those it's sent to already (a retry after a failed few, the runs before),
   // so each run only works through the rest. For some reader groups only: just their subscribers (each claim reads them again).
   for (;;) {
+    if (sender.bulk) {
+      break;
+    }
     const limit = CHANGELOG_RUN.batch;
     const people = await audience(projectId, emailedAt, { unsentOf: entryId, groups: await entryGroups(entryId), after, limit });
     const before = { emailed, failed };
@@ -654,6 +770,13 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   if (left > 0) {
     log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s), ${left} left (another run has them, or let them go)`);
     return { emailed, left };
+  }
+  // A bulk call's answer not known yet (changelog-bulk.ts): due from now, so the safety net brings it back to look it up.
+  const flying = await inFlight(entryId);
+  if (flying > 0) {
+    await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
+    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); ${flying} wait for a bulk call to be looked up`);
+    return { emailed, inFlight: flying, waiting: "a bulk call's answer" };
   }
   await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: null } });
   log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s)`);

@@ -1,7 +1,7 @@
 import type { Doc } from "@tuti/content";
 import { imageKey, imageWidths } from "@tuti/content/media";
 import { ImportSource, prisma } from "@tuti/db";
-import { aiPaused, autopilotLines, CHANGELOG_EMAIL_NEEDS, changelogEmailNeeds, onlyPullRequestTitles, projectEmailWaits, RUNNING_DRAFT_TITLE, subscriberCount, subscribersLeft } from "@tuti/jobs";
+import { aiPaused, autopilotLines, CHANGELOG_EMAIL_NEEDS, changelogEmailNeeds, onlyPullRequestTitles, projectEmailWaits, RUNNING_DRAFT_TITLE, SENT_CHANGELOG_EMAIL, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { aiEnabled, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
@@ -171,7 +171,7 @@ export const getChangelogEditor = defineOperation({
     // Emailed, but not to everyone yet (held, or unpublished before they all went): publishing again sends the rest.
     const left = await subscribersLeft(entry.id);
     // Who it actually went to: a send stopped short (its portal made private, say) says so.
-    const sent = await prisma.changelogEmail.count({ where: { entryId: entry.id, sentAt: { not: null } } });
+    const sent = await prisma.changelogEmail.count({ where: { entryId: entry.id, ...SENT_CHANGELOG_EMAIL } });
     // Emailed before it was imported (to the other tool's subscribers), not by Tuti: said so, not as "0 subscribers".
     // Only when Tuti sent it to nobody; from any source (every one named, so the record's index finds the few there are).
     const imported =

@@ -101,6 +101,12 @@ export async function sendEmail({
   return info.response ?? null;
 }
 
+/** An email's HTML and plain text, rendered as sendEmail renders them (a provider's bulk send takes them once for many). */
+export async function renderEmail(body: ReactElement): Promise<{ html: string; text: string }> {
+  const [html, text] = await Promise.all([render(body), render(body, { plainText: true })]);
+  return { html, text };
+}
+
 /** `from` ("Acme <a@example.com>", or the bare address) with `name` as its sender's name. */
 export function renamed(from: string, name: string): string {
   const address = from.match(/<([^<>]+)>\s*$/)?.[1] ?? from.trim();

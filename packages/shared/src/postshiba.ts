@@ -39,6 +39,35 @@ export type PostShibaEmail = {
   unique_args: Record<string, string>;
 };
 
+/**
+ * One message to many (`POST /emails/bulk`), each with their own copy: its subject, HTML, text and headers are Liquid,
+ * rendered per recipient with that message's `variables`. At most 1,000 messages. `reference` names the call, for a
+ * lookup (it takes no idempotency key).
+ */
+export type PostShibaBulkEmail = {
+  from: string;
+  subject: string;
+  html: string;
+  text: string;
+  reply_to?: string;
+  headers: Record<string, string>;
+  tenant: string;
+  reference: string;
+  unique_args: Record<string, string>;
+  messages: { to: string; variables: Record<string, string>; headers: Record<string, string>; unique_args: Record<string, string> }[];
+};
+
+/**
+ * PostShiba's answer to a bulk call, which it takes whole or refuses whole: `accepted`, with each copy's Message-ID in
+ * the messages' order; or refused: `later` (a 429, or a 5xx saying nothing was sent: may pass later; `retryAfter` in
+ * milliseconds, where it said), `recipient` (`invalid` on one message's field: `index`), `tooLarge` (a 413), `full` (more
+ * than the cluster's 24 hours take), `other` (the key, the tenant, its login or its domain, or the message); or `lost`:
+ * no answer, or one that doesn't say whether it was taken (a timeout, a 5xx not marked retryable).
+ */
+export type PostShibaBulkAnswer =
+  | { accepted: true; messageIds: string[] }
+  | { accepted: false; refused: "later" | "recipient" | "tooLarge" | "full" | "other" | "lost"; error: string; index?: number; retryAfter?: number };
+
 export type PostShiba = {
   /** A tenant by its slug, made (with `name`) where the team hasn't one: its id. */
   tenant(slug: string, name: string): Promise<string>;
@@ -56,6 +85,10 @@ export type PostShiba = {
   removeDomain(id: string): Promise<void>;
   /** Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. */
   sendEmail(email: PostShibaEmail): Promise<string>;
+  /** Sends one message to many (`POST /emails/bulk`): never throws, nor sends again. */
+  sendBulk(email: PostShibaBulkEmail): Promise<PostShibaBulkAnswer>;
+  /** Whether PostShiba took a bulk call by its reference (`GET /emails/bulk`): throws when it can't say. */
+  bulkAccepted(reference: string): Promise<boolean>;
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
 };
@@ -90,7 +123,11 @@ export function postShiba(): PostShiba | null {
   const cluster = env.POSTSHIBA_CLUSTER_ID!;
 
   /** Calls the API: its answer, or `{ status, error }` where it refused (its error string, e.g. `domain_unverified`). */
-  const call = async (method: string, path: string, body?: unknown): Promise<{ ok: true; answer: unknown } | { ok: false; status: number; error: string }> => {
+  const call = async (
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ ok: true; status: number; answer: unknown } | { ok: false; status: number; error: string; field?: string; retryable?: boolean; retryAfter?: number }> => {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${env.POSTSHIBA_API_KEY}`, "content-type": "application/json" },
@@ -105,10 +142,19 @@ export function postShiba(): PostShiba | null {
       // Not JSON: its status says it.
     }
     if (response.ok) {
-      return { ok: true, answer };
+      return { ok: true, status: response.status, answer };
     }
-    const error = (answer as { error?: unknown } | null)?.error;
-    return { ok: false, status: response.status, error: typeof error === "string" ? error : text.slice(0, 200) };
+    const { error, field, retryable } = (answer ?? {}) as { error?: unknown; field?: unknown; retryable?: unknown };
+    // Seconds (its only form here); a date or nothing says no time.
+    const after = Number(response.headers.get("retry-after") ?? NaN);
+    return {
+      ok: false,
+      status: response.status,
+      error: typeof error === "string" ? error : text.slice(0, 200),
+      ...(typeof field === "string" && { field }),
+      ...(typeof retryable === "boolean" && { retryable }),
+      ...(Number.isFinite(after) && after >= 0 && { retryAfter: after * 1000 }),
+    };
   };
   const must = async (method: string, path: string, body?: unknown) => {
     const result = await call(method, path, body);
@@ -174,6 +220,38 @@ export function postShiba(): PostShiba | null {
       // Every recipient on the tenant's suppression list: nothing sent, and PostShiba's `dropped` event says so.
       const id = (result.answer as { message_id?: unknown } | null)?.message_id;
       return typeof id === "string" ? id : "";
+    },
+    sendBulk: async (email) => {
+      let result: Awaited<ReturnType<typeof call>>;
+      try {
+        result = await call("POST", "/emails/bulk", email);
+      } catch (error) {
+        // No answer: it may have been taken (looked up by its reference before anything's sent again or let go).
+        return { accepted: false, refused: "lost", error: error instanceof Error ? error.message : String(error) };
+      }
+      if (result.ok) {
+        const messages = (result.answer as { messages?: { message_id?: unknown }[] } | null)?.messages ?? [];
+        return { accepted: true, messageIds: messages.map((message) => String(message.message_id ?? "")) };
+      }
+      const { status, error, field, retryable, retryAfter } = result;
+      const index = /^messages\[(\d+)\]/.exec(field ?? "")?.[1];
+      const refused =
+        status === 429 || (status >= 500 && retryable === true)
+          ? "later"
+          : status >= 500
+            ? "lost"
+            : status === 413
+              ? "tooLarge"
+              : status === 422 && error === "invalid" && index !== undefined
+                ? "recipient"
+                : status === 422 && error === "too_many_recipients"
+                  ? "full"
+                  : "other";
+      return { accepted: false, refused, error: `${status} ${error}${field ? ` (${field})` : ""}`, ...(index !== undefined && { index: Number(index) }), ...(retryAfter !== undefined && { retryAfter }) };
+    },
+    bulkAccepted: async (reference) => {
+      const found = (await must("GET", `/emails/bulk?reference=${encodeURIComponent(reference)}`)) as { reference?: unknown }[];
+      return found.some((send) => send.reference === reference);
     },
     cluster: async () => {
       const answer = (await must("GET", `/clusters/${cluster}`)) as Answer;

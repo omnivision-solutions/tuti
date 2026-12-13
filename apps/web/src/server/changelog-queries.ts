@@ -1,6 +1,6 @@
 import { type Doc, mediaIdsIn } from "@tuti/content";
 import { prisma, type ChangelogTag, type Prisma } from "@tuti/db";
-import { translationSource } from "@tuti/jobs";
+import { SENT_CHANGELOG_EMAIL, translationSource } from "@tuti/jobs";
 import { languageLimit, liveLanguages } from "@tuti/shared";
 
 import type { PublishedEntry, ReaderEntry } from "@/components/changelog-entry";
@@ -143,7 +143,7 @@ export async function entryTold(entryId: string): Promise<{ asked: number; subsc
       distinct: ["userId"],
       select: { user: { select: { email: true, ssoIdentity: { select: { projectId: true, email: true } } } } },
     }),
-    prisma.changelogEmail.findMany({ where: { entryId, sentAt: { not: null } }, select: { subscriber: { select: { email: true } } } }),
+    prisma.changelogEmail.findMany({ where: { entryId, ...SENT_CHANGELOG_EMAIL }, select: { subscriber: { select: { email: true } } } }),
   ]);
   // A shipped email went where postAudience sends it: the address the project's SSO gives them, else their account's.
   const shippedTo = people.map(({ user }) =>

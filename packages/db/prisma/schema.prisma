@@ -2570,6 +2570,18 @@ model ChangelogEmail {
   /// or while the account couldn't be read), so a new account doesn't count the old one's sends.
   account      String?
   sentAt       DateTime?
+  /// A provider's bulk call it went in (docs/plan.md EP8; @tuti/jobs changelog-bulk.ts), written with `sentAt` before the
+  /// call: in flight until `acceptedAt` (its answer, or a lookup by it, confirmed it), released (both cleared) on a known refusal.
+  reference    String?
+  acceptedAt   DateTime?
+  /// The provider dropped this copy (a suppressed or bounced address, an expired send, or the one address a split left
+  /// refused), and why: done, never sent again or counted as sent, its charge given back.
+  droppedAt    DateTime?
+  dropReason   String?
+  /// What sending it was charged (claimProjectEmail's EmailClaim: its month, and the credits where paid), stored while
+  /// it's in flight or sent, and cleared as it's given back, so each charge is given back once.
+  chargeMonth  DateTime?
+  chargePaid   Decimal?  @db.Decimal(20, 6)
 
   entry      ChangelogEntry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
   subscriber ChangelogSubscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
@@ -2580,6 +2592,7 @@ model ChangelogEmail {
   /// indexed as coalesce("slotAt", "sentAt"), what they count by (a migration's index Prisma can't express).
   @@index([sentAt])
   @@index([slotAt])
+  /// Also, partial: the rows in flight by their claim's age (`changelog_email_in_flight_idx`, a migration's).
   @@map("changelog_email")
 }
 

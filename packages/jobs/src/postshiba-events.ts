@@ -24,8 +24,13 @@ const MAX_SKEW_S = 300;
 
 const bracketed = (id: string | undefined) => (id ? (id.startsWith("<") ? id : `<${id}>`) : null);
 
-/** The one Tuti event in PostShiba's (null: one Tuti doesn't use: deferred, an unsubscribe, or a drop for another reason than its suppression list). */
+/**
+ * The one Tuti event in PostShiba's (null: one Tuti doesn't use: deferred, an unsubscribe, or a drop for another reason
+ * than its suppression list, but for a changelog copy's, whose row it finds by its unique args).
+ */
 export function postShibaEvent(event: PostShibaEvent): EmailEvent | null {
+  const args = event.unique_args ?? {};
+  const changelog = typeof args.entry === "string" && typeof args.subscriber === "string" ? { entryId: args.entry, subscriberId: args.subscriber } : null;
   const type: EmailEvent["type"] | null =
     event.event === "processed"
       ? "sent"
@@ -37,11 +42,12 @@ export function postShibaEvent(event: PostShibaEvent): EmailEvent | null {
             ? "complained"
             : event.event === "dropped" && /suppress/i.test(event.reason ?? "")
               ? "suppressed"
-              : null;
+              : event.event === "dropped" && changelog
+                ? "dropped"
+                : null;
   if (!type || !event.sg_event_id) {
     return null;
   }
-  const args = event.unique_args ?? {};
   // When the email went out: given with it (its unique args), else the processed event's own time.
   const sent = typeof args.sent === "string" && /^\d+$/.test(args.sent) ? new Date(Number(args.sent)) : null;
   return {
@@ -54,7 +60,8 @@ export function postShibaEvent(event: PostShibaEvent): EmailEvent | null {
     projectId: typeof args.project === "string" ? args.project : null,
     reply: args.email === "reply",
     recipients: type === "bounced" || type === "complained" || type === "suppressed" ? (event.email ? [event.email.toLowerCase()] : []) : [],
-    diagnostic: type === "bounced" ? (event.reason ?? event.response ?? null) : null,
+    diagnostic: type === "bounced" || type === "dropped" || type === "suppressed" ? (event.reason ?? event.response ?? null) : null,
+    ...(changelog && { changelog }),
   };
 }
 
