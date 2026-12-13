@@ -30,7 +30,7 @@ test("a custom domain's TXT record is pending until it's verified; its CNAME has
   expect(statuses(domain("verified", null))).toEqual(["CNAME", "TXT Verified"]);
 });
 
-const own = (verified: boolean, error: string | null, { included = true, received = true, returnPathMissing = false, records = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })) } = {}) =>
+const own = (verified: boolean, error: string | null, { included = true, received = true, returnPathMissing = false, letGoAt = null as Date | null, records = [1, 2, 3].map((n) => ({ type: "CNAME" as const, name: `t${n}._domainkey.example.com`, value: `t${n}.dkim.amazonses.com` })) } = {}) =>
   renderToStaticMarkup(
     createElement(EmailDomainSettings, {
       projectSlug: "acme",
@@ -42,6 +42,7 @@ const own = (verified: boolean, error: string | null, { included = true, receive
         verified,
         error,
         returnPathMissing,
+        letGoAt,
         receivedAt: received ? new Date() : null,
       },
     }),
@@ -92,4 +93,13 @@ test("a domain that sends while its record needs fixing isn't called set up: a f
   expect(sendingStep(noReturnPath)).toBe("Sending emails");
   expect(sendingStep(own(true, null, { records }))).not.toBe("Sending emails");
   expect(noReturnPath).toContain("Your return path record, rp.example.com, isn&#x27;t found: add it as shown.");
+});
+
+test("a domain whose record is missed says when it's removed unless it's fixed, sending or stopped", () => {
+  const letGoAt = new Date("2026-12-20T09:00:00Z");
+  const flattened = "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it";
+  expect(own(true, flattened, { letGoAt })).toContain("Replies still come from e2e-support@example.com for now. Fix it by December 20, or example.com is removed.");
+  const stopped = own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { letGoAt });
+  expect(stopped).toContain("until it&#x27;s verified again. Fix it by December 20, or example.com is removed.");
+  expect(own(false, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown")).not.toContain("is removed");
 });

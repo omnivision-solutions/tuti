@@ -245,6 +245,12 @@ const missedTooLong = (setup: EmailDomain, now: Date) =>
   now.getTime() >= setup.missedAt.getTime() + MISSED_FOR_MS - SLACK_MS &&
   (!setup.missedMailedAt || (!!setup.missedWarnedAt && now.getTime() >= setup.missedWarnedAt.getTime() + DAY_MS - SLACK_MS));
 
+/** When a missed domain is let go if it stays missed (after the second email, a day at least): what the team's screen shows. */
+export const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "missedWarnedAt">) =>
+  setup.missedAt
+    ? new Date(Math.max(setup.missedAt.getTime() + MISSED_FOR_MS, setup.missedMailedAt && setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : 0))
+    : null;
+
 /**
  * Emails a project's owners and admins that its domain's record is answered flattened (it keeps sending meanwhile):
  * when it's first missed, and once when a run finds it a day or less from being let go, each once per first-missed day.

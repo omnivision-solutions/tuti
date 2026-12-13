@@ -40,6 +40,8 @@ type OwnDomain = {
   error: string | null;
   /** Its return path record isn't found: it sends on DKIM alone. */
   returnPathMissing: boolean;
+  /** Its record missed: when it's removed unless it's fixed. */
+  letGoAt?: Date | string | null;
   /** When an email forwarded from the address last came. */
   receivedAt: Date | null;
 };
@@ -111,6 +113,10 @@ export function EmailDomainSettings({
   // says why above them, and they get no status.
   const status: DnsStatus | undefined = own.error ? undefined : own.verified ? "verified" : "pending";
   const done = sending && !own.error && !own.returnPathMissing;
+  // Missed: the date it's removed unless the record is fixed.
+  const removal = own.letGoAt
+    ? ` Fix it by ${new Date(own.letGoAt).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" })}, or ${domain} is removed.`
+    : "";
   const stands = ownStatus(own);
   return (
     <>
@@ -127,7 +133,7 @@ export function EmailDomainSettings({
             state={done ? "done" : "current"}
             description={
               sending && own.error
-                ? `${own.error}. Replies still come from ${own.address} for now.`
+                ? `${own.error}. Replies still come from ${own.address} for now.${removal}`
                 : sending && own.returnPathMissing
                   ? `Your return path record, rp.${domain}, isn't found: add it as shown. Replies come from ${own.address} meanwhile.`
                   : sending
@@ -135,7 +141,7 @@ export function EmailDomainSettings({
                     : !own.included
                       ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
                       : own.error
-                        ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
+                        ? `${own.error}. Replies come from ${supportAddress} until it's verified again.${removal}`
                         : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
             }
             status={

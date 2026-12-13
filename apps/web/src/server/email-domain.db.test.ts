@@ -699,6 +699,8 @@ test("a verified domain whose record moves to another token: no longer sent from
   expect(ses.identities.get(domain)!.verified).toBe(true);
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), error: `It stopped sending: its record tuti._domainkey.${domain} points elsewhere: change it to the value shown` });
   expect((await reply("Moved")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  // Settings says when it's removed unless it's fixed: 7 days after its first miss.
+  expect(new Date((await call(getSupportSettings, team, {})).email!.ownDomain!.letGoAt!)).toEqual(new Date((await row(project.id)).missedAt!.getTime() + 7 * DAY));
   await rewind(project.id, 6);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
