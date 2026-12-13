@@ -118,8 +118,13 @@ async function due(count: number, { billing }: { billing?: string } = {}) {
     sent: async () => (await call(getChangelogEditor, as, { number: entry.number })).sent,
     rows: () => prisma.changelogEmail.findMany({ where: { entryId } }),
     /** The project's emails counted in each month: included and paid. */
-    months: async () =>
+    byMonth: async () =>
       (await prisma.projectEmailMonth.findMany({ where: { projectId: project.id }, orderBy: { month: "asc" } })).map((row) => ({ emails: row.emails, paid: row.paidEmails })),
+    /** The project's emails counted, included and paid, over every month: the real clock's month can turn mid-test. */
+    months: async () => {
+      const rows = await prisma.projectEmailMonth.findMany({ where: { projectId: project.id } });
+      return [{ emails: rows.reduce((sum, row) => sum + row.emails, 0), paid: rows.reduce((sum, row) => sum + row.paidEmails, 0) }];
+    },
     /** Its claims made this long ago (as a run that died), past the age at which a claim is taken over or looked up. */
     age: (minutes: number) => prisma.$executeRaw`UPDATE "changelog_email" SET "claimedAt" = "claimedAt" - ${minutes} * interval '1 minute' WHERE "entryId" = ${entryId}`,
   };
@@ -462,11 +467,11 @@ test("a paid copy dropped after the month turned is refunded against the month i
   expect(await changelogEmailed({ entryId: second.id }, log)).toEqual({ emailed: 2 });
   const balance = async () => (await jobs.creditBalance(first.project.id)).balance;
   const charged = await balance();
-  expect(await first.months()).toEqual([{ emails: 0, paid: 4 }]);
+  expect(await first.byMonth()).toEqual([{ emails: 0, paid: 4 }]);
 
   vi.setSystemTime(new Date(Date.UTC(MID_MONTH.getUTCFullYear(), MID_MONTH.getUTCMonth() + 1, 2)));
   await drop(first.copyTo(first.emails[0]!));
-  expect(await first.months()).toEqual([{ emails: 0, paid: 3 }]);
+  expect(await first.byMonth()).toEqual([{ emails: 0, paid: 3 }]);
   expect(await balance()).toBeCloseTo(charged + 0.2);
   const rows = await prisma.changelogEmail.findMany({ where: { subscriberId: first.subscribers[0]!.id }, orderBy: { entryId: "asc" } });
   expect(rows.map((row) => [row.entryId, !!row.droppedAt])).toEqual(expect.arrayContaining([[first.entryId, true], [second.id, false]]));

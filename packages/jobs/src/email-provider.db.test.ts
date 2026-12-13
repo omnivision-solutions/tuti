@@ -87,7 +87,7 @@ test("SES: a reply and a changelog email go out through SendEmail as composed, e
     ...body,
   });
   // A changelog email: the project's sender, from its own domain, with its one-click unsubscribe (changelog-email.ts).
-  const sender = await projectSender(acme.id);
+  const sender = await projectSender(acme.id, "FEEDBACK");
   const changelog = await sendEmail({
     to: kim,
     ...body,

@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type EmailSenderKind, prisma } from "@tuti/db";
 import type { RawSend } from "@tuti/email";
 import { planIncludes, plansEnabled } from "@tuti/shared";
 
@@ -10,12 +10,55 @@ import { mailSubdomain, oldFormRefused, onHost, projectAddress } from "./mail-su
 export const sendingDomainSelect = () => ({ domain: true, verifiedAt: true, keys: stepsAtSender() });
 
 /**
- * The one check of whether a project's email goes from the team's own domain, and which: once the provider has it
- * verified, on a plan with it. Null: from the default address. Every sender asks it (projectSender, the inbox's
- * replies), and so does whether the project can email its changelog (changelogEmailNeeds).
+ * The one check of whether a project's email goes from one of the team's own domains: once the provider has it
+ * verified, on a plan with it. Null: not from this one. ownSender asks it of each domain.
  */
 export const sendingDomain = <Domain extends { verifiedAt: Date | null; keys: unknown[] }>(project: { plan: Parameters<typeof planIncludes>[0]; emailDomain: Domain | null }) =>
   sendsFrom(project.emailDomain) && emailProvider().domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain : null;
+
+/** The kinds of a project's mail with a sender each (docs/plan.md, Email providers, EP9); the rest goes from `DEFAULT`'s. */
+export type EmailKind = Exclude<EmailSenderKind, "DEFAULT">;
+
+/** What ownSender reads of a project: select it so wherever a project's sender is worked out. */
+export const ownSenderSelect = () =>
+  ({
+    plan: true,
+    emailDomain: { select: { ...sendingDomainSelect(), address: true } },
+    emailDomains: { select: { ...sendingDomainSelect(), address: true } },
+    emailSenders: { select: { kind: true, name: true, address: true } },
+  }) as const;
+
+type SenderDomain = { domain: string; address: string; verifiedAt: Date | null; keys: unknown[] };
+type OwnSenderProject = {
+  plan: Parameters<typeof planIncludes>[0];
+  emailDomain: SenderDomain | null;
+  emailDomains: SenderDomain[];
+  emailSenders: { kind: EmailSenderKind; name: string | null; address: string }[];
+};
+
+/**
+ * Who a kind of a project's mail comes from on its own domains (EP9), or null: from the default address. The kind's
+ * sender, else the project's default sender, else (none set, as before senders) the first domain: replies from its
+ * address, the rest from `updates@` it. Each only while its domain sends (sendingDomain), so a sender whose domain was
+ * removed or isn't verified gives way to the next, never to a refused send. `name`: null, the project's.
+ */
+export function ownSender(project: OwnSenderProject, kind: EmailKind): { domain: string; address: string; name: string | null } | null {
+  const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1);
+  const sends = (domain: SenderDomain | null): domain is SenderDomain => !!sendingDomain({ plan: project.plan, emailDomain: domain });
+  const domains = [project.emailDomain, ...project.emailDomains].filter(sends);
+  for (const wanted of [kind, "DEFAULT"]) {
+    const sender = project.emailSenders.find((s) => s.kind === wanted);
+    const domain = sender && domains.find((own) => own.domain === domainOf(sender.address));
+    if (domain) {
+      return { domain: domain.domain, address: sender.address, name: sender.name };
+    }
+  }
+  const first = project.emailDomain;
+  return first && sends(first) ? { domain: first.domain, address: kind === "CONVERSATIONS" ? first.address : `updates@${first.domain}`, name: null } : null;
+}
+
+/** A sender's display name, quotes and line breaks dropped. */
+export const fromName = (name: string) => name.replace(/["\\\r\n]/g, "");
 
 export type ProjectSender = { from?: string; replyTo?: string; send?: RawSend; bulk?: (email: BulkEmail) => Promise<BulkAnswer> };
 
@@ -28,13 +71,13 @@ export type ProjectSender = { from?: string; replyTo?: string; send?: RawSend; b
  * when its inbox is on and the Inbox product isn't off (so answers land there), else `replyTo` as before. Without SUPPORT_EMAIL_DOMAIN,
  * nothing changes: EMAIL_FROM and `replyTo`. Spread into sendEmail.
  */
-export async function projectSender(projectId: string, replyTo?: string): Promise<ProjectSender>;
+export async function projectSender(projectId: string, kind: EmailKind, replyTo?: string): Promise<ProjectSender>;
 /**
  * `ownOnly`: from the team's own domain or not at all (null), read once with the sender it gives (EP5's changelog emails).
  * `bulk`: with the provider's bulk send too, where it has one (EP8's changelog emails).
  */
-export async function projectSender(projectId: string, replyTo: string | undefined, options: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null>;
-export async function projectSender(projectId: string, replyTo?: string, options?: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null> {
+export async function projectSender(projectId: string, kind: EmailKind, replyTo: string | undefined, options: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null>;
+export async function projectSender(projectId: string, kind: EmailKind, replyTo?: string, options?: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null> {
   const domain = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
   if (!domain) {
     return options?.ownOnly ? null : { replyTo };
@@ -42,11 +85,12 @@ export async function projectSender(projectId: string, replyTo?: string, options
   const [project, subdomain] = await Promise.all([
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
-      select: { name: true, plan: true, supportInbox: true, productsOff: true, emailDomain: { select: sendingDomainSelect() } },
+      select: { name: true, supportInbox: true, productsOff: true, ...ownSenderSelect() },
     }),
     mailSubdomain(projectId),
   ]);
-  const own = sendingDomain(project)?.domain ?? null;
+  const sender = ownSender(project, kind);
+  const own = sender?.domain ?? null;
   if (options?.ownOnly && !own) {
     return null;
   }
@@ -55,7 +99,7 @@ export async function projectSender(projectId: string, replyTo?: string, options
     throw new Error(refused);
   }
   return {
-    from: `"${project.name.replace(/["\\\r\n]/g, "")}" <${own ? `updates@${own}` : onHost(subdomain) ? `${subdomain}@${domain}` : `updates@${subdomain}.${domain}`}>`,
+    from: `"${fromName(sender?.name ?? project.name)}" <${sender ? sender.address : onHost(subdomain) ? `${subdomain}@${domain}` : `updates@${subdomain}.${domain}`}>`,
     replyTo: project.supportInbox && !project.productsOff.includes("INBOX") ? projectAddress(subdomain, domain) : replyTo,
     ...(await emailProvider().sending(projectId, domain, own)),
     ...(options?.bulk && emailProvider().bulk && { bulk: await emailProvider().bulk!.sending(projectId, domain, own) }),
@@ -100,12 +144,32 @@ export async function changelogEmailNeeds(projectId: string): Promise<keyof type
   if (!emailProvider().domains) {
     return null;
   }
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, productsOff: true, emailDomain: { select: sendingDomainSelect() } } });
-  // A key step standing (EP3) holds the domain's mail only till it's done: its entries are emailed then (the send job
-  // waits for it), so it counts here, as Settings still shows it verified.
-  const domain = project.emailDomain && { ...project.emailDomain, keys: [] };
-  if (sendingDomain({ ...project, emailDomain: domain })) {
+  const { project, sender } = await steadyChangelogSender(projectId);
+  if (sender) {
     return null;
   }
-  return !planIncludes(project.plan, "emailDomain") ? "plan" : project.productsOff.includes("INBOX") ? "inbox" : !project.emailDomain ? "domain" : "verify";
+  return !planIncludes(project.plan, "emailDomain") ? "plan" : project.productsOff.includes("INBOX") ? "inbox" : !project.emailDomain && project.emailDomains.length === 0 ? "domain" : "verify";
+}
+
+/**
+ * Who the changelog goes from once any key step standing is done (EP3): a step holds a domain's mail only till it's done,
+ * so its entries wait for it (changelogKeyStep) and it counts as sending, as Settings still shows it verified.
+ */
+async function steadyChangelogSender(projectId: string) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { productsOff: true, ...ownSenderSelect() } });
+  const stepsDone = <Domain extends { keys: unknown[] }>(domain: Domain) => ({ ...domain, keys: [] });
+  const sender = ownSender({ ...project, emailDomain: project.emailDomain && stepsDone(project.emailDomain), emailDomains: project.emailDomains.map(stepsDone) }, "CHANGELOG");
+  return { project, sender };
+}
+
+/** Whether the domain the changelog goes from (steadyChangelogSender) is taking a new key at the sender. */
+export async function changelogKeyStep(projectId: string): Promise<boolean> {
+  const { project, sender } = await steadyChangelogSender(projectId);
+  if (!sender) {
+    return false;
+  }
+  // In whichever table the domain is: `email_domain_key` for the project's first, `project_email_domain_key` for the others.
+  const where = { domain: sender.domain, ...stepsAtSender().where };
+  const count = project.emailDomain?.domain === sender.domain ? prisma.emailDomainKey.count({ where }) : prisma.projectEmailDomainKey.count({ where });
+  return (await count) > 0;
 }

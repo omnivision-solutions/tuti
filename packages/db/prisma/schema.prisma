@@ -527,6 +527,7 @@ model Project {
   emailMonths              ProjectEmailMonth[]
   emailDomain              EmailDomain?
   emailDomains             ProjectEmailDomain[]
+  emailSenders             ProjectEmailSender[]
   votes                    Vote[]
   comments                 Comment[]
   ssoIdentities            SsoIdentity[]
@@ -1724,6 +1725,31 @@ model ProjectEmailDomain {
 
   @@index([projectId])
   @@map("project_email_domain")
+}
+
+/// Who a kind of a project's mail comes from on its own domains (docs/plan.md, Email providers, EP9): a name (null: the
+/// project's) and an address on one of its domains. `DEFAULT` goes for every kind without its own; a sender whose domain
+/// doesn't send (removed, not verified) gives way to the default, and that to the first domain's addresses, as before senders.
+model ProjectEmailSender {
+  projectId String
+  kind      EmailSenderKind
+  name      String?
+  address   String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, kind])
+  @@map("project_email_sender")
+}
+
+/// The kinds of a project's mail with a sender each (EP9): conversations' replies, changelog emails, feedback updates
+/// (status changes, comments), sign-in links (with password resets and portal invites); `DEFAULT` for the rest.
+enum EmailSenderKind {
+  DEFAULT
+  CONVERSATIONS
+  CHANGELOG
+  FEEDBACK
+  SIGN_IN
 }
 
 /// `email_domain_key`'s rows for the domains in `project_email_domain` (EP3), the same columns: apart, since the release

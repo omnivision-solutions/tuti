@@ -43,7 +43,7 @@ async function sendSignInLink({ email, token, metadata }: { email: string; token
   await sendEmail({
     to: email,
     ...signInLinkEmail({ projectName, ...(project && (await emailBrand(project.id))), url: url.toString(), minutes: SIGN_IN_LINK_MINUTES, language }),
-    ...(project && (await projectSender(project.id))),
+    ...(project && (await projectSender(project.id, "SIGN_IN"))),
   });
 }
 
@@ -66,7 +66,7 @@ async function sendPasswordReset({ user, url, token }: { user: { email: string }
     to: user.email,
     ...passwordResetEmail({ project: project && (await emailBrand(project.id)), url: link.toString(), minutes: PASSWORD_RESET_MINUTES, language }),
     // A portal's reset comes from its project; the app's from Tuti.
-    ...(project && (await projectSender(project.id))),
+    ...(project && (await projectSender(project.id, "SIGN_IN"))),
   });
 }
 

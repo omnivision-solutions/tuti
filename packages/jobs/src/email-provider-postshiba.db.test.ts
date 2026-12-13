@@ -190,7 +190,7 @@ test("PostShiba: a project's own domain goes into its own tenant, made with it a
   // A changelog email from it, as changelog-email.ts sends it: under the project's own tenant, its login made once.
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   const kim = `e2e-kim-${acme.slug}@example.com`;
-  await sendEmail({ to: kim, ...body, ...(await projectSender(acme.id)), headers: { "List-Unsubscribe": "<https://example.com/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+  await sendEmail({ to: kim, ...body, ...(await projectSender(acme.id, "FEEDBACK")), headers: { "List-Unsubscribe": "<https://example.com/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
   expect(fake.sent.at(-1)).toMatchObject({
     tenant: `project-${acme.id}`,
     from: expect.stringContaining(`<updates@${own}>`),

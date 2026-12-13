@@ -72,7 +72,7 @@ export { signWebhook } from "./webhooks";
 export { type EmailEvent, emailEventsReader, emailProvider } from "./email-provider";
 export { BOUNCED_ADDRESS, type EmailBlocked, emailBlocks } from "./email-blocks";
 export { logOldFormProjects, mailSubdomain, oldFormRefused, projectAddress, RESERVED_MAIL_NAMES } from "./mail-subdomain";
-export { CHANGELOG_EMAIL_NEEDS, changelogEmailNeeds, projectEmailWaits, projectSender } from "./project-sender";
+export { CHANGELOG_EMAIL_NEEDS, changelogEmailNeeds, type EmailKind, projectEmailWaits, projectSender } from "./project-sender";
 export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, type Reach, readerEmailLanguage, EMAILED_AS_SQL, emailedAs, seenAs } from "./post-audience";
 export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";

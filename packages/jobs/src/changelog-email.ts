@@ -17,8 +17,7 @@ import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
 import { bulkRun, inFlight, lookUpInFlight } from "./changelog-bulk";
 import { emailProvider, literalLiquid } from "./email-provider";
-import { stepsAtSender } from "./email-domains";
-import { changelogEmailNeeds, projectEmailWaits, projectSender } from "./project-sender";
+import { changelogEmailNeeds, changelogKeyStep, projectEmailWaits, projectSender } from "./project-sender";
 import { changelogWindows, type LongCounts, ratePerSecond, takeSendSlot } from "./send-limits";
 
 /** An unsent claim (or a due entry) this old belongs to a run that died or never started. */
@@ -390,26 +389,25 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   if (await projectEmailWaits(projectId)) {
     return { waiting: "the project's email is paused" };
   }
-  // Its own domain is taking a new key (EP3): its subscribers get it from there once that's done, not from the default
-  // address meanwhile. Said so for a day; a step that stands longer (one the provider's hourly limit holds back) still
-  // doesn't send it from the default address, since only the team's own domain sends it (below).
-  const steps = { emailDomain: { projectId, verifiedAt: { not: null } }, ...stepsAtSender().where, openedAt: { gt: new Date(Date.now() - 24 * 3_600_000) } };
+  // The domain it goes from (its sender's, EP9) is taking a new key (EP3): its subscribers get it from there once that's
+  // done, however long the step stands (one the provider's hourly limit or the operator holds), never from another address
+  // meanwhile: the default address, or another of the team's domains it didn't pick for it.
   // While a step holds it, due from now: the safety net, which looks back RESUBMIT_FOR_HOURS, keeps bringing it back
   // however long the step stands (its record waiting on the operator, say), and sends it once it's done.
   const keyStep = async () => {
     await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
     return { waiting: "its email domain is taking a new key" };
   };
-  if (planIncludes(project.plan, "emailDomain") && (await prisma.emailDomainKey.count({ where: steps }))) {
+  if (await changelogKeyStep(projectId)) {
     return keyStep();
   }
   // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
   // up (RESUBMIT_FOR_HOURS) sends it then, and publishing again later sends the rest. The sender is worked out once, here,
   // and sent with: a domain that lapses meanwhile can't let it go from the shared address.
-  const sender = await projectSender(projectId, undefined, { ownOnly: !!emailProvider().domains, bulk: true });
+  const sender = await projectSender(projectId, "CHANGELOG", undefined, { ownOnly: !!emailProvider().domains, bulk: true });
   if (!sender) {
     const needs = await changelogEmailNeeds(projectId);
-    // Nothing missing but a key step standing past its day: still the step it waits for.
+    // Nothing missing but a key step standing (one begun since the check above): still the step it waits for.
     return needs ? { waiting: `the project can't email its changelog yet (${needs})` } : keyStep();
   }
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
@@ -879,7 +877,7 @@ export async function sendChangelogTestEmail(entryId: string, to: string, log: J
     },
   });
   const origin = await portalAddress(entry.project.slug);
-  const [sender, brand] = await Promise.all([projectSender(entry.projectId), emailBrand(entry.projectId)]);
+  const [sender, brand] = await Promise.all([projectSender(entry.projectId, "CHANGELOG"), emailBrand(entry.projectId)]);
   const doc = (entry.content as Doc | null) ?? fromPlainText(entry.body);
   const email = changelogEmail({
     ...brand,
