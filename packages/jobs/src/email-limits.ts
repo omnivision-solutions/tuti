@@ -271,7 +271,25 @@ export async function chargeProjectEmail(
   const clock = typeof now === "function" ? now : () => now;
   if (!plansEnabled()) {
     const claim = { month: monthOf(clock()), paid: null };
-    return !within || (await prisma.$transaction((tx) => within(tx, claim))) ? claim : "lost";
+    if (!within) {
+      return claim;
+    }
+    // As with a charge: false from it rolls back what it wrote.
+    return prisma
+      .$transaction(async (tx) => {
+        if (!(await within(tx, claim))) {
+          throw new Undone("lost");
+        }
+      })
+      .then(
+        () => claim,
+        (error: unknown) => {
+          if (error instanceof Undone) {
+            return "lost" as const;
+          }
+          throw error;
+        },
+      );
   }
   const sender = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER });
   const before = clock();

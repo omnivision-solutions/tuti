@@ -440,3 +440,15 @@ test("without a billing file nothing is counted or charged", async () => {
   expect(await emailsThisMonth(project.id)).toBeNull();
   expect(await balance(project.id)).toBe(1);
 });
+
+test("with plans off, a charge whose own step reports its row lost rolls back what that step wrote", async () => {
+  vi.stubEnv("BILLING_CONFIG", "");
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const result = await chargeProjectEmail(project.id, new Date(), async (tx) => {
+    await tx.project.update({ where: { id: project.id }, data: { name: "Renamed" } });
+    return false;
+  });
+  expect(result).toBe("lost");
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).name).not.toBe("Renamed");
+});
