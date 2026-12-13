@@ -1,12 +1,13 @@
 import { type EmailStatus, Prisma, prisma } from "@tuti/db";
-import { dropChangelogCopy, type EmailEvent, pauseIfOverLimits, tellPaused } from "@tuti/jobs";
+import { dropChangelogCopy, type EmailEvent, type emailEventsReader, pauseIfOverLimits, tellPaused } from "@tuti/jobs";
 import { log, plansEnabled } from "@tuti/shared";
 
 import { notifyInbox } from "./live";
+import { readBody } from "./read-body";
 
 /**
  * What became of projects' emails, from their provider's events in Tuti's one shape (docs/plan.md EP2; the provider reads
- * its webhook at /api/email/events, `emailProvider().events`). Each event counts once.
+ * its webhook at /api/email/events/<provider>, and the first address /api/email/events). Each event counts once.
  *
  * A reply from the inbox is found by its Message-ID, the one Tuti set or the provider's own, and its status only moves
  * forward: sent → delivered → bounced or complained, so a late delivery never hides a bounce.
@@ -155,4 +156,31 @@ async function apply(tx: Prisma.TransactionClient, change: { status: EmailStatus
   const { number, userId, visitorHash, email } = message.conversation;
   await notifyInbox(tx, { projectId: message.projectId, conversationId: message.conversationId, number, userId, visitorHash, email });
   return message.projectId;
+}
+
+/** A provider's events are small: SNS's messages are 256 KB at most. */
+const MAX_EVENTS_BYTES = 300_000;
+
+/**
+ * The answer to a request to a provider's events webhook, read by `events` (null: no such provider listed, 404); each
+ * event, in Tuti's shape, is recorded. A 503 has the provider try again.
+ */
+export async function answerEmailEvents(events: ReturnType<typeof emailEventsReader>, request: Request) {
+  if (!events) {
+    return Response.json({ error: "This server's email provider sends no events" }, { status: 404 });
+  }
+  const raw = await readBody(request, MAX_EVENTS_BYTES);
+  if (!raw) {
+    return Response.json({ error: "Too large" }, { status: 413 });
+  }
+  const read = await events(raw.toString("utf8"), request.headers);
+  if ("status" in read) {
+    return Response.json(read.error ? { error: read.error } : {}, { status: read.status });
+  }
+  for (const event of read.events) {
+    if (!(await recordEmailEvent(event))) {
+      return Response.json({ error: "Not saved yet: try again" }, { status: 503 });
+    }
+  }
+  return Response.json({});
 }

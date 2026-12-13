@@ -32,6 +32,20 @@ export function projectEmailProviders(): ProjectEmailProvider[] {
   return NAMES.filter((name) => names(process.env.PROJECT_EMAIL_PROVIDERS).includes(name));
 }
 
+/**
+ * Where projects' mail comes in, by a provider's own webhook (docs/plan.md, Email providers, EP12): `PROJECT_EMAIL_RECEIVER`,
+ * one of those listed, with its receiving settings (RECEIVING). Null where it's unset: mail comes in by the signed POST any
+ * receiver makes (`/api/inbound/email`: Amazon SES's Lambda, the worker's own receiver), which stays open beside it either way.
+ */
+const RECEIVING = { postshiba: ["POSTSHIBA_INBOUND_SECRET"] } as const;
+
+export type ProjectEmailReceiver = keyof typeof RECEIVING;
+
+export function projectEmailReceiver(): ProjectEmailReceiver | null {
+  const named = process.env.PROJECT_EMAIL_RECEIVER?.trim().toLowerCase();
+  return named && named in RECEIVING && projectEmailProviders().includes(named as ProjectEmailProvider) ? (named as ProjectEmailReceiver) : null;
+}
+
 /** The one that sends projects' email, or null: none listed, so it goes over `SMTP_*`. */
 export function projectEmailSender(): ProjectEmailProvider | null {
   const listed = projectEmailProviders();
@@ -88,6 +102,23 @@ export function assertProjectEmailSettings() {
   // Nothing changes over on its own: with several listed, which one sends is never the list's order.
   if (!named && listed.length > 1) {
     throw new Error(`PROJECT_EMAIL_PROVIDERS lists ${listed.join(", ")}: set PROJECT_EMAIL_SENDER to the one that sends`);
+  }
+  // The receiver: a provider listed (so fully set), with its receiving settings; those set for another are a mistake too.
+  const receiver = env.PROJECT_EMAIL_RECEIVER?.trim().toLowerCase();
+  if (receiver && !(receiver in RECEIVING)) {
+    throw new Error(`PROJECT_EMAIL_RECEIVER is ${receiver}: it can be ${Object.keys(RECEIVING).join(", ")}, or unset (mail comes in by the signed POST to /api/inbound/email)`);
+  }
+  if (receiver && !listed.some((name) => name === receiver)) {
+    throw new Error(`PROJECT_EMAIL_RECEIVER is ${receiver}, which PROJECT_EMAIL_PROVIDERS doesn't list`);
+  }
+  for (const [name, settings] of Object.entries(RECEIVING)) {
+    const set = settings.filter((setting) => env[setting]);
+    if (receiver === name && set.length < settings.length) {
+      throw new Error(`PROJECT_EMAIL_RECEIVER is ${name}, which needs ${settings.join(", ")}`);
+    }
+    if (receiver !== name && set.length > 0) {
+      throw new Error(`${set.join(", ")} ${set.length === 1 ? "is" : "are"} set, but PROJECT_EMAIL_RECEIVER isn't ${name}: set it, or unset them`);
+    }
   }
   // Unset, teams can't add domains (setEmailDomain says why) and the server runs on; set and unreadable is a mistake.
   if (env.PROJECT_EMAIL_DKIM_KEY?.trim()) {

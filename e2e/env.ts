@@ -86,6 +86,7 @@ export const serverEnv = {
   // Amazon SES: the global setup points it at the fake, never a real account.
   PROJECT_EMAIL_PROVIDERS: "",
   PROJECT_EMAIL_SENDER: "",
+  PROJECT_EMAIL_RECEIVER: "",
   PROJECT_EMAIL_DKIM_KEY: "",
   SES_REGION: "",
   SES_ACCESS_KEY_ID: "",
@@ -96,6 +97,7 @@ export const serverEnv = {
   POSTSHIBA_TEAM_ID: "",
   POSTSHIBA_CLUSTER_ID: "",
   POSTSHIBA_WEBHOOK_SECRET: "",
+  POSTSHIBA_INBOUND_SECRET: "",
   EMAIL_FROM: "Tuti Test <test@example.com>",
   // Support email on: journeys post received mail to /api/inbound/email, signed like a receiver would.
   SUPPORT_EMAIL_DOMAIN: SUPPORT_EMAIL_DOMAIN,

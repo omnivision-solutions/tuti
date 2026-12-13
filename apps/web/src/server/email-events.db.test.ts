@@ -1,9 +1,11 @@
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { BOUNCED_ADDRESS, handlers } from "@tuti/jobs";
+import { startPostShibaFake } from "@tuti/testkit/postshiba";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { POST as providerPOST } from "@/app/api/email/events/[provider]/route";
 import { POST } from "@/app/api/email/events/route";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -19,7 +21,8 @@ import { replyToConversation } from "./operations/conversations";
 const DOMAIN = "tuti.email";
 const log = { info: () => {}, warn: () => {} };
 const ses = await startSesFake();
-afterAll(() => ses.close());
+const postShiba = await startPostShibaFake();
+afterAll(() => Promise.all([ses.close(), postShiba.close()]));
 beforeEach(() => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
@@ -120,6 +123,35 @@ test("the subscription is confirmed for this server's topic only; without SES, t
 
   vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect(await post(ses.sns("Notification", event("Delivery", id(4))))).toBe(404);
+});
+
+test("each listed provider's events have an address of their own beside the first; one not listed has none", async () => {
+  const at = async (provider: string, body: unknown, headers?: Headers) =>
+    (
+      await providerPOST(new Request(`http://localhost/api/email/events/${provider}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers }), {
+        params: Promise.resolve({ provider }),
+      })
+    ).status;
+  const { status } = await emailed(id(70));
+  expect(await at("ses", ses.sns("Notification", event("Bounce", id(70), hard("x"))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
+  expect(await at("postshiba", ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(404);
+  expect(await at("smtp", ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(404);
+
+  // Both listed, SES sending: PostShiba's events, at its own address, are read as its own; at SES's, refused.
+  for (const [name, value] of Object.entries(postShiba.env)) {
+    if (name.startsWith("POSTSHIBA_")) {
+      vi.stubEnv(name, value);
+    }
+  }
+  vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "ses,postshiba");
+  vi.stubEnv("PROJECT_EMAIL_SENDER", "ses");
+  const later = await emailed(id(71));
+  const bounced = postShiba.webhook([{ event: "bounce", type: "bounce", email: "e2e-x@example.com", sg_event_id: "ps-71", "smtp-id": `<${id(71)}@email.amazonses.com>`, timestamp: Math.floor(Date.now() / 1000) }]);
+  expect(await at("ses", bounced.body, bounced.headers)).not.toBe(200);
+  expect(await later.status()).toMatchObject({ emailStatus: "SENT" });
+  expect(await at("postshiba", bounced.body, bounced.headers)).toBe(200);
+  expect(await later.status()).toMatchObject({ emailStatus: "BOUNCED" });
 });
 
 test("with Amazon SES in another region, an event finds its email by that region's Message-ID", async () => {

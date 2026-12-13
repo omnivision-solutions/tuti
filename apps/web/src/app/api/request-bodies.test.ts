@@ -29,6 +29,12 @@ const receivers = [
     env: { PROJECT_EMAIL_PROVIDERS: "ses", SES_REGION: "eu-west-1", SES_ACCESS_KEY_ID: "x", SES_SECRET_ACCESS_KEY: "x", SES_CONFIGURATION_SET: "x", SES_EVENTS_TOPIC_ARN: "arn:aws:sns:eu-west-1:000000000000:x" },
     load: () => import("./email/events/route"),
   },
+  {
+    route: "/api/inbound/email/postshiba",
+    max: 8 * MiB,
+    env: { ...hosts, SUPPORT_EMAIL_DOMAIN: "support.example.com", PROJECT_EMAIL_PROVIDERS: "postshiba", PROJECT_EMAIL_RECEIVER: "postshiba", POSTSHIBA_INBOUND_SECRET: "x" },
+    load: () => import("./inbound/email/postshiba/route"),
+  },
   { route: "/api/inbound/email", max: 25 * MiB, env: { ...hosts, INBOUND_SECRET: "x", SUPPORT_EMAIL_DOMAIN: "support.example.com" }, load: () => import("./inbound/email/route") },
   { route: "/api/license/refresh", max: 64 * 1024, env: {}, load: () => import("./license/refresh/route") },
 ];

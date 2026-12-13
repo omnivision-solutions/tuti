@@ -100,6 +100,13 @@ export type PostShiba = {
   bulkLookup(request: () => Promise<void>): (reference: string, since: Date) => Promise<boolean>;
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
+  /**
+   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry.
+   * "gone": PostShiba no longer has it (a 404, or no raw once its webhook delivered or gave up: `drain_status` delivered
+   * or dead); "notAdmin": the key can't read it (a 403, or no raw while it's still to be delivered: only a team admin's
+   * key gets raw).
+   */
+  inboundRaw(inboxId: string, id: string): Promise<string | "gone" | "notAdmin">;
 };
 
 /** The most PostShiba's clock and Tuti's may be apart, for a bulk call's lookup (bulkLookup). */
@@ -327,6 +334,24 @@ export function postShiba(): PostShiba | null {
         throw new Error("PostShiba's cluster has no limits in its answer");
       }
       return { perHour: answer.emails_per_hour, perDay: answer.emails_per_day };
+    },
+    inboundRaw: async (inboxId, id) => {
+      const path = `/inboxes/${encodeURIComponent(inboxId)}/inbound_messages/${encodeURIComponent(id)}`;
+      const result = await call("GET", path);
+      if (!result.ok) {
+        if (result.status === 404) {
+          return "gone";
+        }
+        if (result.status === 403) {
+          return "notAdmin";
+        }
+        throw new Error(`PostShiba GET ${path} failed with ${result.status}: ${result.error}`);
+      }
+      const { raw, drain_status } = (result.answer ?? {}) as Answer;
+      if (typeof raw === "string") {
+        return raw;
+      }
+      return drain_status === "delivered" || drain_status === "dead" ? "gone" : "notAdmin";
     },
   };
 }
