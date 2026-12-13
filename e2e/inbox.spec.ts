@@ -2452,7 +2452,8 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
 
-  // Senders: each kind from the default, which (none set) is the domain's address for replies and updates@ it for the rest.
+  // Senders: none set, replies come from the domain's address and the rest from updates@ it, as each row says.
+  await expect(owner.getByRole("combobox", { name: "Default sender" })).toContainText(`Use default (updates@${domain})`);
   const changelog = owner.getByRole("combobox", { name: "Changelog" });
   await expect(changelog).toContainText(`Use default (updates@${domain})`);
   await expect(owner.getByRole("combobox", { name: "Conversations (replies)" })).toContainText(`Use default (support@${domain})`);

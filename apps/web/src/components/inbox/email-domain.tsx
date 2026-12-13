@@ -57,17 +57,19 @@ type OwnDomain = {
   /** Every domain the project has, its first first: replies come from the first's address unless a sender says otherwise. */
   domains: Domain[];
   senders: { kind: SenderKind; name: string | null; address: string }[];
+  /** Who each kind comes from without its own sender, as ownSender sends it (null: the Tuti address; the changelog isn't sent). */
+  defaults: Record<SenderKind, { name: string | null; address: string } | null>;
 };
 
 /** On one of the project's verified domains, on its plan: a sender there is used (ownSender). */
-const sendsFrom = (own: OwnDomain, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
+const sendsFrom = (own: Omit<OwnDomain, "defaults">, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
 
 /**
  * Where replies come from once a domain is removed, as ownSender works it out without it: the replies' sender or the
  * default one on a domain that still sends, else the first domain (the next taking the first's place), else the support
  * address.
  */
-export function removedNote(own: OwnDomain, domain: string, supportAddress: string) {
+export function removedNote(own: Omit<OwnDomain, "defaults">, domain: string, supportAddress: string) {
   const rest = own.domains.filter((other) => other.domain !== domain);
   const sender = (["conversations", "default"] as const).map((kind) => own.senders.find((set) => set.kind === kind)).find((set) => set && sendsFrom(own, set.address, rest));
   if (sender) {
@@ -507,23 +509,6 @@ const KINDS: { kind: Exclude<SenderKind, "default">; label: string; description:
   { kind: "signIn", label: "Sign-in links", description: "Sign-in links, password resets and invites" },
 ];
 
-/**
- * What a kind left to the default comes from, as ownSender sends it: the default sender's address, else (none set) the
- * first domain's while it sends; past that, the changelog isn't emailed (changelogEmailNeeds), and the rest come from
- * the project's Tuti address.
- */
-export function defaultAddress(own: OwnDomain, kind: Exclude<SenderKind, "default">) {
-  const fallback = own.senders.find((sender) => sender.kind === "default");
-  if (fallback && sendsFrom(own, fallback.address)) {
-    return fallback.address;
-  }
-  const first = own.domains[0];
-  if (first?.verified && first.address) {
-    return kind === "conversations" ? first.address : `updates@${first.domain}`;
-  }
-  return kind === "changelog" ? "not sent" : "your Tuti address";
-}
-
 /** Who each kind of email comes from: the default sender, then each kind's own, or "Use default". */
 function Senders({ projectSlug, projectName, own: given }: { projectSlug: string; projectName: string; own: OwnDomain }) {
   // A sender whose domain is removed or not verified isn't used (ownSender): its row shows the default, and it isn't offered.
@@ -551,7 +536,7 @@ function Senders({ projectSlug, projectName, own: given }: { projectSlug: string
   );
 }
 
-/** Not a sender: the kind's default (none set, for the default sender). */
+/** Not a sender: what the kind falls back to (`defaults`). */
 const USE_DEFAULT = "use-default";
 
 function SenderRow({
@@ -584,7 +569,7 @@ function SenderRow({
   // Set, but its domain doesn't send: shown as such, so choosing the default clears it.
   const unused = current ? null : stored.find((sender) => sender.kind === kind);
   const items: Record<string, string> = {
-    [USE_DEFAULT]: kind === "default" ? "None" : `Use default (${defaultAddress(own, kind)})`,
+    [USE_DEFAULT]: `Use default (${own.defaults[kind]?.address ?? (kind === "changelog" ? "not sent" : "your Tuti address")})`,
     ...Object.fromEntries(addresses.map((address) => [address, `${(current?.address === address ? current.name : named(address)) ?? projectName} <${address}>`])),
     ...(unused && { [unused.address]: `${unused.name ?? projectName} <${unused.address}> (not in use)` }),
   };

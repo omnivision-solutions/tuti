@@ -7,7 +7,7 @@ vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
 const { DnsRecordList } = await import("./dns-setup");
-const { checkedToast, defaultAddress, EmailDomainSettings, recordStatuses, recordsNote, removedNote } = await import("./inbox/email-domain");
+const { checkedToast, EmailDomainSettings, recordStatuses, recordsNote, removedNote } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
@@ -48,8 +48,10 @@ const at = (domain: string, fields: Partial<Domain> = {}): Domain => ({
   receivedAt: null,
   ...fields,
 });
-const screen = (domains: Domain[], { included = true, senders = [] as { kind: "default" | "changelog"; name: string | null; address: string }[] } = {}) =>
-  renderToStaticMarkup(createElement(EmailDomainSettings, { projectSlug: "acme", projectName: "Acme", supportAddress: "e2e-inbox@example.com", own: { included, domains, senders } }));
+type From = { name: string | null; address: string } | null;
+const noDefaults: Record<"default" | "conversations" | "changelog" | "feedback" | "signIn", From> = { default: null, conversations: null, changelog: null, feedback: null, signIn: null };
+const screen = (domains: Domain[], { included = true, senders = [] as { kind: "default" | "changelog"; name: string | null; address: string }[], defaults = noDefaults } = {}) =>
+  renderToStaticMarkup(createElement(EmailDomainSettings, { projectSlug: "acme", projectName: "Acme", supportAddress: "e2e-inbox@example.com", own: { included, domains, senders, defaults } }));
 /** Each domain's row: its name, its state, its line ("" without one) and whether it offers its records. */
 const rows = (html: string) =>
   html
@@ -146,23 +148,20 @@ test("removing a domain says where replies come from next, as ownSender works it
   expect(removedNote(own(true, { senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }] }), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
 });
 
-test("senders show once a domain is verified, on the plan; a kind left to the default says what that is, as ownSender sends it", () => {
+test("senders show once a domain is verified, on the plan; a kind left to the default names what support.get says it falls back to", () => {
   expect(screen([at("a.example.com")])).not.toContain("Default sender");
   expect(screen([at("a.example.com", { verified: true })], { included: false })).not.toContain("Default sender");
-  expect(screen([at("a.example.com", { verified: true })])).toContain("Default sender");
+  // Nothing falling back to an own domain: the changelog isn't emailed, the rest go from the Tuti address.
+  const tuti = screen([at("a.example.com", { verified: true })]);
+  expect(tuti).toContain("Default sender");
+  expect(tuti).toContain("Use default (not sent)");
+  expect(tuti).toContain("Use default (your Tuti address)");
   // A sender whose domain doesn't send (not verified, or removed) isn't used: it's shown as such, so choosing the default
-  // clears it, and the kinds following the default sender name what they fall back to.
-  const unsent = screen([at("a.example.com", { verified: true }), at("b.example.com")], { senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }] });
+  // clears it; a kind left to the default names it.
+  const unsent = screen([at("a.example.com", { verified: true }), at("b.example.com")], {
+    senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }],
+    defaults: { ...noDefaults, conversations: { name: null, address: "e2e-support@a.example.com" } },
+  });
   expect(unsent).toContain("Acme &lt;e2e-news@b.example.com&gt; (not in use)");
-  expect(unsent).toContain("Use default (updates@a.example.com)");
-  const own = (verified: boolean, senders: { kind: "default"; name: null; address: string }[] = []) => ({ included: true, senders, domains: [at("a.example.com", { verified }), at("b.example.com", { verified: true })] });
-  // None set: replies from the first's address, the rest from updates@ it.
-  expect(defaultAddress(own(true), "conversations")).toBe("e2e-support@a.example.com");
-  expect(defaultAddress(own(true), "changelog")).toBe("updates@a.example.com");
-  // The first not sending: the changelog isn't emailed (another verified domain doesn't stand in), the rest go from the project's Tuti address.
-  expect(defaultAddress(own(false), "changelog")).toBe("not sent");
-  expect(defaultAddress(own(false), "feedback")).toBe("your Tuti address");
-  // A default sender on a verified domain, else past it.
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "e2e-news@b.example.com" }]), "conversations")).toBe("e2e-news@b.example.com");
-  expect(defaultAddress(own(true, [{ kind: "default", name: null, address: "e2e-news@c.example.com" }]), "conversations")).toBe("e2e-support@a.example.com");
+  expect(unsent).toContain("Use default (e2e-support@a.example.com)");
 });

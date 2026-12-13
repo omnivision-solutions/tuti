@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -43,8 +43,7 @@ export const supportSettings = async (projectId: string) => {
         translateConversations: true,
         emailPausedAt: true,
         emailPausedReason: true,
-        plan: true,
-        emailSenders: { select: { kind: true, name: true, address: true } },
+        ...ownSenderSelect(),
       },
     }),
     prisma.mailSubdomain.findUnique({ where: { projectId }, select: { subdomain: true } }),
@@ -90,6 +89,15 @@ export const supportSettings = async (projectId: string) => {
                   const sender = project.emailSenders.find((stored) => stored.kind === SENDER_KIND[kind]);
                   return sender ? [{ kind, name: sender.name, address: sender.address }] : [];
                 }),
+                // Worked out by ownSender, as each is sent: what a kind comes from without its own sender. The default
+                // sender's without it: what a kind other than replies, without its own, comes from.
+                defaults: Object.fromEntries(
+                  SENDER_KINDS.map((kind) => {
+                    const senders = kind === "default" ? [] : project.emailSenders.filter((stored) => stored.kind !== SENDER_KIND[kind]);
+                    const from = ownSender({ ...project, emailSenders: senders }, kind === "default" ? "FEEDBACK" : SENDER_KIND[kind]);
+                    return [kind, from && { name: from.name, address: from.address }];
+                  }),
+                ) as Record<keyof typeof SENDER_KIND, { name: string | null; address: string } | null>,
               }
             : null,
         }
@@ -98,6 +106,16 @@ export const supportSettings = async (projectId: string) => {
 };
 
 const when = (description: string) => z.string().nullable().describe(`${description} (ISO 8601)`).meta({ examples: ["2026-11-18T09:30:00.000Z"] });
+
+/** Who a kind of email comes from on one of the team's verified domains; null: the project's Tuti address. */
+const senderFrom = (description: string) =>
+  z
+    .object({
+      name: z.string().nullable().describe("The name it's from; null: the project's").meta({ examples: [null] }),
+      address: z.string().describe("The address it's from").meta({ examples: ["updates@example.com"] }),
+    })
+    .nullable()
+    .describe(description);
 
 /** One of the team's own domains, as `email.ownDomain` shows its first. */
 const ownDomainFields = {
@@ -155,6 +173,15 @@ const supportEmailOutput = z
             }),
           )
           .describe("The senders set (`support.setEmailSender`), in the order of their kinds; a kind without one goes from `default`'s, and with none set as before"),
+        defaults: z
+          .object({
+            default: senderFrom("Without a default sender: who a kind other than replies, without its own sender, comes from; null: your Tuti address"),
+            conversations: senderFrom("Without its own sender: who replies come from; null: your Tuti address"),
+            changelog: senderFrom("Without its own sender: who the changelog comes from; null: it isn't emailed"),
+            feedback: senderFrom("Without its own sender: who feedback updates come from; null: your Tuti address"),
+            signIn: senderFrom("Without its own sender: who sign-in emails come from; null: your Tuti address"),
+          })
+          .describe("Who each kind of email comes from without its own sender, as it's sent: only senders on domains that send count"),
       })
       .nullable()
       .describe("Sending from your own domain (the fields here are its first domain's); null where the server doesn't offer it"),
