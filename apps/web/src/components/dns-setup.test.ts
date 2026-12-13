@@ -41,6 +41,7 @@ const at = (domain: string, fields: Partial<Domain> = {}): Domain => ({
   address: `e2e-support@${domain}`,
   records: serverRecords(domain),
   verified: false,
+  sending: fields.verified ?? false,
   checkedAt: new Date(),
   error: null,
   returnPathMissing: false,
@@ -150,6 +151,9 @@ test("removing a domain says where replies come from next, as ownSender works it
   // The replies' sender, else the default one, where its domain still sends; never one on the domain removed.
   expect(removedNote(own(true, { senders: [{ kind: "conversations", name: null, address: "e2e-help@b.example.com" }] }), "a.example.com", support)).toBe("Replies come from e2e-help@b.example.com.");
   expect(removedNote(own(true, { senders: [{ kind: "default", name: null, address: "e2e-news@b.example.com" }] }), "b.example.com", support)).toBe("Replies come from e2e-support@a.example.com.");
+  // The next domain verified but taking a new key: nothing goes from it meanwhile, its sender's left out too.
+  const stepping = { included: true, senders: [{ kind: "conversations" as const, name: null, address: "e2e-help@b.example.com" }], domains: [at("a.example.com", { verified: true }), at("b.example.com", { verified: true, sending: false, address: "e2e-hello@b.example.com" })] };
+  expect(removedNote(stepping, "a.example.com", support)).toBe(`e2e-hello@b.example.com takes its place: replies come from ${support} until its new key is in.`);
 });
 
 test("senders show once a domain is verified, on the plan; a kind left to the default names what support.get says it falls back to", () => {

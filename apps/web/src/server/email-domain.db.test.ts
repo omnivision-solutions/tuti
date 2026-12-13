@@ -2023,3 +2023,18 @@ test("the short job works the key step of a domain added after the first", async
   expect(await rowOf(b)).toMatchObject({ verifiedAt: expect.any(Date) });
   expect(await stepOf(b)).toMatchObject({ openedAt: null });
 });
+
+test("a verified domain taking a new key reads as verified but not sending, so Settings shows no sender on it in use", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `e2e-support@${domain}` });
+  await verify(domain, team);
+  const own = async () => (await call(getSupportSettings, team, {})).email!.ownDomain!.domains[0]!;
+  expect(await own()).toMatchObject({ verified: true, sending: true });
+  await prisma.emailDomainKey.upsert({
+    where: { domain_provider: { domain, provider: "ses" } },
+    create: { domain, provider: "ses", openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) },
+    update: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) },
+  });
+  expect(await own()).toMatchObject({ verified: true, sending: false });
+});

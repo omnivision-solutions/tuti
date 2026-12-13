@@ -52,10 +52,13 @@ export const supportSettings = async (projectId: string) => {
   ]);
   // A domain's records (the two leading to the server's own host; a domain added before, its provider's own), its
   // verification and when it was last checked; replies come from the first once verified.
+  // Those taking a new key at the sender (EP3): verified, but nothing goes from them till it's done.
+  const stepping = new Set([project.emailDomain, ...project.emailDomains].filter((own) => own && own.keys.length > 0).map((own) => own!.domain));
   const view = (own: OwnDomain) => ({
     address: own.address,
     records: own.token ? ownDomainRecords(own.domain, own.token, domain!) : domains!.records(own.domain, own.dkimTokens),
     verified: !!own.verifiedAt,
+    sending: !!own.verifiedAt && !stepping.has(own.domain),
     checkedAt: own.checkedAt,
     error: own.error,
     returnPathMissing: own.returnPathMissing,
@@ -83,7 +86,7 @@ export const supportSettings = async (projectId: string) => {
           ownDomain: domains
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
-                ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
+                ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, sending: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
                 domains: owns.map((own) => ({ domain: own.domain, ...view(own) })),
                 senders: SENDER_KINDS.flatMap((kind) => {
                   const sender = project.emailSenders.find((stored) => stored.kind === SENDER_KIND[kind]);
@@ -129,6 +132,10 @@ const ownDomainFields = {
       }),
     )
     .describe("The CNAMEs to add to your DNS: its DKIM record and its return path (a domain added before has its email provider's own DKIM records)"),
+  sending: z
+    .boolean()
+    .describe("Whether mail goes from it now: verified, and not taking a new key (a sender on it gives way to the next meanwhile)")
+    .meta({ examples: [true] }),
   verified: z
     .boolean()
     .describe(

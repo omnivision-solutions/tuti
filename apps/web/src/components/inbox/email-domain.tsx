@@ -40,6 +40,8 @@ export type Domain = {
   address: string | null;
   records: { type: "CNAME"; name: string; value: string }[];
   verified: boolean;
+  /** Whether mail goes from it now: verified, and not taking a new key (support.get). */
+  sending: boolean;
   checkedAt: Date | string | null;
   error: string | null;
   /** Its return path record isn't found: it sends on DKIM alone. */
@@ -61,8 +63,8 @@ type OwnDomain = {
   defaults: Record<SenderKind, { name: string | null; address: string } | null>;
 };
 
-/** On one of the project's verified domains, on its plan: a sender there is used (ownSender). */
-const sendsFrom = (own: Omit<OwnDomain, "defaults">, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.verified && address.endsWith(`@${domain.domain}`));
+/** On one of the project's domains that sends now (verified, no new key under way), on its plan: a sender there is used (ownSender). */
+const sendsFrom = (own: Omit<OwnDomain, "defaults">, address: string, domains = own.domains) => own.included && domains.some((domain) => domain.sending && address.endsWith(`@${domain.domain}`));
 
 /**
  * Where replies come from once a domain is removed, as ownSender works it out without it: the replies' sender or the
@@ -77,7 +79,10 @@ export function removedNote(own: Omit<OwnDomain, "defaults">, domain: string, su
   }
   const first = rest[0];
   if (first?.address && own.included && (first.verified || own.domains[0]?.domain === domain)) {
-    return first.verified ? `Replies come from ${first.address}.` : `${first.address} takes its place: replies come from ${supportAddress} until it's verified.`;
+    if (first.sending) {
+      return `Replies come from ${first.address}.`;
+    }
+    return `${first.address} takes its place: replies come from ${supportAddress} until ${first.verified ? "its new key is in" : "it's verified"}.`;
   }
   return `Replies come from ${supportAddress}.`;
 }
