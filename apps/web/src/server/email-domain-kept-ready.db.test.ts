@@ -163,7 +163,7 @@ test("changing the sender: a domain on the server's records keeps sending, its r
   expect(atPostShiba(old.domain)).toBeUndefined();
 });
 
-test("SES kept ready: it gets the domain, its host logged while it isn't verified there, its failed MAIL FROM set again, and a changed key once the server's record holds it", async () => {
+test("SES kept ready: it gets the domain, its host logged while it isn't verified there, its failed MAIL FROM set again, the key given again where its check gave up, and a changed key once the server's record holds it", async () => {
   vi.stubEnv("PROJECT_EMAIL_SENDER", "postshiba");
   const { project, team, domain } = await setup();
   postShiba.findable.add(domain);
@@ -178,6 +178,11 @@ test("SES kept ready: it gets the domain, its host logged while it isn't verifie
   ses.identities.get(domain)!.mailFrom!.status = "FAILED";
   await handlers.checkEmailDomains({}, log);
   expect(ses.identities.get(domain)!.mailFrom!.status).toBeUndefined();
+
+  // SES gave up on its DKIM check with the key it took (it looks again only when given a key): given the key again.
+  Object.assign(ses.identities.get(domain)!, { dkimStatus: "FAILED", verified: false });
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)).toMatchObject({ dkimStatus: undefined, verified: true });
 
   // A new server key: SES keeps the one it has till the server's record holds the new one, then gets it.
   const signing = ses.identities.get(domain)!.signing;
