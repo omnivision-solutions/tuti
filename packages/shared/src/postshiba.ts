@@ -230,8 +230,13 @@ export function postShiba(): PostShiba | null {
         return { accepted: false, refused: "lost", error: error instanceof Error ? error.message : String(error) };
       }
       if (result.ok) {
-        const messages = (result.answer as { messages?: { message_id?: unknown }[] } | null)?.messages ?? [];
-        return { accepted: true, messageIds: messages.map((message) => String(message.message_id ?? "")) };
+        // Its copies' ids, one a message: any other answer is one it can't be read from, so the call is looked up by its
+        // reference as a lost answer is, never kept as sent from it (and never thrown).
+        const messages = (result.answer as { messages?: unknown } | null)?.messages;
+        if (!Array.isArray(messages) || messages.length !== email.messages.length || messages.some((message) => !message || typeof message !== "object")) {
+          return { accepted: false, refused: "lost", error: "PostShiba's answer to the bulk call can't be read" };
+        }
+        return { accepted: true, messageIds: messages.map((message: { message_id?: unknown }) => String(message.message_id ?? "")) };
       }
       const { status, error, field, retryable, retryAfter } = result;
       // A recipient's own address only: `invalid` on another of a message's fields (its headers, say) is Tuti's.

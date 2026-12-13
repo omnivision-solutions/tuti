@@ -38,7 +38,7 @@ export type PostShibaFakeBulk = { id: string; reference: string | null; tenant: 
  * What `respond` may answer instead: a status and error (`retryable` and `retryAfter`, in seconds, as PostShiba sends them);
  * `accept`: the call is taken as usual first, and this answer sent in place of its own (an answer lost on the way back).
  */
-export type PostShibaFakeAnswer = { status: number; error?: string; field?: string; retryable?: boolean; retryAfter?: number; accept?: boolean };
+export type PostShibaFakeAnswer = { status: number; error?: string; field?: string; retryable?: boolean; retryAfter?: number; accept?: boolean; body?: unknown };
 
 export type PostShibaFake = {
   url: string;
@@ -141,8 +141,11 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
         return refuse(400, "invalid", "body");
       }
       const instead = await fake.respond?.(method, path, body);
+      // `body`: answered as it is, with that status (a garbled answer); else a refusal.
       const insteadAnswer = (given: PostShibaFakeAnswer) =>
-        refuse(
+        given.body !== undefined
+          ? answer(given.status, given.body)
+          : refuse(
           given.status,
           given.error ?? "internal_error",
           given.field,

@@ -277,6 +277,17 @@ test("an answer lost after PostShiba took the call: its rows stay in flight, unc
   expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
 });
 
+test("a call PostShiba took whose answer can't be read is looked up as a lost one: kept as sent, emailing nobody twice", async () => {
+  const { got, run, sent, age } = await due(3, { billing: billingFile() });
+  onBulk(() => ({ status: 202, accept: true, body: { messages: "garbled" } }));
+  expect(await run()).toMatchObject({ emailed: 0, inFlight: 3 });
+  fake.respond = undefined;
+  await age(11);
+  expect(await run()).toEqual({ emailed: 0 });
+  expect(got()).toEqual([1, 1, 1]);
+  expect(await sent()).toBe(3);
+});
+
 test("a run that died after writing its reference, before PostShiba got the call: past the claims' age, the next run finds it not taken and emails them once, charged once", async () => {
   const { got, run, age, months, sent } = await due(3, { billing: billingFile() });
   onBulk(() => ({ status: 504, error: "gateway_timeout" }));
