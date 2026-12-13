@@ -189,7 +189,7 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   // ...once an hour per project: lapsed again minutes later, the next asks nothing, queues nothing, and shows it waiting.
   vi.setSystemTime(Date.now() + 6 * 60_000);
   atFake(domain)!.verified = false;
-  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: null });
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: "Its record is right: the email provider is checking it again" });
   expect(checks()).toBe(asked + 1);
   expect(await step()).toMatchObject({ heldSince: null });
 
@@ -197,7 +197,7 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   const at = new Date(Date.now() + 5 * 60_000);
   const hour = new Date(Math.floor(at.getTime() / hourMs) * hourMs);
   await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour } }, create: { provider: "postshiba", hour, calls: 45 }, update: { calls: 45 } });
-  expect(await checkEmailDomain(project.id, at, "daily")).toMatchObject({ verifiedAt: null, error: null });
+  expect(await checkEmailDomain(project.id, at, "daily")).toMatchObject({ verifiedAt: null, error: "Its record is right: the email provider is checking it again" });
   expect(checks()).toBe(asked + 1);
   // ...and the short job asks once calls are back, the next hour, and it's verified again.
   await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs));
@@ -209,9 +209,22 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   atFake(domain)!.verified = false;
   fake.findable.delete(domain);
   const next = at.getTime() + 2 * hourMs;
-  await checkEmailDomain(project.id, new Date(next), "daily");
+  const lost = "Its DKIM record is no longer found: check it with your DNS provider";
+  expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: lost });
   expect(checks()).toBe(asked + 3);
-  await checkEmailDomain(project.id, new Date(next + 60_000), "daily");
+  // Not asked, it keeps what the answer said.
+  expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: lost });
   expect(checks()).toBe(asked + 3);
   expect(await step()).toMatchObject({ heldSince: null });
+
+  // Verified again, then waiting for a check the hourly limit holds back; its record really goes then: told it's lost.
+  fake.findable.add(domain);
+  expect(await checkEmailDomain(project.id, new Date(next + hourMs), "daily")).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  atFake(domain)!.verified = false;
+  const spentAt = next + hourMs + 10 * 60_000;
+  const spentHour = new Date(Math.floor(spentAt / hourMs) * hourMs);
+  await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour: spentHour } }, create: { provider: "postshiba", hour: spentHour, calls: 45 }, update: { calls: 45 } });
+  expect(await checkEmailDomain(project.id, new Date(spentAt), "daily")).toMatchObject({ verifiedAt: null, error: "Its record is right: the email provider is checking it again" });
+  dns.cname(`tuti._domainkey.${domain}`, null);
+  expect(await checkEmailDomain(project.id, new Date(spentAt + 60_000), "daily")).toMatchObject({ verifiedAt: null, error: lost });
 });

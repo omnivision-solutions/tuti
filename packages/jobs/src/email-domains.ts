@@ -13,10 +13,12 @@ import type { JobLogger, JobResult } from "./index";
 const SERVER_RECORDS_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
 /** A domain on the server's records that was verified and stopped: kept, saying why, until it's fixed (as one on a provider's records is). */
 const RECORD_LOST_ERROR = "Its DKIM record is no longer found: check it with your DNS provider";
+/** A domain that was verified, which the provider stopped verifying while its record is found: waiting for the provider's check. */
+const RECHECKING_ERROR = "Its record is right: the email provider is checking it again";
 /** Leads what a domain that was verified is told when its record changed in a way the team can fix (flattened, elsewhere). */
 const STOPPED = "It stopped sending: ";
 /** A domain that was verified and lost its record: it keeps saying so, and is never let go as never verified. */
-const lostError = (error: string | null) => error === RECORD_LOST_ERROR || !!error?.startsWith(STOPPED);
+const lostError = (error: string | null) => error === RECORD_LOST_ERROR || error === RECHECKING_ERROR || !!error?.startsWith(STOPPED);
 
 /** The `p=` of a DKIM record, whitespace dropped: two records hold the same key when theirs are the same. */
 const publicKey = (record: string) => /(?:^|;)\s*p=([^;]*)/i.exec(record)?.[1]?.replace(/\s/g, "") ?? null;
@@ -342,7 +344,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
     // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
     // A team's check asks from the teams' share, one an hour per project (`teamMayCall`); one the hourly limit holds back
-    // is left to the short job (`heldSince`), which asks once calls are left. Not asked, it waits (no error): its record is
+    // is left to the short job (`heldSince`), which asks once calls are left. Not asked, it waits (`RECHECKING_ERROR`): its record is
     // found, so it's no DNS problem of the team's.
     const noStep = { domain: domain.domain, provider, openedAt: null };
     let waiting = false;
@@ -523,7 +525,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified || given || waiting ? null : domain.verifiedAt || lostError(domain.error) ? RECORD_LOST_ERROR : null,
+      // Waiting for the provider's check, it says so, or keeps what an earlier answer said: either still marks it as verified once.
+      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? (waiting ? (lostError(domain.error) ? domain.error : RECHECKING_ERROR) : RECORD_LOST_ERROR) : null,
       ...looked,
     });
     return current();
