@@ -170,6 +170,12 @@ A server says which provider sends its projects' email (replies, "it shipped", p
 - `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it: `ses`, `postshiba`, or both.
 - `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed; with both listed it must
   be set.
+- `PROJECT_EMAIL_RECEIVER` names where mail to projects' addresses comes in, if by a provider's own webhook:
+  `postshiba` (one listed), with `POSTSHIBA_INBOUND_SECRET` (below). Unset, mail comes in by the signed POST to
+  `/api/inbound/email` that SES's receiving Lambda and the worker's own receiver make, as before; that address stays
+  open with it set too, so mail to the old `support@<name>.<host>` addresses keeps arriving through whichever receiver
+  their wildcard MX leads to. The app won't start with it naming a provider that isn't listed, without its secret, or
+  with the secret set and it unset.
 - Each listed provider has its keys under its name: for Amazon SES the `SES_*` settings, for PostShiba the
   `POSTSHIBA_*` ones, in `apps/web/.env.example`. Projects' email goes through the provider's API with them, never over `SMTP_*`.
 - `SMTP_*` and `EMAIL_FROM` stay Tuti's own (sign-up, invites, billing). They can be another account
@@ -390,12 +396,20 @@ parts as Tuti composed them, with every header Tuti sets), under PostShiba tenan
   until it passes. PostShiba's API takes 60 domain, login and check calls an hour a key, so the server makes 50 of
   them at most (teams' domains, tenants' logins, the host's checks), whatever `email.domainCallsPerHour` says.
 - **Events**: add a webhook endpoint in PostShiba (Webhooks → Add endpoint, scope Team) at
-  `<APP_URL>/api/email/events`, and set its signing secret as `POSTSHIBA_WEBHOOK_SECRET`. It's the address SES's
-  events come to as well: with both listed, each one's are read (whichever sends), so a change of sender still counts
-  the late bounces and complaints of the one before. The app checks each
+  `<APP_URL>/api/email/events/postshiba`, and set its signing secret as `POSTSHIBA_WEBHOOK_SECRET`. Each listed
+  provider's events are read at its own address (`/api/email/events/<provider>`), whichever sends, so a change of
+  sender still counts the late bounces and complaints of the one before. `<APP_URL>/api/email/events`, the first
+  address, still takes both (told apart by PostShiba's signature header), for endpoints made before. The app checks each
   request's signature and refuses one signed more than 5 minutes ago. Of its events it reads `processed` (sent),
   `delivered`, `bounce` (a hard one, `type` `bounce`, or a refusal), `spamreport` (a complaint), `dropped` for its
   suppression list, and any `dropped` of a changelog email (below); deferrals, unsubscribes and other drops aren't Tuti's.
+- **Receiving**, with `PROJECT_EMAIL_RECEIVER=postshiba`: a domain-bound inbox on the server's own host, its address
+  `*` (a catch-all), its webhook `<APP_URL>/api/inbound/email/postshiba` in the JSON format (PostShiba JSON, the
+  default), and the inbox's signing secret (`webhook_secret`) as `POSTSHIBA_INBOUND_SECRET`. The host's MX then points
+  at PostShiba's inbound host (it refuses a host that already has an MX, so the record moves first). Its JSON carries
+  no raw message, so the app fetches each one by its id (`GET /inboxes/<inbox>/inbound_messages/<id>`) before it
+  answers, which needs `POSTSHIBA_API_KEY` to be a team admin's (another's gets no raw message). It takes PostShiba's
+  own SPF, DKIM and DMARC results; an address nobody has is answered 200, since PostShiba took the mail already.
 - **Changelog emails** go through its bulk send (`POST /emails/bulk`): one call for up to 1,000 subscribers, each
   call sized to the room the limits below leave. It takes no idempotency key, so each call carries a `reference`,
   and a call whose answer is lost (a timeout, say) is looked up by it (`GET /emails/bulk`) about ten minutes on,
@@ -539,7 +553,8 @@ everything does.
 
 #### Bounces and complaints
 
-SES's events (sends, deliveries, bounces, complaints) go through SNS to `/api/email/events`, subscribed
+SES's events (sends, deliveries, bounces, complaints) go through SNS to `/api/email/events` (or its own address,
+`/api/email/events/ses`, which takes the same), subscribed
 by `infra/ses-sending/deploy.sh` run again with `APP_URL` once the app lists `ses` with its settings (it confirms the subscription). The app
 checks SNS's signature and takes only `SES_EVENTS_TOPIC_ARN`'s messages, each once, and reads each as one Tuti event
 (sent, delivered, bounced, complained, or dropped as the address is on SES's suppression list), the same whichever

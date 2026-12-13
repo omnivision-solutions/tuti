@@ -66,18 +66,27 @@ export function postShibaEvent(event: PostShibaEvent): EmailEvent | null {
 }
 
 /**
- * PostShiba's delivery webhook: signed with the endpoint's secret (POSTSHIBA_WEBHOOK_SECRET), an HMAC-SHA256 of
- * `<timestamp>.<body>`, and each try signed afresh, so one signed long ago is refused.
+ * Whether a PostShiba webhook's request is its own: signed with `secret`, an HMAC-SHA256 of `<timestamp>.<body>`, and
+ * each try signed afresh, so one signed long ago is refused. The answer to refuse it with, or null.
  */
-export async function postShibaEvents(raw: string, headers: Headers): Promise<EmailEvents> {
+export function postShibaUnsigned(raw: string, headers: Headers, secret: string): { status: 401; error: string } | null {
   const timestamp = headers.get("x-capsule-timestamp") ?? "";
   const given = Buffer.from((headers.get("x-capsule-signature") ?? "").replace(/^sha256=/, ""));
-  const expected = Buffer.from(createHmac("sha256", process.env.POSTSHIBA_WEBHOOK_SECRET!).update(`${timestamp}.${raw}`).digest("hex"));
+  const expected = Buffer.from(createHmac("sha256", secret).update(`${timestamp}.${raw}`).digest("hex"));
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return { status: 401, error: "Bad signature" };
   }
   if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= MAX_SKEW_S)) {
     return { status: 401, error: "Signed too long ago" };
+  }
+  return null;
+}
+
+/** PostShiba's delivery webhook, signed with the endpoint's secret (POSTSHIBA_WEBHOOK_SECRET). */
+export async function postShibaEvents(raw: string, headers: Headers): Promise<EmailEvents> {
+  const unsigned = postShibaUnsigned(raw, headers, process.env.POSTSHIBA_WEBHOOK_SECRET!);
+  if (unsigned) {
+    return unsigned;
   }
   let events: PostShibaEvent[];
   try {

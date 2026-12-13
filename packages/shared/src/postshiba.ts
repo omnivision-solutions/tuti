@@ -97,6 +97,11 @@ export type PostShiba = {
   bulkLookup(request: () => Promise<void>): (reference: string, since: Date) => Promise<boolean>;
   /** The cluster's limits (`GET /clusters/{id}`, a boost included): emails in the clock's hour, and in any 24 hours. */
   cluster(): Promise<{ perHour: number; perDay: number }>;
+  /**
+   * A received message's raw MIME (`GET /inboxes/{inbox}/inbound_messages/{id}`), which its JSON webhook doesn't carry:
+   * null once PostShiba no longer keeps it (its webhook delivered, with retention off). Needs an admin's key.
+   */
+  inboundRaw(inboxId: string, id: string): Promise<string | null>;
 };
 
 /** The most PostShiba's clock and Tuti's may be apart, for a bulk call's lookup (bulkLookup). */
@@ -303,6 +308,10 @@ export function postShiba(): PostShiba | null {
         throw new Error("PostShiba's cluster has no limits in its answer");
       }
       return { perHour: answer.emails_per_hour, perDay: answer.emails_per_day };
+    },
+    inboundRaw: async (inboxId, id) => {
+      const { raw } = (await must("GET", `/inboxes/${encodeURIComponent(inboxId)}/inbound_messages/${encodeURIComponent(id)}`)) as Answer;
+      return typeof raw === "string" ? raw : null;
     },
   };
 }

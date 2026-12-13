@@ -2,7 +2,15 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { assertProjectEmailSettings, projectEmailDkimKey, projectEmailOnHost, projectEmailProviders, projectEmailSender, senderSendsFromSubdomains } from "./project-email";
+import {
+  assertProjectEmailSettings,
+  projectEmailDkimKey,
+  projectEmailOnHost,
+  projectEmailProviders,
+  projectEmailReceiver,
+  projectEmailSender,
+  senderSendsFromSubdomains,
+} from "./project-email";
 import { ses } from "./ses";
 
 /** Amazon SES fully set: its keys. */
@@ -23,7 +31,7 @@ const set = (env: Record<string, string>) => {
   }
 };
 // Whatever a local .env holds: nothing listed, nothing set.
-beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", PROJECT_EMAIL_ON_HOST: "", ...Object.fromEntries([...Object.keys(SES), ...Object.keys(POSTSHIBA)].map((name) => [name, ""])) }));
+beforeEach(() => set({ ...OWN, PROJECT_EMAIL_PROVIDERS: "", PROJECT_EMAIL_SENDER: "", PROJECT_EMAIL_DKIM_KEY: "", PROJECT_EMAIL_ON_HOST: "", PROJECT_EMAIL_RECEIVER: "", POSTSHIBA_INBOUND_SECRET: "", ...Object.fromEntries([...Object.keys(SES), ...Object.keys(POSTSHIBA)].map((name) => [name, ""])) }));
 afterEach(() => vi.unstubAllEnvs());
 
 test("with no provider listed, projects' email has none: the server starts, and SES is off", () => {
@@ -137,4 +145,27 @@ test("projects' addresses on the host are off until set, and the setting is true
   expect(projectEmailOnHost()).toBe(true);
   set({ PROJECT_EMAIL_ON_HOST: "yes" });
   expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_ON_HOST is yes: it can be true or false");
+});
+
+test("the receiver: unset, mail comes in by the signed POST alone (production's settings start); set, it's a listed provider with its receiving secret", () => {
+  // Production: SES alone, PostShiba's key parked under another name, no receiver.
+  set({ ...SES, PROJECT_EMAIL_PROVIDERS: "ses", PARKED_POSTSHIBA_API_KEY: "key" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailReceiver()).toBeNull();
+
+  set({ PROJECT_EMAIL_RECEIVER: "ses" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is ses: it can be postshiba, or unset");
+  set({ PROJECT_EMAIL_RECEIVER: "postshiba", POSTSHIBA_INBOUND_SECRET: "inbox-secret" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is postshiba, which PROJECT_EMAIL_PROVIDERS doesn't list");
+  expect(projectEmailReceiver()).toBeNull();
+
+  set({ ...POSTSHIBA, PROJECT_EMAIL_PROVIDERS: "ses,postshiba", PROJECT_EMAIL_SENDER: "ses", PROJECT_EMAIL_ON_HOST: "true", POSTSHIBA_INBOUND_SECRET: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("PROJECT_EMAIL_RECEIVER is postshiba, which needs POSTSHIBA_INBOUND_SECRET");
+  set({ POSTSHIBA_INBOUND_SECRET: "inbox-secret" });
+  expect(() => assertProjectEmailSettings()).not.toThrow();
+  expect(projectEmailReceiver()).toBe("postshiba");
+
+  // Its secret without it would go unused: a mistake, never "off".
+  set({ PROJECT_EMAIL_RECEIVER: "" });
+  expect(() => assertProjectEmailSettings()).toThrow("POSTSHIBA_INBOUND_SECRET is set, but PROJECT_EMAIL_RECEIVER isn't postshiba");
 });

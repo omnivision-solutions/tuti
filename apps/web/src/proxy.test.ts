@@ -608,7 +608,7 @@ test("a portal's page and the widget set the docs reader's cookie when the brows
 
 test("what anyone may post to skips the proxy, so Next.js doesn't read its whole body before the route's own limit", () => {
   const runs = (path: string) => unstable_doesMiddlewareMatch({ config, url: `https://tuti.example${path}` });
-  const receivers = ["/api/github/webhook", "/api/stripe/webhook", "/api/appsumo/webhook", "/api/slack/interactivity", "/api/email/events", "/api/inbound/email", "/api/license/refresh"];
+  const receivers = ["/api/github/webhook", "/api/stripe/webhook", "/api/appsumo/webhook", "/api/slack/interactivity", "/api/email/events", "/api/email/events/ses", "/api/email/events/postshiba", "/api/inbound/email", "/api/inbound/email/postshiba", "/api/license/refresh"];
   expect(receivers.filter(runs)).toEqual([]);
   // Only those: the rest of the API, and anything under them, still goes through it.
   expect(["/api/trpc/posts.list", "/api/github/callback", "/api/github/webhook/x", "/api/auth/sign-in/email", "/b/ideas"].every(runs)).toBe(true);

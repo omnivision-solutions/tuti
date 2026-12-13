@@ -79,11 +79,23 @@ export type PostShibaFake = {
   respond?: (method: string, path: string, body: Record<string, unknown>) => PostShibaFakeAnswer | void | Promise<PostShibaFakeAnswer | void>;
   /** A delivery webhook's request for these events, signed as PostShiba signs it (`secret`: another one's; `at`: its time, in seconds). */
   webhook(events: Record<string, unknown>[], options?: { secret?: string; at?: number }): { body: string; headers: Headers };
+  /** Received messages' raw MIME, by `<inbox id>/<message id>` (`GET /inboxes/{inbox}/inbound_messages/{id}`); null: no longer kept. */
+  received: Map<string, string | null>;
+  /**
+   * The inbox webhook's request for a received message (its JSON format, which carries no raw MIME: that's kept in
+   * `received`), signed with the inbox's secret as PostShiba signs it. `plusTag`: given apart from `to`, as PostShiba may.
+   */
+  inbound(
+    message: { to: string; raw: string; plusTag?: string; auth?: { spf?: string; dkim?: string[]; dmarc?: string } },
+    options?: { secret?: string; at?: number },
+  ): { body: string; headers: Headers };
   close(): Promise<void>;
 };
 
 export const FAKE_POSTSHIBA_KEY = "fake-postshiba-key";
 export const FAKE_POSTSHIBA_WEBHOOK_SECRET = "fake-postshiba-webhook-secret";
+export const FAKE_POSTSHIBA_INBOUND_SECRET = "fake-postshiba-inbound-secret";
+const INBOX = "FakeIn";
 const TEAM = "FakeTm";
 const CLUSTER = "FakeCl";
 
@@ -161,6 +173,11 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
         );
       if (instead && !instead.accept) {
         return insteadAnswer(instead);
+      }
+      const receivedPath = /^\/inboxes\/([^/]+)\/inbound_messages\/([^/]+)$/.exec(path);
+      if (receivedPath && method === "GET") {
+        const key = `${receivedPath[1]}/${receivedPath[2]}`;
+        return fake.received.has(key) ? answer(200, { id: receivedPath[2], inbox_id: receivedPath[1], raw: fake.received.get(key) }) : refuse(404, "not_found");
       }
       const teamPath = /^\/teams\/([^/]+)(\/.*)$/.exec(path);
       if (teamPath && teamPath[1] !== TEAM) {
@@ -410,6 +427,25 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
     invalid: new Set(),
     webhook: (events, { secret = FAKE_POSTSHIBA_WEBHOOK_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
       const body = JSON.stringify(events);
+      const signature = createHmac("sha256", secret).update(`${at}.${body}`).digest("hex");
+      return { body, headers: new Headers({ "content-type": "application/json", "x-capsule-timestamp": String(at), "x-capsule-signature": `sha256=${signature}` }) };
+    },
+    received: new Map(),
+    inbound: ({ to, raw, plusTag, auth = {} }, { secret = FAKE_POSTSHIBA_INBOUND_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
+      const messageId = id();
+      fake.received.set(`${INBOX}/${messageId}`, raw);
+      const body = JSON.stringify({
+        id: messageId,
+        inbox_id: INBOX,
+        to,
+        envelope: { mail_from: "sender@example.com", rcpt_to: to, plus_tag: plusTag ?? null },
+        authentication: {
+          spf: { result: auth.spf ?? "pass" },
+          dkim: (auth.dkim ?? ["pass"]).map((result) => ({ result, domain: "example.com" })),
+          dmarc: { result: auth.dmarc ?? "pass" },
+        },
+        drain_status: "pending",
+      });
       const signature = createHmac("sha256", secret).update(`${at}.${body}`).digest("hex");
       return { body, headers: new Headers({ "content-type": "application/json", "x-capsule-timestamp": String(at), "x-capsule-signature": `sha256=${signature}` }) };
     },

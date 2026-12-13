@@ -4,6 +4,7 @@ import { BOUNCED_ADDRESS, handlers } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { POST as providerPOST } from "@/app/api/email/events/[provider]/route";
 import { POST } from "@/app/api/email/events/route";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -120,6 +121,16 @@ test("the subscription is confirmed for this server's topic only; without SES, t
 
   vi.stubEnv("PROJECT_EMAIL_PROVIDERS", "");
   expect(await post(ses.sns("Notification", event("Delivery", id(4))))).toBe(404);
+});
+
+test("each listed provider's events have an address of their own beside the first; one not listed has none", async () => {
+  const at = async (provider: string, body: unknown) =>
+    (await providerPOST(new Request(`http://localhost/api/email/events/${provider}`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ provider }) })).status;
+  const { status } = await emailed(id(70));
+  expect(await at("ses", ses.sns("Notification", event("Bounce", id(70), hard("x"))))).toBe(200);
+  expect(await status()).toMatchObject({ emailStatus: "BOUNCED" });
+  expect(await at("postshiba", ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(404);
+  expect(await at("smtp", ses.sns("SubscriptionConfirmation", "Confirm"))).toBe(404);
 });
 
 test("with Amazon SES in another region, an event finds its email by that region's Message-ID", async () => {

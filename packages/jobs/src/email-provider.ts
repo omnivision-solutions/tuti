@@ -1,9 +1,10 @@
 import { deliveredMessageId, type RawSend, sesMessageId } from "@tuti/email";
-import { projectEmailProviders, projectEmailSender } from "@tuti/shared";
+import { type ProjectEmailProvider, projectEmailProviders, projectEmailReceiver, projectEmailSender } from "@tuti/shared";
 import { postShiba, type PostShibaBulkAnswer } from "@tuti/shared/postshiba";
 import { ses } from "@tuti/shared/ses";
 
 import { postShibaEvents } from "./postshiba-events";
+import { postShibaInbound } from "./postshiba-inbound";
 import { hostLapsed, ownTenant, postShibaTenant, SHARED_TENANT, tenantProject } from "./postshiba-tenant";
 import { sesEvents } from "./ses-events";
 import { sesTenant } from "./ses-tenant";
@@ -317,10 +318,10 @@ function postShibaProvider(): EmailProvider {
 }
 
 /**
- * The reader for a request to the events webhook (/api/email/events), or null where no provider listed has events:
- * every listed provider's are heard, not only the sender's, so a change of sender still counts the late bounces and
- * complaints of the one that sent before. PostShiba's by its signature header, Amazon SES's (SNS) otherwise; each checks
- * its own signature. ponytail: one address told apart by its request; an address per provider with EP12.
+ * The reader for a request to the events webhook's first address (/api/email/events), or null where no provider listed has
+ * events: every listed provider's are heard, not only the sender's, so a change of sender still counts the late bounces
+ * and complaints of the one that sent before. PostShiba's by its signature header, Amazon SES's (SNS) otherwise; each checks
+ * its own signature. Kept for the subscriptions made to it; each provider has an address of its own too (emailEvents).
  */
 export function emailEventsReader(headers: Headers): EmailProvider["events"] {
   const listed = projectEmailProviders();
@@ -328,6 +329,20 @@ export function emailEventsReader(headers: Headers): EmailProvider["events"] {
     return postShibaEvents;
   }
   return listed.includes("ses") ? sesEvents : null;
+}
+
+/** A listed provider's events, at its own address (/api/email/events/<provider>, EP12), or null: it isn't listed. */
+export function emailEvents(provider: string): EmailProvider["events"] {
+  const readers: Record<ProjectEmailProvider, NonNullable<EmailProvider["events"]>> = { ses: sesEvents, postshiba: postShibaEvents };
+  return projectEmailProviders().find((name) => name === provider) ? readers[provider as ProjectEmailProvider] : null;
+}
+
+/**
+ * The reader for the receiver's own webhook (/api/inbound/email/<provider>, EP12): the provider `PROJECT_EMAIL_RECEIVER`
+ * names, or null where it names none or another (the signed POST to /api/inbound/email stays open either way).
+ */
+export function emailReceiver(provider: string): typeof postShibaInbound | null {
+  return projectEmailReceiver() === provider && provider === "postshiba" ? postShibaInbound : null;
 }
 
 /** The provider this server sends projects' email with. */
