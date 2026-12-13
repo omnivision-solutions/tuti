@@ -661,7 +661,7 @@ grey would cover.
     picked (your own the accent's tint and ring); a line between entries. A "Jump to month" index beside the list past
     eight entries, a line down its left as the docs' "On this page" (the months whose entries are on screen in the accent,
     their stretch of the line too, a dot at its end, sliding as the reader moves on): the latest six months, older ones
-    under "Earlier months" (open while one of them is in the accent). An entry's page: the page header (← Changelog, the 36px
+    under "Earlier months" (opening once one of them is in the accent). An entry's page: the page header (← Changelog, the 36px
     title, its tags and date under it), its text in the reading style (Type scale), the reactions, its comments under a line, then "Get updates by email" as a plain
     section under a line (no card), its Subscribe the page's one filled button. The comments: "N comments", the box (the
     face, the box, a grey Comment button), or signed out a fill with "Sign in to comment." and Sign in, then the thread

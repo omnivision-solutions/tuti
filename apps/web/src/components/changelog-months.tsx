@@ -2,7 +2,7 @@
 
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { SectionLine } from "@/components/section-line";
 
@@ -11,14 +11,16 @@ type Month = { key: string; href: string; label: string; count: string; /** "Oct
 /**
  * The changelog's month index: a line down its left, the months whose entries (`[data-month]`) are on screen in the
  * accent, their stretch of the line too, sliding as the reader moves on. Before the page has measured (and without
- * JavaScript) that's `current`, the month the page opens on. The months past `recent` are under `earlier`, open while
- * one of them is in the accent.
+ * JavaScript) that's `current`, the month the page opens on. The months past `recent` are under `earlier`, which opens
+ * once one of them is in the accent (and is never closed for the reader).
  */
 export function ChangelogMonths({ months, current, recent, earlier }: { months: Month[]; current?: string; recent: number; earlier: string }) {
-  const [shown, setShown] = useState(() => {
-    const at = months.findIndex((month) => month.key === current);
-    return at < 0 ? null : { from: at, to: at };
-  });
+  const at = months.findIndex((month) => month.key === current);
+  const [shown, setShown] = useState(at < 0 ? null : { from: at, to: at });
+  const fold = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (shown && shown.to >= recent && fold.current) fold.current.open = true;
+  }, [shown, recent]);
   useEffect(() => {
     const update = () => {
       // On screen, below the header. Entries are newest first, as the months are.
@@ -26,7 +28,7 @@ export function ChangelogMonths({ months, current, recent, earlier }: { months: 
       const onScreen = [...document.querySelectorAll<HTMLElement>("[data-month]")]
         .filter((entry) => entry.getBoundingClientRect().bottom > top && entry.getBoundingClientRect().top < window.innerHeight)
         .map((entry) => months.findIndex((month) => month.key === entry.dataset.month))
-        .filter((at) => at >= 0);
+        .filter((i) => i >= 0);
       const from = onScreen[0];
       const to = onScreen.at(-1);
       if (from === undefined || to === undefined) return;
@@ -59,7 +61,7 @@ export function ChangelogMonths({ months, current, recent, earlier }: { months: 
       {months.slice(0, recent).map(link)}
       {/* The rest folded away, so the index stays short. */}
       {months.length > recent && (
-        <details className="group/months" open={!!shown && shown.to >= recent}>
+        <details ref={fold} className="group/months" open={at >= recent}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-1.5 py-1 pl-4 text-sm leading-6 text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
             {earlier}
             <ChevronDownIcon aria-hidden className="size-3.5 transition-transform group-open/months:rotate-180" />

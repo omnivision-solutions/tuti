@@ -1028,7 +1028,13 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await reader.goto("/changelog");
   await expect(months.getByRole("link")).toHaveCount(6);
   await expect(months.getByRole("link").first()).toHaveAccessibleName("October 2026, 1 entry");
-  await months.getByText("Earlier months").click();
+  // They open once one of their months is on screen (the seventh entry's, April), and stay open back at the top.
+  const april = months.getByRole("link", { name: "April 2026, 1 entry" });
+  await main.getByRole("heading", { name: "Release 15" }).scrollIntoViewIfNeeded();
+  await expect(april).toBeVisible();
+  await expect(april).toHaveAttribute("data-on-screen", "");
+  await reader.evaluate(() => window.scrollTo(0, 0));
+  await expect(april).not.toHaveAttribute("data-on-screen", "");
   await expect(months.getByRole("link")).toHaveCount(21);
   // An older page whose month is folded away opens "Earlier months", so its month shows.
   await reader.goto("/changelog/page/2");
