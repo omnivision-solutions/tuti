@@ -83,8 +83,11 @@ export type PostShiba = {
   verify(id: string): Promise<PostShibaDomain>;
   /** Deletes a domain (nothing if it's gone). */
   removeDomain(id: string): Promise<void>;
-  /** Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. */
-  sendEmail(email: PostShibaEmail): Promise<string>;
+  /**
+   * Sends one email (`POST /emails`) under its tenant: PostShiba's Message-ID for it. Fails if PostShiba refuses it. `waits`:
+   * the time its sender has spent waiting out 429s (SEND_WAIT_MS), shared by every email that sender sends.
+   */
+  sendEmail(email: PostShibaEmail, waits?: { ms: number }): Promise<string>;
   /** Sends one message to many (`POST /emails/bulk`): never throws, nor sends again. */
   sendBulk(email: PostShibaBulkEmail): Promise<PostShibaBulkAnswer>;
   /**
@@ -106,9 +109,10 @@ const SKEW_MS = 60_000;
 const TIMEOUT_MS = 20_000;
 
 /**
- * The longest a send refused with a 429 waits, in all, for PostShiba's `Retry-After` before it's sent again: well inside
- * a job's time (Hatchet's default is a minute, and a send's calls take up to TIMEOUT_MS each) and a request's. A longer
- * wait (its API's minute or the cluster's hour full) fails the send now, for its job's next try.
+ * The longest a sender's emails refused with a 429 wait, in all, for PostShiba's `Retry-After` before they're sent again:
+ * one sender is one job run's (a post's voters emailed one after another) or one request's, so this stays well inside a
+ * job's time (Hatchet's default is a minute, and a send's calls take up to TIMEOUT_MS each) and a request's. A longer wait
+ * (its API's minute or the cluster's hour full) fails the send now, for its job's next try.
  */
 const SEND_WAIT_MS = 10_000;
 
@@ -220,21 +224,21 @@ export function postShiba(): PostShiba | null {
         throw new Error(`PostShiba DELETE /sending_domains/${id} failed with ${result.status}: ${result.error}`);
       }
     },
-    sendEmail: async (email) => {
+    sendEmail: async (email, waits = { ms: 0 }) => {
       let result: Awaited<ReturnType<typeof call>>;
       try {
         // A 429 sent nothing: sent again after the wait it asks for, while that's short (EP8, EP14). A second at least, so
         // one that keeps asking for none doesn't spend the key's sends a minute.
-        for (let waited = 0; ; ) {
+        for (;;) {
           result = await call("POST", "/emails", email);
           const asked = !result.ok && result.status === 429 ? result.retryAfter : undefined;
           const wait = asked === undefined ? undefined : Math.max(asked, 1000);
-          if (wait === undefined || waited + wait > SEND_WAIT_MS) {
+          if (wait === undefined || waits.ms + wait > SEND_WAIT_MS) {
             break;
           }
           log.warn("PostShiba asked an email's send to wait", { tenant: email.tenant, ms: wait });
           await new Promise((resolve) => setTimeout(resolve, wait));
-          waited += wait;
+          waits.ms += wait;
         }
       } catch (error) {
         // No answer: it may have been queued, so it isn't sent again here.

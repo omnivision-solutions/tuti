@@ -257,17 +257,18 @@ test.each([
 });
 
 /**
- * PostShiba refusing `POST /emails` with a 429 once for each of these `Retry-After`s (seconds), then taking it, on a clock
- * that moves only as the test moves it: when each send reached it, from the first.
+ * PostShiba answering `POST /emails` in turn with a 429 for each of these `Retry-After`s (seconds; null: taken), then taking
+ * them, on a clock that moves only as the test moves it: when each send reached it, from the first.
  */
-const refusing = (waits: number[]) => {
+const refusing = (waits: (number | null)[]) => {
   const at: number[] = [];
   fake.respond = (method, path) => {
     if (path !== "/emails") {
       return undefined;
     }
     at.push(Date.now());
-    return at.length <= waits.length ? { status: 429, error: "rate_limited", retryAfter: waits[at.length - 1] } : undefined;
+    const wait = waits[at.length - 1];
+    return typeof wait === "number" ? { status: 429, error: "rate_limited", retryAfter: wait } : undefined;
   };
   vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
   onTestFinished(() => {
@@ -328,6 +329,18 @@ test("PostShiba: Retry-Afters adding up past ten seconds fail the send: 6 s and 
   await vi.advanceTimersByTimeAsync(4_000);
   await failed;
   expect(sends()).toEqual([0, 6_000, 10_000]);
+});
+
+test("PostShiba: a sender's emails share the ten seconds: one waited 6 s, the next one's 5 s isn't waited, so a job's voters can't each wait", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing([6, null, 5]);
+  const first = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  await reached(sends, 1);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(await first).toBeTruthy();
+  await expect(send!(Buffer.from(""), ["e2e-lee@example.com"], hi(acme.slug))).rejects.toThrow("429 rate_limited");
+  expect(sends()).toEqual([0, 6_000, 6_000]);
 });
 
 test("PostShiba: the host stops being verified after it was written down, the send it refuses has the next email check it again", async () => {

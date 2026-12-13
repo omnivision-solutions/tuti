@@ -215,6 +215,8 @@ function postShibaProvider(): EmailProvider {
     sending: async (projectId, domain, ownDomain, email) => {
       const tenant = await postShibaTenant(api, ownDomain ? ownTenant(projectId) : SHARED_TENANT, ownDomain ? undefined : domain);
       const args = { project: projectId, ...(email === "reply" && { email: "reply" }) };
+      // One budget for waiting out PostShiba's 429s across every email this sender sends (a job's run, a request's).
+      const waits = { ms: 0 };
       return {
         send: async (_raw, to, parts) => {
           try {
@@ -231,7 +233,7 @@ function postShibaProvider(): EmailProvider {
               // When it went out, which PostShiba's events don't say (their time is the event's): a bounce or complaint
               // counts on the day of the email, and not against a project resumed since (EP2).
               unique_args: { ...args, sent: String(Date.now()) },
-            });
+            }, waits);
           } catch (error) {
             // From the default address, refused as unverified: PostShiba stopped verifying the host, checked again next email.
             if (!ownDomain && String(error).endsWith(" domain_unverified")) {
