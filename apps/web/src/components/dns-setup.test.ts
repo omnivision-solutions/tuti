@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, repla
 vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
-const { checkedToast, EmailDomainSettings } = await import("./inbox/email-domain");
+const { checkedToast, EmailDomainSettings, removedNote } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
@@ -131,4 +131,16 @@ test("checking by hand says what it found: set up; still sending with its DNS to
     kind: "info",
     text: "It stopped sending: your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it.",
   });
+});
+
+test("removing the address says where replies come from next: the support address, or the project's next domain, which takes its place", () => {
+  const own = { included: true, address: "support@a.example.com", records: [], verified: true, error: null, returnPathMissing: false, receivedAt: null };
+  const support = "support@acme.tuti.email";
+  expect(removedNote(own, support)).toBe(`Replies come from ${support} again.`);
+  const next = (verified: boolean) => ({ ...own, domains: [{ address: own.address, verified: true }, { address: "hello@b.example.org", verified }] });
+  expect(removedNote(next(true), support)).toBe("Replies come from hello@b.example.org instead.");
+  expect(removedNote(next(false), support)).toBe(`hello@b.example.org takes its place: replies come from ${support} until it's verified.`);
+  // On a plan without it, from the support address either way.
+  expect(removedNote({ ...next(true), included: false }, support)).toBe(`Replies come from ${support} again.`);
+  expect(removedNote({ ...next(false), included: false }, support)).toBe(`Replies come from ${support} again.`);
 });
