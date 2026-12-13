@@ -255,9 +255,11 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
    new tenant, and SES won't delete a domain a tenant uses): a removal, or the daily check letting one
    go, fails on an old container until every web app and worker runs this release, and succeeds when
    tried again then.
-5. Once every web app and worker runs this release, check each earlier tenant's `SendingStatus` again
-   (as in step 3): SES may have paused one since, while the release before still sent under it, and this
-   release won't see it. Pause any such project in Tuti as in step 3.
+5. As soon as every web app and worker runs this release, check each earlier tenant's `SendingStatus`
+   again (as in step 3): SES may have paused one since, while the release before still sent under it, and
+   this release won't see it. Pause any such project in Tuti as in step 3. Nothing holds a project's mail
+   back in between: one SES pauses during the update can send under its new tenant until this step, so
+   run it straight after the update, which keeps that window to the update's own length.
 6. Once no release before this one runs anywhere (it would make them again), delete each earlier
    tenant: `aws sesv2 delete-tenant --tenant-name <configuration set>-<project id>`. Nothing waits on
    it meanwhile: removing a team's domain takes it off its earlier tenant too.

@@ -200,3 +200,64 @@ test("SES: a removal whose transaction fails after SES forgot the domain keeps i
   expect(await prisma.emailDomain.findUnique({ where: { projectId: acme.id } })).not.toBeNull();
   expect((await prisma.project.findUniqueOrThrow({ where: { id: acme.id } })).sesTenant).toBeNull();
 });
+
+test("SES: a failed removal's reset of the tenant setup isn't undone by a setup that read the old lines", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
+  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  // While the removal holds the project's lock, a default-address email's setup (the shared tenant's) starts and waits
+  // for it; once the removal's transaction fails, the setup reads the lines, own one included, and is held at creating the
+  // shared tenant until the removal's reset has been issued.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reached!: () => void;
+  const setupRead = new Promise<void>((resolve) => (reached = resolve));
+  let dissociated = false;
+  let shared: Promise<unknown> | undefined;
+  ses.respond = async (path, body) => {
+    dissociated ||= path === "/v2/email/tenants/resources/delete" && body.TenantName === mine;
+    if (dissociated && path === `/v2/email/identities/${own}`) {
+      shared ??= emailProvider().sending(acme.id, DOMAIN);
+      return 500;
+    }
+    if (path === "/v2/email/tenants" && body.TenantName !== mine) {
+      reached();
+      await held;
+    }
+  };
+  let removalFailed = false;
+  const transaction = prisma.$transaction.bind(prisma);
+  const update = prisma.project.update.bind(prisma.project);
+  // The reset, issued only once the setup has read the lines, either way the code may take it: a transaction of its own
+  // (then the setup is let go and the reset waits for its lock), or a plain update (let go once it's done).
+  vi.spyOn(prisma, "$transaction").mockImplementation(((...args: Parameters<typeof transaction>) => {
+    if (removalFailed) {
+      return setupRead.then(() => {
+        release();
+        return transaction(...args);
+      });
+    }
+    const started = transaction(...args);
+    void started.catch(() => (removalFailed = true));
+    return started;
+  }) as never);
+  vi.spyOn(prisma.project, "update").mockImplementation((async (...args: Parameters<typeof update>) => {
+    if (!removalFailed) {
+      return update(...args);
+    }
+    await setupRead;
+    const done = await update(...args);
+    release();
+    return done;
+  }) as never);
+  onTestFinished(() => {
+    ses.respond = undefined;
+    vi.restoreAllMocks();
+  });
+
+  await expect(dropEmailDomain(acme.id)).rejects.toThrow();
+  await shared;
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: acme.id } })).sesTenant ?? "").not.toContain(`${mine} `);
+});
