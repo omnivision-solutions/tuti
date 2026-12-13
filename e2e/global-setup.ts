@@ -96,8 +96,9 @@ export default async function globalSetup() {
   // AppSumo's sign-in, for redeeming its licenses; journeys get a buyer's code through /_fake/code.
   const appsumo = await startAppsumoFake();
   process.env.E2E_APPSUMO_URL = appsumo.url;
-  // Amazon SES for teams' own domains; journeys say when SES finds a domain's records through /_fake/verify (e2e/ses.ts).
-  const ses = await startSesFake();
+  // Amazon SES for projects' email and teams' own domains, delivering what it sends to the journeys' mail server; journeys
+  // say when SES finds a domain's records through /_fake/verify (e2e/ses.ts).
+  const ses = await startSesFake({ smtp });
   process.env.E2E_SES_URL = ses.url;
   // The server's own DKIM record, which every team's tuti._domainkey CNAME leads to (docs/support-email.md).
   dns.txt(`*.dkim.${SUPPORT_EMAIL_DOMAIN}`, [ses.dkimRecord]);
@@ -147,9 +148,6 @@ export default async function globalSetup() {
     DNS_LOOKUP_URL: dns.url,
     ...cloudflare.env,
     ...ses.env,
-    // SES's own SMTP login, at the journeys' mail server.
-    SES_SMTP_HOST: smtp.host,
-    SES_SMTP_PORT: String(smtp.port),
     ...featurebase.env,
     ...intercom.env,
     ...ferndesk.env,

@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { emailDomainTestEmail, sendEmail } from "@tuti/email";
 import { assertProjectEmailSettings } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { dropEmailDomain } from "./email-domains";
 import { emailProvider } from "./email-provider";
+import { projectSender } from "./project-sender";
 
-/** The providers' contract (docs/plan.md, Email providers), each against its fake: Amazon SES's tenants by domain (EP4). */
+/** The providers' contract (docs/plan.md, Email providers), each against its fake: Amazon SES's tenants by domain (EP4), sent through its API (EP13). */
 
 const DOMAIN = "tuti.email";
 const ses = await startSesFake();
@@ -41,22 +43,95 @@ afterEach(() => vi.unstubAllEnvs());
 const arn = (resource: string) => `arn:aws:ses:us-east-1:000000000000:${resource}`;
 const project = () => prisma.project.create({ data: { slug: `p-${randomUUID().slice(0, 8)}`, name: "Acme" } });
 
+/** What SES was given for one of a project's emails, handed to the provider as sendEmail hands it over. */
+async function sent(projectId: string, own?: string, email?: "reply" | "other") {
+  const { send } = await emailProvider().sending(projectId, DOMAIN, own, email);
+  const id = await send!(Buffer.from(`From: <support@${own ?? DOMAIN}>\r\nTo: <e2e-kim@example.com>\r\nSubject: Hello\r\n\r\nHi\r\n`), ["e2e-kim@example.com"]);
+  return ses.sent.find((email) => email.messageId === id)!;
+}
+const tenantOf = async (projectId: string, own?: string, email?: "reply" | "other") => (await sent(projectId, own, email)).tenant!;
+
 test("SES: the default address under one shared tenant, a project's own domain under its own, each suppressing bounces only, at the longest configuration set", async () => {
   const [acme, globex] = await Promise.all([project(), project()]);
   const own = `${acme.slug}.example.com`;
 
-  const shared = (await emailProvider().sending(acme.id, DOMAIN)).headers;
-  expect((await emailProvider().sending(globex.id, DOMAIN)).headers["X-SES-TENANT"]).toBe(shared["X-SES-TENANT"]);
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers;
-  // Each project's mail still names it, for its own counts and pause rules.
-  expect(mine).toEqual({ "X-SES-TENANT": `${set}_${acme.id}`, "X-SES-CONFIGURATION-SET": set, "X-SES-MESSAGE-TAGS": `project=${acme.id}, email=reply` });
-  expect(mine["X-SES-TENANT"]).toHaveLength(64);
-  expect(shared["X-SES-TENANT"]!.length).toBeLessThanOrEqual(64);
+  const shared = await tenantOf(acme.id);
+  expect(await tenantOf(globex.id)).toBe(shared);
+  const mine = await tenantOf(acme.id, own, "reply");
+  expect(mine).toBe(`${set}_${acme.id}`);
+  expect(mine).toHaveLength(64);
+  expect(shared.length).toBeLessThanOrEqual(64);
 
   // Tuti keeps complaints itself, per project: the tenants' own lists hold hard bounces alone.
   const bouncesOnly = { SuppressedReasons: ["BOUNCE"], SuppressionScope: "TENANT" };
-  expect(ses.tenants.get(shared["X-SES-TENANT"]!)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${DOMAIN}`), arn(`configuration-set/${set}`)]) });
-  expect(ses.tenants.get(mine["X-SES-TENANT"]!)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${own}`), arn(`configuration-set/${set}`)]) });
+  expect(ses.tenants.get(shared)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${DOMAIN}`), arn(`configuration-set/${set}`)]) });
+  expect(ses.tenants.get(mine)).toEqual({ suppression: bouncesOnly, resources: new Set([arn(`identity/${own}`), arn(`configuration-set/${set}`)]) });
+});
+
+test("SES: a reply and a changelog email go out through SendEmail as composed, each under its tenant with its tags", async () => {
+  const acme = await project();
+  const own = `${acme.slug}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
+  const kim = `e2e-kim-${acme.slug}@example.com`;
+  const body = emailDomainTestEmail({ projectName: "Acme", address: `support@${DOMAIN}` });
+
+  // A reply from the inbox, from the default address (as packages/jobs/src/conversations.ts sends it).
+  const reply = await sendEmail({
+    to: kim,
+    from: `"Acme" <support@${DOMAIN}>`,
+    messageId: `<reply-${acme.slug}@${DOMAIN}>`,
+    headers: { "In-Reply-To": `<first-${acme.slug}@example.com>` },
+    ...(await emailProvider().sending(acme.id, DOMAIN, null, "reply")),
+    ...body,
+  });
+  // A changelog email: the project's sender, from its own domain, with its one-click unsubscribe (changelog-email.ts).
+  const sender = await projectSender(acme.id);
+  const changelog = await sendEmail({
+    to: kim,
+    ...body,
+    ...sender,
+    headers: { "List-Unsubscribe": "<https://example.com/unsubscribe>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  });
+
+  const [first, second] = ses.sent.filter((email) => email.to.includes(kim));
+  expect(first).toMatchObject({ messageId: reply, to: [kim], tenant: `${set}_shared`, configurationSet: set, tags: { project: acme.id, email: "reply" } });
+  expect(second).toMatchObject({ messageId: changelog, to: [kim], tenant: `${set}_${acme.id}`, configurationSet: set });
+  expect(second!.tags).toEqual({ project: acme.id });
+  // The message as Tuti composed it: its own Message-ID and headers, which SES keeps.
+  expect(first!.raw).toMatch(new RegExp(`^Message-ID: <reply-${acme.slug}@${DOMAIN}>\r$`, "m"));
+  expect(first!.raw).toMatch(new RegExp(`^In-Reply-To: <first-${acme.slug}@example.com>\r$`, "m"));
+  expect(second!.raw).toMatch(new RegExp(`^From: Acme <updates@${own}>\r$`, "m"));
+  expect(second!.raw).toMatch(/^List-Unsubscribe-Post: List-Unsubscribe=One-Click\r$/m);
+});
+
+test("SES: a tenant SES doesn't have refuses the email, and the send fails saying so", async () => {
+  const acme = await project();
+  await tenantOf(acme.id);
+  // SES lost the tenant after it was set up (deleted by hand, another account): the setup kept on the project isn't redone.
+  ses.tenants.delete(`${set}_shared`);
+  const sends = ses.sent.length;
+  await expect(
+    sendEmail({ to: `e2e-kim-${acme.slug}@example.com`, from: `support@${DOMAIN}`, ...(await emailProvider().sending(acme.id, DOMAIN)), ...emailDomainTestEmail({ projectName: "Acme", address: `support@${DOMAIN}` }) }),
+  ).rejects.toThrow(`SES didn't send the email under ${set}_shared: it has no such tenant`);
+  expect(ses.sent).toHaveLength(sends);
+});
+
+test("SES: the Message-ID kept from SES's answer is the one its events name, with the email's tags", async () => {
+  const acme = await project();
+  const answer = await sendEmail({
+    to: `e2e-kim-${acme.slug}@example.com`,
+    from: `support@${DOMAIN}`,
+    ...(await emailProvider().sending(acme.id, DOMAIN, null, "reply")),
+    ...emailDomainTestEmail({ projectName: "Acme", address: `support@${DOMAIN}` }),
+  });
+  const delivered = emailProvider().deliveredMessageId(answer);
+  expect(delivered).toBe(`<${answer}@email.amazonses.com>`);
+
+  // SES's event for it, as SNS posts it: its id and the tags it was sent with.
+  const email = ses.sent.find((sent) => sent.messageId === answer)!;
+  const tags = Object.fromEntries(Object.entries(email.tags).map(([name, value]) => [name, [value]]));
+  const read = await emailProvider().events!(JSON.stringify(ses.sns("Notification", JSON.stringify({ eventType: "Delivery", mail: { messageId: answer, timestamp: new Date().toISOString(), tags } }))));
+  expect(read).toMatchObject({ events: [{ type: "delivered", messageIds: expect.arrayContaining([delivered]), projectId: acme.id, reply: true }] });
 });
 
 test("SES: mail switching between the shared tenant and the project's own sets each up once", async () => {
@@ -65,10 +140,10 @@ test("SES: mail switching between the shared tenant and the project's own sets e
   await emailProvider().sending(acme.id, DOMAIN, own);
   await emailProvider().sending(acme.id, DOMAIN);
   const calls = ses.calls.length;
-  // Replies from its own domain, and inbox-off answers from the default address, in turn.
-  expect((await emailProvider().sending(acme.id, DOMAIN, own)).headers["X-SES-TENANT"]).toBe(`${set}_${acme.id}`);
-  expect((await emailProvider().sending(acme.id, DOMAIN)).headers["X-SES-TENANT"]).toBe(`${set}_shared`);
-  expect(ses.calls).toHaveLength(calls);
+  // Replies from its own domain, and inbox-off answers from the default address, in turn: each sent, nothing set up again.
+  expect(await tenantOf(acme.id, own)).toBe(`${set}_${acme.id}`);
+  expect(await tenantOf(acme.id)).toBe(`${set}_shared`);
+  expect(ses.calls.slice(calls)).toEqual(["POST /v2/email/outbound-emails", "POST /v2/email/outbound-emails"]);
 });
 
 test("SES: a tenant a release before made (suppressing complaints too) is never sent under, even after that release sets it up again", async () => {
@@ -83,7 +158,7 @@ test("SES: a tenant a release before made (suppressing complaints too) is never 
     });
     await prisma.project.update({ where: { id: acme.id }, data: { sesTenant: [earlier, arn(`identity/${DOMAIN}`), arn(`identity/${own}`)].join(" ") } });
   };
-  const tenants = async () => [(await emailProvider().sending(acme.id, DOMAIN)).headers["X-SES-TENANT"], (await emailProvider().sending(acme.id, DOMAIN, own)).headers["X-SES-TENANT"]];
+  const tenants = async () => [await tenantOf(acme.id), await tenantOf(acme.id, own)];
 
   await setUpEarlier();
   expect(await tenants()).toEqual([`${set}_shared`, `${set}_${acme.id}`]);
@@ -115,7 +190,7 @@ test("SES: removing a domain that fails to come off the earlier tenant leaves it
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
   ses.tenants.set(earlier, { suppression: { SuppressedReasons: ["BOUNCE", "COMPLAINT"], SuppressionScope: "TENANT" }, resources: new Set([arn(`identity/${own}`)]) });
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  const mine = await tenantOf(acme.id, own, "reply");
   ses.respond = (path, body) => (path === "/v2/email/tenants/resources/delete" && body.TenantName === earlier ? 500 : undefined);
   onTestFinished(() => {
     ses.respond = undefined;
@@ -131,7 +206,7 @@ test("SES: a removal that fails partway keeps the domain, and its next email put
   const own = `${acme.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  const mine = await tenantOf(acme.id, own, "reply");
   // Off the own tenant, then the identity's DELETE fails (the call to its path after that), and so would a re-association.
   let dissociated = false;
   ses.respond = (path, body) => {
@@ -152,7 +227,7 @@ test("SES: a removal that fails partway, and whose setup can't be forgotten eith
   const own = `${acme.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  const mine = await tenantOf(acme.id, own, "reply");
   let dissociated = false;
   ses.respond = (path, body) => {
     dissociated ||= path === "/v2/email/tenants/resources/delete" && body.TenantName === mine;
@@ -175,7 +250,7 @@ test("SES: a removal whose transaction fails after SES forgot the domain keeps i
   const own = `${acme.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  const mine = await tenantOf(acme.id, own, "reply");
   // The transaction ends (as at its timeout) once SES has forgotten the domain.
   const transaction = prisma.$transaction.bind(prisma);
   vi.spyOn(prisma, "$transaction").mockImplementationOnce(((fn: (tx: unknown) => Promise<unknown>, options: unknown) =>
@@ -206,7 +281,7 @@ test("SES: a failed removal's reset of the tenant setup isn't undone by a setup 
   const own = `${acme.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId: acme.id, domain: own, address: `support@${own}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(own, { tags: { "tuti-project": acme.id }, tokens: [], configurationSet: set, verified: true });
-  const mine = (await emailProvider().sending(acme.id, DOMAIN, own, "reply")).headers["X-SES-TENANT"]!;
+  const mine = await tenantOf(acme.id, own, "reply");
   // While the removal holds the project's lock, a default-address email's setup (the shared tenant's) starts and waits
   // for it; once the removal's transaction fails, the setup reads the lines, own one included, and is held at creating the
   // shared tenant until the removal's reset has been issued.

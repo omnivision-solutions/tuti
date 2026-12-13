@@ -1,9 +1,9 @@
-import { deliveredMessageId, sesMessageId, type SmtpLogin } from "@tuti/email";
+import { deliveredMessageId, type RawSend, sesMessageId } from "@tuti/email";
 import { projectEmailSender } from "@tuti/shared";
 import { ses } from "@tuti/shared/ses";
 
 import { sesEvents } from "./ses-events";
-import { sesTenantHeaders } from "./ses-tenant";
+import { sesTenant } from "./ses-tenant";
 
 /**
  * What became of one of a project's emails, in Tuti's one shape whichever provider says it (docs/plan.md EP2). `suppressed`:
@@ -37,12 +37,12 @@ export type EmailEvents = { events: EmailEvent[] } | { status: number; error?: s
  */
 export type EmailProvider = {
   /**
-   * What one of a project's emails goes out with: the SMTP login (unset: Tuti's own) and the headers that put it
-   * under the project's tenant, set up before its first email. `domain` is SUPPORT_EMAIL_DOMAIN, `ownDomain` the
-   * team's own when the email is from it; `email` says a reply from the inbox (its events mark the reply's message).
+   * What one of a project's emails goes out with, spread into sendEmail: the provider's API that sends it under the
+   * project's tenant, set up before its first email (unset: Tuti's own SMTP). `domain` is SUPPORT_EMAIL_DOMAIN, `ownDomain`
+   * the team's own when the email is from it; `email` says a reply from the inbox (its events mark the reply's message).
    */
-  sending(projectId: string, domain: string, ownDomain?: string | null, email?: "reply" | "other"): Promise<{ smtp?: SmtpLogin; headers: Record<string, string> }>;
-  /** The Message-ID an email was delivered with, from the SMTP server's answer to it: null where ours is kept. */
+  sending(projectId: string, domain: string, ownDomain?: string | null, email?: "reply" | "other"): Promise<{ send?: RawSend }>;
+  /** The Message-ID an email was delivered with, from sendEmail's answer (the SMTP server's, or the provider's id): null where ours is kept. */
   deliveredMessageId(response: string | null): string | null;
   /** Teams' own domains at the provider, or null: it has none (plain SMTP). */
   domains: {
@@ -67,22 +67,27 @@ export type EmailProvider = {
 
 /** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
 const smtp: EmailProvider = {
-  sending: async () => ({ headers: {} }),
+  sending: async () => ({}),
   deliveredMessageId: (response) => deliveredMessageId(response),
   domains: null,
   events: null,
 };
 
-/** Amazon SES: over its own SMTP login, under a tenant by the domain it's from (packages/jobs/src/ses-tenant.ts). */
+/**
+ * Amazon SES: through its API (`SendEmail`, EP13), under a tenant by the domain it's from (packages/jobs/src/ses-tenant.ts).
+ * Its tags come back on SES's events: the project (for its rates and pause rules, apps/web/src/server/email-events.ts,
+ * which stay per project on the shared tenant too) and, on a reply from the support inbox, `email=reply`.
+ */
 function sesProvider(): EmailProvider {
   const api = ses()!;
-  const env = process.env;
   return {
-    sending: async (projectId, domain, ownDomain, email) => ({
-      smtp: { host: env.SES_SMTP_HOST!, port: Number(env.SES_SMTP_PORT || 587), username: env.SES_SMTP_USERNAME, password: env.SES_SMTP_PASSWORD },
-      headers: await sesTenantHeaders(api, projectId, domain, ownDomain, email),
-    }),
-    deliveredMessageId: (response) => sesMessageId(response, env.SES_REGION!),
+    sending: async (projectId, domain, ownDomain, email) => {
+      const tenant = await sesTenant(api, projectId, domain, ownDomain);
+      const tags = { project: projectId, ...(email === "reply" && { email: "reply" }) };
+      return { send: (raw, to) => api.sendEmail(raw, to, tenant, tags) };
+    },
+    // SES's id for it, which it sends it with.
+    deliveredMessageId: (id) => sesMessageId(id, process.env.SES_REGION!),
     domains: {
       add: (domain, projectId, key) => api.addDomain(domain, projectId, key),
       get: async (domain) => {

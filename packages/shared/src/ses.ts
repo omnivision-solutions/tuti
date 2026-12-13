@@ -3,8 +3,8 @@ import { AwsClient } from "aws4fetch";
 import { projectEmailProviders } from "./project-email";
 
 /**
- * Amazon SES's API (docs/plan.md, Support inbox, item 11), for what its SMTP interface can't do: a
- * tenant per project (and teams' own domains). Sending goes over SES's own SMTP login (`SES_SMTP_*`). On where
+ * Amazon SES's API (docs/plan.md, Support inbox, item 11, and Email providers, EP13): projects' email, sent under
+ * their tenants, and teams' own domains. On where
  * `PROJECT_EMAIL_PROVIDERS` lists `ses` (its settings are checked at startup, `assertProjectEmailSettings`);
  * `SES_API_URL` points tests at the SES fake (`@tuti/testkit`). Projects' email reaches it through `emailProvider`
  * (@tuti/jobs), never by asking here whether SES is on.
@@ -52,6 +52,12 @@ export type Ses = {
   setMailFrom(domain: string, mailFrom: string): Promise<void>;
   /** Removes a domain (nothing if SES doesn't have it). */
   removeDomain(domain: string): Promise<void>;
+  /**
+   * Sends a composed email (`SendEmail`, its raw message) to `to` under `tenant`, naming the configuration set and with
+   * `tags` (they come back on its events): SES's id for it, which it sends it with as its Message-ID (`sesMessageId`).
+   * Fails if SES refuses it, a tenant it doesn't have included.
+   */
+  sendEmail(raw: Buffer, to: string[], tenant: string, tags: Record<string, string>): Promise<string>;
 };
 
 /** The tag naming the project an identity was added for. */
@@ -162,6 +168,19 @@ export function ses(): Ses | null {
     },
     removeDomain: async (domain) => {
       await call("DELETE", `/identities/${encodeURIComponent(domain)}`);
+    },
+    sendEmail: async (raw, to, tenant, tags) => {
+      const answer = await call("POST", "/outbound-emails", {
+        Destination: { ToAddresses: to },
+        Content: { Raw: { Data: raw.toString("base64") } },
+        ConfigurationSetName: env.SES_CONFIGURATION_SET,
+        TenantName: tenant,
+        EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value })),
+      });
+      if (answer === "missing" || answer === "exists" || typeof answer.MessageId !== "string") {
+        throw new Error(`SES didn't send the email under ${tenant}${answer === "missing" ? ": it has no such tenant" : ""}`);
+      }
+      return answer.MessageId;
     },
   };
 }

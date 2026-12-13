@@ -512,7 +512,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
         }),
         ...sender,
         // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
-        headers: { ...sender.headers, "List-Unsubscribe": `<${origin}/changelog/subscription/unsubscribe?${query}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        headers: { "List-Unsubscribe": `<${origin}/changelog/subscription/unsubscribe?${query}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       }),
     );
     if (error) {

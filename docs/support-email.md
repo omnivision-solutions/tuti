@@ -152,14 +152,14 @@ To set it up, verify the domain in SES, then run `infra/ses-inbound/deploy.sh` w
 uploads the Lambda's code and makes the rule set the active one: SES has one active rule set per
 region. Then add an MX record for the domain and a wildcard one, `<domain> MX 10
 inbound-smtp.<region>.amazonaws.com` and `*.<domain> MX 10 inbound-smtp.<region>.amazonaws.com`. Replies
-go out through SES's SMTP too, so its SMTP user may send from `*@*.<domain>`, and from `*@<domain>`
-(the address projects send from with `PROJECT_EMAIL_ON_HOST`, below).
+go out through SES too, from `*@*.<domain>` and from `*@<domain>` (the address projects send from with
+`PROJECT_EMAIL_ON_HOST`, below): the domain's identity covers both, and the API user `infra/ses-sending` makes may
+send from any identity in its region.
 
 **Updating a server that receives for `*.<domain>` only**, in this order, since the release before
 refuses `<name>@<domain>` for good and the Lambda before drops it: once every web app runs this release,
 redeploy `infra/ses-inbound` (its Lambda and its receipt rule, which gains `<domain>`), then add the MX
-record for `<domain>` itself (the wildcard doesn't cover the domain), and give the SMTP user's policy
-`*@<domain>` beside `*@*.<domain>`. Until then mail to `<name>@<domain>` doesn't arrive, and nothing yet
+record for `<domain>` itself (the wildcard doesn't cover the domain). Until then mail to `<name>@<domain>` doesn't arrive, and nothing yet
 sends from it. Before the server publishes the DKIM and return-path records, give any project whose mail
 name is `dkim` or `rp` a new one, as above (the reserved rows don't move a project that held one already).
 
@@ -169,12 +169,11 @@ A server says which provider sends its projects' email (replies, "it shipped", p
 
 - `PROJECT_EMAIL_PROVIDERS` lists the providers set up on it. Today that is `ses`.
 - `PROJECT_EMAIL_SENDER` names the one that sends. Unset, it's the only one listed.
-- Each listed provider has its keys and an SMTP login of its own, under its name: for Amazon SES the
-  `SES_*` settings in `apps/web/.env.example`, `SES_SMTP_HOST`, `SES_SMTP_USERNAME` and
-  `SES_SMTP_PASSWORD` among them. Projects' email goes over that login, never over `SMTP_*`.
+- Each listed provider has its keys under its name: for Amazon SES the `SES_*` settings in
+  `apps/web/.env.example`. Projects' email goes through the provider's API with them, never over `SMTP_*`.
 - `SMTP_*` and `EMAIL_FROM` stay Tuti's own (sign-up, invites, billing). They can be another account
   or another provider altogether, where nothing a project sends reaches them. Set to the same account
-  as the provider's login, the two share its standing: a project's bounces and complaints count
+  as the provider's keys, the two share its standing: a project's bounces and complaints count
   against the mail people sign in with.
 
 With no provider listed, projects' email goes over `SMTP_*`, with no tenants, no email from teams' own
@@ -185,12 +184,40 @@ sends no email at all, a provider's included) or no `SUPPORT_EMAIL_DOMAIN` (proj
 address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is dropped quietly.
 
 **Updating a server that has the `SES_*` settings already**: before the update, add
-`PROJECT_EMAIL_PROVIDERS=ses` and the three `SES_SMTP_*` settings (the values `SMTP_HOST`,
-`SMTP_USERNAME` and `SMTP_PASSWORD` have today, if projects' email went through SES's SMTP) to the web
-app and the worker. A release from before ignores them; this one doesn't start without them. Leave
+`PROJECT_EMAIL_PROVIDERS=ses` to the web app and the worker, and give SES's API user its sending first (below). A
+release from before ignores it; this one doesn't start without it. Leave
 `SMTP_*` as it is until every web app and worker runs this release: the release before still sends
 projects' email over it, naming their SES tenants, so moving it to another account first would send
 that mail where the tenants don't exist. Afterwards it may point anywhere.
+
+**Updating a server that sends projects' email over SES's SMTP** (`SES_SMTP_*`, the releases before projects' email
+went through SES's API). This release sends it with `SendEmail`, as the API user, and no longer reads `SES_SMTP_*`; the
+release before keeps sending over the SMTP user while it runs beside this one. With your own AWS credentials, in the
+configuration set's region:
+
+1. Before updating, give the API user `ses:SendRawEmail` on the region's identities and the configuration set, a
+   policy of its own beside the stack's (deploying the stack now would remove the SMTP user the release before sends
+   with):
+
+   ```sh
+   aws iam put-user-policy --user-name <API user> --policy-name send-before-stack --policy-document '{
+     "Version": "2012-10-17",
+     "Statement": [{ "Effect": "Allow", "Action": "ses:SendRawEmail", "Resource": [
+       "arn:aws:ses:<region>:<account>:identity/*",
+       "arn:aws:ses:<region>:<account>:configuration-set/<configuration set>" ] }]
+   }'
+   ```
+
+   `infra/ses-sending/deploy.sh` prints the API user's name (`aws cloudformation describe-stacks --stack-name
+   tuti-ses-sending` shows it too).
+2. Update. Without that policy this release's sends are refused (SES answers that the user isn't allowed), each
+   logged and tried again as a failed send is.
+3. Once every web app and worker runs this release, remove the SMTP user: take `SES_SMTP_*` out of the web app's and
+   the worker's settings, delete its keys (`aws iam list-access-keys --user-name <SMTP user>`, then `aws iam
+   delete-access-key --user-name <SMTP user> --access-key-id <key id>` for each: CloudFormation won't delete a user
+   that has keys), then run `infra/ses-sending/deploy.sh` again, with `APP_URL` as before: it deletes the SMTP user
+   and puts the API user's sending in the stack's own policy. Then delete the policy of step 1: `aws iam
+   delete-user-policy --user-name <API user> --policy-name send-before-stack`.
 
 #### Sending from `<name>@<domain>`
 
@@ -198,7 +225,7 @@ Projects send from `support@<name>.<domain>` until `PROJECT_EMAIL_ON_HOST=true` 
 worker alike). Then their email comes from `<name>@<domain>`, replies to a conversation go to
 `<name>+<reply token>@<domain>`, and their Message-IDs are on `<domain>`; the Inbox settings show the new
 address, and the old one keeps receiving. Set it only once the host itself receives and sends: the MX record
-for `<domain>`, the receipt rule's `<domain>` recipient and the SMTP user's `*@<domain>` (above), or on your
+for `<domain>` and the receipt rule's `<domain>` recipient (above), or on your
 own server the MX record for `<domain>`. A server that updates without them keeps sending and receiving as before.
 
 A project whose mail name is longer than 31 characters (given before names were cut) or reserved keeps the old
@@ -216,11 +243,12 @@ made with its first domain, so SES can pause it alone. Each tenant has its own s
 bounces alone: Tuti keeps complaints itself, per project (below), so a complaint about one project's mail
 never stops another's to that address. Before a tenant's first email from a domain, the app creates the
 tenant and associates the domain's identity and the configuration set with it (SES refuses mail naming a
-tenant they aren't associated with); every email names both (`X-SES-TENANT`,
-`X-SES-CONFIGURATION-SET`), and the project (`X-SES-MESSAGE-TAGS`), so its counts and pause rules stay
-its own on the shared tenant too. `infra/ses-sending/deploy.sh` makes the topic the configuration set's
-events go to (`SES_EVENTS_TOPIC_ARN`) and the user the app's key is for, which may only manage tenants
-and identities. Removing a team's domain takes it off its project's tenant, and off the one a release
+tenant they aren't associated with); every email is sent through SES's API (`SendEmail`, the message as Tuti
+composed it) naming both, and tagged with the project, so its counts and pause rules stay its own on the shared tenant
+too. SES's answer gives its id for the email, which SES sends it with as its Message-ID, and which the app keeps for
+the email's events. `infra/ses-sending/deploy.sh` makes the topic the configuration set's events go to
+(`SES_EVENTS_TOPIC_ARN`) and the user the app's key is for, which may only manage tenants and identities and send
+(`ses:SendRawEmail` from the region's identities, naming the configuration set). Removing a team's domain takes it off its project's tenant, and off the one a release
 before gave the project (below), before SES deletes it.
 
 The cost, taken knowingly: if SES pauses the shared tenant, every project on the support domain stops
@@ -322,7 +350,7 @@ publish, at your DNS provider:
 Give the API user `ses:PutEmailIdentityMailFromAttributes` (redeploy `infra/ses-sending`) before
 updating; until then a domain sends from SES's own MAIL FROM, and the server logs each try.
 
-Teams' domains can be anything, so the API user and the SMTP user `infra/ses-sending` makes may act
+Teams' domains can be anything, so the API user `infra/ses-sending` makes may act
 on any identity in their region: deploy it in a region whose SES has only Tuti's identities (SES
 keeps identities, quotas and production access per region), with the support domain and the domain
 Tuti's own mail comes from verified there.
@@ -358,7 +386,7 @@ that SES won't send to the address. Lifting either is the operator's, by hand: t
 and its suppression at SES.
 
 On a server selling plans, every email a project sends (replies, "shipped", sign-in links, …) is
-tagged with the project (`X-SES-MESSAGE-TAGS`), and its events add up per project and day: sent,
+tagged with the project (an SES message tag), and its events add up per project and day: sent,
 bounced for good, and complaints, kept a month. Updating the stack from before send events
 (`infra/ses-sending/deploy.sh` again) adds them. Projects email their users from the start, and those
 counts keep it safe for everyone's delivery (`packages/jobs/src/email-limits.ts`):

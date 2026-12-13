@@ -47,7 +47,7 @@ async function emailed(sesId: string) {
   await postEmail(rawEmail({ from: kim, to: address, subject: "Invoice missing" }), { recipient: address });
   await call(replyToConversation, team, { number: 1, body: "It's under Billing." });
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "TEAM" } });
-  // As the sending job leaves it when SES's SMTP answers "250 Ok <id>".
+  // As the sending job leaves it when SES answers with its id.
   await prisma.conversationMessage.update({ where: { id: message.id }, data: { emailStatus: "SENT", deliveredMessageId: `<${sesId}@email.amazonses.com>` } });
   const status = async () => prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id }, select: { emailStatus: true, emailError: true } });
   return { project, team, kim, status };
