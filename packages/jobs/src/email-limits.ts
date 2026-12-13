@@ -250,7 +250,7 @@ async function chargeIn(tx: Prisma.TransactionClient, projectId: string, now: Da
  * with credits: payForEmail), for releaseProjectEmail; null when it waits. `now`: a time, or a clock read once before
  * the charge's transaction and once in it (chargeProjectEmail).
  */
-export async function claimProjectEmail(projectId: string, now: Date | (() => Date) = new Date()): Promise<EmailClaim | null> {
+export async function claimProjectEmail(projectId: string, now: Date | (() => Date) = () => new Date()): Promise<EmailClaim | null> {
   const charged = await chargeProjectEmail(projectId, now);
   return typeof charged === "string" ? null : charged;
 }
@@ -265,7 +265,7 @@ export async function claimProjectEmail(projectId: string, now: Date | (() => Da
  */
 export async function chargeProjectEmail(
   projectId: string,
-  now: Date | (() => Date) = new Date(),
+  now: Date | (() => Date) = () => new Date(),
   within?: (tx: Prisma.TransactionClient, claim: EmailClaim) => Promise<boolean>,
 ): Promise<EmailClaim | "held" | "lost"> {
   const clock = typeof now === "function" ? now : () => now;
