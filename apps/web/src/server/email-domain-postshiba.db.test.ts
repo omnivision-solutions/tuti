@@ -166,7 +166,7 @@ test("PostShiba: a verified domain it stops verifying with no step standing is a
   expect(checks()).toBe(asked + 1);
 });
 
-test("PostShiba: a lapsed domain's check held back by the hourly limit, or wanted by its team, is asked by the short job, not a day later, and never from the teams' share", async () => {
+test("PostShiba: a lapsed domain's check: a team's asks from the teams' share once an hour per project, one held back by the hourly limit is asked by the short job; not asked, it waits, never told its record is lost", async () => {
   const { project, team, domain } = await setup();
   fake.findable.add(domain);
   await call(checkEmailDomainOperation, team, {});
@@ -175,29 +175,34 @@ test("PostShiba: a lapsed domain's check held back by the hourly limit, or wante
   const state = () => prisma.emailDomain.findUniqueOrThrow({ where: { domain } });
   const step = () => prisma.emailDomainKey.findFirstOrThrow({ where: { domain } });
   const hourMs = 3_600_000;
+  const asked = checks();
 
-  // PostShiba stops verifying it; its daily check lands in an hour whose calls are spent: nothing asked...
+  // PostShiba stops verifying it, past the few minutes after the check that followed its key: the team's check asks,
+  // and it's verified again...
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   atFake(domain)!.verified = false;
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
+  expect(checks()).toBe(asked + 1);
+  // ...once an hour per project: lapsed again minutes later, the next asks nothing, queues nothing, and shows it waiting.
+  vi.setSystemTime(Date.now() + 6 * 60_000);
+  atFake(domain)!.verified = false;
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: null });
+  expect(checks()).toBe(asked + 1);
+  expect(await step()).toMatchObject({ heldSince: null });
+
+  // Its daily check lands in an hour whose calls are spent: nothing asked, still waiting...
   const at = new Date(Date.now() + 5 * 60_000);
   const hour = new Date(Math.floor(at.getTime() / hourMs) * hourMs);
   await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour } }, create: { provider: "postshiba", hour, calls: 45 }, update: { calls: 45 } });
-  const asked = checks();
-  await checkEmailDomain(project.id, at, "daily");
-  expect(checks()).toBe(asked);
+  expect(await checkEmailDomain(project.id, at, "daily")).toMatchObject({ verifiedAt: null, error: null });
+  expect(checks()).toBe(asked + 1);
   // ...and the short job asks once calls are back, the next hour, and it's verified again.
   await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs));
-  expect(checks()).toBe(asked + 1);
-  expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
-  expect(await step()).toMatchObject({ heldSince: null });
-
-  // Lapsed again: the team's check doesn't ask (its share is for steps' reads), the short job does.
-  atFake(domain)!.verified = false;
-  await call(checkEmailDomainOperation, team, {});
-  expect(checks()).toBe(asked + 1);
-  await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs + 10 * 60_000));
   expect(checks()).toBe(asked + 2);
   expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
-  // Asked, nothing left for the short job.
   expect(await step()).toMatchObject({ heldSince: null });
 
   // Lapsed, and PostShiba's check fails too: asked once; a run a minute on doesn't queue it for the short job again.

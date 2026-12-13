@@ -225,29 +225,31 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     let step: EmailDomainKey | null = row?.openedAt ? row : null;
     const inHour = (at: EmailDomainKey) => !!at.heldSince || now < at.hourEndsAt!;
     // The short job: a step in its hour, and once more after it, to move a domain still unverified off its own address.
-    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back, or its team asked).
+    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back).
     if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!)) && !(!step && row?.heldSince)) {
       return domain;
     }
     // The team's check during a step shows what the last run stored: no call in its hour, and after it one (a read) an
     // hour at most per project, whichever of its domains it's for, from the teams' share.
     const teamCall = !!step && by === "team";
-    if (step && teamCall) {
+    // A team's call to the provider: one an hour at most per project, whichever of its domains it's for (a step's read, or
+    // a lapsed domain's check), from the teams' share.
+    const teamMayCall = async (openedAt: Date | null) => {
       const names = (await projectDomains(projectId)).map((own) => own.domain);
       const calledLately = (db: Prisma.TransactionClient) =>
         Promise.all(
           [true, false].map((first) => keysOf(first, db).findFirst({ where: { provider, domain: { in: names }, teamCalledAt: { gt: new Date(now.getTime() - HOUR_MS) } }, select: { domain: true } })),
         ).then((found) => found.some(Boolean));
-      if (inHour(step) || (await calledLately(prisma)) || !(await spend(provider, now, true))) {
-        return domain;
+      if ((await calledLately(prisma)) || !(await spend(provider, now, true))) {
+        return false;
       }
       // Under the project's lock: two checks at once of two of its domains make one call.
-      const stamped = await withEmailDomainLocks([projectId], async (tx) =>
-        !(await calledLately(tx)) && (await keysOf(domain.first, tx).updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt }, data: { teamCalledAt: now } })).count > 0,
+      return withEmailDomainLocks([projectId], async (tx) =>
+        !(await calledLately(tx)) && (await keysOf(domain.first, tx).updateMany({ where: { domain: domain.domain, provider, openedAt }, data: { teamCalledAt: now } })).count > 0,
       );
-      if (!stamped) {
-        return domain;
-      }
+    };
+    if (step && teamCall && (inHour(step) || !(await teamMayCall(step.openedAt)))) {
+      return domain;
     }
     // A call the step makes, from the hourly limit: held back, the step waits for the short job, its hour with it.
     const call = async <T>(fn: () => Promise<T>): Promise<T | typeof HELD> => {
@@ -339,22 +341,26 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // domain again only when asked, so one whose record Tuti finds, holding the key it took, is asked, every few minutes at
     // most (claimed as a step's check is) and from the hourly calls, the claim let go where they're spent. Never counted
     // as given up on (`failed`), which would give the key again, and ask each hour, for a domain whose own record is wrong.
-    // A team's check, and one the limit holds back, leave it to the short job (`heldSince`), which asks from the steps'
-    // share once calls are left: never from the teams' share, so a project's lapsed domains can't use up other teams' checks.
+    // A team's check asks from the teams' share, one an hour per project (`teamMayCall`); one the hourly limit holds back
+    // is left to the short job (`heldSince`), which asks once calls are left. Not asked, it waits (no error): its record is
+    // found, so it's no DNS problem of the team's.
     const noStep = { domain: domain.domain, provider, openedAt: null };
+    let waiting = false;
     if (!step && provider in PROVIDER_CALLS_PER_HOUR && found?.dkim === "found" && taken === currentKey && identity?.projectId === projectId && !identity.verified) {
       const claimed =
-        by !== "team" &&
         (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
-      if (claimed && (await spend(provider, now, false))) {
+      if (claimed && (by === "team" ? await teamMayCall(null) : await spend(provider, now, false))) {
         identity = await api.get(domain.domain, true);
         await keys.updateMany({ where: noStep, data: { heldSince: null } });
-      } else if (claimed || by === "team") {
-        // Not asked (the hourly calls spent, or the team's check): the claim let go, and the short job asks. One a recent or
-        // concurrent run asked isn't queued again; the short job's own run keeps its mark and tries the next minute.
-        await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now } });
+      } else {
+        waiting = true;
         if (claimed) {
           await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });
+        }
+        // Held back by the hourly limit: the short job asks. A team's check past its hour, or one a recent or concurrent run
+        // asked, isn't queued; the short job's own run keeps its mark and tries the next minute.
+        if (claimed && by !== "team") {
+          await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now } });
         }
       }
     } else if (!step && row?.heldSince) {
@@ -517,7 +523,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
       // The provider's selector, which the release before writes here, never shows: its record isn't the team's.
       dkimTokens: [],
-      error: verified || given ? null : domain.verifiedAt || lostError(domain.error) ? RECORD_LOST_ERROR : null,
+      error: verified || given || waiting ? null : domain.verifiedAt || lostError(domain.error) ? RECORD_LOST_ERROR : null,
       ...looked,
     });
     return current();
