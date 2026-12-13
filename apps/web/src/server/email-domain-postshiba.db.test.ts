@@ -166,7 +166,7 @@ test("PostShiba: a verified domain it stops verifying with no step standing is a
   expect(checks()).toBe(asked + 1);
 });
 
-test("PostShiba: a lapsed domain's check: a team's asks from the teams' share once an hour per project, one held back by the hourly limit is asked by the short job; not asked, it waits, never told its record is lost", async () => {
+test("PostShiba: a lapsed domain's check: a team's asks from the teams' share once an hour per project (past it, the short job asks when the hour allows), one held back by the hourly limit is asked by the short job; not asked, it waits, never told its record is lost", async () => {
   const { project, team, domain } = await setup();
   fake.findable.add(domain);
   await call(checkEmailDomainOperation, team, {});
@@ -186,22 +186,31 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   atFake(domain)!.verified = false;
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
   expect(checks()).toBe(asked + 1);
-  // ...once an hour per project: lapsed again minutes later, the next asks nothing, queues nothing, and shows it waiting.
-  vi.setSystemTime(Date.now() + 6 * 60_000);
+  // ...once an hour per project: lapsed again minutes later, the next asks nothing and shows it waiting, its ask left to
+  // the short job, which makes it once the project's hour is over (from the teams' share), with no daily check between.
+  const teamAsked = Date.now();
+  vi.setSystemTime(teamAsked + 6 * 60_000);
   atFake(domain)!.verified = false;
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false, error: "Its record is right: the email provider is checking it again" });
   expect(checks()).toBe(asked + 1);
-  expect(await step()).toMatchObject({ heldSince: null });
+  expect(await step()).toMatchObject({ heldSince: expect.any(Date), heldForTeam: true });
+  await workEmailKeySteps({}, log, new Date(teamAsked + 30 * 60_000));
+  expect(checks()).toBe(asked + 1);
+  await workEmailKeySteps({}, log, new Date(teamAsked + 61 * 60_000));
+  expect(checks()).toBe(asked + 2);
+  expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect(await step()).toMatchObject({ heldSince: null, heldForTeam: false });
 
   // Its daily check lands in an hour whose calls are spent: nothing asked, still waiting...
-  const at = new Date(Date.now() + 5 * 60_000);
+  atFake(domain)!.verified = false;
+  const at = new Date(teamAsked + 76 * 60_000);
   const hour = new Date(Math.floor(at.getTime() / hourMs) * hourMs);
   await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour } }, create: { provider: "postshiba", hour, calls: 45 }, update: { calls: 45 } });
   expect(await checkEmailDomain(project.id, at, "daily")).toMatchObject({ verifiedAt: null, error: "Its record is right: the email provider is checking it again" });
-  expect(checks()).toBe(asked + 1);
+  expect(checks()).toBe(asked + 2);
   // ...and the short job asks once calls are back, the next hour, and it's verified again.
   await workEmailKeySteps({}, log, new Date(at.getTime() + hourMs));
-  expect(checks()).toBe(asked + 2);
+  expect(checks()).toBe(asked + 3);
   expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
   expect(await step()).toMatchObject({ heldSince: null });
 
@@ -212,9 +221,9 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
   const lost = "Its DKIM record is no longer found: check it with your DNS provider";
   // Asked or not, its record found, it's told the provider is checking it again: the same each run.
   expect(await checkEmailDomain(project.id, new Date(next), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
-  expect(checks()).toBe(asked + 3);
+  expect(checks()).toBe(asked + 4);
   expect(await checkEmailDomain(project.id, new Date(next + 60_000), "daily")).toMatchObject({ error: "Its record is right: the email provider is checking it again" });
-  expect(checks()).toBe(asked + 3);
+  expect(checks()).toBe(asked + 4);
   expect(await step()).toMatchObject({ heldSince: null });
 
   // Verified again, then waiting for a check the hourly limit holds back; its record really goes then: told it's lost.

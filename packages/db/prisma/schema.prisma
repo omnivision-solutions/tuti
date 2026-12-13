@@ -1737,6 +1737,8 @@ model ProjectEmailDomainKey {
   heldSince    DateTime?
   teamCalledAt DateTime?
   checkAskedAt DateTime?
+  /// With no step, its check waits for the short job (`heldSince`) at a team's asking: asked from the teams' share then.
+  heldForTeam  Boolean   @default(false)
 
   emailDomain ProjectEmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
@@ -1762,6 +1764,8 @@ model EmailDomainKey {
   teamCalledAt DateTime?
   /// When the step last asked the provider for its check (PostShiba's verify, one of its hourly calls): every few minutes at most.
   checkAskedAt DateTime?
+  /// With no step, its check waits for the short job (`heldSince`) at a team's asking: asked from the teams' share then.
+  heldForTeam  Boolean   @default(false)
 
   emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 

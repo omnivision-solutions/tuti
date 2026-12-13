@@ -227,7 +227,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     let step: EmailDomainKey | null = row?.openedAt ? row : null;
     const inHour = (at: EmailDomainKey) => !!at.heldSince || now < at.hourEndsAt!;
     // The short job: a step in its hour, and once more after it, to move a domain still unverified off its own address.
-    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back).
+    // And a domain whose check, with no step, waits for it (`heldSince`: the hourly limit held it back, or its team asked).
     if (by === "minute" && !(step && (inHour(step) || !domain.checkedAt || domain.checkedAt < step.hourEndsAt!)) && !(!step && row?.heldSince)) {
       return domain;
     }
@@ -352,22 +352,25 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     if (lapsed) {
       const claimed =
         (await keys.updateMany({ where: { ...noStep, OR: [{ checkAskedAt: null }, { checkAskedAt: { lte: new Date(now.getTime() - CHECK_EVERY_MS) } }] }, data: { checkAskedAt: now } })).count > 0;
-      if (claimed && (by === "team" ? await teamMayCall(null) : await spend(provider, now, false))) {
+      // The team's ask, and the short job's for it (`heldForTeam`), from the teams' share.
+      const forTeam = by === "team" || (by === "minute" && !!row?.heldForTeam);
+      if (claimed && (forTeam ? await teamMayCall(null) : await spend(provider, now, false))) {
         identity = await api.get(domain.domain, true);
-        await keys.updateMany({ where: noStep, data: { heldSince: null } });
+        await keys.updateMany({ where: noStep, data: { heldSince: null, heldForTeam: false } });
       } else {
         if (claimed) {
           await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });
         }
-        // Held back by the hourly limit: the short job asks. A team's check past its hour, or one a recent or concurrent run
-        // asked, isn't queued; the short job's own run keeps its mark and tries the next minute.
-        if (claimed && by !== "team") {
-          await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now } });
+        // Not asked: the short job asks, a team's as soon as the project's hour allows, one the hourly limit held back once
+        // calls are left. One a recent or concurrent run asked isn't queued (unless the team asks); the short job's own run
+        // keeps its mark and tries the next minute.
+        if (by === "team" || (claimed && by !== "minute")) {
+          await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now, heldForTeam: by === "team" } });
         }
       }
     } else if (!step && row?.heldSince) {
       // Nothing to ask any more (it's verified again, or its record is gone): off the short job.
-      await keys.updateMany({ where: noStep, data: { heldSince: null } });
+      await keys.updateMany({ where: noStep, data: { heldSince: null, heldForTeam: false } });
     }
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
