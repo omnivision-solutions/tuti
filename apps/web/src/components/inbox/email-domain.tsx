@@ -50,6 +50,9 @@ type OwnDomain = {
 };
 
 /** What removing the address leads to: replies from the support address again, or the next of its domains, which takes its place. */
+/** The domain of an address the screen shows: what its buttons act on, not whichever is first when they run (a stale tab). */
+const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1);
+
 export function removedNote(own: OwnDomain, supportAddress: string) {
   const next = own.domains?.[1];
   // On a plan without it, from the support address whatever the next one's state.
@@ -345,7 +348,7 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
         startTransition(async () => {
           let said: ReturnType<typeof checkedToast>;
           try {
-            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain);
+            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug, domain: domainOf(address) })).email?.ownDomain);
           } catch (error) {
             toast.error(errorMessage(error));
             return;
@@ -409,7 +412,7 @@ function RemoveButton({ projectSlug, address, note }: { projectSlug: string; add
             onClick={() =>
               startTransition(async () => {
                 try {
-                  await trpc.support.removeEmailDomain.mutate({ project: projectSlug });
+                  await trpc.support.removeEmailDomain.mutate({ project: projectSlug, domain: domainOf(address) });
                 } catch (error) {
                   toast.error(errorMessage(error));
                   return;

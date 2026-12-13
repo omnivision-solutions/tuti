@@ -1631,6 +1631,18 @@ test("several domains: each added, checked and given to SES on its own; replies 
   expect((await reply("Still")).from).toContain(`<support@${a}>`);
 });
 
+test("a removal naming the first domain, after it's gone and the next moved in (Settings open in a stale tab), leaves the new first alone", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  await call(setEmailDomain, team, { address: `support@${a}` });
+  await call(setEmailDomain, team, { address: `hello@${b}` });
+  await call(removeEmailDomain, team, { domain: a });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain).toMatchObject({ address: `hello@${b}` });
+  // The stale tab's dialog names the domain it shows, as Settings' Remove sends it: nothing left to remove.
+  expect((await call(removeEmailDomain, team, { domain: a })).email!.ownDomain).toMatchObject({ address: `hello@${b}` });
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: project.id } })).toMatchObject({ domain: b });
+});
+
 test("removing the first moves the oldest other one in as it is, its key rows and its own first-missed day with it, never the removed one's; the daily check covers both tables", async () => {
   const { project, team, reply } = await setup();
   const [a, b, c] = ["com", "org", "net"].map((tld) => `${project.slug}.example.${tld}`) as [string, string, string];
