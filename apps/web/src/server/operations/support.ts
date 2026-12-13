@@ -232,7 +232,7 @@ export const setEmailSender = defineOperation({
   name: "support.setEmailSender",
   title: "Set an email sender",
   summary:
-    "Choose who a kind of email comes from: a name and an address on one of your verified domains. A kind without its own goes from the default sender, and so does one whose domain is removed or stops being verified; with no default, as before. Replies still come back to the project's support address. Replies' sender (or the default one, while replies have none) becomes its domain's address (`email.ownDomain.domains`), the one to forward to the support address.",
+    "Choose who a kind of email comes from: a name and an address on one of your verified domains. A kind without its own goes from the default sender, and so does one whose domain is removed or stops being verified; with no default, as before. Replies still come back to the project's support address.",
   method: "POST",
   path: "/support/email-sender",
   scope: "write",
@@ -244,7 +244,9 @@ export const setEmailSender = defineOperation({
       .email()
       .max(254)
       .nullable()
-      .describe("The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender")
+      .describe(
+        "The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender. Replies' sender (or the default one, while replies have none) becomes its domain's address, the one to forward to the support address",
+      )
       .meta({ examples: ["news@example.com"] }),
     name: z.string().trim().max(100).nullish().describe("The name it comes from; unset or empty: the project's name").meta({ examples: ["Acme News"] }),
   }),
