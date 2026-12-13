@@ -15,7 +15,7 @@ import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
 import { stepsAtSender } from "./email-domains";
 import { projectEmailWaits, projectSender } from "./project-sender";
-import { changelogWindows, ratePerSecond, takeSendSlot } from "./send-limits";
+import { changelogWindows, type LongCounts, ratePerSecond, takeSendSlot } from "./send-limits";
 
 /** An unsent claim (or a due entry) this old belongs to a run that died or never started. */
 const LATE_MINUTES = 10;
@@ -450,6 +450,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   let full = false;
   // The sending limits' windows, read again each batch (a provider's own are read again every few minutes).
   let windows = await changelogWindows(CHANGELOG_RUN.clock());
+  // Its long windows' counts, taken once a batch and then added to (send-limits.ts LongCounts).
+  let counts: LongCounts = new Map();
   const until = Date.now() + CHANGELOG_RUN.ms;
   // The email's own words (docs/plan.md L5): the subscriber's language the portal serves, else its default; its Unsubscribe
   // opens the subscription's page at that language's address.
@@ -475,7 +477,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     // Room in the server's sending limits, waited for while it comes back within the run; else they're let go, for the
     // next run (a short window) or for when there's room (a longer one, full).
     for (;;) {
-      const room = await takeSendSlot({ entryId, subscriberId: id, claimedAt }, windows, CHANGELOG_RUN.clock());
+      const room = await takeSendSlot({ entryId, subscriberId: id, claimedAt }, windows, CHANGELOG_RUN.clock(), counts);
       if (room === "ok") {
         break;
       }
@@ -583,6 +585,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     }
     after = people.at(-1);
     windows = await changelogWindows(CHANGELOG_RUN.clock());
+    counts = new Map();
   }
   if (more) {
     // Due from now, so the safety net leaves the chain be while its runs follow one another; this run's `at` names the

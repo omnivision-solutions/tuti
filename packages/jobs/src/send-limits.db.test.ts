@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { expect, test, vi } from "vitest";
 
-import { takeSendSlot } from "./send-limits";
+import { type LongCounts, takeSendSlot } from "./send-limits";
 
 /**
  * The limiter's own cases, called where it's called (changelog-email.ts gives it each claim): fixed windows, a window
@@ -79,3 +79,23 @@ test("a claim let go between the window's count and when its room comes back (th
   expect(await takeSendSlot(claim(1), window, clock + 10)).toEqual({ wait: 1 });
   expect(await takeSendSlot(claim(1), window, clock + 11)).toBe("ok");
 });
+
+test("a long window is counted once a batch, then by the slots taken since: another worker's are counted, rows sent before the limiter aren't read again till the next batch", async () => {
+  // Two days on: the other tests' slots are out of this day.
+  clock += 2 * 24 * 60 * 60_000;
+  const { entryId, subscribers, claim } = await claims(4);
+  const day = [{ max: 3, ms: 24 * 60 * 60_000, rolling: true }];
+  const counts: LongCounts = new Map();
+  expect(await takeSendSlot(claim(0), day, clock, counts)).toBe("ok");
+  // Another worker (its own batch) takes a slot meanwhile: this batch's count takes it in.
+  expect(await takeSendSlot(claim(1), day, clock + 10)).toBe("ok");
+  // A row the release before sends meanwhile (sent, no slot) isn't read again within the batch: the day isn't counted afresh.
+  const extra = await prisma.changelogSubscriber.create({ data: { projectId: (await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } })).projectId, email: `e2e-extra-${entryId}@example.com` } });
+  await prisma.changelogEmail.create({ data: { entryId, subscriberId: extra.id, sentAt: new Date(clock + 15) } });
+  expect(await takeSendSlot(claim(2), day, clock + 20, counts)).toBe("ok");
+  // Three slots now: full, by this batch's count and by a fresh one alike.
+  expect(await takeSendSlot(claim(3), day, clock + 30, counts)).toBe("full");
+  expect(await takeSendSlot(claim(3), day, clock + 30, new Map())).toBe("full");
+  expect(subscribers).toHaveLength(4);
+});
+

@@ -100,6 +100,37 @@ const counted = (start: Date, end: Date, rolling: boolean) => {
   return Prisma.sql`(coalesce("slotAt", "sentAt") ${after} ${start} AND coalesce("slotAt", "sentAt") <= ${end})`;
 };
 
+/**
+ * A run's counts of its windows longer than a wait (a day's reads every email sent that day), taken once and then added
+ * to: by key, where its window started, the limiter's time it was counted at, the count, and how many slots of that very
+ * moment it holds (a later count from that moment leaves those out). One map a batch, so they're counted afresh each batch.
+ */
+export type LongCounts = Map<string, { start: number; at: Date; count: number; atMoment: number }>;
+
+const countIn = async (tx: Prisma.TransactionClient, start: Date, end: Date, rolling: boolean) =>
+  (await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, rolling)}`)[0].count;
+
+/**
+ * A long window's count: the batch's own, plus the slots taken since (a range on `slotAt`, its index). Every slot is taken
+ * at the limiter's time, never before the latest one already taken, so none is missed, and those of the counted moment
+ * already counted aren't counted again. It errs high only (emails that have left a rolling window since, a claim let go
+ * since), except for one thing: a row the release before sends during a deploy (sent, no slot) is read at the next batch's count.
+ */
+async function longCount(tx: Prisma.TransactionClient, window: SendWindow, start: Date, end: Date, counts?: LongCounts) {
+  const key = `${window.ms}/${window.rolling}`;
+  const known = counts?.get(key);
+  let count: number;
+  if (known && (window.rolling || known.start === start.getTime()) && known.at <= end) {
+    const [{ added }] = await tx.$queryRaw<[{ added: number }]>`SELECT count(*)::int AS "added" FROM "changelog_email" WHERE "slotAt" >= ${known.at} AND "slotAt" <= ${end}`;
+    count = known.count + added - known.atMoment;
+  } else {
+    count = await countIn(tx, start, end, window.rolling);
+  }
+  const [{ atMoment }] = await tx.$queryRaw<[{ atMoment: number }]>`SELECT count(*)::int AS "atMoment" FROM "changelog_email" WHERE "slotAt" = ${end}`;
+  counts?.set(key, { start: start.getTime(), at: end, count, atMoment });
+  return count;
+}
+
 /** A slot further ahead than this is from a clock that's wrong (or was set back): never counted, so it can't hold a window shut. */
 const AHEAD_MS = 60_000;
 
@@ -112,12 +143,13 @@ const AHEAD_MS = 60_000;
  * go (deleted) gives its slot back. The limiter's time is `now`, or the latest slot taken if that's later (a caller that
  * read its clock before waiting for the lock, or a worker whose clock is a little ahead), so no slot taken meanwhile is
  * missed; a wait is from `now`.
- * ponytail: one lock and a count a window for every email; a running count per window if sending outgrows a few hundred a second.
+ * ponytail: one lock, a short window's count for every email and a long one's once a batch (then its new slots); a running count per window if sending outgrows a few hundred a second.
  */
 export async function takeSendSlot(
   claim: { entryId: string; subscriberId: string; claimedAt: Date },
   windows: SendWindow[],
   now: number,
+  counts?: LongCounts,
 ): Promise<"ok" | "full" | "lost" | { wait: number }> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
@@ -136,7 +168,7 @@ export async function takeSendSlot(
         return "full";
       }
       const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
-      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, window.rolling)}`;
+      const count = window.ms > WAIT_WINDOW_MS ? await longCount(tx, window, start, end, counts) : await countIn(tx, start, end, window.rolling);
       if (count < window.max) {
         continue;
       }
