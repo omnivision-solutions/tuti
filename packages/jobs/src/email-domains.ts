@@ -1,6 +1,6 @@
 import { type EmailDomain, type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainFlattenedEmail, sendEmail } from "@tuti/email";
-import { DKIM_SELECTOR, log, planIncludes, projectEmailDkimKey } from "@tuti/shared";
+import { DKIM_SELECTOR, jobs, log, planIncludes, projectEmailDkimKey } from "@tuti/shared";
 import { formatDeadline } from "@tuti/shared/dates";
 import { cnameTargets, txtRecords } from "@tuti/shared/dns";
 
@@ -263,9 +263,21 @@ const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "misse
     setup.missedAt.getTime() + MISSED_FOR_MS,
     !setup.missedMailedAt ? 0 : setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : now.getTime() + DAY_MS,
   );
-  // Past due by more than the run's hour, yet kept (that run got no clear answer): the next run, a day on, at the earliest.
-  // Before then it's still due, as the run that removes it may be just about to: never a later moment than the real one.
-  return new Date(now.getTime() > due + SLACK_MS ? now.getTime() + DAY_MS : due);
+  // The daily run that lets it go: the first at or after `due` (it lets go up to SLACK_MS early), and once that has come and
+  // kept it (no clear answer), the next one.
+  let run = nextDailyRun(due - SLACK_MS);
+  while (run + SLACK_MS < now.getTime()) {
+    run += DAY_MS;
+  }
+  return new Date(run);
+};
+
+/** When the daily check (its cron, "M H * * *" in UTC) first runs at or after `at`. It runs only on Hatchet. */
+const nextDailyRun = (at: number) => {
+  const [minute, hour] = jobs.checkEmailDomains.cron.split(" ").map(Number);
+  const day = new Date(at);
+  const run = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute);
+  return run >= at ? run : run + DAY_MS;
 };
 
 /**
@@ -313,8 +325,8 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     log.warn("A team's email domain is answered flattened, and its project has no verified owner or admin to email", { projectId, domain });
     return;
   }
-  // The real date: the second email holds it a day at least.
-  const removed = first ? letGo : Math.max(letGo, now.getTime() + DAY_MS);
+  // The run that lets it go, as the screen says it (the second email, just stamped, holds it a day at least).
+  const removed = letGoAt({ ...setup, missedWarnedAt: first ? setup.missedWarnedAt : now }, now)!.getTime();
   const email = emailDomainFlattenedEmail({
     projectName: project.name,
     domain,

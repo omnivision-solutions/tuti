@@ -4,7 +4,7 @@ import { billingFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { checkEmailDomain, fixBy, handlers } from "@tuti/jobs";
 import { formatDeadline } from "@tuti/shared/dates";
-import { log as serverLog } from "@tuti/shared";
+import { jobs, log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -401,6 +401,16 @@ test("one-click DNS adds the address's records, and brings the team back to Inbo
 
 const DAY = 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;
+/** The daily check that lets a miss due at `due` go: its cron's first run at or after an hour before (its slack). */
+const removingRun = (due: number) => {
+  const [minute, hour] = jobs.checkEmailDomains.cron.split(" ").map(Number);
+  const at = new Date(due - HOUR);
+  const run = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), hour, minute);
+  return run >= due - HOUR ? run : run + DAY;
+};
+/** What the team is told to fix that miss before: an hour before that run, on the hour. */
+const fixMoment = (due: number) => new Date(Math.floor((removingRun(due) - HOUR) / HOUR) * HOUR);
+const day = (at: number) => new Date(at).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
 const age = (projectId: string, days: number) => prisma.emailDomain.update({ where: { projectId }, data: { createdAt: new Date(Date.now() - days * DAY) } });
 /** `days` pass for a domain's first-missed day and the emails sent for it. */
 const rewind = (projectId: string, days: number) =>
@@ -678,10 +688,16 @@ test("when to fix a missed domain before is never later than the real moment, an
   // In the hour before the run that removes it, and until an hour after: still its own moment, never a later one.
   expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T04:40:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
   expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T06:00:00Z"))).toEqual(new Date("2026-12-08T04:00:00Z"));
-  // Past them, kept (a run that got no clear answer), emailed or not, its second email not yet tried: the next run, a day on.
-  const now = new Date("2026-12-09T05:23:00Z");
-  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-10T04:00:00Z"));
+  // Past them, kept by its run (no clear answer): the next daily run; emailed, its second email not yet tried, the next run
+  // sends that and the one after lets it go.
+  const now = new Date("2026-12-08T07:00:00Z");
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-09T04:00:00Z"));
   expect(fixBy({ missedAt, missedMailedAt: missedAt, missedWarnedAt: null }, now)).toEqual(new Date("2026-12-10T04:00:00Z"));
+  // A miss the team's own check wrote in the afternoon is let go by the next morning's run after its 7 days, not a day on
+  // from whenever Settings is looked at: in the evening it still says that morning.
+  const afternoon = new Date("2026-12-01T15:00:00Z");
+  expect(fixBy({ missedAt: afternoon, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-03T10:00:00Z"))).toEqual(new Date("2026-12-09T04:00:00Z"));
+  expect(fixBy({ missedAt: afternoon, missedMailedAt: null, missedWarnedAt: null }, new Date("2026-12-08T20:00:00Z"))).toEqual(new Date("2026-12-09T04:00:00Z"));
 });
 
 test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
@@ -730,11 +746,11 @@ test("a verified domain whose record moves to another token: no longer sent from
   expect(ses.identities.get(domain)!.verified).toBe(true);
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), error: `It stopped sending: its record tuti._domainkey.${domain} points elsewhere: change it to the value shown` });
   expect((await reply("Moved")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
-  // Settings says when to fix it before: the run that lets it go may come up to an hour early, so no later than that.
+  // Settings says when to fix it before: an hour before the daily run that lets it go, never later.
   const missedAt = (await row(project.id)).missedAt!.getTime();
   const shown = new Date((await call(getSupportSettings, team, {})).email!.ownDomain!.fixBy!).getTime();
-  expect(shown).toBe(Math.floor((missedAt + 7 * DAY - HOUR) / HOUR) * HOUR);
-  expect(shown).toBeLessThanOrEqual(missedAt + 7 * DAY - HOUR);
+  expect(shown).toBe(fixMoment(missedAt + 7 * DAY).getTime());
+  expect(shown).toBeLessThanOrEqual(removingRun(missedAt + 7 * DAY) - HOUR);
   await rewind(project.id, 6);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
@@ -795,7 +811,7 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   expect(await row(project.id)).toMatchObject({ verifiedAt, missedAt: expect.any(Date), error: flattenedError });
   expect((await reply("Still sending")).from).toContain(`<support@${domain}>`);
   // When to fix it before: an hour before it's let go at the latest, on the hour.
-  const letGo = formatDeadline(new Date(Math.floor(((await row(project.id)).missedAt!.getTime() + 7 * DAY - HOUR) / HOUR) * HOUR));
+  const letGo = formatDeadline(fixMoment((await row(project.id)).missedAt!.getTime() + 7 * DAY));
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(1);
   expect(flattenedEmails(member.email, domain)).toEqual([]);
@@ -810,7 +826,7 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   await call(checkEmailDomainOperation, team, {});
   await handlers.checkEmailDomains({}, log);
   // Its date: 7 days after the first miss, now a day on from when it went.
-  const tomorrow = new Date((await row(project.id)).missedWarnedAt!.getTime() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
+  const tomorrow = day(removingRun(Math.max((await row(project.id)).missedAt!.getTime() + 7 * DAY, (await row(project.id)).missedWarnedAt!.getTime() + DAY)));
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`, `${domain} stops sending on ${tomorrow}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(2);
   expect(await row(project.id)).toMatchObject({ verifiedAt });
@@ -862,7 +878,7 @@ test("one whose second email first goes on day 7 (day 6 got no clear answer) is 
   await handlers.checkEmailDomains({}, log);
   expect(flattenedEmails(owner.email, domain)).toHaveLength(2);
   // The date it says is the real one: a day on.
-  const tomorrow = new Date((await row(project.id)).missedWarnedAt!.getTime() + DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
+  const tomorrow = day(removingRun(Math.max((await row(project.id)).missedAt!.getTime() + 7 * DAY, (await row(project.id)).missedWarnedAt!.getTime() + DAY)));
   expect(flattenedEmails(owner.email, domain).at(-1)).toBe(`${domain} stops sending on ${tomorrow}`);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
 
