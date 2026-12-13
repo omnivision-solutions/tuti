@@ -112,15 +112,23 @@ async function moveFirstIn(tx: Prisma.TransactionClient, projectId: string) {
     return;
   }
   const others = await tx.projectEmailDomain.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] });
-  // Not one the release before gave another project as its first meanwhile (it reads only `email_domain`): that one stays
-  // where it is, refused at verifying.
-  const taken = new Set((await tx.emailDomain.findMany({ where: { domain: { in: others.map((own) => own.domain) } }, select: { domain: true } })).map((own) => own.domain));
-  const next = others.find((own) => !taken.has(own.domain));
-  if (next) {
+  for (const next of others) {
+    // Under the domain's lock, as the release before adds a first (it reads only `email_domain`), so it can't give this one
+    // to another project between the read below and the move. Only tried: one who holds it may be waiting for the project's
+    // lock, held here. Busy, nothing moves now, and the next read (`projectDomains`) tries again, the oldest still first.
+    const [{ locked }] = await tx.$queryRaw<[{ locked: boolean }]>`SELECT pg_try_advisory_xact_lock(hashtext(${`email-domain:${next.domain}`})) AS locked`;
+    if (!locked) {
+      return;
+    }
+    // Not one the release before gave another project as its first meanwhile: that one stays where it is, refused at verifying.
+    if (await tx.emailDomain.findUnique({ where: { domain: next.domain }, select: { domain: true } })) {
+      continue;
+    }
     await tx.emailDomain.create({ data: next });
     // Its rows at each provider with it (the key each took, a step standing).
     await tx.emailDomainKey.createMany({ data: await tx.projectEmailDomainKey.findMany({ where: { domain: next.domain } }) });
     await tx.projectEmailDomain.delete({ where: { domain: next.domain } });
+    return;
   }
 }
 
@@ -321,7 +329,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       }
       if (ready && !step) {
         // Written down before anything is called, where none stands: one another run opened meanwhile gives the key itself.
-        const opened = { openedAt: now, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, teamCalledAt: null };
+        // Its `teamCalledAt` kept: the team's call an hour at most is per project, not per step.
+        const opened = { openedAt: now, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null };
         const { count } = await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: null }, data: opened });
         if (count === 0 && (await keys.createMany({ data: [{ domain: domain.domain, provider, ...opened }], skipDuplicates: true })).count === 0) {
           return current();
@@ -383,7 +392,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // on from it (a key refused, then the setting changed again): the provider's "verified" is left from a key gone.
     const keptKeyHeld = !!found && !found.keyReady && !!step?.taken && found.held.includes(step.taken);
     if (step && (step.taken === currentKey || keptKeyHeld) && identity?.projectId === projectId && identity.verified) {
-      await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
+      await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null } });
       step = null;
     }
     // Its hour over and still unverified (the key refused, or the provider's check not passed): off its own address.

@@ -187,10 +187,14 @@ export const setEmailDomain = defineOperation({
         "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
       )
       .meta({ examples: ["support@example.com"] }),
+    first: z
+      .boolean()
+      .optional()
+      .describe("Only the first domain: an address on another domain than a first the project has is refused (409), not added beside it"),
   }),
   example: { address: "support@example.com" },
   output: settingsOutput,
-  run: async ({ projectId }, { address: given }) => {
+  run: async ({ projectId }, { address: given, first: onlyFirst }) => {
     const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
@@ -208,6 +212,10 @@ export const setEmailDomain = defineOperation({
       const first = await tx.emailDomain.findUnique({ where: { projectId } });
       const further = first?.domain === domain ? null : await tx.projectEmailDomain.findFirst({ where: { projectId, domain } });
       const current = first?.domain === domain ? first : further;
+      // Settings adds a first alone: one another admin added meanwhile isn't joined by a domain it can't show.
+      if (onlyFirst && first && first.domain !== domain) {
+        throw new OperationError(409, "domain_set", `Remove ${first.domain} first`);
+      }
       if (!current) {
         // Each is checked daily and held at the provider, whose account has room for so many: no project takes it all.
         if ((first ? 1 : 0) + (await tx.projectEmailDomain.count({ where: { projectId } })) >= MAX_EMAIL_DOMAINS) {

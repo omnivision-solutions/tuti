@@ -134,12 +134,12 @@ test("checking by hand says what it found: set up; still sending with its DNS to
 });
 
 test("removing the address says where replies come from next: the support address, or the project's next domain, which takes its place", () => {
-  const own = { included: true, address: "support@a.example.com", records: [], verified: true, error: null, returnPathMissing: false, receivedAt: null };
+  const own = { included: true, address: "e2e-support@example.com", records: [], verified: true, error: null, returnPathMissing: false, receivedAt: null };
   const support = "support@acme.tuti.email";
   expect(removedNote(own, support)).toBe(`Replies come from ${support} again.`);
-  const next = (verified: boolean) => ({ ...own, domains: [{ address: own.address, verified: true }, { address: "hello@b.example.org", verified }] });
-  expect(removedNote(next(true), support)).toBe("Replies come from hello@b.example.org instead.");
-  expect(removedNote(next(false), support)).toBe(`hello@b.example.org takes its place: replies come from ${support} until it's verified.`);
+  const next = (verified: boolean) => ({ ...own, domains: [{ address: own.address, verified: true }, { address: "e2e-hello@b.example.com", verified }] });
+  expect(removedNote(next(true), support)).toBe("Replies come from e2e-hello@b.example.com instead.");
+  expect(removedNote(next(false), support)).toBe(`e2e-hello@b.example.com takes its place: replies come from ${support} until it's verified.`);
   // On a plan without it, from the support address either way.
   expect(removedNote({ ...next(true), included: false }, support)).toBe(`Replies come from ${support} again.`);
   expect(removedNote({ ...next(false), included: false }, support)).toBe(`Replies come from ${support} again.`);

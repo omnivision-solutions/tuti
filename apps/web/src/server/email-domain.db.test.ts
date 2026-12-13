@@ -2,7 +2,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, configFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { checkEmailDomain, fixBy, handlers, projectSender, workEmailKeySteps } from "@tuti/jobs";
+import { checkEmailDomain, fixBy, handlers, projectSender, withEmailDomainLocks, workEmailKeySteps } from "@tuti/jobs";
 import { formatDeadline } from "@tuti/shared/dates";
 import { jobs, log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
@@ -1758,6 +1758,35 @@ test("one project's repeated checks on many domains past their steps' hour: one 
   expect(allReads()).toBe(before + 2);
 });
 
+test("one domain's step ending doesn't free the project's team call: another domain checked within the hour calls SES no more", async () => {
+  const { project, team } = await setup();
+  const names = ["com", "org"].map((tld) => `${project.slug}.example.${tld}`) as [string, string];
+  for (const domain of names) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  const next = newKey();
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", next.env);
+  for (const domain of names) {
+    await publishKey(next, domain);
+  }
+  // An hour of its own, far from the other tests' calls.
+  const at = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 51 * DAY + 5 * 60_000);
+  for (const domain of names) {
+    await checkEmailDomain(project.id, new Date(at.getTime() - 3 * HOUR), "daily", domain);
+  }
+  const [a, b] = names;
+  ses.identities.get(a)!.verified = true;
+  const before = reads(a) + reads(b);
+  // The team's check of the first calls SES, and its step ends.
+  await checkEmailDomain(project.id, at, "team", a);
+  expect(await stepOf(a)).toMatchObject({ openedAt: null });
+  await checkEmailDomain(project.id, minutes(1, at.getTime()), "team", b);
+  expect(reads(a) + reads(b)).toBe(before + 1);
+  await checkEmailDomain(project.id, minutes(61, at.getTime()), "team", b);
+  expect(reads(a) + reads(b)).toBe(before + 2);
+});
+
 test("emails forwarded from another of its domains' addresses show on that domain", async () => {
   const { project, subdomain, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
@@ -1809,6 +1838,37 @@ test("a project can have up to 10 domains", async () => {
   await call(setEmailDomain, team, { address: `help@d9.${project.slug}.example.com` });
   await call(removeEmailDomain, team, { domain: `d3.${project.slug}.example.com` });
   await call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` });
+});
+
+test("Settings' form adds a first domain alone: once another admin added one, its address on another domain is refused; the API's adds it beside the first", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  await call(setEmailDomain, team, { address: `support@${a}`, first: true });
+  await expect(call(setEmailDomain, team, { address: `support@${b}`, first: true })).rejects.toMatchObject({ status: 409, code: "domain_set", message: `Remove ${a} first` });
+  expect(await prisma.projectEmailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  // Another address on the first still changes.
+  expect((await call(setEmailDomain, team, { address: `help@${a}`, first: true })).email!.ownDomain).toMatchObject({ address: `help@${a}` });
+  expect((await call(setEmailDomain, team, { address: `support@${b}` })).email!.ownDomain!.domains.map((own) => own.domain)).toEqual([a, b]);
+});
+
+test("moving the next domain in waits for the release before giving that domain to another project as its first: never both projects'", async () => {
+  const one = await setup();
+  const two = await setup();
+  const [a, x] = [`${one.project.slug}.example.com`, `${one.project.slug}.example.org`];
+  await call(setEmailDomain, one.team, { address: `support@${a}` });
+  await call(setEmailDomain, one.team, { address: `support@${x}` });
+  // The release before removes the first, knowing nothing of the others.
+  await prisma.emailDomain.delete({ where: { projectId: one.project.id } });
+  // While the release before adds x as the other project's first, under x's lock (it checks only email_domain), the first
+  // project's domains are read, which would move x in.
+  await withEmailDomainLocks([two.project.id, x], async (tx) => {
+    await call(getSupportSettings, one.team, {});
+    await tx.emailDomain.create({ data: { projectId: two.project.id, domain: x, address: `help@${x}`, dkimTokens: [], token: "abcdefabcdefabcdefab" } });
+  });
+  expect(await prisma.emailDomain.findUnique({ where: { domain: x } })).toMatchObject({ projectId: two.project.id });
+  // Read again, x is the other project's: it stays where it is.
+  expect((await call(getSupportSettings, one.team, {})).email!.ownDomain).toMatchObject({ address: null, domains: [{ domain: x }] });
+  expect(await prisma.emailDomain.findUnique({ where: { projectId: one.project.id } })).toBeNull();
 });
 
 test("removing the first while the next one is another project's first (the release before gave it meanwhile): it stays where it is, and removing and the daily check still work", async () => {

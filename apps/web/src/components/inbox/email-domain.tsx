@@ -288,7 +288,7 @@ function AddAddressForm({ projectSlug }: { projectSlug: string }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
     try {
-      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim() });
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim(), first: true });
     } catch (error) {
       return { error: errorMessage(error) };
     }
