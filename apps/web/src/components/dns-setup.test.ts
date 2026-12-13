@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, repla
 vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");
-const { EmailDomainSettings } = await import("./inbox/email-domain");
+const { checkedToast, EmailDomainSettings } = await import("./inbox/email-domain");
 
 /** Each record's row: its type and its status ("" where it has none). */
 const statuses = (html: string) =>
@@ -111,4 +111,15 @@ test("a domain whose record is missed says when it's removed unless it's fixed, 
   expect(own(true, "It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown", { included: false, letGoAt })).toContain(
     "until it does. It stopped sending: its record tuti._domainkey.example.com points elsewhere: change it to the value shown. Fix it by December 20, or example.com is removed.",
   );
+});
+
+test("checking by hand says what it found: set up; still sending with its DNS to fix, what to fix; or not found yet", () => {
+  const address = "e2e-support@example.com";
+  expect(checkedToast(address, { verified: true, error: null, returnPathMissing: false })).toEqual({ kind: "success", text: `${address} is verified` });
+  expect(checkedToast(address, { verified: true, error: "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it", returnPathMissing: false })).toEqual({
+    kind: "info",
+    text: "Your DNS provider answers for tuti._domainkey.example.com with what it points to, not the record: turn off CNAME flattening for it.",
+  });
+  expect(checkedToast(address, { verified: true, error: null, returnPathMissing: true }).text).toBe("Your return path record, rp.example.com, isn't found yet: add it as shown.");
+  expect(checkedToast(address, { verified: false, error: null, returnPathMissing: false }).text).toContain("Not found yet");
 });

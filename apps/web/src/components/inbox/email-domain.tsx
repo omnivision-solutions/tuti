@@ -300,6 +300,24 @@ function AddAddressForm({ projectSlug }: { projectSlug: string }) {
   );
 }
 
+/**
+ * What a check by hand found: set up, still sending with its DNS to fix (what to fix), or not found yet. Set up, not only
+ * verified: one still sending while its record needs fixing isn't done.
+ */
+export function checkedToast(
+  address: string,
+  own: { verified: boolean; error: string | null; returnPathMissing: boolean } | null | undefined,
+): { kind: "success" | "info"; text: string } {
+  if (own?.verified && !own.error && !own.returnPathMissing) {
+    return { kind: "success", text: `${address} is verified` };
+  }
+  if (own?.verified) {
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    return { kind: "info", text: own.error ? `${own.error}.` : `Your return path record, rp.${domain}, isn't found yet: add it as shown.` };
+  }
+  return { kind: "info", text: "Not found yet: DNS changes can take a while to show. We check again daily." };
+}
+
 function CheckButton({ projectSlug, address }: { projectSlug: string; address: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -309,20 +327,14 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          let verified: boolean;
+          let said: ReturnType<typeof checkedToast>;
           try {
-            const own = (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain;
-            // Set up, not only verified: one still sending while its DNS needs fixing isn't done.
-            verified = !!own?.verified && !own.error && !own.returnPathMissing;
+            said = checkedToast(address, (await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain);
           } catch (error) {
             toast.error(errorMessage(error));
             return;
           }
-          if (verified) {
-            toast.success(`${address} is verified`);
-          } else {
-            toast.info("Not found yet: DNS changes can take a while to show. We check again daily.");
-          }
+          toast[said.kind](said.text);
           // When it was checked, and what it found.
           router.refresh();
         })
