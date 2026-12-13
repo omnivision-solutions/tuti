@@ -1,5 +1,5 @@
 import { type EmailStatus, Prisma, prisma } from "@tuti/db";
-import { type EmailEvent, pauseIfOverLimits, tellPaused } from "@tuti/jobs";
+import { dropChangelogCopy, type EmailEvent, pauseIfOverLimits, tellPaused } from "@tuti/jobs";
 import { log, plansEnabled } from "@tuti/shared";
 
 import { notifyInbox } from "./live";
@@ -19,7 +19,8 @@ import { notifyInbox } from "./live";
  * (packages/jobs/src/email-limits.ts).
  *
  * A send the provider dropped, as the address is on its own suppression list, is no new bounce: no count, no pause, no
- * row; the reply is shown as not delivered, saying so.
+ * row; the reply is shown as not delivered, saying so. A changelog copy the provider dropped (a bulk send's, by the entry
+ * and subscriber its unique args name) is marked dropped, once, and its charge given back (@tuti/jobs dropChangelogCopy).
  */
 
 /** Each status, and the ones it may follow. */
@@ -48,6 +49,9 @@ const blocks = (event: EmailEvent): "COMPLAINT" | "BOUNCE" | null =>
 
 /** False when the provider should try again later. */
 export async function recordEmailEvent(event: EmailEvent, now = Date.now()): Promise<boolean> {
+  if (event.changelog && (event.type === "suppressed" || event.type === "dropped")) {
+    await dropChangelogCopy(event.changelog.entryId, event.changelog.subscriberId, event.diagnostic ?? event.type);
+  }
   const change = FORWARD[event.type];
   const count = counted(event);
   const block = blocks(event);

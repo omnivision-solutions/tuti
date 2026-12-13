@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { type Doc, emailImageKey, fromPlainText } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { changelogEmail, sendEmail } from "@tuti/email";
+import { changelogEmail, renderEmail, sendEmail } from "@tuti/email";
 import { type JobInput, languageLimit, liveLanguages, planIncludes, plansEnabled } from "@tuti/shared";
 import { type GroupRule, storedRule } from "@tuti/shared/group-conditions";
 import { changelogPath } from "@tuti/shared/post-urls";
@@ -13,7 +15,8 @@ import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
 import { emailBlocks } from "./email-blocks";
 import { inGroupSql } from "./group-conditions-sql";
-import { emailProvider } from "./email-provider";
+import { bulkRun, inFlight, lookUpInFlight } from "./changelog-bulk";
+import { emailProvider, literalLiquid } from "./email-provider";
 import { changelogEmailNeeds, changelogKeyStep, projectEmailWaits, projectSender } from "./project-sender";
 import { changelogWindows, type LongCounts, ratePerSecond, takeSendSlot } from "./send-limits";
 
@@ -232,6 +235,45 @@ export async function subscribersLeft(entryId: string): Promise<number> {
 }
 
 /**
+ * Whether one subscriber is still to get the entry, read in `tx` with their rows locked (claim's checks). "stop": the
+ * entry is unpublished or its emails let go, for nobody else.
+ */
+async function stillFor(tx: Prisma.TransactionClient, entry: { id: string; projectId: string; emailedAt: Date }, subscriberId: string): Promise<boolean | "stop"> {
+  // The project's row first, then the entry's, as publishing takes them (lockProject, then the entry), so the two
+  // can't each hold one the other waits for; the subscriber's last.
+  // Shared, so the entry's groups stay as read below till this commits: changelog.update changes them holding it.
+  // A private portal's readers (its access, its readers) are checked by audience below, under this lock.
+  await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${entry.projectId} FOR SHARE`;
+  const [current] = await tx.$queryRaw<{ publishedAt: Date | null; due: Date | null }[]>`
+    SELECT "publishedAt", "subscribersEmailDueAt" AS due FROM "changelog_entry" WHERE "id" = ${entry.id} FOR SHARE`;
+  // Its emails let go meanwhile (a resume drops a pause's): nobody else.
+  if (!current?.publishedAt || !current.due) {
+    return "stop";
+  }
+  await tx.$queryRaw`SELECT 1 FROM "changelog_subscriber" WHERE "id" = ${subscriberId} FOR UPDATE`;
+  const groups = await entryGroups(entry.id, tx);
+  return (await audience(entry.projectId, entry.emailedAt, { only: subscriberId, groups }, tx)).length > 0;
+}
+
+/**
+ * Of these subscribers, those still to get the entry (stillFor's checks, in one query, no rows locked): a bulk batch's,
+ * read again just before its charges (changelog-bulk.ts). "stop": the entry is unpublished or its emails let go. None:
+ * the entry's state alone.
+ */
+async function stillAmong(entry: { id: string; projectId: string; emailedAt: Date }, subscriberIds: string[]): Promise<Set<string> | "stop"> {
+  const current = await prisma.changelogEntry.findUnique({ where: { id: entry.id }, select: { publishedAt: true, subscribersEmailDueAt: true } });
+  if (!current?.publishedAt || !current.subscribersEmailDueAt) {
+    return "stop";
+  }
+  if (subscriberIds.length === 0) {
+    return new Set();
+  }
+  const sql = audienceSql(entry.projectId, entry.emailedAt, await hasReaders(entry.projectId), undefined, await entryGroups(entry.id));
+  const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT s."id" ${sql} AND s."id" = ANY(${subscriberIds}::text[])`;
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
  * Takes on emailing one subscriber, while they still want it and the entry is still for them: their consent, the
  * entry's being published, its groups (they're in one, or it's for everyone) and their reading the portal (a private
  * one's reader), all read again now, with their rows locked (so unsubscribing, unpublishing or making the portal
@@ -242,21 +284,9 @@ export async function subscribersLeft(entryId: string): Promise<number> {
  */
 async function claim(entry: { id: string; projectId: string; emailedAt: Date }, subscriberId: string): Promise<Date | null | "stop"> {
   return prisma.$transaction(async (tx) => {
-    // The project's row first, then the entry's, as publishing takes them (lockProject, then the entry), so the two
-    // can't each hold one the other waits for; the subscriber's last.
-    // Shared, so the entry's groups stay as read below till this commits: changelog.update changes them holding it.
-    // A private portal's readers (its access, its readers) are checked by audience below, under this lock.
-    await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${entry.projectId} FOR SHARE`;
-    const [current] = await tx.$queryRaw<{ publishedAt: Date | null; due: Date | null }[]>`
-      SELECT "publishedAt", "subscribersEmailDueAt" AS due FROM "changelog_entry" WHERE "id" = ${entry.id} FOR SHARE`;
-    // Its emails let go meanwhile (a resume drops a pause's): nobody else.
-    if (!current?.publishedAt || !current.due) {
-      return "stop";
-    }
-    await tx.$queryRaw`SELECT 1 FROM "changelog_subscriber" WHERE "id" = ${subscriberId} FOR UPDATE`;
-    const groups = await entryGroups(entry.id, tx);
-    if ((await audience(entry.projectId, entry.emailedAt, { only: subscriberId, groups }, tx)).length === 0) {
-      return null;
+    const still = await stillFor(tx, entry, subscriberId);
+    if (still !== true) {
+      return still || null;
     }
     const entryId = entry.id;
     const claimedAt = new Date();
@@ -375,6 +405,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   }
   // Every clear is of the due time this run read, so one set since (published again) stays.
   const dueAsRead = { id: entryId, subscribersEmailDueAt: entry.subscribersEmailDueAt };
+  // Bulk calls in flight whose run died, or whose answer was lost (changelog-bulk.ts): looked up before anything else.
+  await lookUpInFlight(entry.projectId, entryId, late(), log, CHANGELOG_RUN.clock);
   // Taken off the portal meanwhile: still due, so publishing it again sends the rest.
   if (!entry.publishedAt) {
     return { waiting: "the entry isn't published" };
@@ -399,7 +431,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Where a provider is set, only from the team's own domain (EP5): still due, so one verified before the resubmits give
   // up (RESUBMIT_FOR_HOURS) sends it then, and publishing again later sends the rest. The sender is worked out once, here,
   // and sent with: a domain that lapses meanwhile can't let it go from the shared address.
-  const sender = await projectSender(projectId, "CHANGELOG", undefined, { ownOnly: !!emailProvider().domains });
+  const sender = await projectSender(projectId, "CHANGELOG", undefined, { ownOnly: !!emailProvider().domains, bulk: true });
   if (!sender) {
     const needs = await changelogEmailNeeds(projectId);
     // Nothing missing but a key step standing (one begun since the check above): still the step it waits for.
@@ -562,9 +594,121 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   // Time's up (or the worker is stopping) with people maybe left: the next run's.
   let more = false;
   let after: { at: string; id: string } | undefined;
+  // Through the provider's bulk send (EP8, changelog-bulk.ts): a call for each email's subscribers, read a batch at a time.
+  if (sender.bulk) {
+    const bulkSend = sender.bulk;
+    // Each subscriber's unsubscribe link is filled in by the provider, per copy (its Liquid), where this stands.
+    const tokenHere = `tuti${randomUUID().replace(/-/g, "")}`;
+    const contents = new Map<string, Promise<{ subject: string; html: string; text: string }>>();
+    // The email in a subscriber's language (as emailTo has it): one per version and words, composed once.
+    const contentFor = (language: string | null) => {
+      const version = language ? versions.get(language) : undefined;
+      const words = language && served.has(language) ? language : defaultLanguage;
+      const key = `${version ? language : ""}|${words}`;
+      if (!contents.has(key)) {
+        const wordsBase = words === defaultLanguage ? origin : `${origin}/${words.toLowerCase()}`;
+        const base = version ? `${origin}/${language!.toLowerCase()}` : origin;
+        const { subject, body } = changelogEmail({
+          ...brand,
+          ...(version
+            ? { entryTitle: version.title, doc: version.doc, coverUrl: version.coverUrl, mediaUrls: version.mediaUrls, lang: language! }
+            : { entryTitle: entry.title, doc, ...images, lang: defaultLanguage }),
+          entryUrl: entryUrl(base),
+          publishedAt,
+          unsubscribeUrl: `${wordsBase}/changelog/subscription?token=${tokenHere}`,
+          language: words,
+        });
+        const fill = (text: string) => literalLiquid(text).replaceAll(tokenHere, "{{ token }}");
+        contents.set(key, renderEmail(body).then(({ html, text }) => ({ subject: literalLiquid(subject), html: fill(html), text: fill(text) })));
+      }
+      return { key, content: contents.get(key)! };
+    };
+    let called = false;
+    const bulk = bulkRun({
+      projectId,
+      entryId,
+      claim: (subscriberId) => claim({ id: entryId, projectId, emailedAt }, subscriberId),
+      still: (subscriberIds) => stillAmong({ id: entryId, projectId, emailedAt }, subscriberIds),
+      send: (email) => {
+        called = true;
+        return bulkSend(email);
+      },
+      windows: () => windows,
+      counts: () => counts,
+      clock: CHANGELOG_RUN.clock,
+      wait: CHANGELOG_RUN.wait,
+      until,
+      // Every run makes one call, whatever its time.
+      ending: () => stop() || (called && Date.now() >= until),
+      log,
+    });
+    try {
+      for (;;) {
+        const limit = CHANGELOG_RUN.batch;
+        const people = await audience(projectId, emailedAt, { unsentOf: entryId, groups: await entryGroups(entryId), after, limit });
+        const groups = new Map<string, typeof people>();
+        for (const person of people) {
+          const { key } = contentFor(person.language);
+          groups.set(key, [...(groups.get(key) ?? []), person]);
+        }
+        for (const group of groups.values()) {
+          if (held || stopped || full || cut || failed > 0) {
+            break;
+          }
+          const content = await contentFor(group[0]!.language).content;
+          const out = await bulk.send(group, (rows, reference) => ({
+            from: sender.from ?? process.env.EMAIL_FROM ?? "",
+            ...(sender.replyTo && { replyTo: sender.replyTo }),
+            ...content,
+            // One-click unsubscribe (RFC 8058): mail apps POST to each copy's own List-Unsubscribe URL.
+            headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+            reference,
+            messages: rows.map((row) => {
+              const token = encodeURIComponent(row.token);
+              return {
+                to: row.email,
+                variables: { token },
+                headers: { "List-Unsubscribe": `<${origin}/changelog/subscription/unsubscribe?token=${token}>` },
+                // On its events: a dropped copy finds its row (changelog-bulk.ts dropCopy).
+                args: { entry: entryId, subscriber: row.id },
+              };
+            }),
+          }));
+          emailed += out.emailed;
+          held ||= !!out.held;
+          stopped ||= !!out.stopped;
+          // A lost answer ends the run too: the call is looked up once its claims are old.
+          full ||= !!out.full || !!out.lost;
+          cut ||= !!out.cut;
+          if (out.failed) {
+            failed += out.failed.count;
+            log.warn(`couldn't email changelog entry ${entryId} to ${out.failed.count} subscriber(s): ${out.failed.error}`);
+          }
+        }
+        if (held || stopped || full || failed > 0) {
+          break;
+        }
+        if (cut || (people.length === limit && (stop() || Date.now() >= until))) {
+          more = true;
+          break;
+        }
+        if (people.length < limit) {
+          break;
+        }
+        after = people.at(-1);
+        windows = await changelogWindows(CHANGELOG_RUN.clock());
+        counts = new Map();
+      }
+    } finally {
+      bulk.end();
+    }
+  }
   // Once through the list, a batch at a time: not those it's sent to already (a retry after a failed few, the runs before),
   // so each run only works through the rest. For some reader groups only: just their subscribers (each claim reads them again).
   for (;;) {
+    if (sender.bulk) {
+      break;
+    }
     const limit = CHANGELOG_RUN.batch;
     const people = await audience(projectId, emailedAt, { unsentOf: entryId, groups: await entryGroups(entryId), after, limit });
     const before = { emailed, failed };
@@ -653,6 +797,13 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s), ${left} left (another run has them, or let them go)`);
     return { emailed, left };
   }
+  // A bulk call's answer not known yet (changelog-bulk.ts): due from now, so the safety net brings it back to look it up.
+  const flying = await inFlight(entryId);
+  if (flying > 0) {
+    await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
+    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); ${flying} wait for a bulk call to be looked up`);
+    return { emailed, inFlight: flying, waiting: "a bulk call's answer" };
+  }
   await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: null } });
   log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s)`);
   return { emailed };
@@ -660,6 +811,20 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
 
 /** The safety net: an entry whose emails are still due after a while gets its job again. Claims keep that from emailing anyone twice. */
 export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelogEmails">, log: JobLogger): Promise<JobResult> {
+  // Bulk calls in flight whose claims are old are looked up whatever their entry's due time (a resume clears it, and a
+  // paused project's entries wait), so none stays in flight for good, uncounted, its charges held (changelog-bulk.ts).
+  // DISTINCT in SQL, on the in-flight index: Prisma's `distinct` may read every row in flight first.
+  const flying = await prisma.$queryRaw<{ entryId: string; projectId: string }[]>`
+    SELECT DISTINCT e."entryId", c."projectId" FROM "changelog_email" e JOIN "changelog_entry" c ON c."id" = e."entryId"
+    WHERE e."reference" IS NOT NULL AND e."acceptedAt" IS NULL AND e."droppedAt" IS NULL AND e."claimedAt" < ${late()}
+    LIMIT 100`;
+  for (const { entryId, projectId } of flying) {
+    try {
+      await lookUpInFlight(projectId, entryId, late(), log, CHANGELOG_RUN.clock);
+    } catch (error) {
+      log.warn(`couldn't look up changelog entry ${entryId}'s bulk calls in flight: ${(error as Error).message}`);
+    }
+  }
   // Not a paused project's: it'd wait again. The longest due first.
   // A project whose month is full: what's due now waits for next month, where these find it (a job that never ran
   // would otherwise leave it here, past the look-back, for good).

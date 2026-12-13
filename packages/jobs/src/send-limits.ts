@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Prisma, prisma } from "@tuti/db";
 import { config, DEFAULT_PER_DAY, DEFAULT_PER_SECOND, log, projectEmailSender } from "@tuti/shared";
 
@@ -242,15 +244,97 @@ async function accountCount(tx: Prisma.TransactionClient, window: LimitWindow & 
 const AHEAD_MS = 60_000;
 
 /**
+ * Room now (`now` in milliseconds) for one bulk call in the windows counting the API's requests (`requests`: PostShiba's
+ * a minute per key, less the share left for other mail), which count calls (`changelog_email_call`), not copies, and
+ * the changelog emails sent one at a time (no `reference`: the release before's, during a deploy), each a request: "ok",
+ * its call stored at the limiter's time; `{ wait }`, the milliseconds until there's room; "full", a window longer than a
+ * wait has none. As takeSendSlots does, under a lock of its own, and the limiter's time the latest call's if later.
+ *
+ * `reference`: a bulk call's, stored on its row (whatever the windows), which is written before the call goes out, so a
+ * call with no row was never made (takeBackUncalled); "gone": its rows aren't in flight under it any more (a lookup let
+ * them go), so it isn't made. Without one, a request of another kind (a lookup).
+ */
+export async function takeRequestSlot(windows: LimitWindow[], now: number, reference?: string): Promise<"ok" | "full" | "gone" | { wait: number }> {
+  const requests = windows.filter((window) => window.requests);
+  if (requests.length === 0 && !reference) {
+    return "ok";
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 1)`;
+    if (reference) {
+      const [{ flying }] = await tx.$queryRaw<[{ flying: boolean }]>`
+        SELECT EXISTS (SELECT 1 FROM "changelog_email" WHERE "reference" = ${reference} AND "acceptedAt" IS NULL AND "droppedAt" IS NULL) AS "flying"`;
+      if (!flying) {
+        return "gone";
+      }
+    }
+    const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
+      SELECT max("at") AS "latest" FROM "changelog_email_call" WHERE "at" <= ${new Date(now + AHEAD_MS)}`;
+    const time = Math.max(now, latest?.getTime() ?? 0);
+    const end = new Date(time);
+    let wait = 0;
+    for (const window of requests) {
+      if (window.max <= 0) {
+        return "full";
+      }
+      const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
+      // Only one sent: a row with no reference and no `sentAt` is a bulk copy between its slot and its charge (its call
+      // counted once it takes its slot here), never a request of its own.
+      const within = Prisma.sql`
+        SELECT "at" FROM "changelog_email_call" WHERE "at" ${Prisma.raw(window.rolling ? ">" : ">=")} ${start} AND "at" <= ${end}
+        UNION ALL
+        SELECT coalesce("slotAt", "sentAt") FROM "changelog_email" WHERE "reference" IS NULL AND "sentAt" IS NOT NULL AND ${counted(start, end, window.rolling)}`;
+      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM (${within}) AS "requests"`;
+      if (count < window.max) {
+        continue;
+      }
+      if (window.ms > WAIT_WINDOW_MS) {
+        return "full";
+      }
+      if (!window.rolling) {
+        wait = Math.max(wait, start.getTime() + window.ms - now);
+        continue;
+      }
+      // Room comes back as the oldest request past what fits leaves the window.
+      const [row] = await tx.$queryRaw<{ at: Date }[]>`SELECT "at" FROM (${within}) AS "requests" ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
+      wait = Math.max(wait, (row?.at.getTime() ?? 0) + window.ms - now, 1);
+    }
+    if (wait > 0) {
+      return { wait };
+    }
+    // None older than the longest window counts again; a bulk call's is kept while its call may be looked up.
+    const counts = new Date(time - Math.max(0, ...requests.map((window) => window.ms)));
+    await tx.changelogEmailCall.deleteMany({ where: { at: { lt: counts }, OR: [{ reference: null }, { at: { lt: new Date(time - CALL_KEPT_MS) } }] } });
+    await tx.changelogEmailCall.create({ data: { at: end, reference } });
+    return "ok";
+  });
+}
+
+/** How long a bulk call's row is kept: twice the day a call is looked up for (changelog-bulk.ts), the clocks' skew well within it. */
+export const CALL_KEPT_MS = 2 * DAY_MS;
+
+/**
+ * A bulk call with no row (takeRequestSlot), so never made (a run that died first): its rows in flight moved to a new
+ * reference, which no call has, under takeRequestSlot's lock, so the call can't be made after this; the new reference,
+ * for its rows to be let go. Null: its row is there, so it may have gone out.
+ */
+export async function takeBackUncalled(entryId: string, reference: string): Promise<string | null> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 1)`;
+    if (await tx.changelogEmailCall.findFirst({ where: { reference }, select: { id: true } })) {
+      return null;
+    }
+    const next = randomUUID();
+    await tx.changelogEmail.updateMany({ where: { entryId, reference, acceptedAt: null, droppedAt: null }, data: { reference: next } });
+    return next;
+  });
+}
+
+/**
  * Room for one changelog email now (`now` in milliseconds) in every window, for a claim this run holds: "ok", its slot
  * taken (`slotAt` written on the claim, which every worker's count then holds, sent or not); `{ wait }`, the
  * milliseconds until a short window (WAIT_WINDOW_MS) has room; "full", a longer one has none; "lost", the claim isn't
- * this run's any more. One at a time across every worker (a lock), so two never take the same room. Each window counts
- * what's stored (`changelog_email`), so a restart, a deploy or the release before never starts it at zero; a claim let
- * go (deleted) gives its slot back. The limiter's time is `now`, or the latest slot taken if that's later (a caller that
- * read its clock before waiting for the lock, or a worker whose clock is a little ahead), so no slot taken meanwhile is
- * missed; a wait is from `now`.
- * ponytail: one lock, a short window's count for every email and a long one's once a batch (then its new slots); a running count per window if sending outgrows a few hundred a second.
+ * this run's any more. takeSendSlots, for one.
  */
 export async function takeSendSlot(
   claim: { entryId: string; subscriberId: string; claimedAt: Date },
@@ -258,9 +342,30 @@ export async function takeSendSlot(
   now: number,
   counts?: LongCounts,
 ): Promise<"ok" | "full" | "lost" | { wait: number }> {
-  // The account it goes through, recorded on its row (null: none, or it couldn't be read).
-  // The account it goes through: a provider with accounts (SES) names its own, or none while it's unread (EP14's rows
-  // without one); one without (plain SMTP) its own name, so its rows are never taken for an account's after a switch.
+  const room = await takeSendSlots([claim], windows, now, counts);
+  return typeof room === "object" && "taken" in room ? (room.taken.length === 1 ? "ok" : "lost") : room;
+}
+
+/**
+ * Room now (`now` in milliseconds) in every window for as many of these claims (a run's, in order) as the smallest room
+ * any window has left: those it took slots for (`taken`: `slotAt` written on each claim, which every worker's count then
+ * holds, sent or not), of the first `fit` (never one that isn't this run's any more, so maybe fewer); `{ wait }`, the milliseconds until a
+ * short window (WAIT_WINDOW_MS) has room for one; "full", a longer one has none. One at a time across every worker (a
+ * lock), so two never take the same room. Each window counts what's stored (`changelog_email`), so a restart, a deploy
+ * or the release before never starts it at zero; a claim let go (deleted, or its slot cleared) gives its slot back. The
+ * limiter's time is `now`, or the latest slot taken if that's later (a caller that read its clock before waiting for the
+ * lock, or a worker whose clock is a little ahead), so no slot taken meanwhile is missed; a wait is from `now`.
+ * ponytail: one lock, a short window's count for every call and a long one's once a batch (then its new slots); a running count per window if sending outgrows a few hundred a second.
+ */
+export async function takeSendSlots<Claim extends { entryId: string; subscriberId: string; claimedAt: Date }>(
+  claims: Claim[],
+  windows: LimitWindow[],
+  now: number,
+  counts?: LongCounts,
+): Promise<{ taken: Claim[]; fit: number } | "full" | { wait: number }> {
+  // The account it goes through, recorded on its row: a provider with accounts (SES) names its own, or none while it's
+  // unread (EP14's rows without one); one without (plain SMTP) its own name, so its rows are never taken for an account's
+  // after a switch.
   const withAccount = windows.find((window) => window.account);
   const account = withAccount ? (withAccount.account?.key ?? null) : (projectEmailSender() ?? "smtp");
   return prisma.$transaction(async (tx) => {
@@ -270,6 +375,7 @@ export async function takeSendSlot(
     const time = Math.max(now, latest?.getTime() ?? 0);
     const end = new Date(time);
     let wait = 0;
+    let room = claims.length;
     // The shortest first: a wait for one of them needs no count of the longer ones (a day's is the costly count).
     for (const window of [...windows].sort((a, b) => a.ms - b.ms)) {
       if (wait > 0 && window.ms > WAIT_WINDOW_MS) {
@@ -282,6 +388,7 @@ export async function takeSendSlot(
       const start = new Date(window.rolling ? time - window.ms : Math.floor(time / window.ms) * window.ms);
       const count = window.ms > WAIT_WINDOW_MS ? await longCount(tx, window, start, end, counts) : await countIn(tx, start, end, window.rolling);
       if (count < window.max) {
+        room = Math.min(room, window.max - count);
         continue;
       }
       if (window.ms > WAIT_WINDOW_MS) {
@@ -300,7 +407,13 @@ export async function takeSendSlot(
     if (wait > 0) {
       return { wait };
     }
-    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: end, account } });
-    return count === 1 ? "ok" : "lost";
+    const fit = claims.slice(0, room);
+    const taken = await tx.$queryRaw<{ subscriberId: string }[]>`
+      UPDATE "changelog_email" AS e SET "slotAt" = ${end}, "account" = ${account}
+      FROM unnest(${fit.map((c) => c.entryId)}::text[], ${fit.map((c) => c.subscriberId)}::text[], ${fit.map((c) => c.claimedAt)}::timestamp[]) AS c("entryId", "subscriberId", "claimedAt")
+      WHERE e."entryId" = c."entryId" AND e."subscriberId" = c."subscriberId" AND e."claimedAt" = c."claimedAt" AND e."sentAt" IS NULL
+      RETURNING e."subscriberId"`;
+    const mine = new Set(taken.map((row) => row.subscriberId));
+    return { taken: fit.filter((claim) => mine.has(claim.subscriberId)), fit: fit.length };
   });
 }

@@ -27,7 +27,18 @@ export type PostShibaFakeEmail = {
   tenant: string;
   uniqueArgs: Record<string, string>;
   messageId: string;
+  /** The bulk call it came in (`POST /emails/bulk`), by its reference. */
+  reference?: string;
 };
+
+/** A bulk call PostShiba took: its reference, how many messages it had, those it won't send (a suppressed address), and when (ISO). */
+export type PostShibaFakeBulk = { id: string; reference: string | null; tenant: string; total: number; failed: string[]; submittedAt: string };
+
+/**
+ * What `respond` may answer instead: a status and error (`retryable` and `retryAfter`, in seconds, as PostShiba sends them);
+ * `accept`: the call is taken as usual first, and this answer sent in place of its own (an answer lost on the way back).
+ */
+export type PostShibaFakeAnswer = { status: number; error?: string; field?: string; retryable?: boolean; retryAfter?: number; accept?: boolean; body?: unknown };
 
 export type PostShibaFake = {
   url: string;
@@ -53,8 +64,19 @@ export type PostShibaFake = {
   calls: string[];
   /** Every email sent, oldest first; each is then delivered to SMTP_HOST and SMTP_PORT as they are when it's sent (none set: kept here alone). */
   sent: PostShibaFakeEmail[];
-  /** Called with each call before it's answered: a status it returns (and its error string) is the answer instead. */
-  respond?: (method: string, path: string, body: Record<string, unknown>) => { status: number; error?: string } | void;
+  /**
+   * Bulk calls taken, oldest first. `GET /emails/bulk` answers the newest 100, newest first, as PostShiba documents it;
+   * its `reference` filter searches only those (PostShiba doesn't say it searches more).
+   */
+  bulk: PostShibaFakeBulk[];
+  /** `GET /emails/bulk` ignores its `reference` filter. */
+  ignoreReference: boolean;
+  /** `GET /emails/bulk`'s `reference` filter finds nothing (a search that lags behind the list). */
+  missReference: boolean;
+  /** Addresses `POST /emails/bulk` refuses as malformed (422 `invalid` on that message's `to`), refusing the whole call. */
+  invalid: Set<string>;
+  /** Called with each call before it's answered (it may wait): what it returns is the answer instead (PostShibaFakeAnswer). */
+  respond?: (method: string, path: string, body: Record<string, unknown>) => PostShibaFakeAnswer | void | Promise<PostShibaFakeAnswer | void>;
   /** A delivery webhook's request for these events, signed as PostShiba signs it (`secret`: another one's; `at`: its time, in seconds). */
   webhook(events: Record<string, unknown>[], options?: { secret?: string; at?: number }): { body: string; headers: Headers };
   close(): Promise<void>;
@@ -82,6 +104,7 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
   const logins: string[] = [];
   const calls: string[] = [];
   const sent: PostShibaFakeEmail[] = [];
+  const bulk: PostShibaFakeBulk[] = [];
   const dkim = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const id = () => randomBytes(4).toString("base64url").replace(/[-_]/g, "x");
   const defaultTenant: PostShibaFakeTenant = { id: "DefTnt", slug: "default", name: "Default", suppressHardBounces: true, suspended: false };
@@ -108,11 +131,13 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", async () => {
-      const path = new URL(req.url ?? "/", "http://fake").pathname.replace(/^\/api\/v1/, "");
+      const address = new URL(req.url ?? "/", "http://fake");
+      const path = address.pathname.replace(/^\/api\/v1/, "");
       const method = req.method ?? "GET";
       calls.push(`${method} ${path}`);
       const answer = (status: number, body: unknown = {}) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-      const refuse = (status: number, error: string, field?: string) => answer(status, { error, ...(field && { field }), message: error });
+      const refuse = (status: number, error: string, field?: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
+        res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify({ error, ...(field && { field }), message: error, ...extra }));
       if (req.headers.authorization !== `Bearer ${fake.env.POSTSHIBA_API_KEY}`) {
         return refuse(401, "unauthorized");
       }
@@ -122,9 +147,20 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       } catch {
         return refuse(400, "invalid", "body");
       }
-      const instead = fake.respond?.(method, path, body);
-      if (instead) {
-        return refuse(instead.status, instead.error ?? "internal_error");
+      const instead = await fake.respond?.(method, path, body);
+      // `body`: answered as it is, with that status (a garbled answer); else a refusal.
+      const insteadAnswer = (given: PostShibaFakeAnswer) =>
+        given.body !== undefined
+          ? answer(given.status, given.body)
+          : refuse(
+          given.status,
+          given.error ?? "internal_error",
+          given.field,
+          given.retryable === undefined ? {} : { retryable: given.retryable },
+          given.retryAfter === undefined ? {} : { "retry-after": String(given.retryAfter) },
+        );
+      if (instead && !instead.accept) {
+        return insteadAnswer(instead);
       }
       const teamPath = /^\/teams\/([^/]+)(\/.*)$/.exec(path);
       if (teamPath && teamPath[1] !== TEAM) {
@@ -209,6 +245,84 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
       if (path === `/clusters/${CLUSTER}` && method === "GET") {
         return answer(200, { id: CLUSTER, name: "fake", status: "active", ...fake.cluster, base_emails_per_hour: fake.cluster.emails_per_hour, base_emails_per_day: fake.cluster.emails_per_day });
       }
+      if (path === "/emails/bulk" && method === "GET") {
+        const reference = address.searchParams.get("reference");
+        const found = bulk.slice(-100).reverse().filter((send) => reference === null || fake.ignoreReference || (!fake.missReference && send.reference === reference));
+        return answer(
+          200,
+          found.map((send) => ({
+            id: send.id,
+            reference: send.reference,
+            status: "completed",
+            cluster_id: CLUSTER,
+            total_messages: send.total,
+            released_count: send.total - send.failed.length,
+            failed_count: send.failed.length,
+            submitted_at: send.submittedAt,
+          })),
+        );
+      }
+      if (path === "/emails/bulk" && method === "POST") {
+        // As PostShiba: checked whole first, nothing stored when any of it is refused.
+        const tenant = tenantBy(body.tenant);
+        if (!tenant) {
+          return refuse(422, "invalid", "tenant");
+        }
+        if (!logins.includes(tenant.id)) {
+          return refuse(403, "cluster_not_ready", "cluster");
+        }
+        const from = String(body.from ?? "");
+        const host = /@([^>\s]+)>?\s*$/.exec(from)?.[1]?.toLowerCase();
+        if (![...domains.values()].some((d) => d.name === host && d.tenantId === tenant.id && d.verified)) {
+          return refuse(403, "domain_unverified", "from");
+        }
+        const messages = (Array.isArray(body.messages) ? body.messages : []) as { to?: unknown; variables?: Record<string, string>; headers?: Record<string, string>; unique_args?: Record<string, string> }[];
+        if (messages.length === 0 || messages.length > 1000) {
+          return refuse(422, messages.length ? "too_many_recipients" : "invalid", "messages");
+        }
+        const bad = messages.findIndex((message) => typeof message.to !== "string" || !/^[^\s@<>]+@[^\s@<>]+$/.test(message.to) || fake.invalid.has(message.to));
+        if (bad >= 0) {
+          return refuse(422, "invalid", `messages[${bad}].to`);
+        }
+        const reference = typeof body.reference === "string" ? body.reference : null;
+        const record: PostShibaFakeBulk = { id: id(), reference, tenant: tenant.slug, total: messages.length, failed: [], submittedAt: new Date().toISOString() };
+        bulk.push(record);
+        const answered: { to: string; message_id: string }[] = [];
+        for (const message of messages) {
+          const to = String(message.to);
+          const messageId = `${randomUUID()}@postshiba.test`;
+          answered.push({ to, message_id: messageId });
+          if (suppressed.get(tenant.slug)?.has(to.toLowerCase())) {
+            record.failed.push(to);
+            continue;
+          }
+          const variables = { ...message.variables, email: to };
+          const headers = { ...(body.headers as Record<string, string> | undefined), ...message.headers };
+          const email: PostShibaFakeEmail = {
+            from,
+            to: [to],
+            subject: liquid(String(body.subject ?? ""), variables),
+            text: liquid(String(body.text ?? ""), variables),
+            html: liquid(String(body.html ?? ""), variables),
+            ...(typeof body.reply_to === "string" && { replyTo: body.reply_to }),
+            headers,
+            tenant: tenant.slug,
+            uniqueArgs: { ...(body.unique_args as Record<string, string> | undefined), ...message.unique_args },
+            messageId,
+            ...(reference && { reference }),
+          };
+          sent.push(email);
+          if (process.env.SMTP_HOST) {
+            await nodemailer
+              .createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 25), secure: false, ignoreTLS: true })
+              .sendMail({ from, to, subject: email.subject, text: email.text, html: email.html, replyTo: email.replyTo, headers, messageId: `<${messageId}>` });
+          }
+        }
+        if (instead) {
+          return insteadAnswer(instead);
+        }
+        return answer(202, { id: record.id, reference, status: "accepted", cluster_id: CLUSTER, total_messages: messages.length, released_count: 0, failed_count: 0, messages: answered });
+      }
       if (path === "/emails" && method === "POST") {
         const tenant = tenantBy(body.tenant);
         if (!tenant) {
@@ -290,6 +404,10 @@ export async function startPostShibaFake(): Promise<PostShibaFake> {
     cluster: { emails_per_hour: 4000, emails_per_day: 24000 },
     calls,
     sent,
+    bulk,
+    ignoreReference: false,
+    missReference: false,
+    invalid: new Set(),
     webhook: (events, { secret = FAKE_POSTSHIBA_WEBHOOK_SECRET, at = Math.floor(Date.now() / 1000) } = {}) => {
       const body = JSON.stringify(events);
       const signature = createHmac("sha256", secret).update(`${at}.${body}`).digest("hex");
@@ -311,4 +429,9 @@ function keyOf(given: Record<string, unknown>): { selector: string; pem: string 
   } catch {
     return "invalid";
   }
+}
+
+/** The Liquid PostShiba renders in a bulk call's parts, as far as Tuti uses it: `{{ name }}` from the message's variables, and `{{ "text" }}`. */
+function liquid(template: string, variables: Record<string, string>): string {
+  return template.replace(/\{\{\s*(?:"([^"]*)"|([a-z_]+))\s*\}\}/g, (_, literal: string | undefined, name: string | undefined) => literal ?? variables[name!] ?? "");
 }

@@ -3,7 +3,7 @@ import type { RawSend } from "@tuti/email";
 import { planIncludes, plansEnabled } from "@tuti/shared";
 
 import { sendsFrom, stepsAtSender } from "./email-domains";
-import { emailProvider } from "./email-provider";
+import { type BulkAnswer, type BulkEmail, emailProvider } from "./email-provider";
 import { mailSubdomain, oldFormRefused, onHost, projectAddress } from "./mail-subdomain";
 
 /** What sendingDomain reads of a project's own domain: select it so wherever a project's sender is worked out. */
@@ -60,7 +60,7 @@ export function ownSender(project: OwnSenderProject, kind: EmailKind): { domain:
 /** A sender's display name, quotes and line breaks dropped. */
 export const fromName = (name: string) => name.replace(/["\\\r\n]/g, "");
 
-export type ProjectSender = { from?: string; replyTo?: string; send?: RawSend };
+export type ProjectSender = { from?: string; replyTo?: string; send?: RawSend; bulk?: (email: BulkEmail) => Promise<BulkAnswer> };
 
 /**
  * Who a project's own emails to its users come from (docs/plan.md, Support inbox, item 13): "shipped",
@@ -72,9 +72,12 @@ export type ProjectSender = { from?: string; replyTo?: string; send?: RawSend };
  * nothing changes: EMAIL_FROM and `replyTo`. Spread into sendEmail.
  */
 export async function projectSender(projectId: string, kind: EmailKind, replyTo?: string): Promise<ProjectSender>;
-/** `ownOnly`: from the team's own domain or not at all (null), read once with the sender it gives (EP5's changelog emails). */
-export async function projectSender(projectId: string, kind: EmailKind, replyTo: string | undefined, options: { ownOnly: boolean }): Promise<ProjectSender | null>;
-export async function projectSender(projectId: string, kind: EmailKind, replyTo?: string, options?: { ownOnly: boolean }): Promise<ProjectSender | null> {
+/**
+ * `ownOnly`: from the team's own domain or not at all (null), read once with the sender it gives (EP5's changelog emails).
+ * `bulk`: with the provider's bulk send too, where it has one (EP8's changelog emails).
+ */
+export async function projectSender(projectId: string, kind: EmailKind, replyTo: string | undefined, options: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null>;
+export async function projectSender(projectId: string, kind: EmailKind, replyTo?: string, options?: { ownOnly: boolean; bulk?: boolean }): Promise<ProjectSender | null> {
   const domain = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
   if (!domain) {
     return options?.ownOnly ? null : { replyTo };
@@ -99,6 +102,7 @@ export async function projectSender(projectId: string, kind: EmailKind, replyTo?
     from: `"${fromName(sender?.name ?? project.name)}" <${sender ? sender.address : onHost(subdomain) ? `${subdomain}@${domain}` : `updates@${subdomain}.${domain}`}>`,
     replyTo: project.supportInbox && !project.productsOff.includes("INBOX") ? projectAddress(subdomain, domain) : replyTo,
     ...(await emailProvider().sending(projectId, domain, own)),
+    ...(options?.bulk && emailProvider().bulk && { bulk: await emailProvider().bulk!.sending(projectId, domain, own) }),
   };
 }
 

@@ -1,6 +1,6 @@
 import { deliveredMessageId, type RawSend, sesMessageId } from "@tuti/email";
 import { projectEmailProviders, projectEmailSender } from "@tuti/shared";
-import { postShiba } from "@tuti/shared/postshiba";
+import { postShiba, type PostShibaBulkAnswer } from "@tuti/shared/postshiba";
 import { ses } from "@tuti/shared/ses";
 
 import { postShibaEvents } from "./postshiba-events";
@@ -10,12 +10,13 @@ import { sesTenant } from "./ses-tenant";
 
 /**
  * What became of one of a project's emails, in Tuti's one shape whichever provider says it (docs/plan.md EP2). `suppressed`:
- * the provider didn't send it, since the address is on its own suppression list (not a new bounce).
+ * the provider didn't send it, since the address is on its own suppression list (not a new bounce); `dropped`: it didn't
+ * for another reason (an expired bulk send, say), said only for a changelog copy (`changelog`).
  */
 export type EmailEvent = {
   /** The provider's id for the event: each counts once, however often it comes. */
   id: string;
-  type: "sent" | "delivered" | "bounced" | "complained" | "suppressed";
+  type: "sent" | "delivered" | "bounced" | "complained" | "suppressed" | "dropped";
   /** A bounce for good (the address doesn't take email), not one for now (a full mailbox). */
   permanent: boolean;
   /** The email's Message-IDs the provider knows: the one Tuti set, its own. */
@@ -26,15 +27,18 @@ export type EmailEvent = {
   reply: boolean;
   /** Who it bounced for, or who complained (lowercase). */
   recipients: string[];
-  /** The receiving server's words, for a bounce. */
+  /** The receiving server's words, for a bounce; the provider's, for a drop. */
   diagnostic: string | null;
+  /** A changelog copy's entry and subscriber, from its unique args (a bulk send's, EP8): a drop finds its row by them. */
+  changelog?: { entryId: string; subscriberId: string };
 };
 
 /**
  * One of a provider's sending limits (docs/plan.md, Email providers, EP14): at most `max` emails in `ms`, the window
- * rolling (any `ms`) or fixed (the clock's second, hour or day, UTC).
+ * rolling (any `ms`) or fixed (the clock's second, hour or day, UTC). `requests`: it counts its API's requests, not
+ * emails, so a bulk call is one however many copies it has (EP8): the bulk send counts its calls against it (takeRequestSlot).
  */
-export type SendWindow = { max: number; ms: number; rolling: boolean };
+export type SendWindow = { max: number; ms: number; rolling: boolean; requests?: boolean };
 
 export const SECOND_MS = 1000;
 export const HOUR_MS = 3_600_000;
@@ -43,6 +47,28 @@ export const DAY_MS = 86_400_000;
 /** A rate a second as a rolling window: under one, one email in as many seconds as that takes. */
 export const perSecond = (rate: number): SendWindow =>
   rate >= 1 ? { max: Math.floor(rate), ms: SECOND_MS, rolling: true } : { max: 1, ms: Math.ceil(SECOND_MS / rate), rolling: true };
+
+/**
+ * One message to many through a provider's bulk send (EP8): its parts once, each recipient's copy rendered with its own
+ * `variables` (`{{ name }}` in the parts, which are otherwise taken literally: bulkTemplate), headers and `args` (on its
+ * events, beside the project's). `reference` names the call, for a lookup.
+ */
+export type BulkEmail = {
+  from: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  headers: Record<string, string>;
+  reference: string;
+  messages: { to: string; variables: Record<string, string>; headers: Record<string, string>; args: Record<string, string> }[];
+};
+
+/** A provider's answer to a bulk call (PostShiba's, PostShibaBulkAnswer). */
+export type BulkAnswer = PostShibaBulkAnswer;
+
+/** A text as a bulk send's Liquid takes it literally: each `{{` and `{%` it holds given as a string (bulkTemplate). */
+export const literalLiquid = (text: string) => text.replace(/\{[{%]/g, (open) => `{{ "${open}" }}`);
 
 /** A provider's webhook, read: Tuti's events to record, or an answer for the provider now (refused, a subscription confirmed). */
 export type EmailEvents = { events: EmailEvent[] } | { status: number; error?: string };
@@ -93,6 +119,16 @@ export type EmailProvider = {
   limits: (() => Promise<{ windows: SendWindow[]; sent: number | null }>) | null;
   /** Reads which of the provider's accounts the server sends through (its key), or null: it has none (plain SMTP). */
   account: (() => Promise<string>) | null;
+  /**
+   * The provider's bulk send, or null: it has none, and changelog emails go one at a time. `sending`: the call for a
+   * project's changelog emails, under its tenant as `sending` sets it up (`ownDomain`: from the team's own domain);
+   * `lookup`: one pass's lookup of calls, whether the provider took one by its reference (throws when it can't say),
+   * `request` run before each of its requests (throwing where there's no room for one).
+   */
+  bulk: {
+    sending(projectId: string, domain: string, ownDomain?: string | null): Promise<(email: BulkEmail) => Promise<BulkAnswer>>;
+    lookup(request: () => Promise<void>): (reference: string, since: Date) => Promise<boolean>;
+  } | null;
 };
 
 /** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
@@ -103,6 +139,7 @@ const smtp: EmailProvider = {
   events: null,
   limits: null,
   account: null,
+  bulk: null,
 };
 
 /**
@@ -150,10 +187,14 @@ function sesProvider(): EmailProvider {
     },
     // The AWS account (STS) and region.
     account: () => api.account(),
+    bulk: null,
   };
 }
 
-/** PostShiba's API sends at most this many emails a minute per key (`POST /emails`), whatever its cluster takes. */
+/**
+ * PostShiba's API takes at most this many sends a minute per key (`POST /emails`), whatever its cluster takes; a bulk
+ * call is one, whatever its copies (they count against the cluster's caps).
+ */
 const POSTSHIBA_SENDS_PER_MINUTE = 300;
 
 /**
@@ -238,7 +279,7 @@ function postShibaProvider(): EmailProvider {
     limits: async () => {
       const { perHour, perDay } = await api.cluster();
       const windows = [
-        { max: POSTSHIBA_SENDS_PER_MINUTE, ms: 60_000, rolling: true },
+        { max: POSTSHIBA_SENDS_PER_MINUTE, ms: 60_000, rolling: true, requests: true },
         { max: perHour, ms: HOUR_MS, rolling: false },
         { max: perDay, ms: DAY_MS, rolling: true },
       ];
@@ -246,6 +287,32 @@ function postShibaProvider(): EmailProvider {
     },
     // Its limits are its cluster's: the team and cluster the settings name.
     account: async () => `postshiba/${process.env.POSTSHIBA_TEAM_ID}/${process.env.POSTSHIBA_CLUSTER_ID}`,
+    // `POST /emails/bulk`, up to 1,000 copies a call; each copy's unique args (the project, when it went out, and its
+    // own) come back on its events.
+    bulk: {
+      sending: async (projectId, domain, ownDomain) => {
+        const tenant = await postShibaTenant(api, ownDomain ? ownTenant(projectId) : SHARED_TENANT, ownDomain ? undefined : domain);
+        return async (email) => {
+          const answer = await api.sendBulk({
+            from: email.from,
+            subject: email.subject,
+            html: email.html,
+            text: email.text,
+            ...(email.replyTo && { reply_to: email.replyTo }),
+            headers: email.headers,
+            tenant,
+            reference: email.reference,
+            unique_args: { project: projectId, sent: String(Date.now()) },
+            messages: email.messages.map((message) => ({ to: message.to, variables: message.variables, headers: message.headers, unique_args: message.args })),
+          });
+          if (!answer.accepted && !ownDomain && answer.error.includes("domain_unverified")) {
+            await hostLapsed(domain);
+          }
+          return answer;
+        };
+      },
+      lookup: (request) => api.bulkLookup(request),
+    },
   };
 }
 

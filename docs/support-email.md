@@ -394,8 +394,17 @@ parts as Tuti composed them, with every header Tuti sets), under PostShiba tenan
   events come to as well: with both listed, each one's are read (whichever sends), so a change of sender still counts
   the late bounces and complaints of the one before. The app checks each
   request's signature and refuses one signed more than 5 minutes ago. Of its events it reads `processed` (sent),
-  `delivered`, `bounce` (a hard one, `type` `bounce`, or a refusal), `spamreport` (a complaint) and `dropped` for its
-  suppression list; deferrals, unsubscribes and other drops aren't Tuti's.
+  `delivered`, `bounce` (a hard one, `type` `bounce`, or a refusal), `spamreport` (a complaint), `dropped` for its
+  suppression list, and any `dropped` of a changelog email (below); deferrals, unsubscribes and other drops aren't Tuti's.
+- **Changelog emails** go through its bulk send (`POST /emails/bulk`): one call for up to 1,000 subscribers, each
+  call sized to the room the limits below leave. It takes no idempotency key, so each call carries a `reference`,
+  and a call whose answer is lost (a timeout, say) is looked up by it (`GET /emails/bulk`) about ten minutes on,
+  before anything is sent again (a call a run never made, dying first, is sent again without asking; the lookups'
+  requests count against the 300 a minute); one PostShiba can't say anything about is kept as sent a day after the
+  call (when PostShiba expires what a bulk send still holds), logged. A copy PostShiba drops (a suppressed or bounced address,
+  an expired send) comes back as a `dropped` event naming its entry and subscriber: it's left out of the editor's
+  sent count, and the project gets the email back. A call refused for the key, the tenant or its domain sends
+  nothing and stalls the entry, retried as a failed send is, until it's fixed.
 - **Limits**: its cluster's emails in the clock's hour and in any 24 hours, a boost included, read from
   `GET /clusters/{id}` every few minutes, and its API's 300 sends a minute a key. `email.postshiba` in the config
   file sets them lower.
