@@ -48,9 +48,11 @@ export type Ses = {
    * A domain SES has: whether it may send (its DKIM records found), its DKIM tokens (a key of one's own: its selector),
    * the project it was added for, and its MAIL FROM domain (null: SES's own).
    */
-  identity(domain: string): Promise<{ verified: boolean; tokens: string[]; projectId: string | null; mailFrom: string | null } | null>;
+  identity(domain: string): Promise<{ verified: boolean; failed: boolean; tokens: string[]; projectId: string | null; mailFrom: string | null } | null>;
   /** Has a domain's mail go out with `mailFrom` as its return path (MAIL FROM), and SES's own while its MX isn't found. */
   setMailFrom(domain: string, mailFrom: string): Promise<void>;
+  /** Replaces the key a domain signs with (a key of one's own): SES checks the domain again, unverified till it finds the key's record. */
+  setDkimKey(domain: string, key: { selector: string; privateKey: string }): Promise<void>;
   /** Removes a domain (nothing if SES doesn't have it). */
   removeDomain(domain: string): Promise<void>;
   /**
@@ -164,7 +166,12 @@ export function ses(): Ses | null {
       }
       const tags = (answer.Tags as { Key: string; Value: string }[] | undefined) ?? [];
       return {
-        verified: answer.VerifiedForSendingStatus === true,
+        // Its DKIM not being checked again or failed: after a key is replaced SES checks it again, and may still call the
+        // domain verified meanwhile (a TEMPORARY_FAILURE, SES's own DNS trouble, keeps it sending).
+        verified:
+          answer.VerifiedForSendingStatus === true && !["PENDING", "FAILED", "NOT_STARTED"].includes((answer.DkimAttributes as { Status?: string } | undefined)?.Status ?? "SUCCESS"),
+        // SES gave up looking for its record (about 72 hours without it): it looks again only when given a key.
+        failed: (answer.DkimAttributes as { Status?: string } | undefined)?.Status === "FAILED",
         tokens: tokens(answer),
         projectId: tags.find((tag) => tag.Key === PROJECT_TAG)?.Value ?? null,
         mailFrom: (answer.MailFromAttributes as { MailFromDomain?: string } | undefined)?.MailFromDomain || null,
@@ -172,6 +179,12 @@ export function ses(): Ses | null {
     },
     setMailFrom: async (domain, mailFrom) => {
       if ((await call("PUT", `/identities/${encodeURIComponent(domain)}/mail-from`, { MailFromDomain: mailFrom, BehaviorOnMxFailure: "USE_DEFAULT_VALUE" })) === "missing") {
+        throw new Error(`SES doesn't have ${domain}`);
+      }
+    },
+    setDkimKey: async (domain, key) => {
+      const body = { SigningAttributesOrigin: "EXTERNAL", SigningAttributes: { DomainSigningSelector: key.selector, DomainSigningPrivateKey: key.privateKey } };
+      if ((await call("PUT", `/identities/${encodeURIComponent(domain)}/dkim/signing`, body)) === "missing") {
         throw new Error(`SES doesn't have ${domain}`);
       }
     },

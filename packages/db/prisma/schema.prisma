@@ -1692,9 +1692,44 @@ model EmailDomain {
   receivedAt        DateTime?
   createdAt         DateTime  @default(now())
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  keys    EmailDomainKey[]
 
   @@map("email_domain")
+}
+
+/// A team's domain at a provider (docs/plan.md, Email providers, EP3): the key it took, and the step giving it the server's current key while one stands. Goes with the domain.
+model EmailDomainKey {
+  domain       String
+  /// The provider (`PROJECT_EMAIL_PROVIDERS`'s name for it).
+  provider     String
+  /// The fingerprint of the key it took (packages/jobs/src/email-domains.ts, `fingerprint`); null until it takes one.
+  taken        String?
+  /// Since when a step stands giving it the current key and waiting for its check; null: none (it verified the key it took).
+  openedAt     DateTime?
+  /// When the step's hour ends: an hour after it opened, or after the key was taken, plus the minutes the provider's hourly limit held its calls back.
+  hourEndsAt   DateTime?
+  /// Since when the provider's hourly limit has held the step's calls back; null while it doesn't.
+  heldSince    DateTime?
+  /// When the team's own check last called the provider for it, past the step's hour (once an hour at most).
+  teamCalledAt DateTime?
+
+  emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
+
+  @@id([domain, provider])
+  @@index([openedAt])
+  @@map("email_domain_key")
+}
+
+/// Calls to a provider's API about teams' domains, by hour (UTC): the steps' and the daily check's, and teams' own checks' (their share kept apart). Kept a day.
+model EmailProviderHour {
+  provider  String
+  hour      DateTime
+  calls     Int      @default(0)
+  teamCalls Int      @default(0)
+
+  @@id([provider, hour])
+  @@map("email_provider_hour")
 }
 
 /// An Amazon SES event, by SNS's message id: SNS may deliver one again, and it counts once. Kept a week.

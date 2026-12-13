@@ -32,6 +32,19 @@ test("websites the AI answers from are read again weekly, and exports' files exp
   expect(handlers.expireExports).toHaveBeenCalledTimes(1);
 });
 
+test("with jobs inline, the steps giving teams' email domains a key are worked each minute on the server's timer", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("JOBS_DRIVER", "inline");
+  vi.stubEnv("AUTOPILOT_TIMER", "");
+  handlers.workEmailKeySteps!.mockClear();
+  await register();
+
+  expect(handlers.workEmailKeySteps).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  expect(handlers.workEmailKeySteps).toHaveBeenCalledTimes(2);
+});
+
 test("with jobs inline, the exports the server was building when it stopped are failed as it starts", async () => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
   vi.stubEnv("JOBS_DRIVER", "inline");

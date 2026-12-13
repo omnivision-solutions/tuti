@@ -281,6 +281,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `email.smtp.otherMailShare` | `0.1` | The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest |
 | `email.changelogPerSecond` | none | Replaced by `email.ses` and `email.smtp`: changelog emails a second, in place of the default, until the sending provider's section is set |
 | `email.changelogPerDay` | none | Replaced by `email.ses` and `email.smtp`: changelog emails in any 24 hours, in place of the default, until the sending provider's section is set; 0: no limit |
+| `email.domainCallsPerHour` | `1000` | Calls to the mail provider's API about teams' own domains an hour while one takes a new key or waits for its check (giving the key, reading its state), a tenth of them kept for teams' own checks; the rest wait for the next hour. Keep it under your provider account's limit |
 | `screenshots.model` | `"bu-4.0-mini"` | The agent's model, a Browser Use model id |
 | `screenshots.retryModel` | `"bu-4.0"` | The model a run is tried once more with when the first fails as a whole (not when a screenshot or two weren't reached) |
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |

@@ -385,6 +385,32 @@ publish, at your DNS provider:
 Give the API user `ses:PutEmailIdentityMailFromAttributes` (redeploy `infra/ses-sending`) before
 updating; until then a domain sends from SES's own MAIL FROM, and the server logs each try.
 
+**Giving SES the key, and changing it.** Each domain's key at SES is a step Tuti writes down before it
+calls SES: it gives the key until SES takes it (each minute for an hour, then daily), never giving a
+key SES already took (SES checks a domain again whenever it gets one), then reads SES's state each
+minute for an hour after, and daily from then, until SES has the domain verified. While a step stands
+nothing is sent from the domain (replies, sign-in links and the project's other emails come from its
+support address, changelog emails wait for a day at most, and a test email is refused), and Settings
+still shows it verified. Still unverified at
+the hour, it shows that the server's records aren't set up (or what the team's record lacks), and the
+server logs it. A team's own Check calls SES for it only once an hour, past the step's hour.
+
+The calls these steps make, and teams' checks past them, are kept under `email.domainCallsPerHour` in
+the config file (1,000 by default, a tenth for teams' checks): what doesn't fit waits for the next hour,
+and those minutes don't count toward a step's hour.
+
+To change the key, set the new `PROJECT_EMAIL_DKIM_KEY` on the web app and the worker and replace the
+`*.dkim` TXT with its public half, after this release has run its daily check once (it writes down
+which key SES holds for each domain then). Tuti gives a domain the new key only once it finds the TXT
+holding it, so the two can change in either order: until then SES keeps the key it has, and the server
+logs it. Lower the TXT's TTL to a few minutes a day ahead, and run the daily check by hand
+(`check-email-domains`) once the new record is out: mail signed with one key can meet the other's
+record for one TTL either side, and its DKIM can fail then (DMARC still passes on the return path,
+except for a domain without its `rp` record).
+
+Give the API user `ses:PutEmailIdentityDkimSigningAttributes` (redeploy `infra/ses-sending`) before
+changing a key; until then SES refuses the new key, and the domains stop sending at the step's hour.
+
 Teams' domains can be anything, so the API user `infra/ses-sending` makes may act
 on any identity in their region: deploy it in a region whose SES has only Tuti's identities (SES
 keeps identities, quotas and production access per region), with the support domain and the domain

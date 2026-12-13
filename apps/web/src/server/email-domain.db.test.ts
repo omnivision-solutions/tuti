@@ -1,8 +1,8 @@
 import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
-import { billingFile, startDnsFake } from "@tuti/testkit";
+import { billingFile, configFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { checkEmailDomain, fixBy, handlers } from "@tuti/jobs";
+import { checkEmailDomain, fixBy, handlers, projectSender, workEmailKeySteps } from "@tuti/jobs";
 import { formatDeadline } from "@tuti/shared/dates";
 import { jobs, log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
@@ -15,6 +15,8 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
+import { createChangelogEntry } from "./operations/changelog";
+import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { replyToConversation } from "./operations/conversations";
 import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
 
@@ -57,12 +59,12 @@ async function publish(domain: string, token?: string) {
   dns.cname(`rp.${domain}`, `${at}.rp.${DOMAIN}`);
 }
 
-/** Its records added and found, SES given it and finding them too: it sends. */
+/** Its records added and found, SES given it and finding them as soon as it is (the step's read in the same run): it sends. */
 async function verify(domain: string, team: { actor: { kind: "user"; userId: string }; projectId: string }) {
   await publish(domain);
+  ses.findable.add(domain);
   await call(checkEmailDomainOperation, team, {});
-  ses.identities.get(domain)!.verified = true;
-  await call(checkEmailDomainOperation, team, {});
+  ses.findable.delete(domain);
 }
 
 async function setup() {
@@ -110,7 +112,10 @@ test("its two CNAMEs lead to the server's own host; SES gets the domain, with th
   // Not verified yet: from the project's support address.
   expect((await reply("First")).from).toBe(`"Olive Owner at ${project.name}" <support@${subdomain}.${DOMAIN}>`);
 
+  // The team's check shows what the last run stored during the step's hour; the short job reads SES each minute.
   ses.identities.get(domain)!.verified = true;
+  expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: false });
+  await handlers.workEmailKeySteps({}, log);
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
   const email = await reply("Second");
   expect(email.from).toBe(`"Olive Owner at ${project.name}" <support@${domain}>`);
@@ -247,6 +252,7 @@ test("a return path SES refused to set is set again at the next check, and the d
   }
   expect(ses.identities.get(domain)!.mailFrom).toBeUndefined();
   ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
   expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain!.verified).toBe(true);
   expect(ses.identities.get(domain)!.mailFrom).toEqual({ domain: `rp.${domain}`, behaviorOnMxFailure: "USE_DEFAULT_VALUE" });
 });
@@ -292,15 +298,20 @@ test("a domain that was verified and stopped says why until it's fixed, and is n
   });
 });
 
-test("a verified domain SES no longer has (another SES account) is given again with its record found, saying nothing's wrong", async () => {
-  const { project, team } = await setup();
+test("a verified domain SES no longer has (another SES account) is given again with its record found, saying nothing's wrong, and sends once SES verifies it", async () => {
+  const { project, subdomain, team, reply } = await setup();
   const domain = `${project.slug}.example.com`;
   await call(setEmailDomain, team, { address: `support@${domain}` });
   await verify(domain, team);
   ses.identities.delete(domain);
   await handlers.checkEmailDomains({}, log);
   expect(ses.identities.get(domain)!.tags).toEqual({ "tuti-project": project.id });
-  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: null, error: null });
+  // Its step stands: it keeps its verifiedAt, and nothing is sent from it meanwhile.
+  expect(await prisma.emailDomain.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect((await reply("Meanwhile")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect((await reply("Again")).from).toContain(`<support@${domain}>`);
 });
 
 test("a domain SES holds for something else when Tuti finds its record: not given, says so, and kept (its record at its token shows it's its team's)", async () => {
@@ -993,4 +1004,580 @@ test("a missed domain on a server whose key was since unset isn't let go: no loo
   vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", "");
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+/**
+ * Giving a provider the key (docs/plan.md, Email providers, EP3): a step per domain and provider, written down before any
+ * call, holding the domain's mail while it stands; the hour of key calls and reads; the short job; changes of key.
+ */
+
+/** A new server key: its setting, the record the operator publishes for it, and its private half as SES takes it. */
+function newKey() {
+  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return {
+    env: pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    record: `v=DKIM1; k=rsa; p=${pair.publicKey.export({ type: "spki", format: "der" }).toString("base64")}`,
+    ses: pair.privateKey.export({ type: "pkcs1", format: "der" }).toString("base64"),
+  };
+}
+type Key = ReturnType<typeof newKey>;
+
+/** The server's record holds `key` as `domain`'s record leads to it (its token's name, as the `*.dkim` wildcard would, for this domain alone). */
+const publishKey = async (key: Key, domain: string) => dns.txt(`${await tokenOf(domain)}.dkim.${DOMAIN}`, [key.record]);
+/** The operator changes the server's key, and (`domain`) its record holds it. */
+async function changeKey(key: Key, domain?: string) {
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", key.env);
+  if (domain) {
+    await publishKey(key, domain);
+  }
+}
+const signsWith = (domain: string) => ses.identities.get(domain)!.signing!.privateKey;
+const keyCalls = (domain: string) => ses.calls.filter((c) => c === `PUT /v2/email/identities/${domain}/dkim/signing`).length;
+const reads = (domain: string) => ses.calls.filter((c) => c === `GET /v2/email/identities/${domain}`).length;
+const stepOf = (domain: string) => prisma.emailDomainKey.findUniqueOrThrow({ where: { domain_provider: { domain, provider: "ses" } } });
+/** SES refuses every key call (as its answer to a key it won't take) while this holds. */
+const refuseKeys = () => {
+  ses.respond = (path) => (path.endsWith("/dkim/signing") ? 400 : undefined);
+  return () => {
+    ses.respond = undefined;
+  };
+};
+const minutes = (n: number, from = Date.now()) => new Date(from + n * 60_000);
+const SERVER_ERROR = "This server's own mail records aren't set up yet, so it can't be verified: nothing to change on your side, it's checked again daily";
+
+test("a change of key: given only once the server's record holds it; while its step stands nothing goes from the domain, a refused key is given again the next minute, and it sends once verified", async () => {
+  const { owner, project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+  const next = newKey();
+  const warn = vi.spyOn(serverLog, "warn");
+
+  // The setting changed and the record not yet: SES keeps the key it has (which the record still holds), and it sends.
+  await changeKey(next);
+  await handlers.checkEmailDomains({}, log);
+  expect(keyCalls(domain)).toBe(0);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("doesn't hold it yet"), expect.objectContaining({ domain }));
+  expect((await reply("Old key")).from).toContain(`<support@${domain}>`);
+
+  // The record holds it: the step is written down, and SES refuses the key.
+  await publishKey(next, domain);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  expect(keyCalls(domain)).toBe(1);
+  expect(signsWith(domain)).not.toBe(next.ses);
+  // It keeps its verifiedAt, and nothing goes from it: sign-in links and replies from the support address, changelog emails wait.
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+  expect((await projectSender(project.id)).from).not.toContain(`@${domain}`);
+  expect((await reply("During")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  actAs(owner);
+  expect(await sendEmailDomainTest(project.slug)).toEqual({ error: "Your address is being checked again with a new key: try again later" });
+  actAs(null);
+  const subscriber = `e2e-sub-${project.slug}@example.com`;
+  await call(addChangelogSubscribers, team, { emails: [subscriber] });
+  const entry = await call(createChangelogEntry, team, { title: "New key news", body: "Hi." });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
+  await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  expect(mailbox.emails.filter((e) => e.to.includes(subscriber))).toEqual([]);
+  // A day at most: a step the hourly limit holds back longer doesn't keep it from its subscribers.
+  const { openedAt } = await stepOf(domain);
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt: new Date(openedAt!.getTime() - DAY) } });
+  const late = await call(createChangelogEntry, team, { title: "Late news", body: "Hi." });
+  const lateEntry = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: late.number } });
+  await prisma.changelogEntry.update({ where: { id: lateEntry.id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  expect(await handlers.changelogEmailed({ entryId: lateEntry.id }, log)).toEqual({ emailed: 1 });
+  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt } });
+
+  // The next minute gives it again, and SES takes it; verified, the step ends and the domain sends again.
+  await handlers.workEmailKeySteps({}, log);
+  expect(keyCalls(domain)).toBe(2);
+  expect(signsWith(domain)).toBe(next.ses);
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+  expect((await reply("After")).from).toContain(`<support@${domain}>`);
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
+  expect(mailbox.emails.findLast((e) => e.to.includes(subscriber))!.from).toContain(`updates@${domain}`);
+});
+
+test("a domain SES took before steps were written down, its first check getting no DNS answer: its key is still recorded, so a later change of key is given", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // As the release before left it: SES has the domain, and no record of the key it took.
+  await prisma.emailDomainKey.deleteMany({ where: { domain } });
+  dns.fail(true);
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    dns.fail(false);
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+
+  // The operator changes the key and its record after that daily check: SES is given the new one.
+  const next = newKey();
+  await changeKey(next, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(keyCalls(domain)).toBe(1);
+  expect(signsWith(domain)).toBe(next.ses);
+});
+
+test("a step standing on one key, the setting changed again with the record unchanged: SES verifying the key it took ends the step, and the domain keeps sending", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+  const second = newKey();
+  await changeKey(second, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(second.ses);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+
+  // The operator sets a third key before its record: SES keeps the second, which the record holds, and verifies it.
+  const calls = keyCalls(domain);
+  await changeKey(newKey());
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(keyCalls(domain)).toBe(calls);
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+  expect((await reply("Still ours")).from).toContain(`<support@${domain}>`);
+});
+
+test("a step whose key SES took and then gave up on (its DKIM check failed, past the hour) is given the key again, and verifies", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const next = newKey();
+  await changeKey(next, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(next.ses);
+  const given = keyCalls(domain);
+
+  // Past the hour, SES has stopped looking for the record (its check failed): the daily check gives the key again.
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { hourEndsAt: minutes(-1) } });
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.findable.add(domain);
+  await handlers.checkEmailDomains({}, log);
+  ses.findable.delete(domain);
+  expect(keyCalls(domain)).toBe(given + 1);
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect((await reply("Again")).from).toContain(`<support@${domain}>`);
+});
+
+test("a domain with no step whose key SES gave up on (its record broken for days, then fixed) is given the key again, and sends", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  const given = keyCalls(domain);
+
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.identities.get(domain)!.verified = false;
+  ses.findable.add(domain);
+  await handlers.checkEmailDomains({}, log);
+  ses.findable.delete(domain);
+  expect(keyCalls(domain)).toBe(given + 1);
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect((await reply("Back")).from).toContain(`<support@${domain}>`);
+});
+
+test("two checks at once of a domain whose key SES gave up on give it the key once", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const given = keyCalls(domain);
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.identities.get(domain)!.verified = false;
+  // This domain's check is held at its lookup while another check of it gives the key again.
+  dns.during(() => checkEmailDomain(project.id));
+  await checkEmailDomain(project.id);
+  expect(keyCalls(domain)).toBe(given + 1);
+
+  // Past that step's hour, SES gives up again: two daily checks at once (a team's own check gives no key while a step
+  // stands) give the key once more, not twice.
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { hourEndsAt: minutes(-1) } });
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  dns.during(() => checkEmailDomain(project.id, new Date(), "daily"));
+  await checkEmailDomain(project.id, new Date(), "daily");
+  expect(keyCalls(domain)).toBe(given + 2);
+});
+
+test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const next = newKey();
+  await changeKey(next, domain);
+
+  await handlers.checkEmailDomains({}, log);
+  expect(ses.identities.get(domain)!.verified).toBe(false);
+  const calls = ses.calls.length;
+  for (let i = 0; i < 3; i++) {
+    expect((await call(checkEmailDomainOperation, team, {})).email!.ownDomain).toMatchObject({ verified: true, error: null });
+  }
+  expect(ses.calls).toHaveLength(calls);
+
+  // First read unverified, the second verified.
+  const before = reads(domain);
+  await handlers.workEmailKeySteps({}, log);
+  expect(reads(domain)).toBe(before + 1);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  await handlers.checkEmailDomains({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(keyCalls(domain)).toBe(1);
+});
+
+test("still unverified at the step's hour: off its own address with the server's error, never the team's; verified later, back after the daily check, its key given once", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await changeKey(newKey(), domain);
+  await handlers.checkEmailDomains({}, log);
+  const hour = (await stepOf(domain)).hourEndsAt!.getTime();
+
+  await workEmailKeySteps({}, log, minutes(30));
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date) });
+  await workEmailKeySteps({}, log, minutes(1, hour));
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, error: SERVER_ERROR });
+  expect((await reply("Off")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+  // After its run at the hour the short job leaves it to the daily check.
+  const calls = ses.calls.length;
+  await workEmailKeySteps({}, log, minutes(2, hour));
+  expect(ses.calls).toHaveLength(calls);
+
+  ses.identities.get(domain)!.verified = true;
+  await checkEmailDomain(project.id, minutes(60 * 20, hour), "daily");
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(keyCalls(domain)).toBe(1);
+});
+
+test("a new domain's record moved to another token during its step: the team's error at the hour, let go 7 days after its first miss, not at once and not never", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await publish(domain);
+  await call(checkEmailDomainOperation, team, {});
+  expect(ses.identities.has(domain)).toBe(true);
+  const hour = (await stepOf(domain)).hourEndsAt!.getTime();
+
+  await publish(domain, "0123456789abcdef0123");
+  await handlers.workEmailKeySteps({}, log);
+  await workEmailKeySteps({}, log, minutes(1, hour));
+  const elsewhere = `Its record tuti._domainkey.${domain} points elsewhere: change it to the value shown`;
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, error: elsewhere, missedAt: expect.any(Date) });
+
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
+  await rewind(project.id, 7);
+  await handlers.checkEmailDomains({}, log);
+  expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(ses.identities.has(domain)).toBe(false);
+});
+
+test("a second change of key after the first finished, and a third while that step stands: the current key given each time, the hour started again, and verified", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const second = newKey();
+  await changeKey(second, domain);
+  await handlers.checkEmailDomains({}, log);
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+
+  const third = newKey();
+  await changeKey(third, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(third.ses);
+  const { hourEndsAt } = await stepOf(domain);
+
+  const fourth = newKey();
+  await changeKey(fourth, domain);
+  await workEmailKeySteps({}, log, minutes(30));
+  expect(signsWith(domain)).toBe(fourth.ses);
+  expect(keyCalls(domain)).toBe(3);
+  expect((await stepOf(domain)).hourEndsAt!.getTime()).toBeGreaterThan(hourEndsAt!.getTime());
+  ses.identities.get(domain)!.verified = true;
+  await workEmailKeySteps({}, log, minutes(31));
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect((await reply("Fourth key")).from).toContain(`<support@${domain}>`);
+});
+
+test("a key SES refuses for the whole hour: off its own address at the hour with the server's error, and back once the next daily check gives it", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const next = newKey();
+  await changeKey(next, domain);
+  const allow = refuseKeys();
+  let hour: number;
+  try {
+    await handlers.checkEmailDomains({}, log);
+    hour = (await stepOf(domain)).hourEndsAt!.getTime();
+    await workEmailKeySteps({}, log, minutes(30));
+    await workEmailKeySteps({}, log, minutes(1, hour));
+  } finally {
+    allow();
+  }
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null, error: SERVER_ERROR });
+
+  ses.findable.add(domain);
+  await checkEmailDomain(project.id, minutes(60 * 20, hour), "daily");
+  ses.findable.delete(domain);
+  expect(signsWith(domain)).toBe(next.ses);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date), error: null });
+  expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
+});
+
+test("past a step's hour the team's own check calls SES once an hour at most, from its share of the hourly limit, and another project's step still gets its calls", async () => {
+  const [a, b, c] = [await setup(), await setup(), await setup()];
+  const domain = (s: Awaited<ReturnType<typeof setup>>) => `${s.project.slug}.example.com`;
+  for (const s of [a, b, c]) {
+    await call(setEmailDomain, s.team, { address: `support@${domain(s)}` });
+    await verify(domain(s), s.team);
+  }
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { domainCallsPerHour: 10 } }));
+  const next = newKey();
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", next.env);
+  for (const s of [a, b, c]) {
+    await publishKey(next, domain(s));
+  }
+  // An hour of its own, far from the other tests' calls.
+  const at = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 40 * DAY + 5 * 60_000);
+  await checkEmailDomain(a.project.id, new Date(at.getTime() - 3 * HOUR), "daily");
+  await checkEmailDomain(c.project.id, new Date(at.getTime() - 3 * HOUR), "daily");
+  await checkEmailDomain(b.project.id, at, "daily");
+
+  const readsOfA = reads(domain(a));
+  for (let i = 0; i < 4; i++) {
+    await checkEmailDomain(a.project.id, minutes(i, at.getTime()));
+  }
+  expect(reads(domain(a))).toBe(readsOfA + 1);
+  // The teams' share this hour is spent: another team's check waits too.
+  const readsOfC = reads(domain(c));
+  await checkEmailDomain(c.project.id, minutes(5, at.getTime()));
+  expect(reads(domain(c))).toBe(readsOfC);
+  // The other project's step goes on, each minute.
+  const readsOfB = reads(domain(b));
+  for (let i = 1; i <= 3; i++) {
+    await workEmailKeySteps({}, log, minutes(i, at.getTime()));
+  }
+  expect(reads(domain(b))).toBe(readsOfB + 3);
+  // An hour on, the team's check calls again.
+  await checkEmailDomain(a.project.id, minutes(61, at.getTime()));
+  expect(reads(domain(a))).toBe(readsOfA + 2);
+});
+
+test("a change of key run by hand past the hourly limit: what's left is given by the short job once the limit resets, each key once", async () => {
+  const teams = [];
+  for (let i = 0; i < 6; i++) {
+    const s = await setup();
+    const domain = `${s.project.slug}.example.com`;
+    await call(setEmailDomain, s.team, { address: `support@${domain}` });
+    await verify(domain, s.team);
+    teams.push({ ...s, domain });
+  }
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { domainCallsPerHour: 10 } }));
+  const next = newKey();
+  vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", next.env);
+  for (const { domain } of teams) {
+    await publishKey(next, domain);
+  }
+  const at = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 60 * DAY + 5 * 60_000);
+  for (const { project } of teams) {
+    await checkEmailDomain(project.id, at, "daily");
+  }
+  // Nine calls an hour for steps (a tenth kept for teams): a key and a read each, so the sixth waits.
+  const left = teams.filter(({ domain }) => signsWith(domain) !== next.ses);
+  expect(left.map(({ domain }) => domain)).toEqual([teams[5]!.domain]);
+  expect(await stepOf(teams[5]!.domain)).toMatchObject({ heldSince: at });
+
+  await workEmailKeySteps({}, log, minutes(1, at.getTime()));
+  expect(signsWith(teams[5]!.domain)).not.toBe(next.ses);
+  await workEmailKeySteps({}, log, minutes(60, at.getTime()));
+  for (const { domain } of teams) {
+    expect(signsWith(domain)).toBe(next.ses);
+    expect(keyCalls(domain)).toBe(1);
+  }
+  // The fifth's key was taken and its read held: the minutes it was held don't count toward its hour (an hour from the key).
+  expect((await stepOf(teams[4]!.domain)).hourEndsAt).toEqual(minutes(120, at.getTime()));
+  // The sixth's hour starts from its key, taken an hour on.
+  expect((await stepOf(teams[5]!.domain)).hourEndsAt).toEqual(minutes(120, at.getTime()));
+});
+
+test("two runs giving a domain the key at once: the one that finds it taken doesn't give it again", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const next = newKey();
+  await changeKey(next, domain);
+  // This domain's check, held at its lookup while another run gives the key.
+  dns.during(() => checkEmailDomain(project.id, new Date(), "daily"));
+  await checkEmailDomain(project.id, new Date(), "daily");
+  expect(signsWith(domain)).toBe(next.ses);
+  expect(keyCalls(domain)).toBe(1);
+});
+
+test("a flattened sending domain when the key setting changes before its record: SES keeps its key and the domain keeps sending", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  expect((await reply("Flattened")).from).toContain(`<support@${domain}>`);
+
+  await changeKey(newKey());
+  await handlers.checkEmailDomains({}, log);
+  expect(keyCalls(domain)).toBe(0);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date) });
+  expect((await reply("New setting")).from).toContain(`<support@${domain}>`);
+});
+
+test("a flattened sending domain checked between its record's change and SES taking the new key keeps its verifiedAt, and sends once SES has it verified", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+
+  const next = newKey();
+  await changeKey(next, domain);
+  flatten(domain, next.record);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: expect.stringContaining("turn off CNAME flattening") });
+  expect((await reply("Step")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+
+  ses.findable.add(domain);
+  await handlers.workEmailKeySteps({}, log);
+  ses.findable.delete(domain);
+  expect(await row(project.id)).toMatchObject({ verifiedAt });
+  expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
+});
+
+test("a flattened sending domain whose new key SES takes and leaves pending keeps its verifiedAt and flattened error through the step, and sends once SES verifies it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  flatten(domain);
+  await handlers.checkEmailDomains({}, log);
+  const verifiedAt = (await row(project.id)).verifiedAt;
+
+  const next = newKey();
+  await changeKey(next, domain);
+  flatten(domain, next.record);
+  await handlers.checkEmailDomains({}, log);
+  expect(signsWith(domain)).toBe(next.ses);
+  expect(await row(project.id)).toMatchObject({ verifiedAt, error: expect.stringContaining("turn off CNAME flattening") });
+  expect((await reply("Step")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+
+  // SES's check of the new key passes.
+  ses.identities.get(domain)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect(await row(project.id)).toMatchObject({ verifiedAt });
+  expect((await reply("Taken")).from).toContain(`<support@${domain}>`);
+});
+
+test("a step whose key SES hasn't taken, the setting changed again before its record: SES's verified, left from the old key, doesn't end it", async () => {
+  const { project, subdomain, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // The second key's record replaces the first's, and SES refuses the second key: it holds the first, still verified.
+  await changeKey(newKey(), domain);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+
+  // A third key set before its record: nothing can be given, and the first key's record is gone, so the step stands.
+  await changeKey(newKey());
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  expect((await reply("Held")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
+});
+
+test("while a step stands, a changelog entry on a plan without the team's own address doesn't wait: it goes from the default address as always", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await changeKey(newKey(), domain);
+  const allow = refuseKeys();
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    allow();
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+
+  const subscriber = `e2e-sub-${project.slug}@example.com`;
+  await call(addChangelogSubscribers, team, { emails: [subscriber] });
+  const entry = await call(createChangelogEntry, team, { title: "Plan news", body: "Hi." });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
+  await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
+  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
+});
+
+test("DNS without a clear answer during a step changes nothing (SES checking the new key isn't a lost record), and past its hour the short job reads SES once", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await changeKey(newKey(), domain);
+  await handlers.checkEmailDomains({}, log);
+  const { verifiedAt } = await row(project.id);
+  const hour = (await stepOf(domain)).hourEndsAt!.getTime();
+
+  dns.fail(true);
+  try {
+    await workEmailKeySteps({}, log, minutes(10));
+    expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+    const before = reads(domain);
+    for (let i = 1; i <= 3; i++) {
+      await workEmailKeySteps({}, log, minutes(i, hour));
+    }
+    expect(reads(domain)).toBe(before + 1);
+  } finally {
+    dns.fail(false);
+  }
 });

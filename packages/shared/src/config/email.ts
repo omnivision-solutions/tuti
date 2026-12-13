@@ -42,6 +42,14 @@ export const email = z
       .min(0)
       .optional()
       .describe("Replaced by `email.ses` and `email.smtp`: changelog emails in any 24 hours, in place of the default, until the sending provider's section is set; 0: no limit"),
+    domainCallsPerHour: z
+      .number()
+      .int()
+      .min(10)
+      .describe(
+        "Calls to the mail provider's API about teams' own domains an hour while one takes a new key or waits for its check (giving the key, reading its state), a tenth of them kept for teams' own checks; the rest wait for the next hour. Keep it under your provider account's limit",
+      )
+      .default(1000),
   })
   .prefault({});
 

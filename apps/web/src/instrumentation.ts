@@ -42,6 +42,8 @@ export async function register() {
     setInterval(() => void handlers.commentEmailsDue({}, log).catch((error) => log.error("Comment emails' minute failed", { error })), 60_000).unref();
     setInterval(() => void handlers.retryCodeChanges({}, log).catch((error) => log.error("Autopilot's retries failed", { error })), 10 * 60_000).unref();
     setInterval(() => void handlers.resumeImports({}, log).catch((error) => log.error("Resuming imports failed", { error })), 60_000).unref();
+    // The steps giving teams' own email domains a key, each minute in their first hour (work-email-key-steps; EP3).
+    setInterval(() => void handlers.workEmailKeySteps({}, log).catch((error) => log.error("Working email domains' key steps failed", { error })), 60_000).unref();
     setInterval(() => void handlers.retryArticleTranslations({}, log).catch((error) => log.error("Retrying article translations failed", { error })), 15 * 60_000).unref();
     // A changelog entry's emails still due (one whose announcement waited for its translations past ANNOUNCEMENT_WAITS_MS,
     // or whose sending failed): every 10 minutes, as its cron runs on Hatchet.
