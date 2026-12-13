@@ -60,7 +60,7 @@ export type PostShibaBulkEmail = {
 /**
  * PostShiba's answer to a bulk call, which it takes whole or refuses whole: `accepted`, with each copy's Message-ID in
  * the messages' order; or refused: `later` (a 429, or a 5xx saying nothing was sent: may pass later; `retryAfter` in
- * milliseconds, where it said), `recipient` (`invalid` on one message's field: `index`), `tooLarge` (a 413), `full` (more
+ * milliseconds, where it said), `recipient` (`invalid` on one message's address: `index`), `tooLarge` (a 413), `full` (more
  * than the cluster's 24 hours take), `other` (the key, the tenant, its login or its domain, or the message); or `lost`:
  * no answer, or one that doesn't say whether it was taken (a timeout, a 5xx not marked retryable).
  */
@@ -234,7 +234,8 @@ export function postShiba(): PostShiba | null {
         return { accepted: true, messageIds: messages.map((message) => String(message.message_id ?? "")) };
       }
       const { status, error, field, retryable, retryAfter } = result;
-      const index = /^messages\[(\d+)\]/.exec(field ?? "")?.[1];
+      // A recipient's own address only: `invalid` on another of a message's fields (its headers, say) is Tuti's.
+      const index = /^messages\[(\d+)\]\.to$/.exec(field ?? "")?.[1];
       const refused =
         status === 429 || (status >= 500 && retryable === true)
           ? "later"

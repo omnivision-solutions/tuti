@@ -191,6 +191,18 @@ test.each([
   expect(await months()).toEqual([{ emails: 3, paid: 0 }]);
 });
 
+test("a call refused as invalid on another of a message's fields than its address drops nobody, charges nothing, and everyone's emailed once PostShiba takes it", async () => {
+  const { got, run, rows, months } = await due(3, { billing: billingFile() });
+  onBulk(() => ({ status: 422, error: "invalid", field: "messages[0].headers" }));
+  await expect(run()).rejects.toThrow(/3 changelog email\(s\) for entry .* failed/);
+  expect(await rows()).toEqual([]);
+  expect(await months()).toEqual([{ emails: 0, paid: 0 }]);
+
+  fake.respond = undefined;
+  expect(await run()).toEqual({ emailed: 3 });
+  expect(got()).toEqual([1, 1, 1]);
+});
+
 test("a batch refused as too large is sent whole in smaller calls, nobody dropped", async () => {
   const { got, run, rows } = await due(7);
   onBulk((body) => (recipients(body).length > 2 ? { status: 413, error: "payload_too_large" } : undefined));
@@ -394,12 +406,14 @@ test("a run held longer than a claim's age before its next call renews its claim
   expect(got()).toEqual([1, 1]);
 });
 
-test("a list past PostShiba's 300 requests a minute goes in one call: a bulk call is one request, its copies counted against the cluster's caps", async () => {
-  const { got, run } = await due(320);
+test("a list past PostShiba's requests a minute goes in one call: a bulk call is one request, its copies counted against the cluster's caps", async () => {
+  // Most of every window left for other mail: 30 requests a minute, 400 copies an hour.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  const { got, run } = await due(40);
   const before = bulkCalls();
-  expect(await run()).toEqual({ emailed: 320 });
+  expect(await run()).toEqual({ emailed: 40 });
   expect(bulkCalls() - before).toBe(1);
-  expect(fake.bulk.at(-1)!.total).toBe(320);
+  expect(fake.bulk.at(-1)!.total).toBe(40);
   expect(got().every((n) => n === 1)).toBe(true);
 });
 
