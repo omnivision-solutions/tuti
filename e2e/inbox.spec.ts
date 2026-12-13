@@ -2398,6 +2398,15 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   // Not in DNS yet.
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(/Not found yet/)).toBeVisible();
+  // That check wrote a miss: the step says when the domain is removed unless its records go in (support.get's fixBy), and
+  // the longer line still fits a phone.
+  const deadline = owner.getByText(new RegExp(`Add them before .+ UTC, or ${domain.replace(/\./g, "\\.")} is removed\\.`));
+  await expect(deadline).toBeVisible();
+  await owner.setViewportSize({ width: 390, height: 844 });
+  expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "own-address-deadline-phone");
+  await owner.setViewportSize(desktop);
 
   // The team adds them: Tuti finds them and gives SES the domain, which then finds the server's key.
   for (const record of await records.all()) {
@@ -2410,6 +2419,8 @@ test("the team's own address: add it, put its two records in DNS, check, a test 
   await verifySesDomain(domain);
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`support@${domain} is verified`)).toBeVisible();
+  // Found: the miss is cleared, and with it the deadline.
+  await expect(deadline).toHaveCount(0);
   // Every email to its users, not replies alone: the rest come from updates@ the same domain (projectSender).
   await expect(owner.getByText(`Replies come from support@${domain}, your other emails to users from updates@${domain}.`, { exact: false })).toBeVisible();
   // Sending works; nothing forwarded from it yet.
