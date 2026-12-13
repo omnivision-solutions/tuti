@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { changelogReach, emailBlocks, projectEmailWaits, reached } from "@tuti/jobs";
+import { changelogEmailNeeds, changelogReach, emailBlocks, projectEmailWaits, reached } from "@tuti/jobs";
 import { isLanguage } from "@tuti/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -27,7 +27,8 @@ export async function subscribeToChangelog(
   { actor, pageLanguage }: { actor: Actor; pageLanguage?: string },
 ): Promise<{ error?: string; sentTo?: string }> {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, slug: true, name: true } });
-  if (!emailConfigured()) {
+  // Nor while the project can't email its changelog (changelogEmailNeeds), as its pages show no box then.
+  if (!emailConfigured() || (await changelogEmailNeeds(project.id))) {
     return { error: "Updates by email aren't available here." };
   }
   const parsed = fields.safeParse({ email: form.email });

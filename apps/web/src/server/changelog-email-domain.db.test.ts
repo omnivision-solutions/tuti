@@ -8,10 +8,11 @@ import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
-import { addMember, createProject, signUp } from "@/test/helpers";
+import { addMember, createProject, signUp, subscribeToChangelog } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { getPortalChangelogByEmail } from "./operations/changelog-portal";
 import { getChangelogEditor } from "./operations/changelog-editor-page";
 
 /**
@@ -235,6 +236,24 @@ test("the editor's Email row says what's missing, linking owners and admins to t
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", FAKE_STRIPE_WEBHOOK_SECRET);
   expect((await call(getChangelogEditor, team, { number })).emailMissing).toEqual({ line: planNeeded("emailDomain"), href: `/app/${project.slug}/settings/billing` });
   expect(planNeeded("emailDomain")).toMatch(/^Emailing from your own domain needs the .+ plan\.$/);
+});
+
+test("the portal's Get updates by email: none while the project can't email its changelog, and asking is refused, its subscribers kept; there once it can, during a key step too", async () => {
+  const { project, kim } = await setup();
+  const visitor = { actor: { kind: "visitor" as const, visitorHash: null }, projectId: project.id };
+  const address = `e2e-${randomUUID()}@example.com`;
+  expect(await call(getPortalChangelogByEmail, visitor, {})).toMatchObject({ configured: false });
+  expect(await subscribeToChangelog(project.slug, address)).toEqual({ error: "Updates by email aren't available here." });
+  expect(mailbox.emails.filter((email) => email.to.includes(address))).toEqual([]);
+  expect(await prisma.changelogSubscriber.findMany({ where: { projectId: project.id }, select: { email: true, confirmedAt: true, unsubscribedAt: true } })).toEqual([
+    { email: kim, confirmedAt: expect.any(Date), unsubscribedAt: null },
+  ]);
+  // Verified and taking a new key (a key step standing): it can.
+  const domain = await ownDomain(project.id, project.slug);
+  await prisma.emailDomainKey.create({ data: { domain, provider: "ses", openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  expect(await call(getPortalChangelogByEmail, visitor, {})).toMatchObject({ configured: true });
+  expect(await subscribeToChangelog(project.slug, address)).toEqual({ sentTo: address });
+  expect(await prisma.changelogSubscriber.count({ where: { projectId: project.id, email: address } })).toBe(1);
 });
 
 test("a server with no provider (plain SMTP) emails them as before", async () => {
