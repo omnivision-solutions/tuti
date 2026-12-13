@@ -1992,17 +1992,17 @@ test("support.get says who each kind falls back to, as it's sent: none set, the 
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
   for (const domain of [a, b]) {
-    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await call(setEmailDomain, team, { address: `e2e-support@${domain}` });
     await verify(domain, team);
   }
   const defaults = async () => (await call(getSupportSettings, team, {})).email!.ownDomain!.defaults;
   const first = (address: string) => ({ name: null, address });
-  const firstDomain = { default: first(`updates@${a}`), conversations: first(`support@${a}`), changelog: first(`updates@${a}`), feedback: first(`updates@${a}`), signIn: first(`updates@${a}`) };
+  const firstDomain = { default: first(`updates@${a}`), conversations: first(`e2e-support@${a}`), changelog: first(`updates@${a}`), feedback: first(`updates@${a}`), signIn: first(`updates@${a}`) };
   expect(await defaults()).toEqual(firstDomain);
 
   // A default sender: every kind from it; the default sender's own fallback stays the first domain's.
-  await call(setEmailSender, team, { kind: "default", address: `news@${b}`, name: "Acme News" });
-  const news = { name: "Acme News", address: `news@${b}` };
+  await call(setEmailSender, team, { kind: "default", address: `e2e-news@${b}`, name: "Acme News" });
+  const news = { name: "Acme News", address: `e2e-news@${b}` };
   expect(await defaults()).toEqual({ default: first(`updates@${a}`), conversations: news, changelog: news, feedback: news, signIn: news });
 
   // Its domain taking a new key doesn't send meanwhile, though Settings still shows it verified: the fallback.
@@ -2013,8 +2013,8 @@ test("support.get says who each kind falls back to, as it's sent: none set, the 
 test("the short job works the key step of a domain added after the first", async () => {
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
-  await call(setEmailDomain, team, { address: `support@${a}` });
-  await call(setEmailDomain, team, { address: `support@${b}` });
+  await call(setEmailDomain, team, { address: `e2e-support@${a}` });
+  await call(setEmailDomain, team, { address: `e2e-support@${b}` });
   await publish(b);
   await call(checkEmailDomainOperation, team, { domain: b });
   expect(await stepOf(b)).toMatchObject({ openedAt: expect.any(Date) });
