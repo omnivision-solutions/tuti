@@ -2,7 +2,7 @@ import { billingFile } from "@tuti/testkit";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { changelogEmailNeeds, handlers } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -383,6 +383,11 @@ test("a sender whose domain goes falls back to the default sender, and that to t
     reply: `"Olive Owner at ${project.name}" <support@${subdomain}.${DOMAIN}>`,
     changelog: `"Acme News" <news@${second}>`,
   });
+  // The changelog can still be emailed (its sender's domain sends), so the portal's subscribe box and the editor say so;
+  // without that sender, the first domain's the one it needs verified.
+  expect(await changelogEmailNeeds(project.id)).toBeNull();
+  await call(setEmailSender, team, { kind: "changelog", address: null });
+  expect(await changelogEmailNeeds(project.id)).toBe("verify");
 });
 
 test("a sender's address must be on one of the project's verified domains; null removes it", async () => {

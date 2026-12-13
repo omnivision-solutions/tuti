@@ -680,7 +680,9 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
       own.domain === domain ? { ...own, verifiedAt: sends ? (own.verifiedAt ?? now) : null, keys: [] } : kind === "CHANGELOG" ? { ...own, keys: [] } : own;
   const senderOf = (sends: boolean, kind: EmailKind) =>
     ownSender({ ...project, emailDomain: project.emailDomain && withIt(sends, kind)(project.emailDomain), emailDomains: project.emailDomains.map(withIt(sends, kind)) }, kind);
-  const kinds = EMAIL_KINDS.filter((kind) => senderOf(true, kind)?.domain === domain);
+  // Its own key step standing, mail gives it a miss till that's done: what comes from it is left unsaid meanwhile.
+  const stepping = [project.emailDomain, ...project.emailDomains].some((own) => own?.domain === domain && own.keys.length > 0);
+  const kinds = stepping ? [] : EMAIL_KINDS.filter((kind) => senderOf(true, kind)?.domain === domain);
   if (!emailConfigured() || !process.env.APP_URL) {
     log.warn("A team's email domain is answered flattened, and this server can't email its admins (SMTP_HOST or APP_URL isn't set)", { projectId, domain });
     return;

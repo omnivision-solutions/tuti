@@ -76,7 +76,7 @@ export { audienceReach, postAudience, projectUnsubscribeToken, provenAddress, ty
 export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";
 export { resumePause, resumeToken, tellPaused } from "./email-pause";
-export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
+export { cappedProjects, chargeProjectEmail, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
 export { type CheckedBy, checkEmailDomain, checkEmailDomains, dropEmailDomain, fixBy, forgetDeletedProjectDomain, type OwnDomain, projectDomains, sendsFrom, stepsAtSender, UNVERIFIED_FOR_MS, withEmailDomainLocks, workEmailKeySteps } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
 export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";

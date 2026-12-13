@@ -1,6 +1,6 @@
 import { billingFile, configFile, creditsOn } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { cappedProjects, claimProjectEmail, creditBalance, emailsThisMonth, grantCredits, grantLicenseCredits, handlers, releaseProjectEmail, takeBackCredits } from "@tuti/jobs";
+import { cappedProjects, chargeProjectEmail, claimProjectEmail, creditBalance, emailsThisMonth, grantCredits, grantLicenseCredits, handlers, releaseProjectEmail, takeBackCredits } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -331,6 +331,98 @@ test("a licensed project uses its license's month's emails first, then the share
   expect(await balance(project.id)).toBeCloseTo(0.8);
 });
 
+/** A project on a Pro license whose month gives `emails` (and no AI credits), all spent, with 1 credit topped up. */
+async function spentLicense(emails: number) {
+  const pro = (n: number) => billingFile((_, { free, pro }) => {
+    free.limits.emailsPerMonth = 1;
+    pro.limits.emailsPerMonth = n;
+    pro.monthlyCredits = 0;
+  });
+  vi.stubEnv("BILLING_CONFIG", pro(emails));
+  const { owner, project } = await setup("pro", 1);
+  const license = await prisma.planLicense.create({
+    data: { source: "tuti", externalKey: `tuti-${project.id}`, plan: "pro", userId: owner.id, projectId: project.id, claimedAt: new Date(), assignedAt: new Date() },
+  });
+  await grantLicenseCredits(license.id);
+  for (let n = 0; n < emails; n++) {
+    expect(await claimProjectEmail(project.id)).toEqual(included());
+  }
+  return { owner, project, license, pro, before: await balance(project.id) };
+}
+
+// docs/plan.md EP8: a charge's transaction reads its own time; the license's month found due there (never at the check
+// before it, which found nothing due) is given outside any transaction, and the charge tried again once at that time.
+test("a license's month turning between the check before an email's charge and its transaction: rolled back once, its credit from the new month's grant, the purchased credits untouched", async () => {
+  const { project, license, before } = await spentLicense(2);
+  const { creditsThrough } = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  // One clock: a minute before the month ends at the check, a minute after it in the transaction.
+  const times = [new Date(creditsThrough!.getTime() - 60_000), new Date(creditsThrough!.getTime() + 60_000)];
+  let reads = 0;
+  const clock = () => times[Math.min(reads++, 1)]!;
+
+  expect(await claimProjectEmail(project.id, clock)).toEqual(included(times[1]));
+  expect(await balance(project.id)).toBe(before);
+  const next = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  expect(next.creditsThrough!.getTime()).toBeGreaterThan(creditsThrough!.getTime());
+  expect((await prisma.creditGrant.findFirstOrThrow({ where: { planLicenseId: license.id, kind: "EMAIL", expiresAt: next.creditsThrough } })).remaining.toNumber()).toBe(1);
+  expect(await emailsThisMonth(project.id, times[1])).toMatchObject({ held: false });
+});
+
+test("a grant owed after an upgrade that appears between the check before an email's charge and its transaction: its credit comes from that grant, not the purchased credits", async () => {
+  const { project, license, pro, before } = await spentLicense(2);
+  let reads = 0;
+  // The license upgraded to 5 a month just after the check read the clock.
+  const clock = () => {
+    if (reads++ === 1) {
+      vi.stubEnv("BILLING_CONFIG", pro(5));
+    }
+    return new Date();
+  };
+
+  expect(await claimProjectEmail(project.id, clock)).toEqual(included());
+  expect(await balance(project.id)).toBe(before);
+  const { creditsThrough } = await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } });
+  expect((await prisma.creditGrant.findFirstOrThrow({ where: { planLicenseId: license.id, kind: "EMAIL", expiresAt: creditsThrough, credits: 3 } })).remaining.toNumber()).toBe(2);
+});
+
+test("a charge whose write in its own transaction fails rolls back whole: a license's credit and purchased credits stay; a give-back in a transaction that rolls back gives nothing", async () => {
+  const { owner, project, license, before } = await spentLicense(1);
+  const emailCredits = async () => (await prisma.creditGrant.findMany({ where: { planLicenseId: license.id, kind: "EMAIL" } })).reduce((sum, grant) => sum + grant.remaining.toNumber(), 0);
+  const name = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).name;
+  const named = await name();
+  // A write in the charge's transaction (a changelog row put in flight, EP8), then refused.
+  const within = async (tx: Parameters<NonNullable<Parameters<typeof chargeProjectEmail>[2]>>[0]) => {
+    await tx.project.update({ where: { id: project.id }, data: { name: "Changed" } });
+    return false;
+  };
+
+  // Paid with purchased credits (the license's spent): nothing taken, and the owner isn't told credits are low (the
+  // charge would leave them under credits.low), since nothing was charged.
+  expect(await chargeProjectEmail(project.id, new Date(), within)).toBe("lost");
+  expect(await balance(project.id)).toBe(before);
+  expect(await name()).toBe(named);
+  expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"))).toEqual([]);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
+
+  // One of the license's: its credit stays.
+  await prisma.creditGrant.updateMany({ where: { planLicenseId: license.id, kind: "EMAIL" }, data: { remaining: 1 } });
+  expect(await chargeProjectEmail(project.id, new Date(), within)).toBe("lost");
+  expect(await emailCredits()).toBe(1);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
+
+  // Taken, then given back in a transaction that rolls back: still taken.
+  const claim = await claimProjectEmail(project.id);
+  expect(claim).toEqual(included());
+  await expect(
+    prisma.$transaction(async (tx) => {
+      await releaseProjectEmail(project.id, claim!, tx);
+      throw new Error("rolled back");
+    }),
+  ).rejects.toThrow("rolled back");
+  expect(await emailCredits()).toBe(0);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 2 });
+});
+
 test("a free trial's email waits at its own allowance: its credits were given, not bought", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile((config, { free }) => {
     free.limits.emailsPerMonth = 1;
@@ -349,4 +441,33 @@ test("without a billing file nothing is counted or charged", async () => {
   expect(await claimProjectEmail(project.id)).toBeTruthy();
   expect(await emailsThisMonth(project.id)).toBeNull();
   expect(await balance(project.id)).toBe(1);
+});
+
+test("with plans off, a charge whose own step reports its row lost rolls back what that step wrote", async () => {
+  vi.stubEnv("BILLING_CONFIG", "");
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const result = await chargeProjectEmail(project.id, new Date(), async (tx) => {
+    await tx.project.update({ where: { id: project.id }, data: { name: "Renamed" } });
+    return false;
+  });
+  expect(result).toBe("lost");
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).name).not.toBe("Renamed");
+});
+
+test("a paid email the new project's daily cap holds back is charged nothing, and the owner isn't told credits are low", async () => {
+  const { owner, project, before } = await spentLicense(1);
+  // In its first week, with today's emails all claimed (one time throughout, so the day can't turn in between).
+  const now = new Date();
+  const day = new Date(now.toISOString().slice(0, 10));
+  await prisma.project.update({ where: { id: project.id }, data: { createdAt: now } });
+  await prisma.projectEmailDay.upsert({
+    where: { projectId_day: { projectId: project.id, day } },
+    create: { projectId: project.id, day, claimed: 200 },
+    update: { claimed: 200 },
+  });
+  // Paid from the one purchased credit, it would leave them under credits.low: held instead, nothing charged or said.
+  expect(await chargeProjectEmail(project.id, now)).toBe("held");
+  expect(await balance(project.id)).toBe(before);
+  expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"))).toEqual([]);
 });
