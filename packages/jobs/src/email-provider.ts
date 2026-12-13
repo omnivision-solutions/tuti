@@ -27,6 +27,20 @@ export type EmailEvent = {
   diagnostic: string | null;
 };
 
+/**
+ * One of a provider's sending limits (docs/plan.md, Email providers, EP14): at most `max` emails in `ms`, the window
+ * rolling (any `ms`) or fixed (the clock's second, hour or day, UTC).
+ */
+export type SendWindow = { max: number; ms: number; rolling: boolean };
+
+export const SECOND_MS = 1000;
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
+
+/** A rate a second as a rolling window: under one, one email in as many seconds as that takes. */
+export const perSecond = (rate: number): SendWindow =>
+  rate >= 1 ? { max: Math.floor(rate), ms: SECOND_MS, rolling: true } : { max: 1, ms: Math.ceil(SECOND_MS / rate), rolling: true };
+
 /** A provider's webhook, read: Tuti's events to record, or an answer for the provider now (refused, a subscription confirmed). */
 export type EmailEvents = { events: EmailEvent[] } | { status: number; error?: string };
 
@@ -63,6 +77,8 @@ export type EmailProvider = {
   } | null;
   /** Reads the provider's webhook for its emails' events (/api/email/events), or null: it has none (plain SMTP). */
   events: ((body: string) => Promise<EmailEvents>) | null;
+  /** Reads the provider's sending limits from its API, or null: it can't say (plain SMTP), and the config file's are used. */
+  limits: (() => Promise<SendWindow[]>) | null;
 };
 
 /** The server's own SMTP: no tenants, no own domains; whatever SMTP_HOST is says what it delivered. */
@@ -71,6 +87,7 @@ const smtp: EmailProvider = {
   deliveredMessageId: (response) => deliveredMessageId(response),
   domains: null,
   events: null,
+  limits: null,
 };
 
 /**
@@ -109,6 +126,11 @@ function sesProvider(): EmailProvider {
     },
     // Through SNS.
     events: sesEvents,
+    // Its sending rate and rolling 24 hours (-1: none).
+    limits: async () => {
+      const { maxSendRate, max24HourSend } = await api.sendQuota();
+      return [...(maxSendRate > 0 ? [perSecond(maxSendRate)] : []), ...(max24HourSend >= 0 ? [{ max: max24HourSend, ms: DAY_MS, rolling: true }] : [])];
+    },
   };
 }
 

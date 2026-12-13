@@ -883,18 +883,78 @@
       "default": {},
       "type": "object",
       "properties": {
+        "ses": {
+          "type": "object",
+          "properties": {
+            "perSecond": {
+              "description": "Emails a second at most, lower than SES's sending rate (read from SES)",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "perHour": {
+              "description": "Emails in any hour at most",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "perDay": {
+              "description": "Emails in any 24 hours at most, lower than SES's quota (read from SES)",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherMailShare": {
+              "default": 0.1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.9,
+              "description": "The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest"
+            }
+          },
+          "additionalProperties": false
+        },
+        "smtp": {
+          "type": "object",
+          "properties": {
+            "perSecond": {
+              "default": 10,
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Emails a second your mail server takes"
+            },
+            "perHour": {
+              "description": "Emails in any hour your mail server takes",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "perDay": {
+              "default": 40000,
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Emails in any 24 hours your mail server takes"
+            },
+            "otherMailShare": {
+              "default": 0.1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.9,
+              "description": "The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest"
+            }
+          },
+          "additionalProperties": false
+        },
         "changelogPerSecond": {
-          "default": 10,
+          "description": "Replaced by `email.ses` and `email.smtp`: a cap on changelog emails a second until the sending provider's section is set",
           "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Changelog emails to subscribers sent a second, across every project, by each worker process (with several workers, divide your mail provider's sending rate between them)"
+          "exclusiveMinimum": 0
         },
         "changelogPerDay": {
-          "default": 40000,
+          "description": "Replaced by `email.ses` and `email.smtp`: a cap on changelog emails in any 24 hours until the sending provider's section is set; 0: none",
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes. Each list sending at once may pass it by up to 500, so keep it well under your mail provider's daily quota, with room for the other emails; 0: no limit"
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false

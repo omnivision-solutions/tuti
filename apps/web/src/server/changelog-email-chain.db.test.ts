@@ -33,12 +33,21 @@ vi.mock("@tuti/email", async (importOriginal) => {
   };
 });
 
-const { CHANGELOG_RUN, changelogEmailed } = jobs;
+const { CHANGELOG_RUN, changelogEmailed, takeSendSlot } = jobs;
 const defaults = { ...CHANGELOG_RUN };
-// No test here takes real time for its emails' turns: their clock stands still within a test and jumps an hour ahead
-// between tests (so a test's first turn comes at once, whatever the test before took), and their waits return at once.
-let clock = 0;
-const paced = { clock: () => clock, wait: async () => {} };
+// No test here takes real time for the sending limits: their clock stands still within a test but for their waits, which
+// move it on at once, and it jumps an hour ahead between tests (so the windows a test starts with hold none of the test
+// before's emails but the 24 hours', and a provider's limits are read again).
+let clock = Date.now();
+const paced = {
+  clock: () => clock,
+  // Waits asked for at once (from the same clock) end at once: the clock moves to the furthest, not by their sum.
+  wait: async (ms: number) => {
+    const to = clock + ms;
+    await new Promise((resolve) => setImmediate(resolve));
+    clock = Math.max(clock, to);
+  },
+};
 beforeEach(() => {
   clock += 60 * 60_000;
   Object.assign(CHANGELOG_RUN, defaults, paced);
@@ -52,6 +61,11 @@ afterEach(() => {
 // The project's own sender asks SES for its tenant.
 const ses = await startSesFake();
 afterAll(() => ses.close());
+const asProvider = () => Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
+afterEach(() => {
+  ses.failing.clear();
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 50000 };
+});
 
 const log = { info: () => {}, warn: () => {} };
 
@@ -117,15 +131,70 @@ test("within its time a run goes through the list batch after batch, past anyone
   expect(await dueAt()).toBeNull();
 });
 
-test("entries sending at once share the server's rate: their emails take turns 1/changelogPerSecond seconds apart between them", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4 } }));
-  const [one, two] = [await due(2), await due(2)];
-  // The waits asked for are kept: each is how far off that email's turn was.
-  const waits: number[] = [];
-  CHANGELOG_RUN.wait = async (ms: number) => void waits.push(ms);
-  expect(await Promise.all([changelogEmailed({ entryId: one.entryId }, log), changelogEmailed({ entryId: two.entryId }, log)])).toEqual([{ emailed: 2 }, { emailed: 2 }]);
-  // Four emails, a quarter of a second apart whichever entry each is for (each entry on its own: two, one wait apart).
-  expect(waits.sort((a, b) => a - b)).toEqual([250, 500, 750]);
+/** The emails' slots (the sending limits' times, in the clock's milliseconds) in `ms` from `from` on. */
+const slots = async (from: number, ms = 60 * 60_000) =>
+  (await prisma.changelogEmail.findMany({ where: { slotAt: { gte: new Date(from), lt: new Date(from + ms) } }, select: { slotAt: true } })).map((row) => row.slotAt!.getTime());
+
+/** The most of `times` in any rolling `ms`. */
+const busiest = (times: number[], ms: number) => Math.max(...times.map((t) => times.filter((other) => other > t - ms && other <= t).length));
+
+test("two runs sending at once never pass a window between them: the limiter is shared through the database", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 4, otherMailShare: 0 } } }));
+  const [one, two] = [await due(10), await due(10)];
+  const from = clock;
+  expect(await Promise.all([changelogEmailed({ entryId: one.entryId }, log), changelogEmailed({ entryId: two.entryId }, log)])).toEqual([{ emailed: 10 }, { emailed: 10 }]);
+  expect([...one.got(), ...two.got()]).toEqual(Array(20).fill(1));
+  const times = await slots(from);
+  expect(times).toHaveLength(20);
+  // Four a second between them, and the first second full.
+  expect(busiest(times, 1000)).toBe(4);
+  expect(times.filter((t) => t === from)).toHaveLength(4);
+});
+
+test("with no config file, changelog emails keep within the plain SMTP defaults less the share for other mail: 9 a second", async () => {
+  const { entryId, got } = await due(12);
+  const from = clock;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 12 });
+  expect(got()).toEqual(Array(12).fill(1));
+  const times = await slots(from);
+  expect(times.filter((t) => t === from)).toHaveLength(9);
+  expect(busiest(times, 1000)).toBe(9);
+});
+
+test("a run waits only for room that comes back within its time; past it, the one waiting is let go for the next run", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1, otherMailShare: 0 } } }));
+  // Half a second of real time: the second email's room comes back a second on.
+  CHANGELOG_RUN.ms = 500;
+  const { entryId, got, next } = await due(2);
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1, failed: 0, more: true });
+  // Its claim let go, not held while nobody sends.
+  expect(await prisma.changelogEmail.count({ where: { entryId } })).toBe(1);
+  expect(sum(got())).toBe(1);
+  clock += 1000;
+  expect(await changelogEmailed(next(), log)).toEqual({ emailed: 1 });
+  expect(got()).toEqual([1, 1]);
+});
+
+test("a fixed window counts from the clock's own second or hour: a short one full waits for the next, a long one full is full; slots after now don't count", async () => {
+  const { entryId, emails } = await due(3);
+  const subscribers = await prisma.changelogSubscriber.findMany({ where: { email: { in: emails } }, select: { id: true } });
+  const claimedAt = new Date();
+  await prisma.changelogEmail.createMany({ data: subscribers.map(({ id }) => ({ entryId, subscriberId: id, claimedAt })) });
+  const claim = (n: number) => ({ entryId, subscriberId: subscribers[n]!.id, claimedAt });
+  const second = Math.floor(clock / 1000) * 1000 + 1000;
+  const fixed = [{ max: 2, ms: 1000, rolling: false }];
+  expect(await takeSendSlot(claim(0), fixed, second + 200)).toBe("ok");
+  expect(await takeSendSlot(claim(1), fixed, second + 600)).toBe("ok");
+  expect(await takeSendSlot(claim(2), fixed, second + 700)).toEqual({ wait: 300 });
+  // The next second is a new window, though the other two were less than a second ago.
+  expect(await takeSendSlot(claim(2), fixed, second + 1000)).toBe("ok");
+  const unslot = () => prisma.changelogEmail.update({ where: { entryId_subscriberId: { entryId, subscriberId: subscribers[2]!.id } }, data: { slotAt: null } });
+  // Slots after now (a worker whose clock is ahead, or this one's set back) aren't counted till they're reached.
+  await unslot();
+  expect(await takeSendSlot(claim(2), [{ max: 1, ms: 1000, rolling: true }], second - 500)).toBe("ok");
+  // An hour's window, as full: never waited for.
+  await unslot();
+  expect(await takeSendSlot(claim(2), [{ max: 2, ms: 60 * 60_000, rolling: false }], second + 1000)).toBe("full");
 });
 
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
@@ -145,8 +214,9 @@ test("a run queued for a chain that another run has taken over since does nothin
 });
 
 test("asked to stop (the worker's shutting down), a run hands over at once: those waiting their turn are left for the next run", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1, otherMailShare: 0 } } }));
   const { entryId, got, queued, dueAt, next } = await due(3);
-  // Three sends at once: the first goes, and the others' turns come once it's out, the worker stopping by then.
+  // One a second: the first goes, and the next one's room comes once it's out, the worker stopping by then.
   let stopping = false;
   let out = () => {};
   const firstOut = new Promise<void>((resolve) => (out = resolve));
@@ -223,18 +293,26 @@ test("a few the mail server refuses are tried again by the next run; refused mos
   expect(await most.dueAt()).toBeNull();
 });
 
-test("past the server's changelog emails for 24 hours the rest wait, due however many days the list takes, and go as there's room", async () => {
-  const day = { sentAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } };
+/** Changelog emails in the 24 hours before the clock, as the sending limits count them. */
+const inDay = async () =>
+  (
+    await prisma.$queryRaw<[{ count: number }]>`
+      SELECT count(*)::int AS "count" FROM "changelog_email" WHERE coalesce("slotAt", "sentAt") > ${new Date(clock - 24 * 60 * 60_000)}`
+  )[0].count;
+
+test("past a window longer than a wait the rest wait, due however many days the list takes, and go as there's room", async () => {
   // Room for three more, whatever this file's other tests sent.
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: (await prisma.changelogEmail.count({ where: day })) + 3 } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perDay: (await inDay()) + 3, otherMailShare: 0 } } }));
   const { entryId, got, queued, dueAt } = await due(7);
-  const waiting = "the server's daily changelog emails";
+  const waiting = "the server's sending limits";
   // Due nearly two days already (the safety net's look-back), as a list that takes days is.
   const old = () => prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: new Date(Date.now() - 47 * 60 * 60_000) } });
   await old();
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, left: 4, waiting });
   expect(sum(got())).toBe(3);
   expect(queued).not.toHaveBeenCalled();
+  // No claim held while it waits.
+  expect(await prisma.changelogEmail.count({ where: { entryId, sentAt: null } })).toBe(0);
   // Due from now: the safety net keeps bringing it back, never past its look-back.
   expect(Date.now() - (await dueAt())!.getTime()).toBeLessThan(60_000);
   await old();
@@ -243,12 +321,52 @@ test("past the server's changelog emails for 24 hours the rest wait, due however
 
   // A day on, two of those are out of the count: two more go, and the last two still wait.
   const sent = await prisma.changelogEmail.findMany({ where: { entryId }, select: { subscriberId: true } });
-  const dayOn = (subscriberIds: string[]) => prisma.changelogEmail.updateMany({ where: { entryId, subscriberId: { in: subscriberIds } }, data: { sentAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  const dayOld = new Date(clock - 25 * 60 * 60_000);
+  const dayOn = (subscriberIds: string[]) => prisma.changelogEmail.updateMany({ where: { entryId, subscriberId: { in: subscriberIds } }, data: { slotAt: dayOld, sentAt: dayOld } });
   await dayOn(sent.slice(0, 2).map((email) => email.subscriberId));
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, left: 2, waiting });
   // Room for exactly the two left: sent, and the entry's done (not left due with the day full again).
-  await dayOn((await prisma.changelogEmail.findMany({ where: { entryId, ...day }, select: { subscriberId: true }, take: 2 })).map((email) => email.subscriberId));
+  await dayOn((await prisma.changelogEmail.findMany({ where: { entryId, slotAt: { gt: dayOld } }, select: { subscriberId: true }, take: 2 })).map((email) => email.subscriberId));
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2 });
   expect(got()).toEqual([1, 1, 1, 1, 1, 1, 1]);
   expect(await dueAt()).toBeNull();
+});
+
+/** Marks the first `count` of an entry's subscribers sent `ago` milliseconds before the clock, as a release before the limiter did: no slot. */
+async function sentBefore(entryId: string, emails: string[], count: number, ago: number) {
+  const subscribers = await prisma.changelogSubscriber.findMany({ where: { email: { in: emails.slice(0, count) } }, select: { id: true } });
+  const at = new Date(clock - ago);
+  await prisma.changelogEmail.createMany({ data: subscribers.map(({ id }) => ({ entryId, subscriberId: id, claimedAt: at, sentAt: at })) });
+}
+
+test("on SES, its quota read from its API less the share for other mail, and emails a release before sent count: a new changelog sends only what's left", async () => {
+  asProvider();
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
+  const { entryId, emails, got } = await due(14);
+  // Ten sent an hour ago, with no slot; room for two after them, past the half left for other mail.
+  await sentBefore(entryId, emails, 10, 60 * 60_000);
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inDay()) + 2) };
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, left: 2, waiting: "the server's sending limits" });
+  expect(sum(got())).toBe(2);
+  expect(sum(got().slice(0, 10))).toBe(0);
+  expect(ses.calls.filter((c) => c === "GET /v2/email/account")).not.toHaveLength(0);
+});
+
+test("email.changelogPerDay: 0, where the sender's section isn't set, clears the default day: a server sends past 40,000 in 24 hours", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: 0 } }));
+  const { entryId, got } = await due(1);
+  const { projectId } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId }, select: { projectId: true } });
+  const at = new Date(clock - 60 * 60_000);
+  // 40,000 sent an hour ago, to subscribers of an entry of their own.
+  const { id: other } = await prisma.changelogEntry.create({ data: { projectId, number: 1000, title: "Old news" } });
+  await prisma.$executeRaw`
+    WITH s AS (
+      INSERT INTO "changelog_subscriber" ("id", "projectId", "email")
+      SELECT gen_random_uuid()::text, ${projectId}, 'e2e-old-' || n || '@example.com' FROM generate_series(1, 40000) n RETURNING "id"
+    )
+    INSERT INTO "changelog_email" ("entryId", "subscriberId", "claimedAt", "slotAt", "sentAt") SELECT ${other}, s."id", ${at}, ${at}, ${at} FROM s`;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
+  expect(got()).toEqual([1]);
+  // Out of the next tests' 24 hours.
+  await prisma.changelogEmail.deleteMany({ where: { entryId: other } });
 });

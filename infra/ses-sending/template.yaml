@@ -90,6 +90,10 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
                   - !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${ConfigurationSet}"
+              # The account's sending limits (GetAccount), which projects' changelog emails keep within (docs/support-email.md).
+              - Effect: Allow
+                Action: ses:GetAccount
+                Resource: "*"
 
 Outputs:
   EventsTopic:

@@ -1,0 +1,125 @@
+import { Prisma, prisma } from "@tuti/db";
+import { config, DEFAULT_PER_DAY, DEFAULT_PER_SECOND, log, projectEmailSender } from "@tuti/shared";
+
+import { DAY_MS, emailProvider, HOUR_MS, perSecond, type SendWindow } from "./email-provider";
+
+/**
+ * Sending limits by provider (docs/plan.md, Email providers, EP14): the windows changelog emails keep within, and one
+ * limiter for them, shared by every worker through the database.
+ */
+
+/** How often a provider's limits are read again from its API. */
+const READ_EVERY_MS = 5 * 60_000;
+/** A window this short whose room comes back is waited for; a longer one that's full ends the run (the entry due again). */
+export const WAIT_WINDOW_MS = 60_000;
+
+/** The sender's last good reading of its limits, and when it was last asked (in the run's clock). */
+let reading: { provider: string; windows: SendWindow[] | null; askedAt: number } | null = null;
+
+/** The sending provider's limits from its API, read again every few minutes: the last good reading while a read fails (logged), null before any. */
+async function providerWindows(now: number): Promise<SendWindow[] | null> {
+  const provider = projectEmailSender();
+  const limits = emailProvider().limits;
+  if (!provider || !limits) {
+    return null;
+  }
+  if (reading?.provider !== provider) {
+    reading = { provider, windows: null, askedAt: -Infinity };
+  }
+  if (now - reading.askedAt >= READ_EVERY_MS) {
+    reading.askedAt = now;
+    try {
+      reading.windows = await limits();
+    } catch (error) {
+      log.warn(`couldn't read ${provider}'s sending limits, ${reading.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
+    }
+  }
+  return reading.windows;
+}
+
+/**
+ * The windows changelog emails keep within now (`now` in milliseconds): the provider's own (read from its API) or, before
+ * any reading or for one that can't say (plain SMTP), its config section's or else today's defaults (10 a second, 40,000
+ * in rolling 24 hours); then the section's own limits, which can only lower them (every window is kept). Each less the
+ * share left for other mail. Where the sender's section isn't set, `email.changelogPerSecond` and `changelogPerDay` cap
+ * changelog emails as they did (`changelogPerDay: 0` clearing the default daily one).
+ */
+export async function changelogWindows(now: number): Promise<SendWindow[]> {
+  const email = config().email;
+  const section = email[projectEmailSender() ?? "smtp"];
+  const own = [
+    ...(section?.perSecond === undefined ? [] : [perSecond(section.perSecond)]),
+    ...(section?.perHour === undefined ? [] : [{ max: section.perHour, ms: HOUR_MS, rolling: true }]),
+    ...(section?.perDay === undefined ? [] : [{ max: section.perDay, ms: DAY_MS, rolling: true }]),
+  ];
+  const defaults = [
+    ...(section?.perSecond === undefined ? [perSecond(DEFAULT_PER_SECOND)] : []),
+    ...(section?.perDay === undefined && !(!section && email.changelogPerDay === 0) ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
+  ];
+  const share = section?.otherMailShare ?? 0.1;
+  const server = [...((await providerWindows(now)) ?? defaults), ...own].map((window) => ({ ...window, max: Math.max(1, Math.floor(window.max * (1 - share))) }));
+  const old = section
+    ? []
+    : [
+        ...(email.changelogPerSecond === undefined ? [] : [perSecond(email.changelogPerSecond)]),
+        ...(email.changelogPerDay ? [{ max: email.changelogPerDay, ms: DAY_MS, rolling: true }] : []),
+      ];
+  return [...server, ...old];
+}
+
+/** The most changelog emails a second the windows let go (Infinity: none of them is that short). */
+export const ratePerSecond = (windows: SendWindow[]) => Math.min(...windows.filter((w) => w.ms <= WAIT_WINDOW_MS).map((w) => (w.max * 1000) / w.ms));
+
+/**
+ * SQL: a changelog email counted in a window from `start` to `end` (now): by its slot (below), or when sent where it has
+ * none (sent by a release before, or before this). Not one after now, from a worker whose clock is ahead (or this one's
+ * set back): counted once it's reached, it never holds a window shut till then.
+ */
+const counted = (start: Date, end: Date, rolling: boolean) => {
+  const after = Prisma.raw(rolling ? ">" : ">=");
+  return Prisma.sql`(("slotAt" ${after} ${start} AND "slotAt" <= ${end}) OR ("slotAt" IS NULL AND "sentAt" ${after} ${start} AND "sentAt" <= ${end}))`;
+};
+
+/**
+ * Room for one changelog email now (`now` in milliseconds) in every window, for a claim this run holds: "ok", its slot
+ * taken (`slotAt` written on the claim, which every worker's count then holds, sent or not); `{ wait }`, the
+ * milliseconds until a short window (WAIT_WINDOW_MS) has room; "full", a longer one has none; "lost", the claim isn't
+ * this run's any more. One at a time across every worker (a lock), so two never take the same room. Each window counts
+ * what's stored (`changelog_email`), so a restart, a deploy or the release before never starts it at zero; a claim let
+ * go (deleted) gives its slot back.
+ * ponytail: one lock and a count a window for every email; a running count per window if sending outgrows a few hundred a second.
+ */
+export async function takeSendSlot(
+  claim: { entryId: string; subscriberId: string; claimedAt: Date },
+  windows: SendWindow[],
+  now: number,
+): Promise<"ok" | "full" | "lost" | { wait: number }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
+    let wait = 0;
+    const end = new Date(now);
+    for (const window of windows) {
+      const start = new Date(window.rolling ? now - window.ms : Math.floor(now / window.ms) * window.ms);
+      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS "count" FROM "changelog_email" WHERE ${counted(start, end, window.rolling)}`;
+      if (count < window.max) {
+        continue;
+      }
+      if (window.ms > WAIT_WINDOW_MS) {
+        return "full";
+      }
+      if (!window.rolling) {
+        wait = Math.max(wait, start.getTime() + window.ms - now);
+        continue;
+      }
+      // Room comes back as the oldest email past what fits leaves the window.
+      const [{ at }] = await tx.$queryRaw<[{ at: Date }]>`
+        SELECT coalesce("slotAt", "sentAt") AS "at" FROM "changelog_email" WHERE ${counted(start, end, true)} ORDER BY 1 OFFSET ${count - window.max} LIMIT 1`;
+      wait = Math.max(wait, at.getTime() + window.ms - now, 1);
+    }
+    if (wait > 0) {
+      return { wait };
+    }
+    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: new Date(now) } });
+    return count === 1 ? "ok" : "lost";
+  });
+}

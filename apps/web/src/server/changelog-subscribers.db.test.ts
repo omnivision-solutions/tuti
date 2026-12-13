@@ -52,12 +52,16 @@ afterEach(() => {
 });
 // These tests play one run out step by step (what happens as an email goes out, before the next): one email at a time.
 // Several at once, and a run's handover to the next: changelog-email-chain.db.test.ts.
-const senders = CHANGELOG_RUN.senders;
+// The sending limits' clock (send-limits.ts) is the test's own, not Date (which some tests fake and stop): it jumps an
+// hour ahead each test, so a window holds none of the test before's emails, and its waits move it on at once.
+const defaults = { ...CHANGELOG_RUN };
+let clock = Date.now();
 beforeEach(() => {
-  CHANGELOG_RUN.senders = 1;
+  clock += 60 * 60_000;
+  Object.assign(CHANGELOG_RUN, { senders: 1, clock: () => clock, wait: async (ms: number) => void (clock += ms) });
 });
 afterEach(() => {
-  CHANGELOG_RUN.senders = senders;
+  Object.assign(CHANGELOG_RUN, defaults);
 });
 // A removal of the team's to fail once, when it names this address (a lost connection, say).
 const removing = vi.hoisted(() => ({ failFor: null as string | null }));
