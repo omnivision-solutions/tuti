@@ -1391,3 +1391,27 @@ test("while a step stands, a changelog entry on a plan without the team's own ad
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
   expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
 });
+
+test("DNS without a clear answer during a step changes nothing (SES checking the new key isn't a lost record), and past its hour the short job reads SES once", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  await changeKey(newKey(), domain);
+  await handlers.checkEmailDomains({}, log);
+  const { verifiedAt } = await row(project.id);
+  const hour = (await stepOf(domain)).hourEndsAt!.getTime();
+
+  dns.fail(true);
+  try {
+    await workEmailKeySteps({}, log, minutes(10));
+    expect(await row(project.id)).toMatchObject({ verifiedAt, error: null });
+    const before = reads(domain);
+    for (let i = 1; i <= 3; i++) {
+      await workEmailKeySteps({}, log, minutes(i, hour));
+    }
+    expect(reads(domain)).toBe(before + 1);
+  } finally {
+    dns.fail(false);
+  }
+});

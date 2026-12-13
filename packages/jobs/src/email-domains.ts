@@ -195,6 +195,15 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         // No clear answer: nothing changes, and no miss is written, except that one the provider no longer verifies stops
         // sending (as before, when its state alone decided), so replies don't go from an address it refuses.
         log.warn("Looking up a team's email domain's records got no clear answer", { projectId, domain: domain.domain, error });
+        // A step standing: the provider checks the domain again, so its "unverified" says nothing about the record. The
+        // short job's run after the hour counts as made (its `checkedAt`, never the daily check's, which would count
+        // towards a let-go), so it doesn't call the provider again each minute.
+        if (step) {
+          if (by === "minute" && !inHour(step)) {
+            await keep({});
+          }
+          return current();
+        }
         if (domain.verifiedAt && identity?.projectId === projectId && !identity.verified) {
           await prisma.emailDomain.updateMany({
             where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt },
