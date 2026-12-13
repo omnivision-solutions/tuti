@@ -349,8 +349,9 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       if (claimed && (await spend(provider, now, false))) {
         identity = await api.get(domain.domain, true);
         await keys.updateMany({ where: noStep, data: { heldSince: null } });
-      } else {
-        // Not asked: the claim let go, and the short job asks (it retries each minute while the claim is another run's).
+      } else if (claimed || by === "team") {
+        // Not asked (the hourly calls spent, or the team's check): the claim let go, and the short job asks. One a recent or
+        // concurrent run asked isn't queued again; the short job's own run keeps its mark and tries the next minute.
         await keys.updateMany({ where: { ...noStep, heldSince: null }, data: { heldSince: now } });
         if (claimed) {
           await keys.updateMany({ where: { ...noStep, checkAskedAt: now }, data: { checkAskedAt: null } });

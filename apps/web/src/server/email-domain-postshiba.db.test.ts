@@ -199,4 +199,14 @@ test("PostShiba: a lapsed domain's check held back by the hourly limit, or wante
   expect(await state()).toMatchObject({ verifiedAt: expect.any(Date), error: null });
   // Asked, nothing left for the short job.
   expect(await step()).toMatchObject({ heldSince: null });
+
+  // Lapsed, and PostShiba's check fails too: asked once; a run a minute on doesn't queue it for the short job again.
+  atFake(domain)!.verified = false;
+  fake.findable.delete(domain);
+  const next = at.getTime() + 2 * hourMs;
+  await checkEmailDomain(project.id, new Date(next), "daily");
+  expect(checks()).toBe(asked + 3);
+  await checkEmailDomain(project.id, new Date(next + 60_000), "daily");
+  expect(checks()).toBe(asked + 3);
+  expect(await step()).toMatchObject({ heldSince: null });
 });
