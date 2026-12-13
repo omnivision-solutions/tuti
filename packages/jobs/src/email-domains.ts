@@ -279,6 +279,10 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // Between its checks a step reads the provider's state, which PostShiba's hourly limit doesn't count.
     let identity = await (!check && provider in PROVIDER_CALLS_PER_HOUR ? api.get(domain.domain) : call(() => api.get(domain.domain, check)));
     if (identity === HELD) {
+      // Not asked after all (the hourly limit held it back): the claim let go, so the next run with calls left asks.
+      if (check && !teamCall) {
+        await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt, checkAskedAt: now }, data: { checkAskedAt: null } });
+      }
       return domain;
     }
     const currentKey = key && fingerprint(publicKey(key.record)!);

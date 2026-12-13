@@ -103,6 +103,29 @@ test("PostShiba: a step whose check doesn't pass asks for it every few minutes, 
   expect(atFake(other.domain)).toMatchObject({ tenantId: tenant.id });
 });
 
+test("PostShiba: a check the hourly limit holds back isn't counted as asked: the next run with calls left asks at once", async () => {
+  const start = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { project, team, domain } = await setup();
+  await call(checkEmailDomainOperation, team, {});
+  const id = atFake(domain)!.id;
+  const checks = () => fake.calls.filter((c) => c === `POST /sending_domains/${id}/verify`).length;
+  const asked = checks();
+  // Minute 5, its check due, but the hour's calls spent: held, and nothing asked.
+  vi.setSystemTime(start + 5 * 60_000);
+  await prisma.emailProviderHour.upsert({ where: { provider_hour: { provider: "postshiba", hour: new Date(start) } }, create: { provider: "postshiba", hour: new Date(start), calls: 45 }, update: { calls: 45 } });
+  await checkEmailDomain(project.id, new Date(), "minute");
+  expect(checks()).toBe(asked);
+  // Minute 6, calls left again: it asks then, not 5 minutes after the check that never went out.
+  vi.setSystemTime(start + 6 * 60_000);
+  await prisma.emailProviderHour.deleteMany();
+  await checkEmailDomain(project.id, new Date(), "minute");
+  expect(checks()).toBe(asked + 1);
+});
+
 test("PostShiba: after a change of key, the run that gives it asks for PostShiba's check, so a domain whose record holds the key sends again in that run", async () => {
   const { team, domain } = await setup();
   fake.findable.add(domain);
