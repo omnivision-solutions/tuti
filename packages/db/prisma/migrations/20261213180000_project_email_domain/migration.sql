@@ -23,23 +23,20 @@ CREATE INDEX "project_email_domain_projectId_idx" ON "project_email_domain"("pro
 
 ALTER TABLE "project_email_domain" ADD CONSTRAINT "project_email_domain_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- "email_domain_key" holds the domains of both tables, so its foreign key to "email_domain" goes. The release before
--- relies on it to remove a domain's rows with the domain: this trigger does that for both tables, once the domain is in
--- neither (a domain moved between them keeps its rows). Prisma can't describe it: packages/db/src/migrations.test.ts
--- checks no later migration adds the key back.
-ALTER TABLE "email_domain_key" DROP CONSTRAINT "email_domain_key_domain_fkey";
+-- Their rows at each provider, as "email_domain_key" has the first's: apart, since the release before reads that table
+-- through each row's "email_domain" one, which these domains don't have.
+CREATE TABLE "project_email_domain_key" (
+    "domain" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "taken" TEXT,
+    "openedAt" TIMESTAMP(3),
+    "hourEndsAt" TIMESTAMP(3),
+    "heldSince" TIMESTAMP(3),
+    "teamCalledAt" TIMESTAMP(3),
 
-CREATE FUNCTION "email_domain_key_gone"() RETURNS trigger AS $$
-BEGIN
-  DELETE FROM "email_domain_key" WHERE "domain" = OLD."domain"
-    AND NOT EXISTS (SELECT 1 FROM "email_domain" WHERE "domain" = OLD."domain")
-    AND NOT EXISTS (SELECT 1 FROM "project_email_domain" WHERE "domain" = OLD."domain");
-  RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
+    CONSTRAINT "project_email_domain_key_pkey" PRIMARY KEY ("domain","provider")
+);
 
-CREATE TRIGGER "email_domain_key_gone" AFTER DELETE ON "email_domain"
-  FOR EACH ROW EXECUTE FUNCTION "email_domain_key_gone"();
+CREATE INDEX "project_email_domain_key_openedAt_idx" ON "project_email_domain_key"("openedAt");
 
-CREATE TRIGGER "email_domain_key_gone" AFTER DELETE ON "project_email_domain"
-  FOR EACH ROW EXECUTE FUNCTION "email_domain_key_gone"();
+ALTER TABLE "project_email_domain_key" ADD CONSTRAINT "project_email_domain_key_domain_fkey" FOREIGN KEY ("domain") REFERENCES "project_email_domain"("domain") ON DELETE CASCADE ON UPDATE CASCADE;

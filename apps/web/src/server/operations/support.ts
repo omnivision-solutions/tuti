@@ -156,6 +156,9 @@ const domainAndParents = (domain: string) =>
     .slice(0, -1)
     .map((_, i, labels) => domain.split(".").slice(i).join("."));
 
+/** Own domains a project can have (EP3). */
+export const MAX_EMAIL_DOMAINS = 10;
+
 /** Which of the project's own domains (`email.ownDomain.domains`); unset: its first. */
 const ownDomainInput = z
   .string()
@@ -181,7 +184,7 @@ export const setEmailDomain = defineOperation({
       .email()
       .max(254)
       .describe(
-        "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from. A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
+        "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
       )
       .meta({ examples: ["support@example.com"] }),
   }),
@@ -206,6 +209,10 @@ export const setEmailDomain = defineOperation({
       const further = first?.domain === domain ? null : await tx.projectEmailDomain.findFirst({ where: { projectId, domain } });
       const current = first?.domain === domain ? first : further;
       if (!current) {
+        // Each is checked daily and held at the provider, whose account has room for so many: no project takes it all.
+        if ((first ? 1 : 0) + (await tx.projectEmailDomain.count({ where: { projectId } })) >= MAX_EMAIL_DOMAINS) {
+          throw new OperationError(409, "domain_limit", `A project can have up to ${MAX_EMAIL_DOMAINS} domains. Remove one first.`);
+        }
         // Every new domain signs with the server's key (docs/plan.md, Email providers, EP3); a server without it keeps the
         // domains it has, and their addresses can still change.
         if (!projectEmailDkimKey()) {
@@ -232,9 +239,7 @@ export const setEmailDomain = defineOperation({
           }
         }
         // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them
-        // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it. Nothing
-        // left of the domain at a provider before it is kept (its rows are removed with it, but one written as it went stays).
-        await tx.emailDomainKey.deleteMany({ where: { domain } });
+        // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it.
         const data = { projectId, domain, address, token: randomBytes(10).toString("hex") };
         await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
       } else {

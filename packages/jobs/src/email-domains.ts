@@ -90,6 +90,8 @@ export type OwnDomain = EmailDomain & { first: boolean };
 
 /** The table a domain is in. Both have the same columns, and only those are used through it (never `findUnique`). */
 const tableOf = (first: boolean, db: Prisma.TransactionClient = prisma) => (first ? db.emailDomain : (db.projectEmailDomain as unknown as Prisma.TransactionClient["emailDomain"]));
+/** Where a domain's rows at each provider are: `email_domain_key` for a first, `project_email_domain_key` for the others (the same columns). */
+const keysOf = (first: boolean, db: Prisma.TransactionClient = prisma) => (first ? db.emailDomainKey : (db.projectEmailDomainKey as unknown as Prisma.TransactionClient["emailDomainKey"]));
 
 /** A project's domain by name, in either table; without a name, its first. */
 async function ownDomain(projectId: string, name?: string | null, db: Prisma.TransactionClient = prisma): Promise<OwnDomain | null> {
@@ -111,8 +113,9 @@ async function moveFirstIn(tx: Prisma.TransactionClient, projectId: string) {
   }
   const next = await tx.projectEmailDomain.findFirst({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] });
   if (next) {
-    // In first, so the trigger that goes with the row (the domain in neither table) keeps its `email_domain_key` rows.
     await tx.emailDomain.create({ data: next });
+    // Its rows at each provider with it (the key each took, a step standing).
+    await tx.emailDomainKey.createMany({ data: await tx.projectEmailDomainKey.findMany({ where: { domain: next.domain } }) });
     await tx.projectEmailDomain.delete({ where: { domain: next.domain } });
   }
 }
@@ -186,6 +189,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       data: { checkedAt: now, ...data },
     });
   const current = () => ownDomain(projectId, domain.domain);
+  // Its rows at each provider, in the table that goes with its own.
+  const keys = keysOf(domain.first);
 
   if (domain.token) {
     const returnPath = `rp.${domain.domain}`;
@@ -193,7 +198,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     const host = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
     const provider = projectEmailSender()!;
     const where = { domain_provider: { domain: domain.domain, provider } };
-    const row = await prisma.emailDomainKey.findUnique({ where });
+    const row = await keys.findUnique({ where });
     // The step standing, as last written; its hour runs while it hasn't ended or the hourly limit holds its calls back
     // (`sendsFrom`: nothing is sent from the domain while one stands at the sender).
     let step: EmailDomainKey | null = row?.openedAt ? row : null;
@@ -208,13 +213,15 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     if (step && teamCall) {
       const names = (await projectDomains(projectId)).map((own) => own.domain);
       const calledLately = (db: Prisma.TransactionClient) =>
-        db.emailDomainKey.findFirst({ where: { provider, domain: { in: names }, teamCalledAt: { gt: new Date(now.getTime() - HOUR_MS) } }, select: { domain: true } });
+        Promise.all(
+          [true, false].map((first) => keysOf(first, db).findFirst({ where: { provider, domain: { in: names }, teamCalledAt: { gt: new Date(now.getTime() - HOUR_MS) } }, select: { domain: true } })),
+        ).then((found) => found.some(Boolean));
       if (inHour(step) || (await calledLately(prisma)) || !(await spend(provider, now, true))) {
         return domain;
       }
       // Under the project's lock: two checks at once of two of its domains make one call.
       const stamped = await withEmailDomainLocks([projectId], async (tx) =>
-        !(await calledLately(tx)) && (await tx.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt }, data: { teamCalledAt: now } })).count > 0,
+        !(await calledLately(tx)) && (await keysOf(domain.first, tx).updateMany({ where: { domain: domain.domain, provider, openedAt: step!.openedAt }, data: { teamCalledAt: now } })).count > 0,
       );
       if (!stamped) {
         return domain;
@@ -226,13 +233,13 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         return fn();
       }
       if (!(await spend(provider, now, false))) {
-        await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt, heldSince: null }, data: { heldSince: now } });
+        await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt, heldSince: null }, data: { heldSince: now } });
         return HELD;
       }
       if (step.heldSince) {
         // Held back no more: the minutes it was, within its hour, don't count.
         const hourEndsAt = step.heldSince < step.hourEndsAt! ? new Date(step.hourEndsAt!.getTime() + now.getTime() - step.heldSince.getTime()) : step.hourEndsAt;
-        step = await prisma.emailDomainKey.update({ where, data: { heldSince: null, hourEndsAt } });
+        step = await keys.update({ where, data: { heldSince: null, hourEndsAt } });
       }
       return fn();
     };
@@ -245,7 +252,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // record now, before a lookup without a clear answer can return: one written later would take a key changed since
     // for the one the provider holds, and never give it.
     if (currentKey && identity?.projectId === projectId && !row) {
-      await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, taken: currentKey }], skipDuplicates: true });
+      await keys.createMany({ data: [{ domain: domain.domain, provider, taken: currentKey }], skipDuplicates: true });
     }
     // Without the key there's no lookup: one the provider holds keeps the provider's state.
     let found: Found | null = null;
@@ -311,22 +318,23 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       if (ready && !step) {
         // Written down before anything is called, where none stands: one another run opened meanwhile gives the key itself.
         const opened = { openedAt: now, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, teamCalledAt: null };
-        const { count } = await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: null }, data: opened });
-        if (count === 0 && (await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, ...opened }], skipDuplicates: true })).count === 0) {
+        const { count } = await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: null }, data: opened });
+        if (count === 0 && (await keys.createMany({ data: [{ domain: domain.domain, provider, ...opened }], skipDuplicates: true })).count === 0) {
           return current();
         }
-        step = await prisma.emailDomainKey.findUniqueOrThrow({ where });
+        step = await keys.findUniqueOrThrow({ where });
       }
       if (ready) {
         const outcome = await call(() =>
           withEmailDomainLocks([projectId, domain.domain], async (tx) => {
             // Still the domain it was meant for, not one removed (or replaced) meanwhile, and the key not taken meanwhile:
             // a provider checks a domain again when given one, so one taken is never given again.
+            // Not moved between the tables meanwhile either (its rows at the provider with it): the next run goes on.
             const still = await ownDomain(projectId, domain.domain, tx);
-            if (still?.domain !== domain.domain || still.createdAt.getTime() !== domain.createdAt.getTime()) {
+            if (still?.first !== domain.first || still.createdAt.getTime() !== domain.createdAt.getTime()) {
               return "gone" as const;
             }
-            const latest = await tx.emailDomainKey.findUnique({ where });
+            const latest = await keysOf(domain.first, tx).findUnique({ where });
             // Given again only while the step is the one this run read: another run that gave it meanwhile started a new hour.
             const again = gaveUp && latest?.openedAt?.getTime() === step?.openedAt?.getTime() && latest?.hourEndsAt?.getTime() === step?.hourEndsAt?.getTime();
             if (!latest?.openedAt || (ours && latest.taken === currentKey && !again)) {
@@ -339,7 +347,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
               return "elsewhere" as const;
             }
             // Its hour starts again from the key taken.
-            return tx.emailDomainKey.update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null } });
+            return keysOf(domain.first, tx).update({ where, data: { taken: currentKey, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null } });
           }).catch((error: unknown) => {
             log.warn("The email provider refused a team's domain's key: given again at the next run", { projectId, domain: domain.domain, provider, error });
             return "refused" as const;
@@ -359,7 +367,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
           const read = await call(() => api.get(domain.domain));
           identity = read !== HELD ? read : identity && { ...identity, verified: false };
           if (outcome === "taken") {
-            step = await prisma.emailDomainKey.findUnique({ where });
+            step = await keys.findUnique({ where });
             taken = step?.taken ?? taken;
           }
         }
@@ -371,7 +379,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // on from it (a key refused, then the setting changed again): the provider's "verified" is left from a key gone.
     const keptKeyHeld = !!found && !found.keyReady && !!step?.taken && found.held.includes(step.taken);
     if (step && (step.taken === currentKey || keptKeyHeld) && identity?.projectId === projectId && identity.verified) {
-      await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
+      await keys.updateMany({ where: { domain: domain.domain, provider, openedAt: step.openedAt }, data: { openedAt: null, hourEndsAt: null, heldSince: null, teamCalledAt: null } });
       step = null;
     }
     // Its hour over and still unverified (the key refused, or the provider's check not passed): off its own address.
@@ -655,7 +663,9 @@ export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain
       forgetting = true;
       await api!.forget(projectId, own.domain);
     }
-    await tableOf(own.first, tx).deleteMany({ where: { projectId, domain: own.domain } });
+    // From both tables: the release before may have added it again as the first while it was a further one.
+    await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
+    await tx.projectEmailDomain.deleteMany({ where: { projectId, domain: own.domain } });
     if (own.first) {
       await moveFirstIn(tx, projectId);
       await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
@@ -729,18 +739,14 @@ export async function workEmailKeySteps(_: unknown, log: JobLogger, now = new Da
   if (!emailProvider().domains || !provider) {
     return { skipped: "This server's email provider has no teams' domains" };
   }
-  const steps = await prisma.emailDomainKey.findMany({
-    // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it).
-    where: { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] },
-    select: { domain: true },
-  });
+  // Those whose hour ended lately too, for their run after it (checkEmailDomain skips those that had it); a project's
+  // first domain's and its others'.
+  const where = { provider, openedAt: { not: null }, OR: [{ hourEndsAt: { gt: new Date(now.getTime() - DAY_MS) } }, { heldSince: { not: null } }] };
+  const select = { domain: true, emailDomain: { select: { projectId: true } } };
+  const steps = [...(await prisma.emailDomainKey.findMany({ where, select })), ...(await prisma.projectEmailDomainKey.findMany({ where, select }))];
   let failed = 0;
-  for (const { domain } of steps) {
-    // In either table.
-    const own =
-      (await prisma.emailDomain.findUnique({ where: { domain }, select: { projectId: true } })) ??
-      (await prisma.projectEmailDomain.findUnique({ where: { domain }, select: { projectId: true } }));
-    await (own ? checkEmailDomain(own.projectId, now, "minute", domain) : Promise.resolve()).catch((error: unknown) => {
+  for (const { domain, emailDomain } of steps) {
+    await checkEmailDomain(emailDomain.projectId, now, "minute", domain).catch((error: unknown) => {
       failed++;
       log.warn(`Working a team's domain's key step failed: ${String(error)}`);
     });

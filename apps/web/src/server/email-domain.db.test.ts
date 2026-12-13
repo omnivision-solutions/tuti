@@ -1038,7 +1038,10 @@ async function changeKey(key: Key, domain?: string) {
 const signsWith = (domain: string) => ses.identities.get(domain)!.signing!.privateKey;
 const keyCalls = (domain: string) => ses.calls.filter((c) => c === `PUT /v2/email/identities/${domain}/dkim/signing`).length;
 const reads = (domain: string) => ses.calls.filter((c) => c === `GET /v2/email/identities/${domain}`).length;
-const stepOf = (domain: string) => prisma.emailDomainKey.findUniqueOrThrow({ where: { domain_provider: { domain, provider: "ses" } } });
+/** A domain's row at SES: in `email_domain_key` for a project's first, `project_email_domain_key` for its others. */
+const stepOf = async (domain: string) =>
+  (await prisma.emailDomainKey.findUnique({ where: { domain_provider: { domain, provider: "ses" } } })) ??
+  (await prisma.projectEmailDomainKey.findUniqueOrThrow({ where: { domain_provider: { domain, provider: "ses" } } }));
 /** SES refuses every key call (as its answer to a key it won't take) while this holds. */
 const refuseKeys = () => {
   ses.respond = (path) => (path.endsWith("/dkim/signing") ? 400 : undefined);
@@ -1648,7 +1651,7 @@ test("removing the first moves the oldest other one in as it is, its key rows an
 
   await call(removeEmailDomain, team, {});
   expect(await row(project.id)).toMatchObject({ domain: b, missedAt: null, verifiedAt: expect.any(Date) });
-  expect(await stepOf(b)).toMatchObject({ taken });
+  expect(await prisma.emailDomainKey.findUnique({ where: { domain_provider: { domain: b, provider: "ses" } } })).toMatchObject({ taken });
   expect(await prisma.emailDomainKey.count({ where: { domain: a } })).toBe(0);
   expect((await reply("Moved in")).from).toContain(`<support@${b}>`);
 
@@ -1687,7 +1690,7 @@ test("the release before removing the first, knowing nothing of the others: the 
       await call(setEmailDomain, team, { address: `support@${domain}` });
       await verify(domain, team);
     }
-    // As the release before removes it: the row alone (its foreign key took the key rows; a trigger does now).
+    // As the release before removes it, knowing nothing of the others.
     await prisma.emailDomain.delete({ where: { projectId: project.id } });
     expect(await prisma.emailDomainKey.count({ where: { domain: `${project.slug}.example.com` } })).toBe(0);
   }
@@ -1745,6 +1748,10 @@ test("one project's repeated checks on many domains past their steps' hour: one 
     }
   }
   expect(allReads()).toBe(before + 1);
+  // The release before's short job reads the first domains' steps through their `email_domain` row: the others' aren't there.
+  const oldShortJob = await prisma.emailDomainKey.findMany({ where: { provider: "ses", openedAt: { not: null } }, select: { emailDomain: { select: { projectId: true } } } });
+  expect(oldShortJob.filter((step) => step.emailDomain.projectId === project.id)).toHaveLength(1);
+  expect(await prisma.projectEmailDomainKey.count({ where: { openedAt: { not: null } } })).toBeGreaterThanOrEqual(2);
   for (const domain of names) {
     await checkEmailDomain(project.id, minutes(61, at.getTime()), "team", domain);
   }
@@ -1758,16 +1765,6 @@ test("emails forwarded from another of its domains' addresses show on that domai
   await call(setEmailDomain, team, { address: `hello@${b}` });
   await postEmail(rawEmail({ from: "e2e-kim@example.com", to: `hello@${b}` }), { recipient: supportAddress(subdomain, DOMAIN) });
   expect((await call(getSupportSettings, team, {})).email!.ownDomain).toMatchObject({ receivedAt: null, domains: [{ receivedAt: null }, { receivedAt: expect.any(Date) }] });
-});
-
-test("a domain added again finds nothing of it left at a provider: a leftover row's step past its hour doesn't stop its team's check giving the key", async () => {
-  const { project, team } = await setup();
-  const domain = `${project.slug}.example.com`;
-  const long = new Date(Date.now() - 3 * HOUR);
-  await prisma.emailDomainKey.create({ data: { domain, provider: "ses", openedAt: long, hourEndsAt: long } });
-  await call(setEmailDomain, team, { address: `support@${domain}` });
-  await verify(domain, team);
-  expect(await row(project.id)).toMatchObject({ verifiedAt: expect.any(Date) });
 });
 
 test("the first let go by the daily check: the next one moves in at once, and replies come from it", async () => {
@@ -1784,4 +1781,32 @@ test("the first let go by the daily check: the next one moves in at once, and re
   expect(ses.identities.has(a)).toBe(false);
   expect(await row(project.id)).toMatchObject({ domain: b, verifiedAt: expect.any(Date) });
   expect((await reply("Moved in")).from).toContain(`<support@${b}>`);
+});
+
+test("a domain the project has in both tables (the release before added it again as the first) is removed from both: it doesn't come back as the first", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  // The release before removes the first, and adds the second again as its first.
+  await prisma.emailDomain.delete({ where: { projectId: project.id } });
+  await prisma.emailDomain.create({ data: { projectId: project.id, domain: b, address: `support@${b}`, dkimTokens: [], token: "abcdefabcdefabcdefab" } });
+
+  expect((await call(removeEmailDomain, team, { domain: b })).email!.ownDomain).toMatchObject({ address: null, domains: [] });
+  expect(await prisma.projectEmailDomain.count({ where: { projectId: project.id } })).toBe(0);
+  expect(ses.identities.has(b)).toBe(false);
+});
+
+test("a project can have up to 10 domains", async () => {
+  const { project, team } = await setup();
+  for (let i = 0; i < 10; i++) {
+    await call(setEmailDomain, team, { address: `support@d${i}.${project.slug}.example.com` });
+  }
+  await expect(call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` })).rejects.toMatchObject({ status: 409, code: "domain_limit" });
+  // Another address on one it has still changes.
+  await call(setEmailDomain, team, { address: `help@d9.${project.slug}.example.com` });
+  await call(removeEmailDomain, team, { domain: `d3.${project.slug}.example.com` });
+  await call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` });
 });

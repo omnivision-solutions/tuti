@@ -1719,10 +1719,29 @@ model ProjectEmailDomain {
   receivedAt        DateTime?
   createdAt         DateTime  @default(now())
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  keys    ProjectEmailDomainKey[]
 
   @@index([projectId])
   @@map("project_email_domain")
+}
+
+/// `email_domain_key`'s rows for the domains in `project_email_domain` (EP3), the same columns: apart, since the release
+/// before reads `email_domain_key` through each row's `email_domain` one. They move into it with their domain.
+model ProjectEmailDomainKey {
+  domain       String
+  provider     String
+  taken        String?
+  openedAt     DateTime?
+  hourEndsAt   DateTime?
+  heldSince    DateTime?
+  teamCalledAt DateTime?
+
+  emailDomain ProjectEmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
+
+  @@id([domain, provider])
+  @@index([openedAt])
+  @@map("project_email_domain_key")
 }
 
 /// A team's domain at a provider (docs/plan.md, Email providers, EP3): the key it took, and the step giving it the server's current key while one stands. Goes with the domain.
@@ -1741,8 +1760,6 @@ model EmailDomainKey {
   /// When the team's own check last called the provider for it, past the step's hour (once an hour at most).
   teamCalledAt DateTime?
 
-  /// No foreign key in the database: a domain may be in either table (`email_domain`, `project_email_domain`), and a
-  /// trigger removes its rows once it's in neither. Reached from `email_domain`'s side only.
   emailDomain EmailDomain @relation(fields: [domain], references: [domain], onDelete: Cascade)
 
   @@id([domain, provider])

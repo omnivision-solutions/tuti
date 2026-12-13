@@ -67,17 +67,6 @@ describe("migrations", () => {
     expect(rebuilt).toEqual([]);
   });
 
-  // Its relation stays in the schema for `email_domain`'s reads, so `prisma migrate dev` writes the key back into every new
-  // migration: it would refuse the further domains' rows (EP3), whose removal a trigger handles instead.
-  it("leave email_domain_key's foreign key dropped", () => {
-    const dir = new URL("../prisma/migrations/", import.meta.url);
-    const added = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name > "20261213180000_project_email_domain")
-      .filter((entry) => readFileSync(new URL(`${entry.name}/migration.sql`, dir), "utf8").includes("email_domain_key_domain_fkey"))
-      .map((entry) => entry.name);
-    expect(added).toEqual([]);
-  });
-
   it.each([
     ['ALTER TABLE "post" DROP COLUMN "title"'],
     ['DROP TABLE "post"'],

@@ -332,8 +332,9 @@ before, until it's removed and added again.
 A project can add more domains through the API (`support.setEmailDomain` with an address on another
 domain; `support.checkEmailDomain` and `support.removeEmailDomain` take a `domain`). Each is checked,
 given to SES and let go on its own, as above, but replies come from the first alone until senders per
-kind of mail come. The first stays in `email_domain`, the others in `project_email_domain`; removing
-the first moves the oldest other one into its place, its records and their state with it.
+kind of mail come. A project has 10 at most. The first stays in `email_domain`, the others in
+`project_email_domain` (their keys at each provider in `project_email_domain_key`); removing the first
+moves the oldest other one into its place, its records and their state with it.
 
 **The server's DKIM key and its two wildcard records.** Before teams can add domains, the server
 needs a key of its own and two records on `SUPPORT_EMAIL_DOMAIN`; without the key, adding a domain is
