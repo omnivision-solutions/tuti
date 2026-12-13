@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
 import { conversationEmail, conversationReplyEmail, emailConfigured, sendEmail } from "@tuti/email";
-import { type JobInput, planIncludes, plansEnabled } from "@tuti/shared";
+import { type JobInput, plansEnabled } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 
 import { enqueue, type JobLogger, type JobResult } from "./index";
@@ -14,6 +14,7 @@ import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { sendsFrom, stepsAtSender } from "./email-domains";
 import { emailProvider } from "./email-provider";
 import { oldFormRefused, projectAddress } from "./mail-subdomain";
+import { sendingDomain, sendingDomainSelect } from "./project-sender";
 import { emailBrand } from "./email-brand";
 
 /** Tuti's loop header (apps/web lib/email-noise.ts): mail that comes back with it is known as ours. */
@@ -301,10 +302,6 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
   return { emails: sent };
 }
 
-/** The team's own domain a project's email goes from: once the provider has it verified (and no key step stands), on a plan with it. */
-const sendingDomain = <Domain extends { verifiedAt: Date | null; keys: unknown[] }>(project: { plan: Parameters<typeof planIncludes>[0]; emailDomain: Domain | null }) =>
-  sendsFrom(project.emailDomain) && emailProvider().domains && planIncludes(project.plan, "emailDomain") ? project.emailDomain : null;
-
 /** Where the team's replies to a conversation are emailed (`to`, from the project's support address `subdomain`), or why they aren't. */
 export type ReplyRecipient = { to: string; subdomain: string } | { error: string };
 
@@ -329,7 +326,7 @@ export async function replyRecipient(conversationId: string, { sending = false }
       sample: true,
       email: true,
       user: { select: { email: true, deletedAt: true, ssoIdentity: { select: { email: true } } } },
-      project: { select: { plan: true, emailDomain: { select: { verifiedAt: true, keys: stepsAtSender() } }, mailSubdomain: { select: { subdomain: true } } } },
+      project: { select: { plan: true, emailDomain: { select: sendingDomainSelect() }, mailSubdomain: { select: { subdomain: true } } } },
     },
   });
   if (conversation.spam || conversation.sample) {
@@ -368,7 +365,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         email: true,
         subject: true,
         replyToken: true,
-        project: { select: { name: true, aiName: true, plan: true, brandColor: true, emailDomain: { select: { domain: true, address: true, verifiedAt: true, keys: stepsAtSender() } } } },
+        project: { select: { name: true, aiName: true, plan: true, brandColor: true, emailDomain: { select: { ...sendingDomainSelect(), address: true } } } },
       },
     }),
     prisma.conversationMessage.findMany({
