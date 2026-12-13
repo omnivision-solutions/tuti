@@ -183,6 +183,11 @@ listed, with a sender that isn't listed, or with a provider and no `SMTP_HOST` (
 sends no email at all, a provider's included) or no `SUPPORT_EMAIL_DOMAIN` (projects then have no
 address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is dropped quietly.
 
+With a provider listed, a project's changelog is emailed to its subscribers only from its own domain, once
+the provider has it verified (on a plan with `emailDomain` wherever `BILLING_CONFIG` is set, plans sold or assigned): until then its
+subscribers stay on the list and nothing is sent to them, and the changelog editor and the API say what's
+missing. With none listed, it goes as before.
+
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` to the web app and the worker, and give SES's API user its sending first (below). A
 release from before ignores it; this one doesn't start without it. Leave
@@ -242,6 +247,41 @@ configuration set's region:
    that has keys), then run `infra/ses-sending/deploy.sh` again, with `APP_URL` as before: it deletes the SMTP user
    and puts the API user's sending in the stack's own policy. Then delete the policy of step 1: `aws iam
    delete-user-policy --user-name <API user> --policy-name send-before-stack`.
+
+#### Sending limits
+
+Changelog emails, the one email sent to a whole list at once, keep within the sending provider's limits: windows of
+so many emails a second, an hour or a day, each less the share left for other mail (sign-in links, replies,
+notifications), which go out as they come. The limits are the whole server's: every worker shares them, counted in
+the database from the changelog emails already sent, so a restart or a deploy starts nothing at zero. A changelog
+waits for a window of a second; when a longer one is full, it stops and goes on as room comes.
+
+- **Amazon SES**: its sending rate and its quota for 24 hours, read from SES (`GetAccount`) every few minutes, so a
+  raised quota needs no change here. A failed read keeps the last good one (logged); before any, `email.ses`'s limits
+  where set, else 10 a second and 40,000 in 24 hours.
+- **`SMTP_*`** (no provider listed): `email.smtp`'s limits, 10 a second and 40,000 in 24 hours unless set.
+
+`email.ses` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
+provider's, and say the share left for other mail (`otherMailShare`, a tenth unless set). Size it for the mail the
+count can't see: everything but changelog emails. Add those sections only once no release before this one runs: those
+refuse keys they don't know. Until the sending provider's section is set, the older `email.changelogPerSecond` and
+`email.changelogPerDay` are still changelog emails' limits, in place of the defaults (now across every worker, not
+each), with a warning at start.
+
+**Updating a server on Amazon SES**: before the update, let the API user read the account's limits, a policy of its
+own beside the stack's, with your own AWS credentials:
+
+```sh
+aws iam put-user-policy --user-name <API user> --policy-name read-limits-before-stack --policy-document '{
+  "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*" }]
+}'
+```
+
+Without it, the release paces changelog emails by the config file's limits or the defaults, and logs each failed read.
+Once every web app and worker runs it, run `infra/ses-sending/deploy.sh` again (it puts `ses:GetAccount` in the
+stack's own policy), then delete that policy: `aws iam delete-user-policy --user-name <API user> --policy-name
+read-limits-before-stack`.
 
 #### Sending from `<name>@<domain>`
 
@@ -386,7 +426,7 @@ calls SES: it gives the key until SES takes it (each minute for an hour, then da
 key SES already took (SES checks a domain again whenever it gets one), then reads SES's state each
 minute for an hour after, and daily from then, until SES has the domain verified. While a step stands
 nothing is sent from the domain (replies, sign-in links and the project's other emails come from its
-support address, changelog emails wait for a day at most, and a test email is refused), and Settings
+support address, changelog emails wait till it's done, since only the team's own domain sends them, and a test email is refused), and Settings
 still shows it verified. Still unverified at
 the hour, it shows that the server's records aren't set up (or what the team's record lacks), and the
 server logs it. A team's own Check calls SES for it only once an hour, past the step's hour.

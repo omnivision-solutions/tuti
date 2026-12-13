@@ -6,6 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, newPerson, signUp } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
+import { ownEmailDomain } from "./ses";
 
 /** An HS256 token, as a customer's app would sign it for /sso (see docs/sso.md). */
 function ssoToken(secret: string, claims: Record<string, unknown>) {
@@ -21,6 +22,8 @@ test("a private portal's changelog by email: its readers subscribe and get the e
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // Its changelog is emailed from its own domain (the server has a provider).
+  await ownEmailDomain(slug);
   await team.goto(`/app/${slug}/settings/access-sign-in`);
   await team.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await team.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();

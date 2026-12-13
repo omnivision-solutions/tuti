@@ -28,3 +28,20 @@ export async function sesComplaint(slug: string, email: string) {
     await client.end();
   }
 }
+
+/**
+ * The project sends from its own domain, verified, as the team's setup and SES finding its records leave it (inbox.spec.ts
+ * walks that setup): where a provider is set, its changelog is emailed only from one (docs/plan.md EP5).
+ */
+export async function ownEmailDomain(slug: string) {
+  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO email_domain ("projectId", domain, address, "dkimTokens", "verifiedAt") SELECT id, $2, 'support@' || $2, '{}', now() FROM project WHERE slug = $1`,
+      [slug, `${slug}.example.com`],
+    );
+  } finally {
+    await client.end();
+  }
+}

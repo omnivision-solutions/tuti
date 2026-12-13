@@ -14,6 +14,7 @@ import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { formatDate, shortDate } from "../apps/web/src/lib/format";
 import { modelRequests, nextModelReply } from "./model";
+import { ownEmailDomain } from "./ses";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
   // A long journey (drafting, AI edits, publishing): more than the default 30 s on a busy machine.
@@ -1856,6 +1857,25 @@ test("readers get the changelog by email: confirmed first, each entry published 
   await expect(team).toHaveURL(new RegExp(`/app/${slug}/changelog/1$`));
   const announced = team.getByRole("group", { name: "Published in" });
   const email = announced.getByRole("switch", { name: "Email" });
+  // Not before the project sends from its own domain (the server has a provider): off, with what's missing and where to set it up.
+  await expect(email).toBeDisabled();
+  await expect(email).not.toBeChecked();
+  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
+  await expect(announced.getByRole("link", { name: "Needs your own email domain" })).toHaveAttribute("href", `/app/${slug}/settings/email`);
+  await email.scrollIntoViewIfNeeded();
+  await checkpoint(team, "team-changelog-email-needs-domain");
+  await team.setViewportSize({ width: 390, height: 844 });
+  await expect(email).toHaveAccessibleDescription("Needs your own email domain");
+  await checkpoint(team, "team-changelog-email-needs-domain-phone");
+  await team.setViewportSize({ width: 1280, height: 720 });
+  // Publish doesn't count them either.
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
+  await expect(team.getByRole("alertdialog")).not.toContainText("email");
+  await team.keyboard.press("Escape");
+  await expect(team.getByRole("alertdialog")).toHaveCount(0);
+  await ownEmailDomain(slug);
+  await team.reload();
   await expect(email).toBeChecked();
   await expect(email).toHaveAccessibleDescription("1 subscriber");
   await expect(announced.getByRole("switch", { name: "Widget" })).toBeChecked();

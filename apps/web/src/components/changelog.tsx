@@ -113,6 +113,8 @@ type Entry = {
   importedOn?: string | null;
   /** The project's email is paused (its bounces or complaints): nobody's emailed, and the resume doesn't send it later. */
   emailPaused?: boolean;
+  /** What the project needs before it emails its changelog (changelogEmailNeeds), and where to set it up (owners and admins only): nobody's emailed. */
+  emailMissing?: { line: string; href: string | null } | null;
   /** Its publish date, YYYY-MM-DD: a published one's, or the day a draft is dated when it's published; none: today's. */
   publishDate?: string | null;
 };
@@ -1358,7 +1360,7 @@ export function WhoSeesIt({
 }
 
 /** A row of Published in: its label (the switch's name) and at most one short line under it (its description). */
-function GoesToRow({ label, line, ...input }: { label: string; line?: string | null } & Omit<React.ComponentProps<"input">, "type">) {
+function GoesToRow({ label, line, ...input }: { label: string; line?: React.ReactNode } & Omit<React.ComponentProps<"input">, "type">) {
   const id = useId();
   return (
     <div className="flex items-center gap-3 py-1">
@@ -1442,6 +1444,23 @@ function AnnounceRows({
     <GoesToRow label="Email" checked={entry.emailedSubscribers} disabled readOnly line={join(entry.emailedSubscribers ? sentLine : "Not sent", askedLine)} />
   ) : entry.sample ? (
     <GoesToRow label="Email" checked={false} disabled readOnly line="Not for sample entries" />
+  ) : !entry.emailedSubscribers && entry.emailMissing ? (
+    // Not until the project has its own domain to send from (changelogEmailNeeds): off, with what's missing.
+    <GoesToRow
+      label="Email"
+      checked={false}
+      disabled
+      readOnly
+      line={
+        entry.emailMissing.href ? (
+          <Link href={entry.emailMissing.href} className="text-primary underline underline-offset-4">
+            {entry.emailMissing.line}
+          </Link>
+        ) : (
+          entry.emailMissing.line
+        )
+      }
+    />
   ) : entry.emailedSubscribers ? (
     // Emailed once already: publishing again sends it only to those it's still to go to, whatever's picked.
     <GoesToRow label="Email" checked disabled readOnly line={sentLine} />

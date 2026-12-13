@@ -1,7 +1,7 @@
 import type { Doc } from "@tuti/content";
 import { imageKey, imageWidths } from "@tuti/content/media";
 import { ImportSource, prisma } from "@tuti/db";
-import { aiPaused, autopilotLines, onlyPullRequestTitles, projectEmailWaits, RUNNING_DRAFT_TITLE, subscriberCount, subscribersLeft } from "@tuti/jobs";
+import { aiPaused, autopilotLines, CHANGELOG_EMAIL_NEEDS, changelogEmailNeeds, onlyPullRequestTitles, projectEmailWaits, RUNNING_DRAFT_TITLE, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { aiEnabled, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
@@ -112,6 +112,7 @@ export const getChangelogEditor = defineOperation({
         "privatePortal",
         "told",
         "emailPaused",
+        "emailMissing",
         "groupsUpgrade",
         "groups",
         "media",
@@ -304,6 +305,14 @@ export const getChangelogEditor = defineOperation({
       privatePortal: project.portalAccess !== "PUBLIC",
       told: entry.publishedAt ? await entryTold(entry.id) : null,
       emailPaused: await projectEmailWaits(projectId),
+      // Where a provider is set, what the project needs before it emails its changelog (EP5), with where to set it up
+      // for owners and admins (nobody else can open Settings).
+      emailMissing: await changelogEmailNeeds(projectId).then((needs) => {
+        // A plan without it: the upgrade prompt's words (the plan that has it) and Billing only where plans are sold.
+        const prompt = needs === "plan" && upgradePrompt("emailDomain", slug, admin);
+        return needs && (prompt ? { line: prompt.title, href: prompt.billingHref } : { line: CHANGELOG_EMAIL_NEEDS[needs].line, href: admin ? `/app/${slug}/settings/${CHANGELOG_EMAIL_NEEDS[needs].page}` : null });
+      },
+      ),
       groupsUpgrade: planIncludes(project.plan, "privatePortal") ? null : upgradePrompt("privatePortal", slug, admin),
       groups: await prisma.readerGroup.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { key: "asc" }], select: { key: true, name: true } }),
       media: await mediaUrls(doc),

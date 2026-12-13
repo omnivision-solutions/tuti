@@ -1,0 +1,92 @@
+import { log } from "@tuti/shared";
+import { configFile } from "@tuti/testkit";
+import { startSesFake } from "@tuti/testkit/ses";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
+
+import { changelogWindows } from "./send-limits";
+
+const second = { ms: 1000, rolling: true };
+const day = { ms: 24 * 60 * 60_000, rolling: true };
+const ses = await startSesFake();
+afterAll(() => ses.close());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  ses.sendingEnabled = true;
+});
+
+test("SES's limits are read from its API again every few minutes: before any reading the config section's, else the defaults, and a failed read keeps the last good one", async () => {
+  Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { perDay: 1000, otherMailShare: 0 } } }));
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  let clock = 0;
+  ses.failing.add("/v2/email/account");
+  // No reading yet: the section's day, and the default rate where it sets none. Paced, and mail still goes.
+  expect(await changelogWindows(clock)).toEqual([{ max: 10, ...second }, { max: 1000, ...day }]);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("couldn't read ses's sending limits, using the config file's"));
+  ses.failing.clear();
+  // Read: SES's own, and the section's lower day beside them.
+  clock += 5 * 60_000;
+  expect(await changelogWindows(clock)).toEqual([{ max: 14, ...second }, { max: 50000, ...day }, { max: 1000, ...day }]);
+  // Not again within the few minutes.
+  ses.quota = { MaxSendRate: 20, Max24HourSend: 80000 };
+  clock += 60_000;
+  expect((await changelogWindows(clock))[0]).toEqual({ max: 14, ...second });
+  // A failed read keeps the last good one.
+  ses.failing.add("/v2/email/account");
+  clock += 5 * 60_000;
+  expect((await changelogWindows(clock))[0]).toEqual({ max: 14, ...second });
+  expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("keeping its last reading"));
+  ses.failing.clear();
+  clock += 5 * 60_000;
+  expect(await changelogWindows(clock)).toEqual([{ max: 20, ...second }, { max: 80000, ...day }, { max: 1000, ...day }]);
+  // Less the share left for other mail; a rate under one a second, one email in as many seconds, and less the share
+  // one in as many more.
+  ses.quota = { MaxSendRate: 0.5, Max24HourSend: 200 };
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
+  clock += 5 * 60_000;
+  expect(await changelogWindows(clock)).toEqual([{ max: 1, ms: 4000, rolling: true }, { max: 100, ...day }]);
+  // An account whose sending is paused reports a day of 0: a window with no room, not one stretched without end.
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 0 };
+  clock += 5 * 60_000;
+  expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
+  // Sending switched off for the account, its quota kept: no room either.
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 50000 };
+  ses.sendingEnabled = false;
+  clock += 5 * 60_000;
+  expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
+});
+
+test("plain SMTP: its section's limits, else the defaults, less the share; the old changelog keys are changelog emails' limits until the section is set", async () => {
+  // Whatever this machine has set: no provider, and a config without email limits.
+  ["PROJECT_EMAIL_PROVIDERS", "PROJECT_EMAIL_SENDER", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY", "SES_REGION", "SES_CONFIGURATION_SET"].forEach((name) => vi.stubEnv(name, ""));
+  vi.stubEnv("TUTI_CONFIG", configFile({}));
+  expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 36000, ...day }]);
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 4, perHour: 1000, otherMailShare: 0 } } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 4, ...second }, { max: 1000, ms: 60 * 60_000, rolling: true }, { max: 40000, ...day }]);
+  // A limit of one keeps the share by waiting longer.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1 } } }));
+  expect((await changelogWindows(0))[0]).toEqual({ max: 1, ms: 1112, rolling: true });
+  // In place of the defaults, lower or higher.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4, changelogPerDay: 100 } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 4, ...second }, { max: 100, ...day }]);
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 20, changelogPerDay: 100000 } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 20, ...second }, { max: 100000, ...day }]);
+  // 0: no daily cap, the default one cleared too.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: 0 } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }]);
+  // Once the section is set they give way to it.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4, changelogPerDay: 0, smtp: { perDay: 500 } } }));
+  expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 450, ...day }]);
+});
+
+test("two runs starting together, before any reading, both wait for SES's: neither paces by the defaults meanwhile", async () => {
+  vi.resetModules();
+  const { changelogWindows: fresh } = await import("./send-limits");
+  Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0 } } }));
+  ses.quota = { MaxSendRate: 1, Max24HourSend: 200 };
+  const [first, second] = await Promise.all([fresh(0), fresh(0)]);
+  expect(first).toEqual([{ max: 1, ms: 1000, rolling: true }, { max: 200, ...day }]);
+  expect(second).toEqual(first);
+});
