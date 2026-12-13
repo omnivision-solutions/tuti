@@ -28,7 +28,8 @@ async function claims(count: number) {
 
 test("a fixed window counts from the clock's own second or hour: a short one full waits for the next, a long one full is full; a slot ahead of the caller's time still counts", async () => {
   const { entryId, subscribers, claim } = await claims(3);
-  const second = Math.floor(clock / 1000) * 1000 + 1000;
+  // A second just after an hour starts, so every time below (second - 2 minutes aside) is in that one hour and second.
+  const second = Math.floor(clock / 3_600_000) * 3_600_000 + 1000;
   const fixed = [{ max: 2, ms: 1000, rolling: false }];
   expect(await takeSendSlot(claim(0), fixed, second + 200)).toBe("ok");
   expect(await takeSendSlot(claim(1), fixed, second + 600)).toBe("ok");
