@@ -58,7 +58,8 @@ export const supportSettings = async (projectId: string) => {
     address: own.address,
     records: own.token ? ownDomainRecords(own.domain, own.token, domain!) : domains!.records(own.domain, own.dkimTokens),
     verified: !!own.verifiedAt,
-    sending: !!own.verifiedAt && !stepping.has(own.domain),
+    // As sendingDomain has it: verified, no new key under way, a provider with teams' domains, and on the plan.
+    sending: !!own.verifiedAt && !stepping.has(own.domain) && !!domains && planIncludes(project.plan, "emailDomain"),
     checkedAt: own.checkedAt,
     error: own.error,
     returnPathMissing: own.returnPathMissing,

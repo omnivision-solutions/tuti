@@ -2038,4 +2038,10 @@ test("a verified domain taking a new key reads as verified but not sending, so S
     update: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) },
   });
   expect(await own()).toMatchObject({ verified: true, sending: false });
+
+  // Its step done, but the project on a plan without its own domains: nothing goes from it either.
+  await prisma.emailDomainKey.updateMany({ where: { domain }, data: { openedAt: null, hourEndsAt: null } });
+  expect(await own()).toMatchObject({ verified: true, sending: true });
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  expect(await own()).toMatchObject({ verified: true, sending: false });
 });
