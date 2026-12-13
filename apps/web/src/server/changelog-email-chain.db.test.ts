@@ -190,6 +190,19 @@ test("asked to stop while it waits for room, a run sends nothing more: the one w
   expect(await prisma.changelogEmail.count({ where: { entryId } })).toBe(1);
 });
 
+test("someone who unsubscribes while their email waits for room isn't emailed: no claim is held across a wait, and their consent is read again after it", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1, otherMailShare: 0 } } }));
+  const { entryId, got } = await due(2);
+  // One a second: one goes, and the other waits for its room (whichever it is), unsubscribing meanwhile (as
+  // changelog-subscription.ts's unsubscribe leaves them: no longer confirmed).
+  CHANGELOG_RUN.wait = async (ms: number) => {
+    await prisma.changelogSubscriber.updateMany({ where: { projectId: (await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } })).projectId, emails: { none: { entryId, sentAt: { not: null } } } }, data: { unsubscribedAt: new Date(), confirmedAt: null } });
+    clock += ms;
+  };
+  await changelogEmailed({ entryId }, log);
+  expect(sum(got())).toBe(1);
+});
+
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
   const { entryId, got, dueAt, next } = await due(3);

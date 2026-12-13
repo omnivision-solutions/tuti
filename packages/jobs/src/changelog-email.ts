@@ -465,33 +465,38 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
       cut = true;
       return;
     }
-    // Claimed before sending, so a retry or a second run doesn't email them twice.
-    const claimedAt = await claim({ id: entryId, projectId, emailedAt }, id);
-    if (claimedAt === "stop") {
-      stopped = true;
-      return;
-    }
-    if (!claimedAt) {
-      return;
-    }
-    // Room in the server's sending limits, waited for while it comes back within the run; else they're let go, for the
-    // next run (a short window) or for when there's room (a longer one, full).
+    // Claimed before sending, so a retry or a second run doesn't email them twice, then room taken in the server's sending
+    // limits. Room that comes back within the run is waited for with no claim held, and they're claimed again after it:
+    // the claim reads their consent and the entry's state, so an unsubscribe, an unpublish or a group change meanwhile
+    // counts. Else they're let go, for the next run (a short window) or for when there's room (a longer one, full).
+    let claimedAt: Date;
     for (;;) {
-      const room = await takeSendSlot({ entryId, subscriberId: id, claimedAt }, windows, CHANGELOG_RUN.clock(), counts);
+      const got = await claim({ id: entryId, projectId, emailedAt }, id);
+      if (got === "stop") {
+        stopped = true;
+        return;
+      }
+      if (!got) {
+        return;
+      }
+      const room = await takeSendSlot({ entryId, subscriberId: id, claimedAt: got }, windows, CHANGELOG_RUN.clock(), counts);
       if (room === "ok") {
+        claimedAt = got;
         break;
       }
       if (room === "lost") {
         return;
       }
+      await prisma.changelogEmail.deleteMany({ where: { entryId, subscriberId: id, claimedAt: got } });
       if (room !== "full" && Date.now() + room.wait <= until && !held && !stopped && !full && broken.length === 0 && !stop()) {
         await CHANGELOG_RUN.wait(room.wait);
-        // The run may be ending since (stopping, held, or another send broke): its claim let go, not a slot taken.
+        // The run may be ending since (stopping, held, or another send broke): not claimed again.
         if (!(held || stopped || full || broken.length > 0 || stop())) {
           continue;
         }
+        cut = true;
+        return;
       }
-      await prisma.changelogEmail.deleteMany({ where: { entryId, subscriberId: id, claimedAt } });
       if (room === "full") {
         full = true;
       } else {
