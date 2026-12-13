@@ -76,7 +76,7 @@ const history = (plan: PlanKey): PlanLine[] => {
   return days === null ? [] : [{ text: `${days} days of inbox history` }];
 };
 
-/** "1,000 emails a month to your users": support replies, "it shipped" and changelog emails (emailsPerMonth). */
+/** "1,000 emails a month to your users": support replies, "it shipped" and changelog emails (emailsPerMonth; changelog emails only from an own domain where the server offers one: EP5). */
 const emails = (plan: PlanKey): PlanLine => {
   const limit = emailsPerMonth(plan);
   return { text: limit === null ? "No monthly email limit" : `${number(limit)} emails a month to your users` };
@@ -107,7 +107,7 @@ const reporting = (plan: PlanKey): PlanLine[] => {
   return [{ text: days === null ? "Reporting, every range" : days === 31 ? "Reporting, up to a month" : `Reporting, up to ${days} days` }];
 };
 
-/** A feature's line where the plan includes it. Email from the team's domain only where the server has support email and a provider for projects' email (as Settings → Inbox › Email offers it). */
+/** A feature's line where the plan includes it. Email from the team's domain (support replies and changelog emails, which go only from it there) only where the server has support email and a provider for projects' email (as Settings → Inbox › Email offers it). */
 const feature = (plan: PlanKey, name: PlanFeature, text: string): PlanLine[] =>
   planIncludes(plan, name) && (name !== "emailDomain" || (process.env.SUPPORT_EMAIL_DOMAIN?.trim() && projectEmailSender())) ? [{ text }] : [];
 
@@ -148,7 +148,7 @@ export function pricingPlans(): PricingPlan[] {
         ...more(history),
         ...more((key) => [emails(key)]),
         ...more((key) => feature(key, "customDomain", "Your own domain")),
-        ...more((key) => feature(key, "emailDomain", "Email from your own domain")),
+        ...more((key) => feature(key, "emailDomain", "Support and changelog emails from your own domain")),
         ...more((key) => [versions(key)]),
         ...more(reporting),
         ...more((key) => feature(key, "privatePortal", "A private help center, with reader groups")),

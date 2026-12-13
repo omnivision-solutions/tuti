@@ -6,6 +6,7 @@ import { expect, type Locator, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
+import { ownEmailDomain } from "./ses";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, callsTrpc, createProject, expectOneRowOfTabs, holdActions, holdNavigations, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
 import { latestEmailTo } from "./mail";
@@ -1158,6 +1159,8 @@ test("on wide screens a board has a sidebar: the boards with their counts and th
   const checkpoint = checkpoints(testInfo);
   // Ada posts an idea and votes for another, from its row: her vote is filled in, and stays so.
   const { slug, ada, rowOf } = await boardWithVotes(browser);
+  // It sends from its own domain: where a provider is set, the changelog's "Get updates by email" shows only then (docs/plan.md EP5).
+  await ownEmailDomain(slug);
   const main = ada.getByRole("main");
   await ada.reload();
   const voted = rowOf("Calendar sync").getByRole("button", { name: "Remove vote" });

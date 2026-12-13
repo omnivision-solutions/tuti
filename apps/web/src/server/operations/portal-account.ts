@@ -1,4 +1,5 @@
 import { PostStatus, PostVisibility, prisma } from "@tuti/db";
+import { changelogEmailNeeds } from "@tuti/jobs";
 import { planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
@@ -92,6 +93,8 @@ export const getPortalAccount = defineOperation({
         email: z.string().nullable(),
         reach: z.enum(["unconfirmed", "private", "opted-out", "blocked", "paused", "gets"]).nullable(),
         proven: z.boolean(),
+        // The project can email its changelog (changelogEmailNeeds): its switch is turned on only then.
+        canEmail: z.boolean(),
       })
       .nullable(),
     posts: z.array(accountPost),
@@ -109,7 +112,7 @@ export const getPortalAccount = defineOperation({
       return { user: null, name: project.name, preferences: null, changelog: null, posts: [], votes: [], whyNot: null, sso: false, boards: false, feedback: false };
     }
     const userId = session.user.id;
-    const [{ preferences, changelog }, { posts, votes }, whyNot, sso, boards, readable, off] = await Promise.all([
+    const [{ preferences, changelog }, { posts, votes }, whyNot, sso, boards, readable, off, needs] = await Promise.all([
       accountEmails(projectId, userId),
       // Only those they may still see (a post made private or the team's since isn't theirs to see). As the page is seen: a
       // team member previewing it signed out or as a reader sees what they would.
@@ -121,6 +124,7 @@ export const getPortalAccount = defineOperation({
       firstBoardPath(project.slug),
       mayRead(projectId),
       productsOff(projectId),
+      changelogEmailNeeds(projectId),
     ]);
     const shown = (list: typeof posts) => list.map(({ number, title, status, voteCount, visibility, board }) => ({ number, title, status, voteCount, visibility, board }));
     return {
@@ -128,7 +132,7 @@ export const getPortalAccount = defineOperation({
       name: project.name,
       preferences,
       // Where the changelog stands at their address: never its subscriber's unsubscribe token.
-      changelog: { email: changelog.email, reach: changelog.reach, proven: changelog.proven },
+      changelog: { email: changelog.email, reach: changelog.reach, proven: changelog.proven, canEmail: !needs },
       // Their posts and votes only while they may read the portal: a private one that won't let them read it shows them
       // nothing of its posts, theirs included (its pages send them to sign in).
       posts: readable ? shown(posts) : [],

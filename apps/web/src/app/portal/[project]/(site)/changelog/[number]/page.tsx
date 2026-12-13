@@ -98,6 +98,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   // Not in the page's language yet: shown in the default language's, with a line in the page's saying so (docs/plan.md, "A
   // page not yet translated", as an article's).
   const notTranslated = entry.untranslated ? createTranslator({ locale: language, messages: MESSAGES[language], namespace: "docs" })("notTranslated") : null;
+  const byEmail = await changelogByEmail({ slug });
   return (
     <div className="flex flex-col gap-6">
       {jsonLd}
@@ -168,8 +169,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
           />
         </div>
       </section>
-      {/* After reading: the way to hear about the next one. */}
-      <div className="mt-4 border-t pt-8">{await changelogByEmail({ slug })}</div>
+      {/* After reading: the way to hear about the next one, where there is one. */}
+      {byEmail && <div className="mt-4 border-t pt-8">{byEmail}</div>}
     </div>
   );
 }

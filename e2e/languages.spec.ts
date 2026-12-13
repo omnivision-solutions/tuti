@@ -15,6 +15,7 @@ import { apiFor, callsTrpc, createProject, newPerson, signUp, turnOnMessages } f
 import { latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
 import { similar } from "./openai";
+import { ownEmailDomain } from "./ses";
 
 test("a reader chooses German in the portal's header and its text follows, on desktop and on phones", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -462,6 +463,8 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // It sends from its own domain: where a provider is set, the changelog's "Get updates by email" shows only then (docs/plan.md EP5).
+  await ownEmailDomain(slug);
   const api = await apiFor(team, slug);
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] }, "PATCH");
   await api("/posts", { board: "feature-requests", title: "Dark mode" }); // 1

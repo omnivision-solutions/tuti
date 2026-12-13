@@ -1,5 +1,6 @@
 import { ChangelogTag, PortalAccess, prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
+import { changelogEmailNeeds } from "@tuti/jobs";
 import { z } from "zod";
 
 import { displayDoc } from "@/lib/display-doc";
@@ -223,7 +224,7 @@ export const getPortalChangelogEntry = defineOperation({
 
 /**
  * The changelog by email on the portal's pages (changelogByEmail), for whoever may read the portal: whether email is set
- * up here; for someone signed in whose Account has it (accountEmails), where they stand (`standing`: their address and
+ * up here and the project can email its changelog; for someone signed in whose Account has it (accountEmails), where they stand (`standing`: their address and
  * how the changelog reaches it), so the pages agree; otherwise the address the form starts with (theirs, unless it's a
  * stand-in). Nothing of anyone else's.
  */
@@ -244,7 +245,9 @@ export const getPortalChangelogByEmail = defineOperation({
   }),
   run: async ({ projectId }) => {
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } });
-    if (!emailConfigured()) {
+    // Nor for a project that can't email its changelog (changelogEmailNeeds: where a provider is set, not without its own
+    // domain): its subscribers are kept for when it can.
+    if (!emailConfigured() || (await changelogEmailNeeds(projectId))) {
       return { configured: false, name: project.name, standing: null, formEmail: null };
     }
     const session = await getSession();

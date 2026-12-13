@@ -186,8 +186,8 @@ address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is 
 
 With a provider listed, a project's changelog is emailed to its subscribers only from its own domain, once
 the provider has it verified (on a plan with `emailDomain` wherever `BILLING_CONFIG` is set, plans sold or assigned): until then its
-subscribers stay on the list and nothing is sent to them, and the changelog editor and the API say what's
-missing. With none listed, it goes as before.
+subscribers stay on the list and nothing is sent to them, the changelog editor and the API say what's
+missing, and the portal offers no "Get updates by email" (nor takes new subscribers). With none listed, it goes as before.
 
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` to the web app and the worker, and give SES's API user its sending first (below). A
