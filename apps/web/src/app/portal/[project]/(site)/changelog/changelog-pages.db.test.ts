@@ -73,9 +73,11 @@ async function changelog(page?: string, tag?: string) {
           links[item.title] = item.href;
         }
       }
-      if (node.props.href && node.props["aria-label"]) {
-        months[node.props["aria-label"]] = node.props.href;
-      } else if (node.props.href && node.type !== "a") {
+      // The month index (ChangelogMonths), its links given as months.
+      for (const month of (node.props as { months?: { name: string; href: string }[] }).months ?? []) {
+        months[month.name] = month.href;
+      }
+      if (node.props.href && node.type !== "a") {
         // A link between its pages (not the RSS feed's plain <a>): its words, beside any icon ("Older entries →").
         const children = [node.props.children].flat();
         if (children.some((child) => typeof child === "string")) {

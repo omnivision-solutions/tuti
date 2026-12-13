@@ -832,8 +832,8 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   // A pill for each tag the entries have, with its count.
   await expect(tags.getByRole("link")).toHaveText(["All 21", "New 11", "Fixed 10"]);
   await expect(tags.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
-  // The accent is Subscribe's alone (the page's one filled button): the tags are one grey, the timeline's dot and the
-  // month index's current month neutral.
+  // The accent is Subscribe's (the page's one filled button) and the month index's months on screen: the tags are one
+  // grey, the timeline's dot neutral.
   const accent = await style(main.getByRole("button", { name: "Subscribe" }), "background-color");
   const tagOf = (title: string, tag: string) => main.getByRole("article", { name: title }).getByText(tag, { exact: true }).filter({ visible: true });
   const grey = await style(tagOf("Release 21", "New"), "background-color");
@@ -879,11 +879,22 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   expect(await style(dot, "box-shadow")).not.toContain(accent);
   await expect(months.getByRole("link")).toHaveCount(3);
   await expect(months.getByRole("link", { name: "October 2026, 10 entries" })).toBeVisible();
-  // Plain rows: the current month in the neutral fill, no accent bar beside it.
+  // A line down its left: the months whose entries are on screen in the accent, the line's dot at the last one's end.
   const october = months.getByRole("link", { name: "October 2026, 10 entries" });
-  expect(await style(october, "border-left-width")).toBe("0px");
-  expect(await style(october, "background-color")).not.toBe(accent);
-  expect(await style(october, "background-color")).not.toBe(await style(months.getByRole("link", { name: "September 2026, 10 entries" }), "background-color"));
+  const september = months.getByRole("link", { name: "September 2026, 10 entries" });
+  const onScreen = months.locator("a[data-on-screen]");
+  const dotEndsAt = (month: Locator) =>
+    expect
+      .poll(async () => {
+        const dot = (await months.locator("[data-toc-dot]").boundingBox())!;
+        const link = (await month.boundingBox())!;
+        return Math.abs(dot.y + dot.height / 2 - (link.y + link.height - 4));
+      })
+      .toBeLessThan(1);
+  await expect(onScreen).toHaveText([/^October 2026/]);
+  expect(await style(october, "color")).toBe(accent);
+  expect(await style(september, "color")).not.toBe(accent);
+  await dotEndsAt(october);
   expect((await months.boundingBox())!.x).toBeGreaterThan(title.x + title.width);
   // The keyboard reaches it right after the tags' row (its RSS and Subscribe), before the entries.
   await tags.getByRole("link", { name: "Fixed" }).focus();
@@ -903,6 +914,16 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   await expect.poll(() => reader.evaluate(() => window.scrollY)).toBeGreaterThan(navBottom);
   await expect(main.getByRole("heading", { name: "Release 21" })).not.toBeInViewport();
   await expect(months).toBeInViewport();
+  // Where October's last entry (Release 12) and September's first are both on screen, both months; at the page's end,
+  // September alone.
+  await main.getByRole("heading", { name: "Release 11" }).evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+  await expect(main.getByRole("heading", { name: "Release 12" })).toBeInViewport();
+  await expect(onScreen).toHaveText([/^October 2026/, /^September 2026/]);
+  await dotEndsAt(september);
+  await reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(onScreen).toHaveText([/^September 2026/]);
+  await dotEndsAt(september);
+  await reader.evaluate(() => window.scrollTo(0, 3000));
   // September starts at Release 11, far down this page: the address names it, and it's scrolled to.
   await months.getByRole("link", { name: "September 2026, 10 entries" }).click();
   await expect(reader).toHaveURL(/\/changelog#2026-09$/);

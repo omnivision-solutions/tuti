@@ -1,11 +1,12 @@
 import type { ChangelogTag } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
-import { ArrowLeftIcon, ArrowRightIcon, BellIcon, ChevronDownIcon, RssIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, BellIcon, RssIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ChangelogEntryView } from "@/components/changelog-entry";
+import { ChangelogMonths } from "@/components/changelog-months";
 import { TAG_LABELS } from "@/components/changelog-tag";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
@@ -16,7 +17,6 @@ import { FilterPills } from "@/components/filter-pills";
 import { PortalPageHeader } from "@/components/portal-page-header";
 import { PortalMenuPart } from "@/components/portal-menu";
 import { dateLocale, formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { reachSentence } from "@/lib/changelog-reach";
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { serverCaller } from "@/server/trpc/server";
@@ -203,24 +203,6 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
     </Popover>
   );
   const anchors = new Map(entries.map((entry) => [monthOf(entry.publishedAt).key, entry.slug] as const).reverse());
-  // The month this page opens on (its first entry's), marked in the index.
-  const currentMonth = entries[0] && monthOf(entries[0].publishedAt).key;
-  const monthLink = (key: string, month: { label: string; count: number; page: number }) => (
-    <Link
-      key={key}
-      href={`${at(changelogPath(month.page, tag))}#${key}`}
-      // Read out as "October 2026, 3 entries", not "October 20263".
-      aria-label={t("monthEntries", { month: month.label, count: month.count })}
-      // Plain rows; the month this page opens on in the neutral fill.
-      className={cn(
-        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
-        key === currentMonth ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
-    >
-      <span className="min-w-0 flex-1">{month.label}</span>
-      <span className="text-xs tabular-nums">{month.count.toLocaleString(language)}</span>
-    </Link>
-  );
   return (
     // On wide screens the month index is in a column beside the list (empty with a short history, so entries keep their width).
     <div className="flex flex-col gap-2 lg:gap-8">
@@ -272,20 +254,20 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
           >
             {listed.length >= MONTH_INDEX_FROM && (
               <nav aria-label={t("months")} className="flex min-h-0 flex-col overflow-y-auto">
-                <h2 className="mb-2 px-2.5 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
-                <div className="flex flex-col">
-                  {[...months].slice(0, RECENT_MONTHS).map(([key, month]) => monthLink(key, month))}
-                </div>
-                {/* The rest folded away, so the index stays short; open on an older page whose month is among them. */}
-                {months.size > RECENT_MONTHS && (
-                  <details className="group/months" open={[...months.keys()].indexOf(currentMonth ?? "") >= RECENT_MONTHS}>
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
-                      {t("earlierMonths")}
-                      <ChevronDownIcon aria-hidden className="size-3.5 transition-transform group-open/months:rotate-180" />
-                    </summary>
-                    <div className="flex flex-col">{[...months].slice(RECENT_MONTHS).map(([key, month]) => monthLink(key, month))}</div>
-                  </details>
-                )}
+                <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
+                <ChangelogMonths
+                  months={[...months].map(([key, month]) => ({
+                    key,
+                    href: `${at(changelogPath(month.page, tag))}#${key}`,
+                    label: month.label,
+                    count: month.count.toLocaleString(language),
+                    name: t("monthEntries", { month: month.label, count: month.count }),
+                  }))}
+                  // The month this page opens on (its first entry's).
+                  current={entries[0] && monthOf(entries[0].publishedAt).key}
+                  recent={RECENT_MONTHS}
+                  earlier={t("earlierMonths")}
+                />
               </nav>
             )}
             {subscribe && !subscribable && subscribe}
@@ -313,6 +295,8 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
                 <div
                   key={entry.slug}
                   id={anchors.get(monthOf(entry.publishedAt).key) === entry.slug ? monthOf(entry.publishedAt).key : undefined}
+                  // What the month index marks while this is on screen.
+                  data-month={monthOf(entry.publishedAt).key}
                   className="flex flex-col"
                 >
                   {/* Between entries, a line under the text (not across the dates' margin). */}
