@@ -61,8 +61,16 @@ export type Ses = {
    * Fails if SES refuses it, a tenant it doesn't have included.
    */
   sendEmail(raw: Buffer, to: string[], tenant: string, tags: Record<string, string>): Promise<string>;
-  /** The account's sending limits (`GetAccount`'s `SendQuota`): emails a second, and in any 24 hours (-1: no limit). */
-  sendQuota(): Promise<{ maxSendRate: number; max24HourSend: number }>;
+  /**
+   * The account's sending limits (`GetAccount`'s `SendQuota`): emails a second, and in any 24 hours (-1: no limit); and
+   * SES's own count of those it sent in the last 24 hours (null: not in its answer).
+   */
+  sendQuota(): Promise<{ maxSendRate: number; max24HourSend: number; sentLast24Hours: number | null }>;
+  /**
+   * The account the keys are of and the region, as `ses/<account>/<region>`: STS's `GetCallerIdentity`, which any key
+   * may call (no grant needed). The sending limits keep each account's count apart (EP14).
+   */
+  account(): Promise<string>;
 };
 
 /** The tag naming the project an identity was added for. */
@@ -82,6 +90,7 @@ export function ses(): Ses | null {
   // The topic's ARN names the account (arn:aws:sns:<region>:<account>:<name>): the same one as SES's.
   const account = env.SES_EVENTS_TOPIC_ARN!.split(":")[4];
   const client = new AwsClient({ accessKeyId: env.SES_ACCESS_KEY_ID!, secretAccessKey: env.SES_SECRET_ACCESS_KEY!, service: "ses", region, retries: 3 });
+  const sts = new AwsClient({ accessKeyId: env.SES_ACCESS_KEY_ID!, secretAccessKey: env.SES_SECRET_ACCESS_KEY!, service: "sts", region });
   const base = (env.SES_API_URL || `https://email.${region}.amazonaws.com`).replace(/\/$/, "");
   const arn = (resource: string) => `arn:aws:ses:${region}:${account}:${resource}`;
 
@@ -224,7 +233,28 @@ export function ses(): Ses | null {
         throw new Error("SES's account has no sending quota in its answer");
       }
       // Sending switched off for the account (paused, say) though its quota stands: no room, not the quota.
-      return { maxSendRate: quota.MaxSendRate, max24HourSend: typeof answer === "object" && answer.SendingEnabled === false ? 0 : quota.Max24HourSend };
+      const sent = (quota as { SentLast24Hours?: unknown }).SentLast24Hours;
+      return {
+        maxSendRate: quota.MaxSendRate,
+        max24HourSend: typeof answer === "object" && answer.SendingEnabled === false ? 0 : quota.Max24HourSend,
+        sentLast24Hours: typeof sent === "number" ? sent : null,
+      };
+    },
+    account: async () => {
+      // STS's regional endpoint (the SES fake's /sts/ in tests).
+      const url = env.SES_API_URL ? `${base}/sts/` : `https://sts.${region}.amazonaws.com/`;
+      const request = await sts.sign(url, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "Action=GetCallerIdentity&Version=2011-06-15",
+      });
+      const response = await fetch(request, { signal: AbortSignal.timeout(SES_TIMEOUT_MS) });
+      const text = await response.text();
+      const id = /<Account>(\d+)<\/Account>/.exec(text)?.[1];
+      if (!response.ok || !id) {
+        throw new Error(`STS GetCallerIdentity failed with ${response.status}`);
+      }
+      return `ses/${id}/${region}`;
     },
   };
 }

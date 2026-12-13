@@ -3,16 +3,19 @@ import { configFile } from "@tuti/testkit";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 
-import { changelogWindows } from "./send-limits";
+import { changelogWindows as withAccount } from "./send-limits";
 
 const second = { ms: 1000, rolling: true };
 const day = { ms: 24 * 60 * 60_000, rolling: true };
+// The windows alone: the provider's account they carry is the next test's.
+const changelogWindows = async (now: number) => (await withAccount(now)).map(({ account: _, ...window }) => window);
 const ses = await startSesFake();
 afterAll(() => ses.close());
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   ses.sendingEnabled = true;
+  ses.failing.clear();
 });
 
 test("SES's limits are read from its API again every few minutes: before any reading the config section's, else the defaults, and a failed read keeps the last good one", async () => {
@@ -80,13 +83,39 @@ test("plain SMTP: its section's limits, else the defaults, less the share; the o
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 450, ...day }]);
 });
 
+test("SES's account (STS) is read with its limits, and its own count with them: a failed read of either is logged, and the account unread is none", async () => {
+  vi.resetModules();
+  const { changelogWindows: fresh } = await import("./send-limits");
+  Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
+  vi.stubEnv("TUTI_CONFIG", configFile({}));
+  // The fresh module's own log.
+  const warn = vi.spyOn((await import("@tuti/shared")).log, "warn").mockImplementation(() => {});
+  ses.sentLast24Hours = 123;
+  const account = async (now: number) => (await fresh(now)).map((window) => window.account);
+  expect(await account(0)).toEqual([0, 0].map(() => ({ key: "ses/000000000000/us-east-1", read: { at: 0, sent: 123 } })));
+  // Its limits unread: the account alone.
+  ses.failing.add("/v2/email/account");
+  expect((await account(5 * 60_000))[0]).toEqual({ key: "ses/000000000000/us-east-1", read: { at: 5 * 60_000, sent: null } });
+  // The account unread (STS failing): none, and no read to store, though the limits are read.
+  ses.failing.clear();
+  ses.failing.add("/sts/");
+  expect((await account(10 * 60_000))[0]).toEqual({ key: null, read: null });
+  expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("couldn't read ses's account"));
+  // Another account's keys.
+  ses.failing.clear();
+  ses.account = "111111111111";
+  expect((await account(15 * 60_000))[0]?.key).toBe("ses/111111111111/us-east-1");
+  ses.account = "000000000000";
+  ses.sentLast24Hours = 0;
+});
+
 test("two runs starting together, before any reading, both wait for SES's: neither paces by the defaults meanwhile", async () => {
   vi.resetModules();
   const { changelogWindows: fresh } = await import("./send-limits");
   Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0 } } }));
   ses.quota = { MaxSendRate: 1, Max24HourSend: 200 };
-  const [first, second] = await Promise.all([fresh(0), fresh(0)]);
+  const [first, second] = (await Promise.all([fresh(0), fresh(0)])).map((windows) => windows.map(({ account: _, ...window }) => window));
   expect(first).toEqual([{ max: 1, ms: 1000, rolling: true }, { max: 200, ...day }]);
   expect(second).toEqual(first);
 });

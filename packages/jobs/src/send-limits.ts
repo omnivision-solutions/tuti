@@ -13,38 +13,58 @@ const READ_EVERY_MS = 5 * 60_000;
 /** A window this short whose room comes back is waited for; a longer one that's full ends the run (the entry due again). */
 export const WAIT_WINDOW_MS = 60_000;
 
-/** The sender's last good reading of its limits, when it was last asked (in the run's clock), and that read while it's on its way. */
-let reading: { provider: string; windows: SendWindow[] | null; askedAt: number; pending?: Promise<void> } | null = null;
+/**
+ * The sending provider's account as this process last read it: its key (null: it couldn't be read, STS failing), and
+ * that read's time (the run's clock) and the provider's own count of its rolling day then (null: none read). The
+ * limiter stores the read with the others (`email_send_reading`) when it next counts a day.
+ */
+export type Account = { key: string | null; read: { at: number; sent: number | null } | null };
 
-/** The sending provider's limits from its API, read again every few minutes: the last good reading while a read fails (logged), null before any. */
-async function providerWindows(now: number): Promise<SendWindow[] | null> {
+/** A window the limiter keeps changelog emails within; `account`: the provider's own, counted for its account (below). */
+export type LimitWindow = SendWindow & { account?: Account };
+
+/** The sender's last good reading of its limits, its account, when it was last asked (in the run's clock), and that read while it's on its way. */
+let reading: { provider: string; windows: SendWindow[] | null; account: Account; askedAt: number; pending?: Promise<void> } | null = null;
+
+/**
+ * The sending provider's limits from its API, read again every few minutes: the last good reading while a read fails
+ * (logged), null before any; and its account, read with them, where it has accounts.
+ */
+async function providerWindows(now: number): Promise<{ windows: SendWindow[] | null; account?: Account }> {
   const provider = projectEmailSender();
-  const limits = emailProvider().limits;
+  const { limits, account } = emailProvider();
   if (!provider || !limits) {
-    return null;
+    return { windows: null };
   }
   if (reading?.provider !== provider) {
-    reading = { provider, windows: null, askedAt: -Infinity };
+    reading = { provider, windows: null, account: { key: null, read: null }, askedAt: -Infinity };
   }
   if (now - reading.askedAt >= READ_EVERY_MS) {
     reading.askedAt = now;
     const current = reading;
-    current.pending = limits()
-      .then(
-        (windows) => {
-          current.windows = windows;
-        },
-        (error: unknown) => {
-          log.warn(`couldn't read ${provider}'s sending limits, ${current.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
-        },
-      )
+    current.pending = Promise.all([
+      limits().catch((error: unknown) => {
+        log.warn(`couldn't read ${provider}'s sending limits, ${current.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
+        return null;
+      }),
+      account?.().catch((error: unknown) => {
+        log.warn(`couldn't read ${provider}'s account, so its own count isn't used: ${(error as Error).message}`);
+        return null;
+      }) ?? null,
+    ])
+      .then(([read, key]) => {
+        if (read) {
+          current.windows = read.windows;
+        }
+        current.account = { key, read: key ? { at: now, sent: read?.sent ?? null } : null };
+      })
       .finally(() => {
         current.pending = undefined;
       });
   }
   // A run that starts while the read is on its way waits for it, not for the defaults or the reading before.
   await reading.pending;
-  return reading.windows;
+  return { windows: reading.windows, ...(account && { account: reading.account }) };
 }
 
 /**
@@ -54,7 +74,7 @@ async function providerWindows(now: number): Promise<SendWindow[] | null> {
  * share left for other mail. Where the sender's section isn't set, `email.changelogPerSecond` and `changelogPerDay` are
  * changelog emails' limits as they were, in place of the default of their length (`changelogPerDay: 0`: no daily one).
  */
-export async function changelogWindows(now: number): Promise<SendWindow[]> {
+export async function changelogWindows(now: number): Promise<LimitWindow[]> {
   const email = config().email;
   const section = email[projectEmailSender() ?? "smtp"];
   const own = [
@@ -67,7 +87,9 @@ export async function changelogWindows(now: number): Promise<SendWindow[]> {
     ...(section?.perDay === undefined && (section || email.changelogPerDay === undefined) ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
   ];
   const share = section?.otherMailShare ?? 0.1;
-  const server = [...((await providerWindows(now)) ?? defaults), ...own].map((window) => lessShare(window, share));
+  const provider = await providerWindows(now);
+  // The server's own windows count by the provider's account and its own count (`dayCount`); the old keys' don't.
+  const server = [...(provider.windows ?? defaults), ...own].map((window) => ({ ...lessShare(window, share), ...(provider.account && { account: provider.account }) }));
   const old = section
     ? []
     : [
@@ -88,7 +110,7 @@ function lessShare(window: SendWindow, share: number): SendWindow {
 }
 
 /** The most changelog emails a second the windows let go (Infinity: none of them is that short). */
-export const ratePerSecond = (windows: SendWindow[]) => Math.min(...windows.filter((w) => w.ms <= WAIT_WINDOW_MS).map((w) => (w.max * 1000) / w.ms));
+export const ratePerSecond = (windows: LimitWindow[]) => Math.min(...windows.filter((w) => w.ms <= WAIT_WINDOW_MS).map((w) => (w.max * 1000) / w.ms));
 
 /**
  * SQL: a changelog email counted in a window from `start` to `end` (the limiter's time, below): by its slot, or when sent
@@ -116,7 +138,7 @@ const countIn = async (tx: Prisma.TransactionClient, start: Date, end: Date, rol
  * already counted aren't counted again. It errs high only (emails that have left a rolling window since, a claim let go
  * since), except for one thing: a row the release before sends during a deploy (sent, no slot) is read at the next batch's count.
  */
-async function longCount(tx: Prisma.TransactionClient, window: SendWindow, start: Date, end: Date, counts?: LongCounts) {
+async function longCount(tx: Prisma.TransactionClient, window: LimitWindow, start: Date, end: Date, counts?: LongCounts) {
   const key = `${window.ms}/${window.rolling}`;
   const known = counts?.get(key);
   let count: number;
@@ -124,11 +146,91 @@ async function longCount(tx: Prisma.TransactionClient, window: SendWindow, start
     const [{ added }] = await tx.$queryRaw<[{ added: number }]>`SELECT count(*)::int AS "added" FROM "changelog_email" WHERE "slotAt" >= ${known.at} AND "slotAt" <= ${end}`;
     count = known.count + added - known.atMoment;
   } else {
-    count = await countIn(tx, start, end, window.rolling);
+    count = window.account ? await accountCount(tx, window as LimitWindow & { account: Account }, start, end) : await countIn(tx, start, end, window.rolling);
   }
   const [{ atMoment }] = await tx.$queryRaw<[{ atMoment: number }]>`SELECT count(*)::int AS "atMoment" FROM "changelog_email" WHERE "slotAt" = ${end}`;
   counts?.set(key, { start: start.getTime(), at: end, count, atMoment });
   return count;
+}
+
+/** A provider's count lags the sends it counts by minutes: a reading's base is the last at least this long before it. */
+const LAG_MS = 15 * 60_000;
+/** Readings are kept this long: none older says anything about a day's window. */
+const KEEP_READINGS_MS = 2 * DAY_MS;
+
+/** Stores this process's read of the provider (once: by account and time), marking it a change where the reading before was another account's. */
+async function storeReading(tx: Prisma.TransactionClient, key: string, read: { at: number; sent: number | null }, now: Date) {
+  const at = new Date(read.at);
+  await tx.emailSendReading.deleteMany({ where: { at: { lt: new Date(now.getTime() - KEEP_READINGS_MS) } } });
+  if (await tx.emailSendReading.findUnique({ where: { account_at: { account: key, at } }, select: { at: true } })) {
+    return;
+  }
+  // A provider's first reading, with nothing stored, records no change: every row is then the current account's.
+  const before = await tx.emailSendReading.findFirst({ where: { at: { lte: at } }, orderBy: { at: "desc" }, select: { account: true } });
+  await tx.emailSendReading.create({ data: { account: key, at, sent: read.sent, changed: !!before && before.account !== key } });
+}
+
+/**
+ * A window of the provider's own, counted for the account it sends through now (docs/plan.md EP14): the changelog
+ * emails stored for it and, for its rolling day, the provider's own count where that's more. A row records the account
+ * it went through; one without (sent before this, by the release before, or while the account couldn't be read) is the
+ * current account's when sent after the last change of account, and before it counts only where it adds to the count.
+ * The provider's count is its last reading of this account, under a day old, then: less the stored sends that aged
+ * out of the day since it; plus the stored sends since it; plus those its count lagged at it: the stored sends since a
+ * base reading (the last at least LAG_MS before it, from after the last change of account, with no stored send in the
+ * LAG_MS before it) less the reading's growth over the base (the stored sends that aged out between added back), never
+ * below 0; with no base, the stored sends of the LAG_MS before it. (EP14 takes any reading as the base; one that lags
+ * sends of its own hides as many of the reading's, so a base here is one that lags none.) With the account unread (STS failing): every account's rows, and no reading.
+ * ponytail: a reading's other mail is counted till the reading is a day old, not aged as it was sent (its times are
+ * unknown); readings come every few minutes, so only reads failing for long keep it, and it errs high.
+ */
+async function accountCount(tx: Prisma.TransactionClient, window: LimitWindow & { account: Account }, start: Date, end: Date) {
+  const { key, read } = window.account;
+  if (!key) {
+    return countIn(tx, start, end, window.rolling);
+  }
+  const t = end.getTime();
+  if (read && read.at <= t) {
+    await storeReading(tx, key, read, end);
+  }
+  const [{ changedAt }] = await tx.$queryRaw<[{ changedAt: Date | null }]>`
+    SELECT max("at") AS "changedAt" FROM "email_send_reading" WHERE "changed" AND "at" <= ${end}`;
+  // Rows of this account in (from, to]: `lowers`, where they'd lower the count, without those of no account sent
+  // before the last change.
+  const rows = async (from: number, to: number, lowers: boolean) => {
+    const before = lowers && changedAt ? Prisma.sql` AND coalesce("slotAt", "sentAt") > ${changedAt}` : Prisma.empty;
+    const [{ count }] = await tx.$queryRaw<[{ count: number }]>`
+      SELECT count(*)::int AS "count" FROM "changelog_email"
+      WHERE ${counted(new Date(from), new Date(to), true)} AND ("account" = ${key} OR ("account" IS NULL${before}))`;
+    return count;
+  };
+  const stored = window.rolling ? await rows(start.getTime(), t, false) : await countIn(tx, start, end, false);
+  if (window.ms !== DAY_MS || !window.rolling) {
+    return stored;
+  }
+  const kept = await tx.emailSendReading.findFirst({
+    where: { account: key, sent: { not: null }, at: { lte: end, gt: new Date(t - DAY_MS) } },
+    orderBy: { at: "desc" },
+  });
+  if (!kept) {
+    return stored;
+  }
+  const r = kept.at.getTime();
+  // A base lags none of the stored sends itself: none in the LAG_MS before it (else its own lagged sends, counted in
+  // the reading's growth, would hide as many of the reading's).
+  const [base] = await tx.$queryRaw<{ at: Date; sent: number }[]>`
+    SELECT "at", "sent" FROM "email_send_reading" AS "reading"
+    WHERE "account" = ${key} AND "sent" IS NOT NULL AND "at" <= ${new Date(r - LAG_MS)}${changedAt ? Prisma.sql` AND "at" >= ${changedAt}` : Prisma.empty}
+      AND NOT EXISTS (
+        SELECT 1 FROM "changelog_email"
+        WHERE coalesce("slotAt", "sentAt") > "reading"."at" - ${LAG_MS} * interval '1 millisecond' AND coalesce("slotAt", "sentAt") <= "reading"."at"
+          AND ("account" = ${key} OR "account" IS NULL))
+    ORDER BY "at" DESC LIMIT 1`;
+  const lag = base
+    ? Math.max(0, (await rows(base.at.getTime(), r, false)) - (kept.sent! - base.sent + (await rows(base.at.getTime() - DAY_MS, r - DAY_MS, true))))
+    : await rows(r - LAG_MS, r, false);
+  const provider = kept.sent! - (await rows(r - DAY_MS, t - DAY_MS, true)) + (await rows(r, t, false)) + lag;
+  return Math.max(stored, provider);
 }
 
 /** A slot further ahead than this is from a clock that's wrong (or was set back): never counted, so it can't hold a window shut. */
@@ -147,10 +249,12 @@ const AHEAD_MS = 60_000;
  */
 export async function takeSendSlot(
   claim: { entryId: string; subscriberId: string; claimedAt: Date },
-  windows: SendWindow[],
+  windows: LimitWindow[],
   now: number,
   counts?: LongCounts,
 ): Promise<"ok" | "full" | "lost" | { wait: number }> {
+  // The account it goes through, recorded on its row (null: none, or it couldn't be read).
+  const account = windows.find((window) => window.account)?.account?.key ?? null;
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
     const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
@@ -188,7 +292,7 @@ export async function takeSendSlot(
     if (wait > 0) {
       return { wait };
     }
-    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: end } });
+    const { count } = await tx.changelogEmail.updateMany({ where: { ...claim, sentAt: null }, data: { slotAt: end, account } });
     return count === 1 ? "ok" : "lost";
   });
 }

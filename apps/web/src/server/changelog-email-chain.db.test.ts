@@ -65,6 +65,7 @@ const asProvider = () => Object.entries(ses.env).forEach(([name, value]) => vi.s
 afterEach(() => {
   ses.failing.clear();
   ses.quota = { MaxSendRate: 14, Max24HourSend: 50000 };
+  ses.sentLast24Hours = 0;
 });
 
 const log = { info: () => {}, warn: () => {} };
@@ -356,6 +357,22 @@ test("on SES, its quota read from its API less the share for other mail, and ema
   expect(sum(got())).toBe(2);
   expect(sum(got().slice(0, 10))).toBe(0);
   expect(ses.calls.filter((c) => c === "GET /v2/email/account")).not.toHaveLength(0);
+});
+
+test("on SES, its own count of the last 24 hours, other mail the stored sends can't see, is counted where it's more; each email records the account it went through", async () => {
+  asProvider();
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
+  const { entryId, got } = await due(40);
+  // SES's count: the changelog emails this file's tests stored, and 60 of other mail. Its day less the half left for
+  // other mail has room for 30 more.
+  const stored = await inDay();
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * (stored + 60 + 30) };
+  ses.sentLast24Hours = stored + 60;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 30, left: 10, waiting: "the server's sending limits" });
+  expect(sum(got())).toBe(30);
+  const accounts = await prisma.changelogEmail.findMany({ where: { entryId }, select: { account: true }, distinct: ["account"] });
+  expect(accounts).toEqual([{ account: "ses/000000000000/us-east-1" }]);
+  expect(ses.calls).toContain("POST /sts/");
 });
 
 test("email.changelogPerDay: 0, where the sender's section isn't set, clears the default day: a server sends past 40,000 in 24 hours", async () => {
