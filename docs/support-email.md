@@ -263,13 +263,50 @@ by hand, with their own AWS credentials (`aws sesv2`, in the configuration set's
 
 On a Pro plan, with Amazon SES as the provider, a team can have replies come from its own address
 (`support@acme.com`) instead of the project's support address: Settings → Inbox › Email takes the
-address, the app adds its domain to SES (Easy DKIM, tagged with the project) and shows the 3 CNAMEs
-SES gives. Once SES finds them ("Check", and a daily check), replies come from that address under
-the project's own tenant, with the domain associated with it; Reply-To stays the conversation's own
-address, so replies still come back. If SES stops finding them, replies come from the project's
-support address again, with the reason on Settings → Inbox › Email. A domain is one project's alone; one
-SES already has for anything else, or under a domain that sends for anyone else, is refused, and one
-nobody verifies within a week is let go. Removing it has SES forget it.
+address and shows two CNAMEs, which point into the server's own mail host rather than at SES, so they
+outlive a change of provider or account:
+
+- `tuti._domainkey.<their domain>` → `<token>.dkim.<SUPPORT_EMAIL_DOMAIN>`, its DKIM record;
+- `rp.<their domain>` → `<token>.rp.<SUPPORT_EMAIL_DOMAIN>`, its return path.
+
+The token is the domain's own, made when it's added. Tuti looks the records up itself ("Check", and a
+daily check): only once `tuti._domainkey` leads to the domain's own token, and the TXT there holds the
+server's key, does it add the domain to SES (tagged with the project), signing with the server's key
+under the selector `tuti`, with `rp.<their domain>` as its MAIL FROM (SES uses its own while that
+isn't found). Every domain's record leads to the same key, so SES's check alone would pass a record
+another project's removed domain left behind. Once SES finds the key, replies come from that address
+under the project's own tenant, with the domain associated with it; Reply-To stays the conversation's own
+address, so replies still come back. If SES stops finding it, replies come from the project's support
+address again, with the reason on Settings → Inbox › Email. A domain is one project's alone; one SES
+already has for anything else, or under a domain that sends for anyone else, is refused, and one
+whose record nobody puts in within a week is let go. Removing it has SES forget it.
+
+Some DNS hosts answer with what a CNAME leads to rather than the CNAME (Cloudflare's "flatten all
+CNAMEs"), which hides the token: the team is told to turn flattening off for `tuti._domainkey`.
+
+A domain added before these records keeps SES's own (Easy DKIM's 3 CNAMEs), shown and checked as
+before, until it's removed and added again.
+
+**The server's DKIM key and its two wildcard records.** Before teams can add domains, the server
+needs a key of its own and two records on `SUPPORT_EMAIL_DOMAIN`; without the key, adding a domain is
+refused (saying so) and domains added before keep sending. Make an RSA key of 2048 bits
+(`openssl genrsa 2048`) and set it as `PROJECT_EMAIL_DKIM_KEY` on the web app and the worker: the PEM,
+its line breaks written `\n` if need be, or its base64 alone. A key that is set and can't be read stops
+the server starting. First, give any project whose mail name is `dkim` or `rp` a new one (see Mail
+names, above; `SELECT * FROM mail_subdomain WHERE subdomain IN ('dkim', 'rp') AND "projectId" IS NOT NULL`
+finds them): the records below hide the wildcard MX from `dkim.<SUPPORT_EMAIL_DOMAIN>` and
+`rp.<SUPPORT_EMAIL_DOMAIN>`, so mail to such a project's `support@` address would stop arriving. Then
+publish, at your DNS provider:
+
+- `*.dkim.<SUPPORT_EMAIL_DOMAIN>` TXT `v=DKIM1; k=rsa; p=<the public key's base64>` (from
+  `openssl rsa -in key.pem -pubout`, without its first and last lines), which every team's
+  `tuti._domainkey` record leads to. Until it holds the key, teams' domains aren't added to SES and
+  show that the server's records aren't set up (nothing for them to change), and the server logs it;
+- `*.rp.<SUPPORT_EMAIL_DOMAIN>` MX `10 feedback-smtp.<SES region>.amazonses.com` and TXT
+  `v=spf1 include:amazonses.com ~all`, which every team's return path leads to.
+
+Give the API user `ses:PutEmailIdentityMailFromAttributes` (redeploy `infra/ses-sending`) before
+updating; until then a domain sends from SES's own MAIL FROM, and the server logs each try.
 
 Teams' domains can be anything, so the API user and the SMTP user `infra/ses-sending` makes may act
 on any identity in their region: deploy it in a region whose SES has only Tuti's identities (SES

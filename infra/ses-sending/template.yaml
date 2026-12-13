@@ -79,6 +79,8 @@ Resources:
                   - ses:CreateEmailIdentity
                   - ses:GetEmailIdentity
                   - ses:DeleteEmailIdentity
+                  # Teams' domains send from rp.<their domain> (docs/support-email.md).
+                  - ses:PutEmailIdentityMailFromAttributes
                   # Teams' domains are tagged with their project when added.
                   - ses:TagResource
                 Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:*"

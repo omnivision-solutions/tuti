@@ -71,7 +71,7 @@ function ownStatus(own: OwnDomain): { label: string; variant: "soft" | "outline"
  * Settings → Inbox › Email → Send from your own address (support.setEmailDomain): the team's own address, both
  * ways. One row with "Set up" until there's an address; its steps show once started, and stay while one is set, the
  * row saying where it stands.
- * In steps: the address, then sending emails: they put the 3 CNAMEs it shows in their DNS (each part
+ * In steps: the address, then sending emails: they put the CNAMEs it shows in their DNS (each part
  * selectable, with Copy) and check; once
  * verified, replies come from it, and a test email shows it working. Receiving emails: they forward
  * it to the support address at their email provider (its guide, from the domain's MX); the first
@@ -101,8 +101,8 @@ export function EmailDomainSettings({
   }
   const sending = own.verified && own.included;
   const domain = own.address.slice(own.address.lastIndexOf("@") + 1);
-  // SES checks the 3 together. A failure isn't always theirs (SES may have lost the domain): it says
-  // why above them, and they get no status.
+  // Checked together. A failure isn't always theirs (the server's own records, or the provider lost the domain): it
+  // says why above them, and they get no status.
   const status: DnsStatus | undefined = own.verified ? "verified" : own.error ? undefined : "pending";
   const stands = ownStatus(own);
   return (
@@ -125,7 +125,7 @@ export function EmailDomainSettings({
                   ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
                   : own.error
                     ? `${own.error}. Replies come from ${supportAddress} until it's verified again.`
-                    : `Add these 3 records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
+                    : `Add these ${own.records.length} records at your domain's DNS provider, then check. Until then, replies come from ${supportAddress}.`
             }
             status={<Badge variant={own.verified ? "soft" : own.error ? "destructive" : "outline"}>{own.verified ? "Verified" : own.error ? "Not verified" : "Waiting for DNS"}</Badge>}
             aside={!own.verified && <OneClickDnsButton link={oneClick} />}
@@ -205,7 +205,7 @@ function SetUp({ projectSlug, supportAddress, upgrade }: { projectSlug: string; 
               <SetupStep title="Your address" state="current" description="Your company's address. Your users' replies to it still land in the Inbox.">
                 <AddAddressForm projectSlug={projectSlug} />
               </SetupStep>
-              <SetupStep title="Sending emails" state="upcoming" description="Your emails to users come from your domain once 3 DNS records are in." />
+              <SetupStep title="Sending emails" state="upcoming" description="Your emails to users come from your domain once its DNS records are in." />
               <SetupStep title="Receiving emails" state="upcoming" description="Forward it to your support address, so emails to it land in the Inbox." />
             </SetupSteps>
           </div>
@@ -340,7 +340,7 @@ function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: s
         <AlertDialogHeader>
           <AlertDialogTitle className="break-all">Stop sending from {address}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Replies come from {supportAddress} again. You can remove the 3 records from your DNS; keep forwarding the address if its emails should still land in
+            Replies come from {supportAddress} again. You can remove its records from your DNS; keep forwarding the address if its emails should still land in
             the Inbox.
           </AlertDialogDescription>
         </AlertDialogHeader>

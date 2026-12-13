@@ -1,7 +1,7 @@
 # Domain Connect templates
 
-"Add with Cloudflare" beside DNS records in Settings (a custom domain's CNAME and TXT, the 3 DKIM
-CNAMEs of the support address): Domain Connect, which Cloudflare, GoDaddy, IONOS and other DNS
+"Add with Cloudflare" beside DNS records in Settings (a custom domain's CNAME and TXT, the two
+CNAMEs of the team's own address, or the 3 DKIM CNAMEs of one added before them): Domain Connect, which Cloudflare, GoDaddy, IONOS and other DNS
 providers support. Tuti finds the domain's provider (`_domainconnect` TXT), and shows the button only
 when that provider has taken these templates; the link it makes is signed with `DOMAIN_CONNECT_KEY`
 (`apps/web/src/server/domain-connect.ts`). Without the key, nobody sees it.
@@ -23,11 +23,11 @@ would need templates and a key of its own.
    node -e 'const c = require("node:crypto"); const d = c.createPublicKey(c.createPrivateKey({ key: Buffer.from(process.env.DOMAIN_CONNECT_KEY, "base64"), format: "der", type: "pkcs8" })).export({ format: "der", type: "spki" }).toString("base64"); d.match(/.{1,200}/g).forEach((part, i) => console.log(`p=${i + 1},a=RS256,d=${part}`))'
    ```
 
-3. The templates: a pull request adding both files to
+3. The templates: a pull request adding the files to
    [Domain-Connect/Templates](https://github.com/Domain-Connect/Templates) (check them first with its
    linter's `-cloudflare` option).
 
-4. Once it's merged, email domain-connect@cloudflare.com: the two templates' GitHub links,
+4. Once it's merged, email domain-connect@cloudflare.com: the templates' GitHub links,
    `_dck1.tuti.so` for the key, Tuti's logo (SVG), and DNS only (not proxied) as the records' proxy
    status (SES must see the DKIM CNAMEs, and Cloudflare for SaaS the custom domain's).
 
