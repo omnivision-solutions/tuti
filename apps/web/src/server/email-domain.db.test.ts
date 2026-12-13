@@ -2,7 +2,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { checkEmailDomain, handlers } from "@tuti/jobs";
+import { checkEmailDomain, fixBy, handlers } from "@tuti/jobs";
 import { log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -669,6 +669,15 @@ test("an older check's answer doesn't restore sending that a no-answer check sto
   expect(await row(project.id)).toMatchObject({ verifiedAt: null });
 });
 
+test("the last day to fix a flattened domain whose second email hasn't gone yet is never one that has passed", () => {
+  const missedAt = new Date("2026-12-01T05:23:00Z");
+  const now = new Date("2026-12-09T05:23:00Z");
+  // Past its 7 days, its second email not yet tried (a run with no answer): a day from now, less the day before.
+  expect(fixBy({ missedAt, missedMailedAt: missedAt, missedWarnedAt: null }, now)).toEqual(new Date(now.getTime() - 60 * 60_000));
+  // Never emailed: 7 days after the first miss, less the day before.
+  expect(fixBy({ missedAt, missedMailedAt: null, missedWarnedAt: null }, now)).toEqual(new Date(missedAt.getTime() + 6 * DAY - 60 * 60_000));
+});
+
 test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
@@ -684,7 +693,7 @@ test("one stopped because its record moved to another token isn't sent from agai
   await call(checkEmailDomainOperation, team, {});
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date) });
   // And nothing is let go without a lookup, so Settings gives no removal date.
-  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.letGoAt).toBeNull();
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.fixBy).toBeNull();
 });
 
 test("a flattened domain still sending stops once SES stops verifying it, even with no lookup to make", async () => {
@@ -715,8 +724,11 @@ test("a verified domain whose record moves to another token: no longer sent from
   expect(ses.identities.get(domain)!.verified).toBe(true);
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: expect.any(Date), error: `It stopped sending: its record tuti._domainkey.${domain} points elsewhere: change it to the value shown` });
   expect((await reply("Moved")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
-  // Settings says when it's removed unless it's fixed: 7 days after its first miss.
-  expect(new Date((await call(getSupportSettings, team, {})).email!.ownDomain!.letGoAt!)).toEqual(new Date((await row(project.id)).missedAt!.getTime() + 7 * DAY));
+  // Settings says the last day to fix it: the day before the run that lets it go, which may come up to an hour early.
+  const missedAt = (await row(project.id)).missedAt!.getTime();
+  const shown = new Date((await call(getSupportSettings, team, {})).email!.ownDomain!.fixBy!).getTime();
+  expect(shown).toBe(missedAt + 6 * DAY - 60 * 60_000);
+  expect(shown).toBeLessThan(missedAt + 7 * DAY - 60 * 60_000);
   await rewind(project.id, 6);
   await handlers.checkEmailDomains({}, log);
   expect(await prisma.emailDomain.count({ where: { projectId: project.id } })).toBe(1);
@@ -776,7 +788,8 @@ test("a sending domain that becomes flattened keeps sending, its admins emailed 
   const flattenedError = `Your DNS provider answers for tuti._domainkey.${domain} with what it points to, not the record: turn off CNAME flattening for it`;
   expect(await row(project.id)).toMatchObject({ verifiedAt, missedAt: expect.any(Date), error: flattenedError });
   expect((await reply("Still sending")).from).toContain(`<support@${domain}>`);
-  const letGo = new Date((await row(project.id)).missedAt!.getTime() + 7 * DAY).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
+  // Its last day to fix it: the day before it's let go.
+  const letGo = new Date((await row(project.id)).missedAt!.getTime() + 6 * DAY - 60 * 60_000).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" });
   expect(flattenedEmails(owner.email, domain)).toEqual([`Turn off CNAME flattening for ${domain}`]);
   expect(flattenedEmails(admin.email, domain)).toHaveLength(1);
   expect(flattenedEmails(member.email, domain)).toEqual([]);

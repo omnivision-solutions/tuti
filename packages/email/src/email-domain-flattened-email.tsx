@@ -9,6 +9,8 @@ type FlattenedProps = {
   record: string;
   /** When it's let go, as the email says it: "December 20". */
   date: string;
+  /** The last day to fix it (the day before `date`, which the daily run may reach early in the day). */
+  fixBy: string;
   /** The second email: a day or less before it's let go. */
   last: boolean;
   /** Whether it still sends: its flattened record holds the server's key. */
@@ -22,11 +24,11 @@ type FlattenedProps = {
  * (packages/jobs/src/email-domains.ts). It may still send, and nothing else tells them, so they're told when it's first
  * found and again a day or less before the domain is let go.
  */
-export function EmailDomainFlattenedEmail({ projectName, domain, record, date, last, sending, url }: FlattenedProps) {
+export function EmailDomainFlattenedEmail({ projectName, domain, record, date, fixBy, last, sending, url }: FlattenedProps) {
   return (
     <Layout
       label="Inbox"
-      preview={`Turn off CNAME flattening for ${record} by ${date}.`}
+      preview={`Turn off CNAME flattening for ${record} by ${fixBy}.`}
       footer={<>You get this as an owner or admin of {projectName}, twice at most.</>}
     >
       <Eyebrow>{projectName} · Email</Eyebrow>
@@ -36,7 +38,7 @@ export function EmailDomainFlattenedEmail({ projectName, domain, record, date, l
         {sending ? `Replies still come from ${domain} for now.` : "Replies come from your support address until it's fixed."}
       </Text>
       <Note kind="warn">
-        Turn off CNAME flattening for that record by <strong>{date}</strong>. Otherwise {domain} is removed from {projectName}
+        Turn off CNAME flattening for that record by <strong>{fixBy}</strong>. Otherwise {domain} is removed from {projectName}
         {sending && ", and replies come from your support address"}.
       </Note>
       <Buttons href={url} label="Open settings" />

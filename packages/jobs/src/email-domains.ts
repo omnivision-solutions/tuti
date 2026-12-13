@@ -250,13 +250,31 @@ const missedTooLong = (setup: EmailDomain, now: Date) =>
 const canLookUp = () => !!projectEmailDkimKey() && !!process.env.SUPPORT_EMAIL_DOMAIN?.trim();
 
 /**
- * When a missed domain is let go if it stays missed (after the second email, a day at least): what the team's screen
- * shows. None while the server can't look records up (its key or host unset), since the daily check lets nothing go then.
+ * When a missed domain is let go if it stays missed: 7 days after its first miss, and for one whose admins were emailed, a
+ * day after the second email at least (not yet sent: a day from now at least). None while the server can't look records
+ * up (its key or host unset), since the daily check lets nothing go then.
  */
-export const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "missedWarnedAt">) =>
+const letGoAt = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "missedWarnedAt">, now: Date) =>
   setup.missedAt && canLookUp()
-    ? new Date(Math.max(setup.missedAt.getTime() + MISSED_FOR_MS, setup.missedMailedAt && setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : 0))
+    ? new Date(
+        Math.max(
+          setup.missedAt.getTime() + MISSED_FOR_MS,
+          !setup.missedMailedAt ? 0 : setup.missedWarnedAt ? setup.missedWarnedAt.getTime() + DAY_MS : now.getTime() + DAY_MS,
+        ),
+      )
     : null;
+
+/**
+ * The last day to fix a missed domain's record, as the team is told it: the daily run lets it go up to SLACK_MS before
+ * the moment, and that day's run may come before the team's working day, so the day before it.
+ */
+const fixByOf = (letGo: number) => new Date(letGo - DAY_MS - SLACK_MS);
+
+/** What the team's screen says to fix a missed domain's record by; null when it isn't missed (or nothing is let go). */
+export const fixBy = (setup: Pick<EmailDomain, "missedAt" | "missedMailedAt" | "missedWarnedAt">, now = new Date()) => {
+  const letGo = letGoAt(setup, now);
+  return letGo && fixByOf(letGo.getTime());
+};
 
 /**
  * Emails a project's owners and admins that its domain's record is answered flattened (it keeps sending meanwhile):
@@ -290,12 +308,14 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     log.warn("A team's email domain is answered flattened, and its project has no verified owner or admin to email", { projectId, domain });
     return;
   }
+  // The real date: the second email holds it a day at least.
+  const removed = first ? letGo : Math.max(letGo, now.getTime() + DAY_MS);
   const email = emailDomainFlattenedEmail({
     projectName: project.name,
     domain,
     record: `${DKIM_SELECTOR}._domainkey.${domain}`,
-    // The real date: the second email holds it a day at least.
-    date: new Date(first ? letGo : Math.max(letGo, now.getTime() + DAY_MS)).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
+    date: new Date(removed).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
+    fixBy: fixByOf(removed).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
     last: !first,
     // Replies come from the domain only on a plan that includes it, as every sender has it.
     sending: sending && planIncludes(project.plan, "emailDomain"),

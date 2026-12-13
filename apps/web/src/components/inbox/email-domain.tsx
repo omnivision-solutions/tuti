@@ -40,8 +40,8 @@ type OwnDomain = {
   error: string | null;
   /** Its return path record isn't found: it sends on DKIM alone. */
   returnPathMissing: boolean;
-  /** Its record missed: when it's removed unless it's fixed. */
-  letGoAt?: Date | string | null;
+  /** Its record missed: the last day to fix it before it's removed. */
+  fixBy?: Date | string | null;
   /** When an email forwarded from the address last came. */
   receivedAt: Date | null;
 };
@@ -114,8 +114,8 @@ export function EmailDomainSettings({
   const status: DnsStatus | undefined = own.error ? undefined : own.verified ? "verified" : "pending";
   const done = sending && !own.error && !own.returnPathMissing;
   // Missed: the date it's removed unless the record is fixed.
-  const removal = own.letGoAt
-    ? ` Fix it by ${new Date(own.letGoAt).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" })}, or ${domain} is removed.`
+  const removal = own.fixBy
+    ? ` Fix it by ${new Date(own.fixBy).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" })}, or ${domain} is removed.`
     : "";
   const stands = ownStatus(own);
   return (
@@ -308,12 +308,16 @@ export function checkedToast(
   address: string,
   own: { verified: boolean; error: string | null; returnPathMissing: boolean } | null | undefined,
 ): { kind: "success" | "info"; text: string } {
-  if (own?.verified && !own.error && !own.returnPathMissing) {
+  // What the check found wrong, verified or not (one it just stopped included), before "not found yet".
+  if (own?.error) {
+    return { kind: "info", text: `${own.error}.` };
+  }
+  if (own?.verified && !own.returnPathMissing) {
     return { kind: "success", text: `${address} is verified` };
   }
   if (own?.verified) {
     const domain = address.slice(address.lastIndexOf("@") + 1);
-    return { kind: "info", text: own.error ? `${own.error}.` : `Your return path record, rp.${domain}, isn't found yet: add it as shown.` };
+    return { kind: "info", text: `Your return path record, rp.${domain}, isn't found yet: add it as shown.` };
   }
   return { kind: "info", text: "Not found yet: DNS changes can take a while to show. We check again daily." };
 }

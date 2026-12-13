@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, languageCode, letGoAt, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, projectAddress, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -60,8 +60,8 @@ export const supportSettings = async (projectId: string) => {
                 error: own?.error ?? null,
                 // Its return path record isn't at its token: it sends on DKIM alone, and isn't called set up.
                 returnPathMissing: !!own?.returnPathMissing,
-                // Its record missed: when it's let go unless it's fixed.
-                letGoAt: own ? letGoAt(own) : null,
+                // Its record missed: the last day to fix it before it's let go.
+                fixBy: own ? fixBy(own) : null,
                 // Receiving: when an email forwarded from the address last came (the team forwards it to the support address).
                 receivedAt: own?.receivedAt ?? null,
               }
@@ -101,7 +101,7 @@ const supportEmailOutput = z
         verified: z
           .boolean()
           .describe(
-            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `letGoAt` when it's removed unless fixed)",
+            "Whether replies come from the address: its records are found and the email provider has verified the domain, or it was sending when its record was first answered flattened (then `error` says what to fix, and `fixBy` the last day to fix it)",
           ).meta({ examples: [false] }),
         checkedAt: when("When it was last checked; null before it has"),
         error: z.string().nullable().describe("What went wrong when it last checked; null when nothing did").meta({ examples: [null] }),
@@ -109,7 +109,7 @@ const supportEmailOutput = z
           .boolean()
           .describe("Whether its return path record (rp.<domain>) wasn't found when it last checked: it still sends, on DKIM alone")
           .meta({ examples: [false] }),
-        letGoAt: when("When the domain is removed if its DNS record is still missing; null while it isn't missing").optional(),
+        fixBy: when("The last day to fix its DNS record: if it's still missing after that, the domain is removed; null while it isn't missing").optional(),
         receivedAt: when("When an email forwarded from the address last came (forward it to the support address); null before one has"),
       })
       .nullable()
