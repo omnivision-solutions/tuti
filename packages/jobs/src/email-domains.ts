@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 
 import { type EmailDomain, type EmailDomainKey, type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainFlattenedEmail, sendEmail } from "@tuti/email";
-import { config, DKIM_SELECTOR, jobs, log, projectEmailDkimKey, projectEmailSender } from "@tuti/shared";
+import { config, DKIM_SELECTOR, jobs, log, projectEmailDkimKey, projectEmailProviders, projectEmailSender } from "@tuti/shared";
 import { formatDeadline } from "@tuti/shared/dates";
 import { cnameTargets, txtRecords } from "@tuti/shared/dns";
+import { postShiba } from "@tuti/shared/postshiba";
+import { ses } from "@tuti/shared/ses";
 
-import { emailProvider } from "./email-provider";
+import { emailProvider, providerNamed } from "./email-provider";
 import type { JobLogger, JobResult } from "./index";
+import { hostLapsed, postShibaTenant, SHARED_TENANT } from "./postshiba-tenant";
 import { type EmailKind, ownSender, ownSenderSelect } from "./project-sender";
 
 /** A domain on the server's records whose own record is right, while the server's `*.dkim` record doesn't lead to its key: nothing for its team to fix. */
@@ -392,6 +395,10 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     const twin =
       identity?.projectId !== projectId &&
       !!(await tableOf(!domain.first).findFirst({ where: { domain: domain.domain, projectId: { not: projectId }, createdAt: { lt: domain.createdAt } }, select: { domain: true } }));
+    // The providers kept ready, by the daily check (EP12).
+    if (by === "daily" && found && key) {
+      await keepReady(projectId, domain, found, key, twin, identity?.projectId === projectId && identity.verified, now);
+    }
     if (found && currentKey && (taken !== currentKey || gaveUp) && !teamCall) {
       const ours = identity?.projectId === projectId;
       // Given only once Tuti finds the record: a new domain's own, at its token; a change of key, the server's `*.dkim`
@@ -513,7 +520,9 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       return current();
     }
     // Its return path, set again where a call setting it failed (it sends on DKIM alone meanwhile) or it was changed at the provider.
-    if (identity.returnPath !== returnPath) {
+    // Or where its check failed (SES gave up finding its MX: it looks again only when it's set again), as after a change
+    // of sender, once the return path's records lead to it (EP12).
+    if (identity.returnPath !== returnPath || identity.returnPathFailed) {
       await api.setReturnPath(domain.domain, returnPath).catch((error: unknown) => log.warn("Setting a team's domain's return path failed", { projectId, domain: domain.domain, error }));
     }
     // No lookup (the server's key or host unset): one stopped for a miss stays stopped as it is, since the provider's check
@@ -556,6 +565,8 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
 
   // Only the identity added for this project: SES has one per domain.
   const identity = await api.get(domain.domain);
+  // The sender, by name: after a change of sender, a domain on the old one's own records isn't the new one's.
+  const sender = PROVIDER_NAMES[projectEmailSender()!];
   const verified = !!identity && identity.verified && identity.projectId === projectId;
   await keep({
     verifiedAt: verified ? (domain.verifiedAt ?? now) : null,
@@ -564,16 +575,19 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
       ? null
       : !identity || identity.projectId !== projectId
         ? projectEmailDkimKey()
-          ? "Amazon SES doesn't have this domain for you any more: remove it and add it again"
+          ? `${sender} doesn't have this domain for you any more: remove it and add it again`
           : // Removed, it couldn't be added back on this server (a new domain needs the server's key).
-            "Amazon SES doesn't have this domain for you any more, and this server can't add domains until its operator sets its DKIM key"
+            `${sender} doesn't have this domain for you any more, and this server can't add domains until its operator sets its DKIM key`
         : domain.verifiedAt || domain.error
-          ? "Amazon SES no longer finds its DKIM records: check them with your DNS provider"
+          ? `${sender} no longer finds its DKIM records: check them with your DNS provider`
           : null,
     ...(identity && identity.projectId === projectId && { dkimTokens: identity.tokens }),
   });
   return current();
 }
+
+/** Each provider as a team's screen names it. */
+const PROVIDER_NAMES: Record<string, string> = { ses: "Amazon SES", postshiba: "PostShiba" };
 
 /**
  * Whether a domain on a provider's own records (added before EP3's token) was never verified, so it's let go
@@ -713,6 +727,128 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
   }
 }
 
+/**
+ * Every listed provider but the sender kept ready for a team's domain on the server's records (docs/plan.md, Email
+ * providers, EP12), by the daily check, so a change of sender finds it verified with its records untouched, and a provider
+ * listed later, or another account of one, gets it: given the domain with the server's key once Tuti's lookup finds its
+ * record at its own token and the server's `*.dkim` record holds the key (one leading to another token reaches none), the
+ * key given again where it took another or gave up, its check asked, and its return path set again where it isn't
+ * `rp.<domain>` or its check failed (it fails while the return path's records lead to the sender, and passes once they're
+ * changed with it). It sends nothing, so there's no step: the key it took is written down (`taken`), the team sees the
+ * sender's state alone, and one that hasn't verified a domain the sender has is logged for the operator. PostShiba's calls
+ * come from its hourly limit, as the sender's do. A failure at one is logged and leaves the others, and the sender, as they are.
+ */
+async function keepReady(
+  projectId: string,
+  domain: OwnDomain,
+  found: Found,
+  key: { privateKey: string; record: string },
+  twin: boolean,
+  senderVerified: boolean,
+  now: Date,
+) {
+  const sender = projectEmailSender();
+  const currentKey = fingerprint(publicKey(key.record)!);
+  const signing = { selector: DKIM_SELECTOR, privateKey: key.privateKey };
+  const returnPath = `rp.${domain.domain}`;
+  for (const provider of projectEmailProviders().filter((name) => name !== sender)) {
+    try {
+      const api = providerNamed(provider).domains!;
+      // A call from the provider's hourly limit, where it has one.
+      const may = async () => !(provider in PROVIDER_CALLS_PER_HOUR) || (await spend(provider, now, false));
+      let identity = await api.get(domain.domain);
+      if (identity && identity.projectId !== projectId) {
+        // Another project's copy, left behind where that project, one on this server (or deleted from it), no longer has the domain (a forget
+        // that failed, or a release that forgot it at the sender alone): forgotten, since nothing sends from a provider kept
+        // ready. A project this server doesn't have may be another server's on the same account, sending: left as it is.
+        const owner = identity.projectId;
+        const held = (db: Prisma.TransactionClient) =>
+          Promise.all([
+            // Deleted here (its tombstone): its copy is one a deletion's forget failed to remove.
+            Promise.all([db.project.findUnique({ where: { id: owner! }, select: { id: true } }), db.deletedProject.findUnique({ where: { id: owner! }, select: { id: true } })]).then(
+              (known) => !known.some(Boolean),
+            ),
+            db.emailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } }),
+            db.projectEmailDomain.findFirst({ where: { projectId: owner!, domain: domain.domain } }),
+          ]).then((rows) => rows.some(Boolean));
+        const forgot =
+          !!owner &&
+          !(await held(prisma)) &&
+          (await withEmailDomainLocks([owner, domain.domain], async (tx) => {
+            if (await held(tx)) {
+              return false;
+            }
+            await api.forget(owner, domain.domain);
+            return true;
+          }));
+        if (!forgot) {
+          log.warn("An email provider kept ready has a team's domain for another project: left as it is", { projectId, domain: domain.domain, provider });
+          continue;
+        }
+        identity = null;
+      }
+      const where = { domain_provider: { domain: domain.domain, provider } };
+      const row = await keysOf(domain.first).findUnique({ where });
+      const due = !identity || row?.taken !== currentKey || !!identity.failed;
+      let given = false;
+      if (due && found.dkim === "found" && found.keyReady && !twin && (await may())) {
+        given = await withEmailDomainLocks([projectId, domain.domain], async (tx) => {
+          // Still the domain it was meant for, not one removed (or replaced) meanwhile.
+          const still = await ownDomain(projectId, domain.domain, tx);
+          if (still?.createdAt.getTime() !== domain.createdAt.getTime()) {
+            return false;
+          }
+          if (identity) {
+            await api.setKey(domain.domain, signing);
+          } else if (!(await api.add(domain.domain, projectId, signing))) {
+            return false;
+          }
+          await keysOf(still.first, tx).upsert({ where, create: { domain: domain.domain, provider, taken: currentKey }, update: { taken: currentKey } });
+          return true;
+        });
+      }
+      // Its check asked (PostShiba's verify, which it doesn't run again on its own) where it was just given the key, or
+      // where it isn't verified while Tuti finds the record.
+      if ((given || (identity && !identity.verified && found.dkim === "found")) && (await may())) {
+        identity = await api.get(domain.domain, true);
+      }
+      if (identity && (identity.returnPath !== returnPath || identity.returnPathFailed)) {
+        await api.setReturnPath(domain.domain, returnPath);
+      }
+      if (senderVerified && !identity?.verified) {
+        log.warn("An email provider kept ready hasn't verified a team's domain the sender has", { projectId, domain: domain.domain, provider });
+      }
+    } catch (error) {
+      log.warn("Keeping an email provider ready for a team's domain failed: tried again tomorrow", { projectId, domain: domain.domain, provider, error });
+    }
+  }
+}
+
+/**
+ * The server's own mail host at each provider kept ready (EP12), by the daily check: on PostShiba, the shared tenant made
+ * with its login and the host added and checked, as the default address's first email would; on Amazon SES the operator
+ * verifies it (docs/support-email.md), and it's logged where SES doesn't.
+ */
+async function keepHostReady(jobLog: JobLogger) {
+  const host = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
+  const sender = projectEmailSender();
+  for (const provider of projectEmailProviders().filter((name) => name !== sender)) {
+    try {
+      if (provider === "postshiba") {
+        // Checked again each day: PostShiba doesn't on its own, and what's written down holds only while it sends.
+        if (!(await postShiba()!.domain(host!))?.sendingAllowed) {
+          await hostLapsed(host!);
+        }
+        await postShibaTenant(postShiba()!, SHARED_TENANT, host);
+      } else if (!(await ses()!.identity(host!))?.verified) {
+        jobLog.warn(`Amazon SES, kept ready, hasn't verified ${host}, projects' default address: verify it (docs/support-email.md) before it sends`);
+      }
+    } catch (error) {
+      jobLog.warn(`Keeping ${provider} ready with the server's own mail host failed: ${String(error)}`);
+    }
+  }
+}
+
 /** A domain's steps standing at the sender (select them as its `keys`, for `sendsFrom`). */
 export const stepsAtSender = () => ({ where: { provider: projectEmailSender() ?? "", openedAt: { not: null } }, select: { provider: true } });
 
@@ -736,8 +872,9 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
       }
       return fn(tx);
     },
-    // Outlasts the provider calls made under the lock: at most a lookup and three calls to forget a domain, 20 s each.
-    { maxWait: 60_000, timeout: 120_000 },
+    // Outlasts the provider calls made under the lock: removing a domain looks it up and forgets it at each listed
+    // provider (EP12), at most four calls each, 20 s apiece, and a margin.
+    { maxWait: 60_000, timeout: 40_000 + 80_000 * Math.max(1, projectEmailProviders().length) },
   );
 }
 
@@ -746,12 +883,48 @@ export async function withEmailDomainLocks<T>(keys: string[], fn: (tx: Prisma.Tr
  * domain's lock, so another project adding the domain meanwhile either finds it gone or has it, untouched.
  */
 export async function forgetDeletedProjectDomain(projectId: string, domain: string) {
-  const api = emailProvider().domains;
   await withEmailDomainLocks([projectId, domain], async () => {
-    if ((await api?.get(domain))?.projectId === projectId) {
-      await api!.forget(projectId, domain);
+    // At each listed provider, one failing leaving the others to forget it: the project is gone either way.
+    const failed = (
+      await Promise.allSettled(
+        listedDomains().map(async (api) => {
+          if ((await api.get(domain))?.projectId === projectId) {
+            await api.forget(projectId, domain);
+          }
+        }),
+      )
+    ).find((result) => result.status === "rejected");
+    if (failed) {
+      throw failed.reason;
     }
   });
+}
+
+/**
+ * Teams' domains at every listed provider (EP12), the sender's last: a removal that fails at one kept ready stops before
+ * the sender forgets it, so the domain keeps sending, as SES's own forget leaves it.
+ */
+const listedDomains = () => {
+  const sender = projectEmailSender();
+  return projectEmailProviders()
+    .sort((a, b) => Number(a === sender) - Number(b === sender))
+    .map((name) => providerNamed(name).domains!);
+};
+
+/**
+ * A deleted project's email domains forgotten at each listed provider, each one done taken off its tombstone's list
+ * (`DeletedProject.emailDomains`), so one a provider failed is tried again by the hourly sweep until it's gone. A failure
+ * is logged: the project is gone either way.
+ */
+export async function forgetDeletedProjectDomains(projectId: string, domains: string[]) {
+  for (const domain of domains) {
+    try {
+      await forgetDeletedProjectDomain(projectId, domain);
+      await prisma.$executeRaw`UPDATE "deleted_project" SET "emailDomains" = array_remove("emailDomains", ${domain}) WHERE id = ${projectId}`;
+    } catch (error) {
+      log.error("Removing a deleted project's email domain at its email providers failed: tried again by the hourly sweep", { projectId, domain, error });
+    }
+  }
 }
 
 /**
@@ -764,7 +937,6 @@ export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain
   if (!first) {
     return;
   }
-  const api = emailProvider().domains;
   let forgetting = false;
   await withEmailDomainLocks([projectId, first.domain], async (tx) => {
     // Still the setup it was meant for (`only`), not one changed or added meanwhile.
@@ -772,9 +944,12 @@ export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain
     if (!own || own.createdAt.getTime() !== first.createdAt.getTime() || !only(own)) {
       return;
     }
-    if ((await api?.get(own.domain))?.projectId === projectId) {
-      forgetting = true;
-      await api!.forget(projectId, own.domain);
+    // At every listed provider that has it for the project, the ones kept ready too.
+    for (const api of listedDomains()) {
+      if ((await api.get(own.domain))?.projectId === projectId) {
+        forgetting = true;
+        await api.forget(projectId, own.domain);
+      }
     }
     // From both tables: the release before may have added it again as the first while it was a further one.
     await tx.emailDomain.deleteMany({ where: { projectId, domain: own.domain } });
@@ -807,6 +982,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   if (!api) {
     return { skipped: "This server's email provider has no teams' domains" };
   }
+  await keepHostReady(log);
   // Projects whose first domain the release before removed, knowing nothing of the others: one of those moves in.
   for (const { projectId } of await prisma.projectEmailDomain.findMany({ where: { project: { emailDomain: null } }, distinct: ["projectId"], select: { projectId: true } })) {
     await projectDomains(projectId).catch((error: unknown) => log.warn(`Moving a project's next email domain in failed: ${String(error)}`));

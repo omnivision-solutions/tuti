@@ -1,6 +1,6 @@
 import { mediaKeys } from "@tuti/content/media";
 import { type Prisma, type Product, prisma } from "@tuti/db";
-import { forgetDeletedProjectDomain, releasePlanLicense } from "@tuti/jobs";
+import { forgetDeletedProjectDomains, releasePlanLicense } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -305,7 +305,6 @@ export const deleteProject = defineOperation({
         await tx.$executeRaw`
           UPDATE "user" SET image = CASE WHEN image LIKE 'm/' || "imageId" || '/%' THEN NULL ELSE image END, "imageId" = NULL
           WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId})`;
-        await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys) } });
         // Its domains, let go of outside Tuti once the rows are gone.
         const [customDomain, emailDomain, slack] = await Promise.all([
           tx.customDomain.findUnique({ where: { projectId }, select: { hostname: true, cloudflareId: true } }),
@@ -313,6 +312,7 @@ export const deleteProject = defineOperation({
           Promise.all([tx.emailDomain.findMany({ where: { projectId }, select: { domain: true } }), tx.projectEmailDomain.findMany({ where: { projectId }, select: { domain: true } })]).then((both) => both.flat()),
           tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } }),
         ]);
+        await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys), emailDomains: emailDomain.map(({ domain }) => domain) } });
         await tx.project.delete({ where: { id: projectId } });
         return { customDomain, emailDomain, slack };
       },
@@ -325,9 +325,7 @@ export const deleteProject = defineOperation({
       forgetCustomDomain(gone.customDomain.hostname);
       await releaseCustomHostname(gone.customDomain.cloudflareId);
     }
-    for (const { domain } of gone?.emailDomain ?? []) {
-      await forgetDeletedProjectDomain(projectId, domain).catch((error: unknown) => log.error("Removing a deleted project's email domain at SES failed", { projectId, error }));
-    }
+    await forgetDeletedProjectDomains(projectId, (gone?.emailDomain ?? []).map(({ domain }) => domain));
     if (gone?.slack?.botToken && gone.slack.teamId) {
       await revokeDeletedProjectSlack(gone.slack.teamId, gone.slack.botToken).catch((error: unknown) =>
         log.error("Revoking a deleted project's Slack token failed", { projectId, error: String(error) }),

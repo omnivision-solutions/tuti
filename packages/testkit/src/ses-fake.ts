@@ -14,8 +14,8 @@ export type SesFakeIdentity = {
   signing?: { selector: string; privateKey: string };
   /** Its DKIM status where it isn't what `verified` gives (SUCCESS or PENDING): e.g. TEMPORARY_FAILURE. */
   dkimStatus?: string;
-  /** Its MAIL FROM domain and what SES does while that domain's MX isn't found. */
-  mailFrom?: { domain: string; behaviorOnMxFailure: string };
+  /** Its MAIL FROM domain and what SES does while that domain's MX isn't found; `status` where it isn't PENDING (FAILED: SES gave up, until it's set again). */
+  mailFrom?: { domain: string; behaviorOnMxFailure: string; status?: string };
 };
 
 /** An email SES was given to send (`SendEmail`): its raw message, recipients, tenant, configuration set and tags, and the id SES answered with. */
@@ -321,7 +321,7 @@ export async function startSesFake({ smtp }: { smtp?: { host: string; port: numb
             SigningAttributesOrigin: identity.signing ? "EXTERNAL" : "AWS_SES",
           },
           ...(identity.mailFrom && {
-            MailFromAttributes: { MailFromDomain: identity.mailFrom.domain, MailFromDomainStatus: "PENDING", BehaviorOnMxFailure: identity.mailFrom.behaviorOnMxFailure },
+            MailFromAttributes: { MailFromDomain: identity.mailFrom.domain, MailFromDomainStatus: identity.mailFrom.status ?? "PENDING", BehaviorOnMxFailure: identity.mailFrom.behaviorOnMxFailure },
           }),
           Tags: Object.entries(identity.tags).map(([Key, Value]) => ({ Key, Value })),
         });

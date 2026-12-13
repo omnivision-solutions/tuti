@@ -3,6 +3,7 @@ import { prisma } from "@tuti/db";
 import type { JobInput } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 
+import { forgetDeletedProjectDomains } from "./email-domains";
 import type { JobLogger, JobResult } from "./index";
 
 /** How long an upload may wait to be used in saved content. */
@@ -73,7 +74,8 @@ const DELETED_PROJECT_SWEEP_HOURS = 24;
 /**
  * A deleted project's stored files (project.delete saved its uploads' keys, in its transaction): every hour for a day,
  * those keys and everything under `attachments/<id>/` (an upload, import or inbound email still running stores there,
- * as ids are never reused), deleted in storage's batch deletes, so a file put after the deletion goes too; then its row.
+ * as ids are never reused), deleted in storage's batch deletes, so a file put after the deletion goes too; then its row,
+ * once no email domain a provider failed to forget is left on it (each tried again every run).
  * ponytail: every deleted project each run (a few a day); a row whose delete fails stays for the next run, past the day too.
  */
 export async function sweepDeletedProjects(_input: JobInput<"sweepDeletedProjects">, log: JobLogger): Promise<JobResult> {
@@ -81,15 +83,18 @@ export async function sweepDeletedProjects(_input: JobInput<"sweepDeletedProject
   const cutoff = new Date(Date.now() - DELETED_PROJECT_SWEEP_HOURS * 60 * 60 * 1000);
   let failed = 0;
   let forgotten = 0;
-  const projects = await prisma.deletedProject.findMany({ select: { id: true, keys: true, deletedAt: true } });
-  for (const { id, keys, deletedAt } of projects) {
+  const projects = await prisma.deletedProject.findMany({ select: { id: true, keys: true, deletedAt: true, emailDomains: true } });
+  for (const { id, keys, deletedAt, emailDomains } of projects) {
+    // Its email domains a provider failed to forget, tried again (each one done is taken off the row).
+    await forgetDeletedProjectDomains(id, emailDomains);
     try {
       // Without media storage, nothing was stored.
       if (storage) {
         await storage.deleteMany([...keys, ...(await storage.list(`attachments/${id}/`))]);
       }
       if (deletedAt < cutoff) {
-        forgotten += (await prisma.deletedProject.deleteMany({ where: { id } })).count;
+        // Kept while a provider may still have one of its email domains.
+        forgotten += (await prisma.deletedProject.deleteMany({ where: { id, emailDomains: { isEmpty: true } } })).count;
       }
     } catch (error) {
       failed++;
