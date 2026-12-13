@@ -6,6 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { callsTrpc, createProject, postFeedback, signUp } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
+import { ownEmailDomain } from "./ses";
 
 /** The Account switches' saves (emailPreferences.update), batched or not. */
 const SAVES = "**/api/trpc/**";
@@ -17,6 +18,8 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
+  // Its changelog is emailed from its own domain (the server has a provider).
+  await ownEmailDomain(slug);
 
   // Ada (email verified) posts two ideas; Bo (verified too) posts one and votes for hers.
   const ada = await signUp(browser, portalUrl(slug), "Ada");

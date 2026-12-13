@@ -1086,14 +1086,15 @@ test("a change of key: given only once the server's record holds it; while its s
   await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
   expect(mailbox.emails.filter((e) => e.to.includes(subscriber))).toEqual([]);
-  // A day at most: a step the hourly limit holds back longer doesn't keep it from its subscribers.
+  // A step the hourly limit holds back past a day still doesn't send it from the default address: only the team's own
+  // domain sends a changelog where a provider is set (EP5), so it waits on.
   const { openedAt } = await stepOf(domain);
   await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt: new Date(openedAt!.getTime() - DAY) } });
   const late = await call(createChangelogEntry, team, { title: "Late news", body: "Hi." });
   const lateEntry = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: late.number } });
   await prisma.changelogEntry.update({ where: { id: lateEntry.id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
-  expect(await handlers.changelogEmailed({ entryId: lateEntry.id }, log)).toEqual({ emailed: 1 });
-  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
+  expect(await handlers.changelogEmailed({ entryId: lateEntry.id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  expect(mailbox.emails.filter((e) => e.to.includes(subscriber))).toEqual([]);
   await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt } });
 
   // The next minute gives it again, and SES takes it; verified, the step ends and the domain sends again.
@@ -1532,30 +1533,6 @@ test("a step whose key SES hasn't taken, the setting changed again before its re
   await handlers.workEmailKeySteps({}, log);
   expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
   expect((await reply("Held")).from).toContain(`<support@${subdomain}.${DOMAIN}>`);
-});
-
-test("while a step stands, a changelog entry on a plan without the team's own address doesn't wait: it goes from the default address as always", async () => {
-  const { project, team } = await setup();
-  const domain = `${project.slug}.example.com`;
-  await call(setEmailDomain, team, { address: `support@${domain}` });
-  await verify(domain, team);
-  await changeKey(newKey(), domain);
-  const allow = refuseKeys();
-  try {
-    await handlers.checkEmailDomains({}, log);
-  } finally {
-    allow();
-  }
-  expect(await stepOf(domain)).toMatchObject({ openedAt: expect.any(Date) });
-  vi.stubEnv("BILLING_CONFIG", billingFile());
-
-  const subscriber = `e2e-sub-${project.slug}@example.com`;
-  await call(addChangelogSubscribers, team, { emails: [subscriber] });
-  const entry = await call(createChangelogEntry, team, { title: "Plan news", body: "Hi." });
-  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
-  await prisma.changelogEntry.update({ where: { id }, data: { publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
-  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ emailed: 1 });
-  expect(mailbox.emails.find((e) => e.to.includes(subscriber))!.from).not.toContain(`@${domain}`);
 });
 
 test("DNS without a clear answer during a step changes nothing (SES checking the new key isn't a lost record), and past its hour the short job reads SES once", async () => {

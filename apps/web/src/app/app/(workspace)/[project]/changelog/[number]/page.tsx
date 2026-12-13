@@ -71,6 +71,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
     privatePortal,
     told,
     emailPaused,
+    emailMissing,
     groupsUpgrade,
     groups,
     media,
@@ -141,7 +142,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   title={entry.title}
                   published={entry.publishedAt !== null}
                   postCount={completing}
-                  subscribers={subscribers ?? 0}
+                  // Nobody's emailed until the project can (emailMissing): Publish doesn't count them.
+                  subscribers={emailMissing ? 0 : (subscribers ?? 0)}
                   emailedSubscribers={entry.emailedSubscribers}
                   subscribersLeft={left}
                   emails={emails}
@@ -214,6 +216,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                 sample: entry.sample,
                 importedOn,
                 emailPaused,
+                emailMissing,
                 publishDate: (entry.publishedAt ?? entry.publishDate)?.toISOString().slice(0, 10) ?? null,
               }}
               subscribers={subscribers}

@@ -7,6 +7,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, moreView, newPerson, signUp } from "./helpers";
 import { latestEmailTo } from "./mail";
+import { ownEmailDomain } from "./ses";
 
 test("in the first run the team comes from Ferndesk: a bad key is refused, a good one brings its help center and changelog to the portal, its users as Users and its helpdesk's and AI conversations to the Inbox", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -146,6 +147,8 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out without the popup. Its email
   // starts off (Ferndesk can't say whether it emailed it already), and the team can switch it on. Linked to a post, it
   // still completes it.
+  // Its changelog is emailed from its own domain (the server has a provider).
+  await ownEmailDomain(slug);
   const api = await apiFor(owner, slug);
   const reader = `e2e-${randomUUID().slice(0, 8)}@example.com`;
   await api("/changelog-subscribers", { emails: [reader] });

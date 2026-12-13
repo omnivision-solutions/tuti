@@ -347,9 +347,15 @@ async function sentBefore(entryId: string, emails: string[], count: number, ago:
 }
 
 test("on SES, its quota read from its API less the share for other mail, and emails a release before sent count: a new changelog sends only what's left", async () => {
-  asProvider();
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0.5 } } }));
   const { entryId, emails, got } = await due(14);
+  // SES from here, and the project's own verified domain, which is what sends its changelog where a provider is set (EP5).
+  asProvider();
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  const { projectId } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } });
+  const domain = `${randomUUID()}.example.com`;
+  await prisma.emailDomain.create({ data: { projectId, domain, address: `support@${domain}`, dkimTokens: [], verifiedAt: new Date() } });
+  ses.identities.set(domain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: ses.env.SES_CONFIGURATION_SET, verified: true });
   // Ten sent an hour ago, with no slot; room for two after them, past the half left for other mail.
   await sentBefore(entryId, emails, 10, 60 * 60_000);
   ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inDay()) + 2) };

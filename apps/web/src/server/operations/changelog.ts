@@ -32,6 +32,8 @@ import {
   queueChangelogTranslations,
   deleteChangelogEntries,
   sendChangelogTestEmail,
+  changelogEmailNeeds,
+  CHANGELOG_EMAIL_NEEDS,
 } from "@tuti/jobs";
 import { mediaLimit, mediaStorage } from "@tuti/shared/storage";
 import { aiEnabled, complete, creditsEnabled, creditsPerUsageDollar, listModels, log, MAX_ENTRY_LENGTH } from "@tuti/shared";
@@ -44,6 +46,7 @@ import { costPerUse } from "@/lib/model-tiers";
 import { changelogPath, postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
 import { claimsOf, groupClaims, MAX_READER_GROUPS, readerGroup, visibleEntry } from "@/lib/reader-groups";
+import { upgradePrompt } from "@/lib/upgrade-prompt";
 
 import { entryAt, reactionCounts, READER_ORDER } from "../changelog-queries";
 import { attachMedia, displayDoc, MEDIA_GONE, readContent } from "../content";
@@ -1788,13 +1791,28 @@ export const publishChangelogEntry = defineOperation({
     emailSubscribers: z
       .boolean()
       .default(false)
-      .describe("Email it to the changelog's confirmed subscribers (on a private portal, those who may read it): the first time it's published that way only")
+      .describe("Email it to the changelog's confirmed subscribers (on a private portal, those who may read it): once only, when it's published, or asked again later for one published without it; asked again, one whose emails are still due sends the rest")
       .meta({ examples: [true] }),
   }),
-  output: entryOutput.describe("The entry, published"),
+  output: entryOutput
+    .extend({
+      emailNotSent: z
+        .string()
+        .optional()
+        .describe("Asked to email subscribers but it wasn't, and what the project needs first; it's published all the same, and its subscribers are kept")
+        .meta({ examples: ["Not emailed to subscribers: needs your own email domain (Settings → Inbox › Email)"] }),
+    })
+    .describe("The entry, published"),
   example: { announce: true, emailSubscribers: true },
   run: async ({ actor, projectId }, { number, announce, emailSubscribers }) => {
     const entry = await teamEntry(projectId, number);
+    // Where a provider is set, only a project with its own domain to send from emails its changelog (EP5): it's published
+    // all the same, not marked emailed (so publishing again once it can sends it), and the caller is told what's missing.
+    // One emailed to everyone already (imported so, or by an earlier publish) isn't emailed again, so nothing is missing for
+    // it; one never emailed, or whose emails are still due (they waited past the resubmits), would send: asked for it.
+    const asked = emailSubscribers && !entry.sample;
+    const state = asked ? await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entry.id }, select: { subscribersEmailedAt: true, subscribersEmailDueAt: true } }) : null;
+    const needs = state && (!state.subscribersEmailedAt || state.subscribersEmailDueAt) ? await changelogEmailNeeds(projectId) : null;
     const slug = await projectSlug(projectId);
     const portal = await portalAddress(slug);
     // One transaction: published, its posts completed (and due for their shipped
@@ -1838,6 +1856,15 @@ export const publishChangelogEntry = defineOperation({
         },
       });
       if (count === 0) {
+        // Published already, asked again once the project can email it: one it couldn't email then (EP5) is emailed now,
+        // once, and one whose emails are still due (they waited past the resubmits) sends the rest.
+        if (emailSubscribers && !sample && !needs) {
+          const marked = await tx.changelogEntry.updateMany({ where: { id: entry.id, subscribersEmailedAt: null }, data: { subscribersEmailedAt: now, subscribersEmailDueAt: now } });
+          const due = marked.count === 1 || (await tx.changelogEntry.updateMany({ where: { id: entry.id, subscribersEmailDueAt: { not: null } }, data: { subscribersEmailDueAt: now } })).count === 1;
+          if (due) {
+            return { deliveries: [], completed: [], emailing: true, moved: [], again: true };
+          }
+        }
         return null;
       }
       // Its address from its title now, kept from here on (a draft published before keeps its own).
@@ -1846,7 +1873,7 @@ export const publishChangelogEntry = defineOperation({
       // portal's, to those who may read it: changelogEmailed), and never a sample entry (Home's sample content is for
       // the team to try things with). An imported one the other tool already emailed comes in with subscribersEmailedAt set.
       // (The previous release, part one, already emails a private portal's due entry to its readers: safe during a deploy.)
-      if (emailSubscribers && !sample) {
+      if (emailSubscribers && !sample && !needs) {
         await tx.changelogEntry.updateMany({ where: { id: entry.id, subscribersEmailedAt: null }, data: { subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
       }
       // Due now, or still from a publish before (unpublished before they all went): they go now, due from now, so the
@@ -1904,11 +1931,14 @@ export const publishChangelogEntry = defineOperation({
       if (!sample) {
         deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(withoutHeld(published), portal, counts))));
       }
-      return { deliveries, completed, emailing, moved };
+      return { deliveries, completed, emailing, moved, again: false };
     });
     if (shipped) {
-      // Its languages kept up to date (docs/plan.md L16), before its announcement, which waits for them a little.
-      await queueChangelogTranslations(entry.id).catch((error: unknown) => log.warn("Couldn't queue a changelog entry's translations", { entryId: entry.id, error }));
+      // Its languages kept up to date (docs/plan.md L16), before its announcement, which waits for them a little: not
+      // again for one published before, only emailed now.
+      if (!shipped.again) {
+        await queueChangelogTranslations(entry.id).catch((error: unknown) => log.warn("Couldn't queue a changelog entry's translations", { entryId: entry.id, error }));
+      }
       // Anything not queued now is picked up by the webhook-resubmit, shipped-emails-resubmit and changelog-emails-resubmit jobs.
       await queueDeliveries(shipped.deliveries);
       for (const postId of shipped.completed) {
@@ -1929,7 +1959,16 @@ export const publishChangelogEntry = defineOperation({
         }
       }
     }
-    return entryView(await teamEntry(projectId, number), portal);
+    const view = await entryView(await teamEntry(projectId, number), portal);
+    if (!needs) {
+      return view;
+    }
+    // A plan without it: the upgrade prompt's words, and Billing only where plans are sold.
+    const prompt = needs === "plan" ? upgradePrompt("emailDomain", slug, true) : null;
+    const missing = prompt
+      ? `${prompt.title}${prompt.billingHref ? " (Settings → Billing)" : ""}`
+      : `${CHANGELOG_EMAIL_NEEDS[needs].line.replace(/^N/, "n")} (${CHANGELOG_EMAIL_NEEDS[needs].place})`;
+    return { ...view, emailNotSent: `Not emailed to subscribers: ${missing}` };
   },
 });
 

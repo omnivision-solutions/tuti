@@ -183,6 +183,11 @@ listed, with a sender that isn't listed, or with a provider and no `SMTP_HOST` (
 sends no email at all, a provider's included) or no `SUPPORT_EMAIL_DOMAIN` (projects then have no
 address of their own, and their email is Tuti's, from `EMAIL_FROM`): nothing is dropped quietly.
 
+With a provider listed, a project's changelog is emailed to its subscribers only from its own domain, once
+the provider has it verified (on a plan with `emailDomain` wherever `BILLING_CONFIG` is set, plans sold or assigned): until then its
+subscribers stay on the list and nothing is sent to them, and the changelog editor and the API say what's
+missing. With none listed, it goes as before.
+
 **Updating a server that has the `SES_*` settings already**: before the update, add
 `PROJECT_EMAIL_PROVIDERS=ses` to the web app and the worker, and give SES's API user its sending first (below). A
 release from before ignores it; this one doesn't start without it. Leave
@@ -423,7 +428,7 @@ calls SES: it gives the key until SES takes it (each minute for an hour, then da
 key SES already took (SES checks a domain again whenever it gets one), then reads SES's state each
 minute for an hour after, and daily from then, until SES has the domain verified. While a step stands
 nothing is sent from the domain (replies, sign-in links and the project's other emails come from its
-support address, changelog emails wait for a day at most, and a test email is refused), and Settings
+support address, changelog emails wait till it's done, since only the team's own domain sends them, and a test email is refused), and Settings
 still shows it verified. Still unverified at
 the hour, it shows that the server's records aren't set up (or what the team's record lacks), and the
 server logs it. A team's own Check calls SES for it only once an hour, past the step's hour.
