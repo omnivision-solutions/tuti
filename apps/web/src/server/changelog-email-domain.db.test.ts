@@ -18,6 +18,7 @@ import { getPortalChangelogByEmail } from "./operations/changelog-portal";
 import { updateEmailPreferences } from "./operations/email-preferences";
 import { getPortalAccount } from "./operations/portal-account";
 import { getChangelogEditor } from "./operations/changelog-editor-page";
+import { setEmailSender } from "./operations/support";
 
 /**
  * Changelog emails need an own domain the project sends from, where a provider is set (docs/plan.md, Email providers,
@@ -148,6 +149,31 @@ test("a verified domain taking a new key (a key step standing) can email the cha
   await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt: null, hourEndsAt: null } });
   expect(await handlers.changelogEmailed({ entryId: id }, log)).toMatchObject({ emailed: 1 });
   expect(entryEmails()[0]!.from).toContain(`updates@${domain}`);
+});
+
+test("with the changelog's sender on another domain, a key step on the first doesn't hold its entries; one on the sender's own domain does", async () => {
+  const { project, team, entryEmails } = await setup();
+  const first = await ownDomain(project.id, project.slug);
+  const news = `news-${project.slug}.example.com`;
+  await prisma.projectEmailDomain.create({ data: { projectId: project.id, domain: news, address: `support@${news}`, token: "n".repeat(20), verifiedAt: new Date() } });
+  ses.identities.set(news, { tags: { "tuti-project": project.id }, tokens: [], configurationSet: "tuti-test", verified: true });
+  await call(setEmailSender, team, { kind: "changelog", address: `hello@${news}` });
+  const step = { provider: "ses", openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) };
+  await prisma.emailDomainKey.create({ data: { domain: first, ...step } });
+  const one = await call(createChangelogEntry, team, { title: "Not held", body: "Hi." });
+  await call(publishChangelogEntry, team, { number: one.number, emailSubscribers: true });
+  expect(entryEmails().map((email) => email.from)).toEqual([`"${project.name}" <hello@${news}>`]);
+
+  // The first's step done and one on the sender's domain: it waits for that, not going from the first meanwhile.
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain: first, provider: "ses" } }, data: { openedAt: null, hourEndsAt: null } });
+  await prisma.projectEmailDomainKey.create({ data: { domain: news, ...step } });
+  const two = await call(createChangelogEntry, team, { title: "Held", body: "Hi." });
+  await call(publishChangelogEntry, team, { number: two.number, emailSubscribers: true });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: two.number } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  await prisma.projectEmailDomainKey.update({ where: { domain_provider: { domain: news, provider: "ses" } }, data: { openedAt: null, hourEndsAt: null } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toMatchObject({ emailed: 1 });
+  expect(entryEmails().map((email) => email.from)).toEqual([`"${project.name}" <hello@${news}>`, `"${project.name}" <hello@${news}>`]);
 });
 
 test("a key step standing past the resubmits' 48 hours: the entry it holds stays due, and the safety net sends it once the step's done", async () => {

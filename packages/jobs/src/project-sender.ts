@@ -140,12 +140,32 @@ export async function changelogEmailNeeds(projectId: string): Promise<keyof type
   if (!emailProvider().domains) {
     return null;
   }
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { productsOff: true, ...ownSenderSelect() } });
-  // A key step standing (EP3) holds the domain's mail only till it's done: its entries are emailed then (the send job
-  // waits for it), so it counts here, as Settings still shows it verified.
-  const stepsDone = <Domain extends { keys: unknown[] }>(domain: Domain) => ({ ...domain, keys: [] });
-  if (ownSender({ ...project, emailDomain: project.emailDomain && stepsDone(project.emailDomain), emailDomains: project.emailDomains.map(stepsDone) }, "CHANGELOG")) {
+  const { project, sender } = await steadyChangelogSender(projectId);
+  if (sender) {
     return null;
   }
   return !planIncludes(project.plan, "emailDomain") ? "plan" : project.productsOff.includes("INBOX") ? "inbox" : !project.emailDomain && project.emailDomains.length === 0 ? "domain" : "verify";
+}
+
+/**
+ * Who the changelog goes from once any key step standing is done (EP3): a step holds a domain's mail only till it's done,
+ * so its entries wait for it (changelogKeyStep) and it counts as sending, as Settings still shows it verified.
+ */
+async function steadyChangelogSender(projectId: string) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { productsOff: true, ...ownSenderSelect() } });
+  const stepsDone = <Domain extends { keys: unknown[] }>(domain: Domain) => ({ ...domain, keys: [] });
+  const sender = ownSender({ ...project, emailDomain: project.emailDomain && stepsDone(project.emailDomain), emailDomains: project.emailDomains.map(stepsDone) }, "CHANGELOG");
+  return { project, sender };
+}
+
+/** Whether the domain the changelog goes from (steadyChangelogSender) is taking a new key at the sender, its step opened since `since`. */
+export async function changelogKeyStep(projectId: string, since: Date): Promise<boolean> {
+  const { project, sender } = await steadyChangelogSender(projectId);
+  if (!sender) {
+    return false;
+  }
+  // In whichever table the domain is: `email_domain_key` for the project's first, `project_email_domain_key` for the others.
+  const where = { domain: sender.domain, ...stepsAtSender().where, openedAt: { gt: since } };
+  const count = project.emailDomain?.domain === sender.domain ? prisma.emailDomainKey.count({ where }) : prisma.projectEmailDomainKey.count({ where });
+  return (await count) > 0;
 }
