@@ -48,5 +48,10 @@ export async function sesTenant(api: Ses, projectId: string, domain: string, tea
   return tenant;
 }
 
-const domainToken = async (domain: string) =>
-  ((await prisma.emailDomain.findUnique({ where: { domain }, select: { token: true } })) ?? (await prisma.projectEmailDomain.findUnique({ where: { domain }, select: { token: true } })))?.token ?? null;
+const domainToken = async (domain: string) => {
+  const [first, further] = await Promise.all([
+    prisma.emailDomain.findUnique({ where: { domain }, select: { token: true } }),
+    prisma.projectEmailDomain.findUnique({ where: { domain }, select: { token: true } }),
+  ]);
+  return (first ?? further)?.token ?? null;
+};

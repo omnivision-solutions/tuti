@@ -509,7 +509,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "support.removeEmailDomain": () => ({}),
   // With Amazon SES (the fake; see below): the fixture's project sends from matrix.example.com, so another project can't take it.
   "support.setEmailDomain": () => ({ address: "help@matrix.example.com" }),
-  // Removing the changelog's sender: setting one takes a verified domain, which the fixture's isn't.
+  // Removing the changelog's sender (the fixture has one): setting one takes a verified domain, which the fixture's isn't.
   "support.setEmailSender": () => ({ kind: "changelog", address: null }),
   "support.testEmailDomain": () => ({}),
   // Off: the fixture has it on (for docs.escalate), so a refused write would show.
@@ -666,6 +666,12 @@ async function createFixture(own: "domain" | "site" = "domain") {
     update: {},
   });
   ses.identities.set("matrix.example.com", { tags: { "tuti-project": project.id }, tokens: ["matrixtoken1"], configurationSet: "tuti-test", verified: true });
+  // The changelog's sender (support.setEmailSender removes it), so a refused call that touched it would show.
+  await prisma.projectEmailSender.upsert({
+    where: { projectId_kind: { projectId: project.id, kind: "CHANGELOG" } },
+    create: { projectId: project.id, kind: "CHANGELOG", address: "news@matrix.example.com" },
+    update: {},
+  });
   await prisma.post.deleteMany({ where: { projectId: project.id } });
   // German only (Manual: publishing asks no model), whatever languages.add or languages.remove left.
   await prisma.projectLanguage.deleteMany({ where: { projectId: project.id, code: { not: "de" } } });
@@ -1067,6 +1073,7 @@ const snapshot = () =>
     prisma.codeChange.findMany({ where: { projectId: project.id }, include: { actions: { orderBy: { id: "asc" } } } }),
     prisma.conversation.findMany({ where: { projectId: project.id }, include: { messages: { orderBy: { id: "asc" } }, posts: true }, orderBy: { number: "asc" } }),
     prisma.emailDomain.findUnique({ where: { projectId: project.id } }),
+    prisma.projectEmailSender.findMany({ where: { projectId: project.id }, orderBy: { kind: "asc" } }),
     prisma.spamSender.findMany({ where: { projectId: project.id }, orderBy: { sender: "asc" } }),
     prisma.spamRule.findMany({ where: { projectId: project.id }, orderBy: { id: "asc" } }),
     prisma.verifyAll.findMany({ where: { projectId: project.id } }),
