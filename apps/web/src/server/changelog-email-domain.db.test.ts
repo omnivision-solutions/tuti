@@ -137,6 +137,24 @@ test("a verified domain taking a new key (a key step standing) can email the cha
   expect(entryEmails()[0]!.from).toContain(`updates@${domain}`);
 });
 
+test("a key step standing past the resubmits' 48 hours: the entry it holds stays due, and the safety net sends it once the step's done", async () => {
+  const { project, team, entryEmails } = await setup();
+  const domain = await ownDomain(project.id, project.slug);
+  const longAgo = new Date(Date.now() - 3 * 24 * 3_600_000);
+  await prisma.emailDomainKey.create({ data: { domain, provider: "ses", openedAt: longAgo, hourEndsAt: new Date(longAgo.getTime() + 3_600_000) } });
+  const { number } = await call(createChangelogEntry, team, { title: "Held for days", body: "Hi." });
+  await call(publishChangelogEntry, team, { number, emailSubscribers: true });
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } });
+  await prisma.changelogEntry.update({ where: { id }, data: { subscribersEmailDueAt: longAgo } });
+  expect(await handlers.changelogEmailed({ entryId: id }, log)).toEqual({ waiting: "its email domain is taking a new key" });
+  // Due from now while the step holds it, so the safety net (which looks back 48 hours) keeps it.
+  expect((await prisma.changelogEntry.findUniqueOrThrow({ where: { id } })).subscribersEmailDueAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { openedAt: null, hourEndsAt: null } });
+  await prisma.changelogEntry.update({ where: { id }, data: { subscribersEmailDueAt: new Date(Date.now() - 20 * 60_000) } });
+  await handlers.resubmitChangelogEmails({}, log);
+  expect(entryEmails()).toHaveLength(1);
+});
+
 test("an entry already emailed (imported so, or by an earlier publish) isn't said not to have been", async () => {
   const { project, team } = await setup();
   const { number } = await call(createChangelogEntry, team, { title: "Imported", body: "Sent by the other tool." });
