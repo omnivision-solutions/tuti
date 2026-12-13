@@ -451,7 +451,7 @@ on it, and each project's `project-<project id>` with its domains on it, then li
 nothing PostShiba has: it makes one login of its own for each tenant as it first sends under it (logins made by hand
 stay, and their passwords aren't read). A host PostShiba has on another tenant is refused, naming it: move it to
 `tuti-projects` (PostShiba's domain page, Move). A team's domain is found by its name; its `email_domain` row needs
-the token its records lead to (moved by hand, EP11).
+the token its records lead to, set by hand.
 
 #### Sending from the team's own domain
 
@@ -532,19 +532,7 @@ The calls these steps make, and teams' checks past them, are kept under `email.d
 the config file (1,000 by default, a tenth for teams' checks): what doesn't fit waits for the next hour,
 and those minutes don't count toward a step's hour.
 
-To change the key, set the new `PROJECT_EMAIL_DKIM_KEY` on the web app and the worker and replace the
-`*.dkim` TXT with its public half, after this release has run its daily check once (it writes down
-which key SES holds for each domain then). Tuti gives a domain the new key only once it finds the TXT
-holding it, so the two can change in either order: until then SES keeps the key it has, and the server
-logs it. Lower the TXT's TTL to a few minutes a day ahead, and run the daily check by hand
-(`check-email-domains`) once the new record is out: mail signed with one key can meet the other's
-record for one TTL either side, and its DKIM can fail then (DMARC still passes on the return path,
-except for a domain without its `rp` record).
-
-On PostShiba, the server's own host signs with the key too (`tuti._domainkey.<host>` leads to the same `*.dkim`
-TXT), and Tuti doesn't give it a new one: give it by hand as soon as the new TXT is out, on PostShiba's domain page
-for the host (DKIM, import the new key as PEM, selector `tuti`) or with `PATCH /sending_domains/<host's id>`, then
-its Verify. Until then, projects' mail from the default address fails DKIM against the new record.
+To change the key, follow **Changing the server's DKIM key** under "Changing the provider" (below).
 
 Give the API user `ses:PutEmailIdentityDkimSigningAttributes` (redeploy `infra/ses-sending`) before
 changing a key; until then SES refuses the new key, and the domains stop sending at the step's hour.
@@ -553,6 +541,197 @@ Teams' domains can be anything, so the API user `infra/ses-sending` makes may ac
 on any identity in their region: deploy it in a region whose SES has only Tuti's identities (SES
 keeps identities, quotas and production access per region), with the support domain and the domain
 Tuti's own mail comes from verified there.
+
+#### Changing the provider
+
+These steps move a server's projects' email from one provider to another, with both listed, and back. They're
+written for Amazon SES to PostShiba; going back swaps the two, with the differences given below. Tuti's cloud
+(tuti.so) follows them to list both, send and receive with PostShiba, and keep Amazon SES ready. Teams change
+nothing: their records lead into the server's own host, never to a provider, and so do the one-click DNS setup's.
+Tuti's own mail (`SMTP_*`, `EMAIL_FROM`) isn't touched.
+
+Where a step says to run the daily check by hand: in Hatchet's dashboard, run the task `check-email-domains` with
+the input `{}` (it runs by itself at 05:23 UTC). A server with jobs inline has no daily check: there a domain is
+looked at only when its team presses Check in Settings → Inbox › Email.
+
+**Before you start.** Check each of these first:
+
+1. Every web app and worker runs the same release, and it knows both providers. A release that doesn't know a
+   provider won't start with it listed.
+2. You're outside the hold under "Sending limits" (above): no change of sender or of account from 24 hours before
+   the release that counts SES's sends by account until 24 hours after the release before it stopped running.
+3. The server's DKIM key and its two wildcard records are in place, and `check-email-domains` has run since then
+   ("The server's DKIM key and its two wildcard records", above).
+4. The host receives and sends at the current provider, and `PROJECT_EMAIL_ON_HOST=true` is set ("Sending from
+   `<name>@<domain>`", above). PostShiba verifies exact hosts only. The server won't start with it listed and that
+   setting off, and once PostShiba sends, a project still on the old address form has its email refused. So first
+   give each such project a new mail name. The log names them each time the server starts ("These projects' mail
+   names keep their old addresses"), and so does this query:
+
+   ```sql
+   SELECT subdomain, "projectId" FROM mail_subdomain WHERE "projectId" IS NOT NULL AND (length(subdomain) > 31
+     OR subdomain IN ('abuse', 'admin', 'administrator', 'dkim', 'hostmaster', 'info', 'mailer-daemon', 'no-reply',
+       'noc', 'noreply', 'postmaster', 'rp', 'sales', 'security', 'support', 'webmaster'));
+   ```
+
+   Rename each one as "Mail names" says (above). Its old addresses stop working, so tell its team the new one to
+   forward their support address to. Wait until no release from before mail names were cut to 31 characters runs
+   anywhere: that release can still give a project a name the new form can't take.
+5. Teams' domains still on SES's own records were added before the two CNAMEs, so their `token` is empty. They work
+   at SES alone. After the change they send from the project's default address, and their changelog emails wait.
+   Find them:
+
+   ```sql
+   SELECT "projectId", domain FROM email_domain WHERE token IS NULL
+   UNION ALL SELECT "projectId", domain FROM project_email_domain WHERE token IS NULL;
+   ```
+
+   Ask each team to remove the domain and add it again (Settings → Inbox › Email), then to publish the two records
+   it shows. Until those verify, the domain sends from the default address.
+
+**List the new provider and keep it ready.**
+
+6. At PostShiba, get an API key (Full access, and a team admin's if PostShiba will receive too) and the team and
+   cluster ids. Add a webhook endpoint for its events at `<APP_URL>/api/email/events/postshiba` (scope Team) and keep
+   its signing secret ("PostShiba", above).
+7. On the web app and the worker, set `PROJECT_EMAIL_PROVIDERS=ses,postshiba` and `PROJECT_EMAIL_SENDER=ses` (with
+   two listed, the sender must be named). In the same change, set `POSTSHIBA_API_KEY`, `POSTSHIBA_TEAM_ID`,
+   `POSTSHIBA_CLUSTER_ID` and `POSTSHIBA_WEBHOOK_SECRET`: the server won't start with them set and PostShiba not
+   listed. Deploy. SES still sends, and nothing changes for projects.
+8. Add the host's records for PostShiba: `tuti._domainkey.<host>` CNAME `host.dkim.<host>`, and `rp.<host>` CNAME
+   PostShiba's return path host (`rp.postshiba.com`, as its page for the host shows).
+9. Run the daily check by hand. It makes the shared tenant `tuti-projects` with its login, and adds and checks the
+   host. It then gives PostShiba every team's domain whose record Tuti finds at its own token. Each domain goes into
+   its project's own tenant, signed with the server's key, and PostShiba is asked for its check. PostShiba takes 50 of
+   these calls an hour from Tuti, two or three per domain, so one run reaches about 15 to 20 domains. With more, run it
+   again each hour, or let the daily check finish over the following days. It's done when a run's log has neither
+   "Keeping postshiba ready with the server's own mail host failed" nor "An email provider kept ready hasn't verified
+   a team's domain the sender has", and this query returns nothing:
+
+   ```sql
+   SELECT domain FROM email_domain WHERE token IS NOT NULL AND domain NOT IN
+     (SELECT domain FROM email_domain_key WHERE provider = 'postshiba' AND taken IS NOT NULL)
+   UNION ALL SELECT domain FROM project_email_domain WHERE token IS NOT NULL AND domain NOT IN
+     (SELECT domain FROM project_email_domain_key WHERE provider = 'postshiba' AND taken IS NOT NULL);
+   ```
+
+   A domain whose record Tuti doesn't find yet stays on that list until its team fixes the record, as it does at SES.
+
+**Change the sender.**
+
+10. Check that the server's DKIM key hasn't changed in the last day (below). Then set `PROJECT_EMAIL_SENDER=postshiba`
+    on the web app and the worker, and deploy. While the deploy runs, each container sends with its own setting, and
+    both providers have every domain verified, so either works. From then on:
+    - Replies, sign-in links and the other emails go through PostShiba, under `tuti-projects` or the project's own
+      tenant.
+    - Changelog emails go through PostShiba's bulk send, paced by its cluster's limits ("Sending limits", above).
+      PostShiba gives no count of its own, so size `email.postshiba`'s `otherMailShare` for everything that isn't a
+      changelog email.
+    - SES's late bounces and complaints still count, at `/api/email/events` and `/api/email/events/ses`. Keep `ses`
+      listed for at least as long as they can come in.
+
+    To confirm it worked, send a reply from a project on the default address and one from a team's own domain. Each
+    should arrive with DKIM `pass` for the From's domain.
+11. A day later, once SES's last mail has had time to bounce back to it, move the return path's wildcard records to
+    PostShiba. Remove `*.rp.<host>`'s MX and TXT, then add `*.rp.<host>` CNAME `rp.postshiba.com`. The MX and TXT go
+    first because a CNAME can't sit beside other records. Until then, PostShiba sends with its return path marked
+    failed, and DMARC passes on DKIM. A bounce that comes back after the receiver accepted the mail reaches SES and is
+    lost: most hard bounces are refusals at sending, which PostShiba sees itself. After the change, SES (kept ready)
+    fails its MAIL FROM check on teams' domains, since their return path now leads to PostShiba. The daily check sets
+    it again each day, and it passes once the records lead back to SES.
+
+**Receive with PostShiba** (optional, and separate from sending). Lower the TTL of the host's own MX a day ahead.
+Then do the three steps back to back: mail PostShiba takes before the last one is deployed gets a 404 from the app.
+
+12. Point the host's own MX (`<host>`, not the wildcard) at PostShiba's inbound host. PostShiba won't take a host that
+    has another MX, so the record moves first.
+13. At PostShiba, make a domain-bound inbox on the host: address `*`, webhook `<APP_URL>/api/inbound/email/postshiba`,
+    JSON format.
+14. Set `PROJECT_EMAIL_RECEIVER=postshiba` and `POSTSHIBA_INBOUND_SECRET` (the inbox's `webhook_secret`) on the web app
+    and the worker, with `POSTSHIBA_API_KEY` a team admin's, and deploy.
+
+Mail that still reaches SES through a cached MX comes in by the signed POST, which stays open. Leave the wildcard MX
+(`*.<host>`) with the receiver behind it (SES's receipt rule and Lambda, or the worker's own) for as long as the old
+addresses (`support@<name>.<host>`) should keep arriving. Removing it ends them for every project.
+
+**Going back** (PostShiba to SES) follows the same steps with the two providers swapped. The differences:
+
+- SES must have the host verified first: that's yours to do, and the daily check logs "Amazon SES, kept ready, hasn't
+  verified" until it does. SES's API user needs the permissions `infra/ses-sending/deploy.sh` gives it (above).
+- Step 11 puts back `*.rp.<host>` MX `10 feedback-smtp.<region>.amazonses.com` and TXT
+  `v=spf1 include:amazonses.com ~all`, with the CNAME removed first. Then run the daily check by hand. Where SES gave
+  up on a domain's MAIL FROM while the records led to PostShiba, the check sets it again, and SES looks once more.
+  Until then SES sends with its own MAIL FROM, and DMARC passes on DKIM.
+- Nothing is carried over from PostShiba's suppression lists. Complaints are already in each project's `email_block`.
+  An address PostShiba stopped on `tuti-projects` because of another project's complaint gets the other projects'
+  mail again.
+- To receive with SES again, point the host's MX back at `inbound-smtp.<region>.amazonaws.com` (the receipt rule
+  already has the `<host>` recipient). A day later, once PostShiba's last deliveries are through, unset
+  `PROJECT_EMAIL_RECEIVER` and `POSTSHIBA_INBOUND_SECRET` together (the server refuses one without the other), and
+  delete the inbox at PostShiba.
+
+To drop a provider from `PROJECT_EMAIL_PROVIDERS` altogether, wait until its late events no longer matter (a few days
+after it last sent): once it's unlisted, its event addresses answer 404. Take its settings out in the same change.
+Its tenants and domains stay at the provider until you delete them there.
+
+**Tenants and suppression lists.** Neither moves by hand. Each provider makes its own tenants as the daily check keeps
+it ready, or before its first email: on SES `<configuration set>_shared` and `<configuration set>_<project id>`, on
+PostShiba `tuti-projects` and `project-<project id>`. Tuti keeps hard bounces and complaints per project itself
+(`email_block`), whichever provider sends, so the new provider doesn't email an address the old one had learned to
+drop. Tenants left from before tenants by domain are covered by "Updating a server from a tenant per project" (above).
+
+**Changing the server's DKIM key.** One record name serves every key. Mail signed with the old key can meet the new
+record for one TTL on either side of the change, and fail DKIM. DMARC then passes only on the return path, which
+doesn't hold for a domain without its `rp` record, for one whose DMARC asks for strict SPF alignment (`aspf=s`), or
+for any domain within a day of a change of sender (its return path still leads to the old sender). Such mail can be
+refused in that window. So never change the key within a day of a change of sender, or the sender within a day of
+a key change.
+
+1. Check that this release has run `check-email-domains` once: that run writes down which key each provider holds.
+2. A day ahead, lower the TTL of the `*.dkim.<host>` TXT to a few minutes.
+3. Make the new key (`openssl genrsa 2048`), set it as `PROJECT_EMAIL_DKIM_KEY` on the web app and the worker, and
+   deploy. Then replace the `*.dkim.<host>` TXT with its public half. Tuti gives a domain the new key only once it
+   finds the TXT holding it, and the server logs that it's waiting until then; the providers keep the old key, which
+   the old TXT still holds. Done the other way round, mail signed with the old key meets the new record until the
+   deploy.
+4. Once your DNS provider's servers answer the new TXT, run the daily check by hand. For each domain whose sender
+   holds the old key, it opens a step: the key is given, the provider is asked for its check, and `work-email-key-steps`
+   reads it each minute until it's verified. While a domain's step stands nothing is sent from it: its mail goes from
+   the default address, and its changelog emails wait. Each domain takes two of the sender's hourly calls, a tenth of
+   which are kept for teams' own checks. On PostShiba (50 an hour) that's about 20 domains an hour, so 100 domains take
+   about five hours, the calls coming back on the clock's hour. On SES (`email.domainCallsPerHour`, 1,000 by default)
+   it's a few hundred an hour. `work-email-key-steps` gives the rest as each hour's calls come back; held minutes
+   don't count towards a step's hour.
+5. A provider kept ready gets the new key from the daily check alone, within its own hourly calls. With many
+   domains, run the check by hand again each hour until it has them all, and don't change the sender until then.
+6. On PostShiba, the server's own host signs with the key too: `tuti._domainkey.<host>` leads to the same `*.dkim`
+   TXT. Tuti doesn't give it the new key, whether PostShiba sends or is kept ready. Give it by hand as soon as the new
+   TXT is out: on PostShiba's page for the host (DKIM, import the new key as PEM, selector `tuti`), or with
+   `PATCH /sending_domains/<host's id>`, then its Verify. Until then, projects' mail from the default address fails
+   DKIM against the new record.
+7. The change is done when this query returns nothing (the fingerprint is
+   `printf %s '<the new TXT's p= value>' | sha256sum | cut -c1-32`):
+
+   ```sql
+   SELECT provider, domain FROM email_domain_key WHERE "openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>'
+   UNION ALL SELECT provider, domain FROM project_email_domain_key
+     WHERE "openedAt" IS NOT NULL OR taken IS DISTINCT FROM '<fingerprint>';
+   ```
+
+   Then raise the TXT's TTL again.
+
+**A team's domain moving between Tuti servers** (from Tuti's cloud to a self-hosted server, say). The names in a
+team's zone (`tuti._domainkey`, `rp`) are the same on every Tuti server, so a domain is on one server at a time:
+
+1. The team removes the domain on the server it's leaving (Settings → Inbox › Email). That server's providers forget
+   it, and its mail goes from that project's default address.
+2. They add it on the other server, which shows two records leading to its own host under a new token, and replace
+   their two CNAMEs with those.
+3. The other server finds them, gives its sender the domain, and sends from it once verified (Check shows when).
+
+Between steps 1 and 3 neither server sends from the domain. Removing it first matters. A server whose record moved
+away stops sending from the domain only at its next check, and until then it signs with a key the record no longer
+leads to. And where both servers use one provider account, the second can't add a domain the first still holds there.
 
 #### The project's other emails
 
