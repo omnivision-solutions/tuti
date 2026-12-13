@@ -89,7 +89,8 @@ export async function checkEmailDomain(projectId: string, now = new Date()) {
   const keep = (data: Prisma.EmailDomainUpdateManyMutationInput, where: Prisma.EmailDomainWhereInput = {}) =>
     // Only over the state read: a check that ran meanwhile (the team's, during the daily one) isn't undone by this older answer.
     prisma.emailDomain.updateMany({
-      where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt, ...where },
+      // The no-answer stop below changes only `verifiedAt` and `error`, so they're part of the state read too.
+      where: { projectId, domain: domain.domain, createdAt: domain.createdAt, missedAt: domain.missedAt, checkedAt: domain.checkedAt, verifiedAt: domain.verifiedAt, error: domain.error, ...where },
       data: { checkedAt: now, ...data },
     });
   const current = () => prisma.emailDomain.findUnique({ where: { projectId } });

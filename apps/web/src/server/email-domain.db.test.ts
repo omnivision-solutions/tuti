@@ -655,6 +655,20 @@ test("a check that ran meanwhile blocks an older check's write, even when it kep
   expect(await row(project.id)).toMatchObject({ verifiedAt: null, missedAt: missed.missedAt });
 });
 
+test("an older check's answer doesn't restore sending that a no-answer check stopped meanwhile", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // This domain's check is held at its lookup while a check with no DNS answer stops it, as that check writes it: only
+  // \`verifiedAt\` and \`error\`, neither \`checkedAt\` nor the miss.
+  dns.during(() =>
+    prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null, error: "Its DKIM record is no longer found: check it with your DNS provider" } }),
+  );
+  await checkEmailDomain(project.id);
+  expect(await row(project.id)).toMatchObject({ verifiedAt: null });
+});
+
 test("one stopped because its record moved to another token isn't sent from again when the server's key is unset", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;
