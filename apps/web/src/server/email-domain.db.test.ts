@@ -1109,6 +1109,29 @@ test("a change of key: given only once the server's record holds it; while its s
   expect(mailbox.emails.findLast((e) => e.to.includes(subscriber))!.from).toContain(`updates@${domain}`);
 });
 
+test("a domain SES took before steps were written down, its first check getting no DNS answer: its key is still recorded, so a later change of key is given", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  // As the release before left it: SES has the domain, and no record of the key it took.
+  await prisma.emailDomainKey.deleteMany({ where: { domain } });
+  dns.fail(true);
+  try {
+    await handlers.checkEmailDomains({}, log);
+  } finally {
+    dns.fail(false);
+  }
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+
+  // The operator changes the key and its record after that daily check: SES is given the new one.
+  const next = newKey();
+  await changeKey(next, domain);
+  await handlers.checkEmailDomains({}, log);
+  expect(keyCalls(domain)).toBe(1);
+  expect(signsWith(domain)).toBe(next.ses);
+});
+
 test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;

@@ -181,6 +181,13 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     if (identity === HELD) {
       return domain;
     }
+    const currentKey = key && fingerprint(publicKey(key.record)!);
+    // A domain the provider took before steps were written down (the release before gave it the key there was) gets its
+    // record now, before a lookup without a clear answer can return: one written later would take a key changed since
+    // for the one the provider holds, and never give it.
+    if (currentKey && identity?.projectId === projectId && !row) {
+      await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, taken: currentKey }], skipDuplicates: true });
+    }
     // Without the key there's no lookup: one the provider holds keeps the provider's state.
     let found: Found | null = null;
     if (!key || !host) {
@@ -222,11 +229,7 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     }
     // The key the provider signs with: the one it took, or for a domain it took before steps were written down (the
     // release before gave it), the current one, the only one there was. None where it doesn't have the domain.
-    const currentKey = key && fingerprint(publicKey(key.record)!);
     let taken = identity?.projectId !== projectId ? null : row ? row.taken : currentKey;
-    if (found && currentKey && identity?.projectId === projectId && !row) {
-      await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, taken: currentKey }], skipDuplicates: true });
-    }
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
     let refused = false;
