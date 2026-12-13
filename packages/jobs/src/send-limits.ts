@@ -139,7 +139,8 @@ const countIn = async (tx: Prisma.TransactionClient, start: Date, end: Date, rol
  * since), except for one thing: a row the release before sends during a deploy (sent, no slot) is read at the next batch's count.
  */
 async function longCount(tx: Prisma.TransactionClient, window: LimitWindow, start: Date, end: Date, counts?: LongCounts) {
-  const key = `${window.ms}/${window.rolling}`;
+  // Counted for the provider's account (its own count beside) or of every changelog email (the old keys' caps): apart.
+  const key = `${window.ms}/${window.rolling}/${window.account ? "account" : "all"}`;
   const known = counts?.get(key);
   let count: number;
   if (known && (window.rolling || known.start === start.getTime()) && known.at <= end) {

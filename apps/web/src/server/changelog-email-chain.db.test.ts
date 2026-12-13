@@ -375,6 +375,17 @@ test("on SES, its own count of the last 24 hours, other mail the stored sends ca
   expect(ses.calls).toContain("POST /sts/");
 });
 
+test("on SES with the old email.changelogPerDay and no section, it stays a cap on changelog emails: SES's count of other mail doesn't fill it", async () => {
+  asProvider();
+  const { entryId, got } = await due(5);
+  // Room for three changelog emails under the old cap; SES's own day has plenty, though its count is far past the cap.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: (await inDay()) + 3 } }));
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 100000 };
+  ses.sentLast24Hours = 40000;
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, left: 2, waiting: "the server's sending limits" });
+  expect(sum(got())).toBe(3);
+});
+
 test("email.changelogPerDay: 0, where the sender's section isn't set, clears the default day: a server sends past 40,000 in 24 hours", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: 0 } }));
   const { entryId, got } = await due(1);
