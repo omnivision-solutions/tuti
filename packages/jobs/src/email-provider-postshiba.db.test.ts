@@ -239,10 +239,13 @@ test("PostShiba: a tenant's login is one of the API's hourly calls, made once pe
   expect(fake.calls.filter((call) => call.endsWith("/clusters/OtherCl/smtp_credentials"))).toHaveLength(1);
 });
 
-test("PostShiba: a send it refuses fails, naming its error, and isn't sent again by the client", async () => {
+test.each([
+  { refusal: "a 429 saying no wait", retryAfter: undefined },
+  { refusal: "a 429 asking for a wait past ten seconds", retryAfter: 11 },
+])("PostShiba: a send it refuses ($refusal) fails, naming its error, and isn't sent again by the client", async ({ retryAfter }) => {
   const acme = await project();
   const { send } = await emailProvider().sending(acme.id, DOMAIN);
-  fake.respond = (method, path) => (path === "/emails" ? { status: 429, error: "throttled" } : undefined);
+  fake.respond = (method, path) => (path === "/emails" ? { status: 429, error: "throttled", retryAfter } : undefined);
   onTestFinished(() => {
     fake.respond = undefined;
   });
@@ -251,6 +254,110 @@ test("PostShiba: a send it refuses fails, naming its error, and isn't sent again
     "PostShiba didn't send the email under tuti-projects: 429 throttled",
   );
   expect(fake.calls.filter((call) => call === "POST /emails").length - sends).toBe(1);
+});
+
+/**
+ * PostShiba answering `POST /emails` in turn with a 429 for each of these `Retry-After`s (seconds; null: taken), then taking
+ * them, on a clock that moves only as the test moves it: when each send reached it, from the first.
+ */
+const refusing = (waits: (number | null)[]) => {
+  const at: number[] = [];
+  fake.respond = (method, path) => {
+    if (path !== "/emails") {
+      return undefined;
+    }
+    at.push(Date.now());
+    const wait = waits[at.length - 1];
+    return typeof wait === "number" ? { status: 429, error: "rate_limited", retryAfter: wait } : undefined;
+  };
+  vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+  onTestFinished(() => {
+    fake.respond = undefined;
+    vi.useRealTimers();
+  });
+  return () => at.map((time) => time - at[0]!);
+};
+/**
+ * Until PostShiba has had this many sends and, after a refusal, the send has read it and started its wait (its timer, the
+ * only one on the faked clock), letting its answers through: never by the faked clock, which vi.waitFor moves.
+ */
+const reached = async (sends: () => number[], count: number) => {
+  while (sends().length < count || vi.getTimerCount() === 0) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+const hi = (slug: string) => ({ from: `${slug}@${DOMAIN}`, subject: "Hi", text: "Hi", html: "<p>Hi</p>", headers: {} });
+
+test("PostShiba: a send refused with short Retry-Afters waits each out and goes again, delivered once", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const delivered = fake.sent.length;
+  const sends = refusing([2, 3]);
+  const sent = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  await reached(sends, 1);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await reached(sends, 2);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(await sent).toBeTruthy();
+  expect(sends()).toEqual([0, 2_000, 5_000]);
+  expect(fake.sent.length - delivered).toBe(1);
+});
+
+test("PostShiba: a 429 asking for no wait, again and again, is waited a second each, so the send fails after ten", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing(Array.from({ length: 20 }, () => 0));
+  const sent = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  const failed = expect(sent).rejects.toThrow("429 rate_limited");
+  for (let tried = 1; tried <= 10; tried++) {
+    await reached(sends, tried);
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  await failed;
+  expect(sends()).toEqual(Array.from({ length: 11 }, (_, waited) => waited * 1_000));
+});
+
+test("PostShiba: Retry-Afters adding up past ten seconds fail the send: 6 s and 4 s waited out, the next 1 s not", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing([6, 4, 1]);
+  const sent = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  const failed = expect(sent).rejects.toThrow("PostShiba didn't send the email under tuti-projects: 429 rate_limited");
+  await reached(sends, 1);
+  await vi.advanceTimersByTimeAsync(6_000);
+  await reached(sends, 2);
+  await vi.advanceTimersByTimeAsync(4_000);
+  await failed;
+  expect(sends()).toEqual([0, 6_000, 10_000]);
+});
+
+test("PostShiba: a sender's emails share the ten seconds: one waited 6 s, the next one's 5 s isn't waited, so a job's voters can't each wait", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing([6, null, 5]);
+  const first = send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug));
+  await reached(sends, 1);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(await first).toBeTruthy();
+  await expect(send!(Buffer.from(""), ["e2e-lee@example.com"], hi(acme.slug))).rejects.toThrow("429 rate_limited");
+  expect(sends()).toEqual([0, 6_000, 6_000]);
+});
+
+test("PostShiba: a sender's emails at once share the ten seconds too: the first 429 read takes its 6 s before it's waited, so the other's 6 s isn't waited", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const sends = refusing([6, 6, null]);
+  // Whichever 429 is read first takes the six seconds: one send waits it out and goes, the other fails at once.
+  const settled = Promise.allSettled([
+    send!(Buffer.from(""), ["e2e-kim@example.com"], hi(acme.slug)),
+    send!(Buffer.from(""), ["e2e-lee@example.com"], hi(acme.slug)),
+  ]);
+  await reached(sends, 2);
+  await vi.advanceTimersByTimeAsync(6_000);
+  const results = await settled;
+  expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: expect.objectContaining({ message: expect.stringContaining("429 rate_limited") }) });
+  expect(sends()).toEqual([0, 0, 6_000]);
 });
 
 test("PostShiba: the host stops being verified after it was written down, the send it refuses has the next email check it again", async () => {
