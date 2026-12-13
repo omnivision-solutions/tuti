@@ -64,6 +64,8 @@ export type Ses = {
 const PROJECT_TAG = "tuti-project";
 /** The most an SES call (with its retries) may take. */
 const SES_TIMEOUT_MS = 20_000;
+/** A send may take longer, by its size: its body uploaded at this many bytes a millisecond (100 KB a second) at the slowest. */
+const SEND_BYTES_PER_MS = 100;
 
 /** The SES API, or null on a server that doesn't list it. */
 export function ses(): Ses | null {
@@ -78,10 +80,14 @@ export function ses(): Ses | null {
   const base = (env.SES_API_URL || `https://email.${region}.amazonaws.com`).replace(/\/$/, "");
   const arn = (resource: string) => `arn:aws:ses:${region}:${account}:${resource}`;
 
-  /** Calls SESv2: its answer, or "exists" or "missing" when SES says it already has it or doesn't. */
-  const call = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown> | "exists" | "missing"> => {
+  /**
+   * Calls SESv2: its answer, or "exists" or "missing" when SES says it already has it or doesn't. `send`: an email, whose
+   * deadline grows with its size, and which a 5xx doesn't send again (SES may have taken it; a 429 it didn't).
+   */
+  const call = async (method: string, path: string, body?: unknown, send = false): Promise<Record<string, unknown> | "exists" | "missing"> => {
+    const json = body === undefined ? undefined : JSON.stringify(body);
     // One deadline for the call and its retries: a stalled request ends rather than holding a send (and its lock).
-    const signal = AbortSignal.timeout(SES_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(SES_TIMEOUT_MS + (send ? Math.ceil((json?.length ?? 0) / SEND_BYTES_PER_MS) : 0));
     let response: Response;
     // The client's retries (5xx and 429), by hand: its `fetch` puts the deadline only inside the signed Request, which
     // follows it through a weak reference, so a garbage collection while SES holds its answer lost the deadline.
@@ -89,10 +95,10 @@ export function ses(): Ses | null {
       const request = await client.sign(`${base}/v2/email${path}`, {
         method,
         headers: { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: json,
       });
       response = await fetch(request, { signal });
-      if (attempt >= client.retries || (response.status < 500 && response.status !== 429)) {
+      if (attempt >= client.retries || (response.status < 500 && response.status !== 429) || (send && response.status !== 429)) {
         break;
       }
       await response.body?.cancel();
@@ -170,13 +176,18 @@ export function ses(): Ses | null {
       await call("DELETE", `/identities/${encodeURIComponent(domain)}`);
     },
     sendEmail: async (raw, to, tenant, tags) => {
-      const answer = await call("POST", "/outbound-emails", {
-        Destination: { ToAddresses: to },
-        Content: { Raw: { Data: raw.toString("base64") } },
-        ConfigurationSetName: env.SES_CONFIGURATION_SET,
-        TenantName: tenant,
-        EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value })),
-      });
+      const answer = await call(
+        "POST",
+        "/outbound-emails",
+        {
+          Destination: { ToAddresses: to },
+          Content: { Raw: { Data: raw.toString("base64") } },
+          ConfigurationSetName: env.SES_CONFIGURATION_SET,
+          TenantName: tenant,
+          EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value })),
+        },
+        true,
+      );
       if (answer === "missing" || answer === "exists" || typeof answer.MessageId !== "string") {
         throw new Error(`SES didn't send the email under ${tenant}${answer === "missing" ? ": it has no such tenant" : ""}`);
       }

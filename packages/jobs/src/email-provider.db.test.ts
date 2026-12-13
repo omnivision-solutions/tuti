@@ -116,6 +116,28 @@ test("SES: a tenant SES doesn't have refuses the email, and the send fails sayin
   expect(ses.sent).toHaveLength(sends);
 });
 
+test("SES: a send SES fails (5xx) isn't sent again by the client, since SES may have taken it; one it throttled (429) is", async () => {
+  const acme = await project();
+  const { send } = await emailProvider().sending(acme.id, DOMAIN);
+  const raw = Buffer.from(`From: <support@${DOMAIN}>\r\nTo: <e2e-kim@example.com>\r\nSubject: Hello\r\n\r\nHi\r\n`);
+  const sends = () => ses.calls.filter((call) => call === "POST /v2/email/outbound-emails").length;
+  let answers: number[] = [];
+  ses.respond = (path) => (path === "/v2/email/outbound-emails" ? answers.shift() : undefined);
+  onTestFinished(() => {
+    ses.respond = undefined;
+  });
+
+  answers = [500];
+  const before = sends();
+  await expect(send!(raw, ["e2e-kim@example.com"])).rejects.toThrow(/failed with 500/);
+  expect(sends() - before).toBe(1);
+
+  answers = [429];
+  const id = await send!(raw, ["e2e-kim@example.com"]);
+  expect(sends() - before).toBe(3);
+  expect(ses.sent.at(-1)!.messageId).toBe(id);
+});
+
 test("SES: the Message-ID kept from SES's answer is the one its events name, with the email's tags", async () => {
   const acme = await project();
   const answer = await sendEmail({
