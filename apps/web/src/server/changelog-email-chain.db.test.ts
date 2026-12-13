@@ -306,6 +306,13 @@ const inDay = async () =>
     await prisma.$queryRaw<[{ count: number }]>`
       SELECT count(*)::int AS "count" FROM "changelog_email" WHERE coalesce("slotAt", "sentAt") > ${new Date(clock - 24 * 60 * 60_000)}`
   )[0].count;
+/** inDay's, as SES's day counts them: not those plain SMTP sent (their account its own), only SES's and those with none. */
+const inSesDay = async () =>
+  (
+    await prisma.$queryRaw<[{ count: number }]>`
+      SELECT count(*)::int AS "count" FROM "changelog_email" WHERE coalesce("slotAt", "sentAt") > ${new Date(clock - 24 * 60 * 60_000)}
+        AND ("account" IS NULL OR "account" LIKE 'ses/%')`
+  )[0].count;
 
 test("past a window longer than a wait the rest wait, due however many days the list takes, and go as there's room", async () => {
   // Room for three more, whatever this file's other tests sent.
@@ -365,7 +372,7 @@ test("on SES, its quota read from its API less the share for other mail, and ema
   await onSes(entryId);
   // Ten sent an hour ago, with no slot; room for two after them, past the half left for other mail.
   await sentBefore(entryId, emails, 10, 60 * 60_000);
-  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inDay()) + 2) };
+  ses.quota = { MaxSendRate: 14, Max24HourSend: 2 * ((await inSesDay()) + 2) };
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, left: 2, waiting: "the server's sending limits" });
   expect(sum(got())).toBe(2);
   expect(sum(got().slice(0, 10))).toBe(0);
@@ -386,6 +393,12 @@ test("on SES, its own count of the last 24 hours, other mail the stored sends ca
   const accounts = await prisma.changelogEmail.findMany({ where: { entryId }, select: { account: true }, distinct: ["account"] });
   expect(accounts).toEqual([{ account: "ses/000000000000/us-east-1" }]);
   expect(ses.calls).toContain("POST /sts/");
+});
+
+test("through plain SMTP, each email records it as its account, so after a switch to SES its sends are never taken for SES's own", async () => {
+  const { entryId } = await due(2);
+  expect(await changelogEmailed({ entryId }, log)).toMatchObject({ emailed: 2 });
+  expect(await prisma.changelogEmail.findMany({ where: { entryId }, select: { account: true }, distinct: ["account"] })).toEqual([{ account: "smtp" }]);
 });
 
 test("on SES with the old email.changelogPerDay and no section, it stays a cap on changelog emails: SES's count of other mail doesn't fill it", async () => {

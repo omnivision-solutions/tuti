@@ -56,7 +56,11 @@ async function providerWindows(now: number): Promise<{ windows: SendWindow[] | n
         if (read) {
           current.windows = read.windows;
         }
-        current.account = { key, read: key ? { at: now, sent: read?.sent ?? null } : null };
+        // The account its keys belong to can't change while the process runs (they're fixed in its settings): one read
+        // already made stands when STS fails, so SES's own count isn't dropped for a moment's error. Unread till one
+        // succeeds.
+        const known = key ?? current.account.key;
+        current.account = { key: known, read: known ? { at: now, sent: read?.sent ?? null } : null };
       })
       .finally(() => {
         current.pending = undefined;
@@ -255,7 +259,10 @@ export async function takeSendSlot(
   counts?: LongCounts,
 ): Promise<"ok" | "full" | "lost" | { wait: number }> {
   // The account it goes through, recorded on its row (null: none, or it couldn't be read).
-  const account = windows.find((window) => window.account)?.account?.key ?? null;
+  // The account it goes through: a provider with accounts (SES) names its own, or none while it's unread (EP14's rows
+  // without one); one without (plain SMTP) its own name, so its rows are never taken for an account's after a switch.
+  const withAccount = windows.find((window) => window.account);
+  const account = withAccount ? (withAccount.account?.key ?? null) : (projectEmailSender() ?? "smtp");
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
     const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`

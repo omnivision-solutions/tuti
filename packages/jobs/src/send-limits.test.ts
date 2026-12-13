@@ -83,7 +83,7 @@ test("plain SMTP: its section's limits, else the defaults, less the share; the o
   expect(await changelogWindows(0)).toEqual([{ max: 9, ...second }, { max: 450, ...day }]);
 });
 
-test("SES's account (STS) is read with its limits, and its own count with them: a failed read of either is logged, and the account unread is none", async () => {
+test("SES's account (STS) is read with its limits, and its own count with them: a failed read of either is logged; STS failing keeps the account read before, and before any read it's none", async () => {
   vi.resetModules();
   const { changelogWindows: fresh } = await import("./send-limits");
   Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
@@ -96,11 +96,15 @@ test("SES's account (STS) is read with its limits, and its own count with them: 
   // Its limits unread: the account alone.
   ses.failing.add("/v2/email/account");
   expect((await account(5 * 60_000))[0]).toEqual({ key: "ses/000000000000/us-east-1", read: { at: 5 * 60_000, sent: null } });
-  // The account unread (STS failing): none, and no read to store, though the limits are read.
+  // STS failing: the account read before stands (its keys can't change while the process runs), with this read.
   ses.failing.clear();
   ses.failing.add("/sts/");
-  expect((await account(10 * 60_000))[0]).toEqual({ key: null, read: null });
+  expect((await account(10 * 60_000))[0]).toEqual({ key: "ses/000000000000/us-east-1", read: { at: 10 * 60_000, sent: 123 } });
   expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("couldn't read ses's account"));
+  // Never read (STS failing from the start): none, and no read to store.
+  vi.resetModules();
+  const { changelogWindows: unread } = await import("./send-limits");
+  expect((await unread(0))[0]?.account).toEqual({ key: null, read: null });
   // Another account's keys.
   ses.failing.clear();
   ses.account = "111111111111";

@@ -284,13 +284,14 @@ aws iam put-user-policy --user-name <API user> --policy-name read-limits-before-
 
 Without it, the release paces changelog emails by the config file's limits or the defaults, and logs each failed read.
 
+Once every web app and worker runs it, run `infra/ses-sending/deploy.sh` again (it puts `ses:GetAccount` in the
+stack's own policy), then delete that policy: `aws iam delete-user-policy --user-name <API user> --policy-name
+read-limits-before-stack`.
+
 When updating to the release that counts SES's own count by account, don't change the sending provider
 (`PROJECT_EMAIL_SENDER`) or move SES's keys to another AWS account from 24 hours before the update until 24 hours after
 the release before it has stopped running: changelog emails sent before it don't record their account, so they're
 counted as the current account's.
-Once every web app and worker runs it, run `infra/ses-sending/deploy.sh` again (it puts `ses:GetAccount` in the
-stack's own policy), then delete that policy: `aws iam delete-user-policy --user-name <API user> --policy-name
-read-limits-before-stack`.
 
 #### Sending from `<name>@<domain>`
 
