@@ -64,7 +64,7 @@ export const supportSettings = async (projectId: string) => {
           ownDomain: domains
             ? {
                 included: planIncludes(project.plan, "emailDomain"),
-                ...(owns[0] ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
+                ...(owns[0]?.first ? view(owns[0]) : { address: null, records: [], verified: false, checkedAt: null, error: null, returnPathMissing: false, fixBy: null, receivedAt: null }),
                 domains: owns.map((own) => ({ domain: own.domain, ...view(own) })),
               }
             : null,

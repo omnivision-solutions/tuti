@@ -1810,3 +1810,44 @@ test("a project can have up to 10 domains", async () => {
   await call(removeEmailDomain, team, { domain: `d3.${project.slug}.example.com` });
   await call(setEmailDomain, team, { address: `support@d10.${project.slug}.example.com` });
 });
+
+test("removing the first while the next one is another project's first (the release before gave it meanwhile): it stays where it is, and removing and the daily check still work", async () => {
+  const one = await setup();
+  const two = await setup();
+  const [a, x] = [`${one.project.slug}.example.com`, `${one.project.slug}.example.org`];
+  await call(setEmailDomain, one.team, { address: `support@${a}` });
+  await call(setEmailDomain, one.team, { address: `support@${x}` });
+  await prisma.emailDomain.create({ data: { projectId: two.project.id, domain: x, address: `help@${x}`, dkimTokens: [], token: "abcdefabcdefabcdefab" } });
+
+  expect((await call(removeEmailDomain, one.team, {})).email!.ownDomain).toMatchObject({ address: null, domains: [{ domain: x }] });
+  expect(await prisma.emailDomain.findUnique({ where: { domain: x } })).toMatchObject({ projectId: two.project.id });
+  expect(await handlers.checkEmailDomains({}, log)).toMatchObject({ failed: 0 });
+});
+
+test("one of its other domains answered flattened: its admins' email doesn't say replies come from it", async () => {
+  const { owner, project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { address: `support@${domain}` });
+    await verify(domain, team);
+  }
+  flatten(b);
+  await handlers.checkEmailDomains({}, log);
+  const sent = mailbox.emails.findLast((e) => e.to.includes(owner.email) && e.subject.includes(b))!;
+  expect(sent.subject).toBe(`Turn off CNAME flattening for ${b}`);
+  expect(sent.text).not.toContain("Replies");
+});
+
+test("the short job works the key step of a domain added after the first", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  await call(setEmailDomain, team, { address: `support@${a}` });
+  await call(setEmailDomain, team, { address: `support@${b}` });
+  await publish(b);
+  await call(checkEmailDomainOperation, team, { domain: b });
+  expect(await stepOf(b)).toMatchObject({ openedAt: expect.any(Date) });
+  ses.identities.get(b)!.verified = true;
+  await handlers.workEmailKeySteps({}, log);
+  expect(await rowOf(b)).toMatchObject({ verifiedAt: expect.any(Date) });
+  expect(await stepOf(b)).toMatchObject({ openedAt: null });
+});

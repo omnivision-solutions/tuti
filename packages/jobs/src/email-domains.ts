@@ -111,7 +111,11 @@ async function moveFirstIn(tx: Prisma.TransactionClient, projectId: string) {
   if (await tx.emailDomain.findUnique({ where: { projectId }, select: { projectId: true } })) {
     return;
   }
-  const next = await tx.projectEmailDomain.findFirst({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] });
+  const others = await tx.projectEmailDomain.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { domain: "asc" }] });
+  // Not one the release before gave another project as its first meanwhile (it reads only `email_domain`): that one stays
+  // where it is, refused at verifying.
+  const taken = new Set((await tx.emailDomain.findMany({ where: { domain: { in: others.map((own) => own.domain) } }, select: { domain: true } })).map((own) => own.domain));
+  const next = others.find((own) => !taken.has(own.domain));
   if (next) {
     await tx.emailDomain.create({ data: next });
     // Its rows at each provider with it (the key each took, a step standing).
@@ -588,8 +592,9 @@ async function tellFlattened(projectId: string, domain: string, { first, sending
     date: new Date(removed).toLocaleDateString("en", { month: "long", day: "numeric", timeZone: "UTC" }),
     fixBy: formatDeadline(fixByOf(removed)),
     last: !first,
-    // Replies come from the domain only on a plan that includes it, as every sender has it.
-    sending: sending && planIncludes(project.plan, "emailDomain"),
+    // Replies come from the domain only on a plan that includes it, as every sender has it, and only from the first.
+    sending: sending && setup.first && planIncludes(project.plan, "emailDomain"),
+    further: !setup.first,
     url: `${new URL(process.env.APP_URL).origin}/app/${project.slug}/settings/email`,
   });
   const sent = await Promise.allSettled(project.team.map(({ user }) => sendEmail({ to: user.email, ...email })));
@@ -694,7 +699,7 @@ export async function checkEmailDomains(_: unknown, log: JobLogger, now = new Da
   }
   // Projects whose first domain the release before removed, knowing nothing of the others: one of those moves in.
   for (const { projectId } of await prisma.projectEmailDomain.findMany({ where: { project: { emailDomain: null } }, distinct: ["projectId"], select: { projectId: true } })) {
-    await projectDomains(projectId);
+    await projectDomains(projectId).catch((error: unknown) => log.warn(`Moving a project's next email domain in failed: ${String(error)}`));
   }
   // Both tables' (a further one the release before added again as a first is checked as that).
   const firsts = await prisma.emailDomain.findMany({ select: { projectId: true, domain: true } });
