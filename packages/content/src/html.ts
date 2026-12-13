@@ -1,13 +1,13 @@
 // Server only: happy-dom stands in for the browser's DOM (`@tuti/content/html`, never imported by client code).
 /// <reference lib="dom" />
 
-import { generateJSON } from "@tiptap/html/server";
+import { DOMParser as SchemaParser } from "@tiptap/pm/model";
 import { type IOptionalBrowserSettings, Window } from "happy-dom";
 
 import { type Doc, mediaIdsIn, parseDoc, toPlainText, updateImages } from "./document";
 import { isSafeLink, parseVideoUrl } from "./links";
 import { fileExtension, UPLOAD_FILE_TYPES } from "./media";
-import { extensions, IMAGE_ALIGNMENTS, IMAGE_SIZES, isCodeFilename, MAX_ALT_LENGTH, MAX_CODE_TABS, newTabLabel, type Profile } from "./profiles";
+import { IMAGE_ALIGNMENTS, IMAGE_SIZES, isCodeFilename, MAX_ALT_LENGTH, MAX_CODE_TABS, newTabLabel, type Profile, schemaFor } from "./profiles";
 
 /**
  * Another tool's HTML (Featurebase's: its articles' custom blocks are described in its "Content Components" docs) as
@@ -69,6 +69,23 @@ const INERT = {
 } satisfies IOptionalBrowserSettings;
 /** A window for untrusted HTML: it parses, and runs and loads nothing. Close it when done. */
 export const inertWindow = () => new Window({ settings: INERT });
+let shared: Window | undefined;
+/**
+ * `use` on a new document of `html` (parsed as a page is) in one shared inert window: making a window takes
+ * milliseconds, a document in one next to none, and an import parses a long conversation's every message. Each parse
+ * has its own document, so parses side by side don't meet. Emptied after (which unloads its iframes' frames) and the
+ * window's console (where load errors go) cleared, so nothing a parse made stays with the window.
+ */
+async function inInertDocument<T>(html: string, use: (document: Document) => T | Promise<T>): Promise<T> {
+  shared ??= inertWindow();
+  const document = new shared.DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, "text/html") as unknown as Document;
+  try {
+    return await use(document);
+  } finally {
+    document.documentElement.replaceChildren();
+    shared.happyDOM.virtualConsolePrinter.clear();
+  }
+}
 const BLOCKS = "p, div, li, tr, h1, h2, h3, h4, h5, h6, blockquote, pre";
 
 /**
@@ -76,9 +93,8 @@ const BLOCKS = "p, div, li, tr, h1, h2, h3, h4, h5, h6, blockquote, pre";
  * show and its links point at, parsed: for HTML htmlToContent refuses (too long to be content).
  */
 export async function htmlText(html: string): Promise<{ text: string; urls: string[] }> {
-  const window = inertWindow();
-  try {
-    const body = (window.document as unknown as Document).body;
+  return inInertDocument("", (document) => {
+    const body = document.body;
     body.innerHTML = html;
     body.querySelectorAll(JUNK).forEach((element) => element.remove());
     const urls = [...body.querySelectorAll("img[src], a[href]")].map((element) => element.getAttribute("src") ?? element.getAttribute("href")!);
@@ -86,9 +102,7 @@ export async function htmlText(html: string): Promise<{ text: string; urls: stri
     body.querySelectorAll(BLOCKS).forEach((block) => block.append("\n"));
     const text = (body.textContent ?? "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     return { text, urls };
-  } finally {
-    await window.happyDOM.close();
-  }
+  });
 }
 
 /**
@@ -98,9 +112,7 @@ export async function htmlText(html: string): Promise<{ text: string; urls: stri
  * never inside one holding the project lock.
  */
 export async function htmlToContent(profile: Profile, html: string, { media, link }: HtmlOptions = {}): Promise<HtmlContent | { error: string }> {
-  const window = inertWindow();
-  try {
-    const document = window.document as unknown as Document;
+  return inInertDocument("", async (document) => {
     const body = document.body;
     body.innerHTML = html;
     const all = (selector: string) => [...body.querySelectorAll<HTMLElement>(selector)];
@@ -307,16 +319,15 @@ export async function htmlToContent(profile: Profile, html: string, { media, lin
       .forEach((p) => p.replaceWith(...p.querySelectorAll("figure, div[data-file], div[data-video]")));
     // Featurebase's custom blocks not handled above (and any element we don't know) keep their content only.
 
-    const json = generateJSON(body.innerHTML, extensions(profile));
+    // Read again from its HTML, as the editor reads HTML.
+    const json = await inInertDocument(body.innerHTML, (again) => SchemaParser.fromSchema(schemaFor(profile)).parse(again.body).toJSON() as Record<string, unknown>);
     updateImages(json, (mediaId) => ({ w: sizes.get(mediaId)?.width ?? null, h: sizes.get(mediaId)?.height ?? null }));
     const parsed = parseDoc(profile, json);
     if (!parsed.ok) {
       return { error: parsed.error };
     }
     return { doc: parsed.doc, text: toPlainText(parsed.doc), mediaIds: mediaIdsIn(parsed.doc), leftOut };
-  } finally {
-    await window.happyDOM.close();
-  }
+  });
 }
 
 /**
