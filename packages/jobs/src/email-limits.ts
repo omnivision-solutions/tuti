@@ -162,6 +162,13 @@ async function grantLicenseMonth(projectId: string, license: NonNullable<ReturnT
   await grantLicenseEmails(projectId, license.id, now);
 }
 
+/**
+ * How long a charge or give-back waits (its transaction under the project's lock): a project's go one at a time, so a
+ * burst of its emails (a changelog's rows, replies and comment emails at once) queues behind the lock, longer than
+ * Prisma's defaults (2 s for a connection, 5 s in all) allow.
+ */
+const CHARGE_WAIT = { maxWait: 10_000, timeout: 30_000 };
+
 /** A charge's transaction rolled back: the email waits (`held`, `limit`: the month's limit, whose team is told), its row was lost, or the license's month is due first (`grant`). */
 class Undone extends Error {
   constructor(readonly why: "held" | "limit" | "lost" | "grant") {
@@ -243,7 +250,7 @@ async function chargeIn(tx: Prisma.TransactionClient, projectId: string, now: Da
  * with credits: payForEmail), for releaseProjectEmail; null when it waits. `now`: a time, or a clock read once before
  * the charge's transaction and once in it (chargeProjectEmail).
  */
-export async function claimProjectEmail(projectId: string, now: Date | (() => Date) = new Date()): Promise<EmailClaim | null> {
+export async function claimProjectEmail(projectId: string, now: Date | (() => Date) = () => new Date()): Promise<EmailClaim | null> {
   const charged = await chargeProjectEmail(projectId, now);
   return typeof charged === "string" ? null : charged;
 }
@@ -258,13 +265,31 @@ export async function claimProjectEmail(projectId: string, now: Date | (() => Da
  */
 export async function chargeProjectEmail(
   projectId: string,
-  now: Date | (() => Date) = new Date(),
+  now: Date | (() => Date) = () => new Date(),
   within?: (tx: Prisma.TransactionClient, claim: EmailClaim) => Promise<boolean>,
 ): Promise<EmailClaim | "held" | "lost"> {
   const clock = typeof now === "function" ? now : () => now;
   if (!plansEnabled()) {
     const claim = { month: monthOf(clock()), paid: null };
-    return !within || (await prisma.$transaction((tx) => within(tx, claim))) ? claim : "lost";
+    if (!within) {
+      return claim;
+    }
+    // As with a charge: false from it rolls back what it wrote.
+    return prisma
+      .$transaction(async (tx) => {
+        if (!(await within(tx, claim))) {
+          throw new Undone("lost");
+        }
+      })
+      .then(
+        () => claim,
+        (error: unknown) => {
+          if (error instanceof Undone) {
+            return "lost" as const;
+          }
+          throw error;
+        },
+      );
   }
   const sender = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: SENDER });
   const before = clock();
@@ -282,7 +307,7 @@ export async function chargeProjectEmail(
         throw new Undone("lost");
       }
       return charged;
-    });
+    }, CHARGE_WAIT);
   let charged: { claim: EmailClaim; low: boolean } | Undone;
   try {
     charged = await attempt(false);
@@ -378,7 +403,7 @@ export async function releaseProjectEmail(projectId: string, claim: EmailClaim, 
       }
     }
   };
-  await (tx ? giveBack(tx) : prisma.$transaction(giveBack));
+  await (tx ? giveBack(tx) : prisma.$transaction(giveBack, CHARGE_WAIT));
 }
 
 /**
