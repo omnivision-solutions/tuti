@@ -1178,6 +1178,47 @@ test("a step whose key SES took and then gave up on (its DKIM check failed, past
   expect((await reply("Again")).from).toContain(`<support@${domain}>`);
 });
 
+test("a domain with no step whose key SES gave up on (its record broken for days, then fixed) is given the key again, and sends", async () => {
+  const { project, team, reply } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  const given = keyCalls(domain);
+
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.identities.get(domain)!.verified = false;
+  ses.findable.add(domain);
+  await handlers.checkEmailDomains({}, log);
+  ses.findable.delete(domain);
+  expect(keyCalls(domain)).toBe(given + 1);
+  await handlers.workEmailKeySteps({}, log);
+  expect(await stepOf(domain)).toMatchObject({ openedAt: null });
+  expect((await reply("Back")).from).toContain(`<support@${domain}>`);
+});
+
+test("two checks at once of a domain whose key SES gave up on give it the key once", async () => {
+  const { project, team } = await setup();
+  const domain = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { address: `support@${domain}` });
+  await verify(domain, team);
+  const given = keyCalls(domain);
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  ses.identities.get(domain)!.verified = false;
+  // This domain's check is held at its lookup while another check of it gives the key again.
+  dns.during(() => checkEmailDomain(project.id));
+  await checkEmailDomain(project.id);
+  expect(keyCalls(domain)).toBe(given + 1);
+
+  // Past that step's hour, SES gives up again: two daily checks at once (a team's own check gives no key while a step
+  // stands) give the key once more, not twice.
+  await prisma.emailDomainKey.update({ where: { domain_provider: { domain, provider: "ses" } }, data: { hourEndsAt: minutes(-1) } });
+  ses.identities.get(domain)!.dkimStatus = "FAILED";
+  dns.during(() => checkEmailDomain(project.id, new Date(), "daily"));
+  await checkEmailDomain(project.id, new Date(), "daily");
+  expect(keyCalls(domain)).toBe(given + 2);
+});
+
 test("SES checks a domain again when given a key: the key is given once, its state read each minute, and the team's own checks in the step's hour call nothing", async () => {
   const { project, team } = await setup();
   const domain = `${project.slug}.example.com`;

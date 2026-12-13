@@ -235,9 +235,9 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
     // Given in this run: its record was just found, so nothing is wrong while the provider verifies it.
     let given = false;
     let refused = false;
-    // A step past its hour whose key the provider took and then gave up on (it stopped looking for the record, and looks
-    // again only when given a key): given it again, so a record fixed since is found.
-    const gaveUp = !!step && !inHour(step) && identity?.projectId === projectId && !!identity.failed;
+    // A domain whose key the provider took and then gave up on (it stopped looking for the record, and looks again only when
+    // given a key), with no step or one past its hour: given it again, so a record fixed since is found.
+    const gaveUp = identity?.projectId === projectId && !!identity.failed && (!step || !inHour(step));
     if (found && currentKey && (taken !== currentKey || gaveUp) && !teamCall) {
       const ours = identity?.projectId === projectId;
       // Given only once Tuti finds the record: a new domain's own, at its token; a change of key, the server's `*.dkim`
@@ -247,9 +247,13 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
         log.warn(`PROJECT_EMAIL_DKIM_KEY changed and the server's DKIM record (*.dkim.${host}) doesn't hold it yet: the provider keeps the key it has`, { projectId, domain: domain.domain });
       }
       if (ready && !step) {
-        // Written down before anything is called.
+        // Written down before anything is called, where none stands: one another run opened meanwhile gives the key itself.
         const opened = { openedAt: now, hourEndsAt: new Date(now.getTime() + HOUR_MS), heldSince: null, teamCalledAt: null };
-        step = await prisma.emailDomainKey.upsert({ where, create: { domain: domain.domain, provider, ...opened }, update: opened });
+        const { count } = await prisma.emailDomainKey.updateMany({ where: { domain: domain.domain, provider, openedAt: null }, data: opened });
+        if (count === 0 && (await prisma.emailDomainKey.createMany({ data: [{ domain: domain.domain, provider, ...opened }], skipDuplicates: true })).count === 0) {
+          return current();
+        }
+        step = await prisma.emailDomainKey.findUniqueOrThrow({ where });
       }
       if (ready) {
         const outcome = await call(() =>
@@ -261,7 +265,9 @@ export async function checkEmailDomain(projectId: string, now = new Date(), by: 
               return "gone" as const;
             }
             const latest = await tx.emailDomainKey.findUnique({ where });
-            if (!latest?.openedAt || (ours && latest.taken === currentKey && !gaveUp)) {
+            // Given again only while the step is the one this run read: another run that gave it meanwhile started a new hour.
+            const again = gaveUp && latest?.openedAt?.getTime() === step?.openedAt?.getTime() && latest?.hourEndsAt?.getTime() === step?.hourEndsAt?.getTime();
+            if (!latest?.openedAt || (ours && latest.taken === currentKey && !again)) {
               return "taken" as const;
             }
             const signing = { selector: DKIM_SELECTOR, privateKey: key!.privateKey };
