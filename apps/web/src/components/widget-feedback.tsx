@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { type ComponentProps, type Ref, startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, type Ref, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PostStatus } from "@tuti/db";
@@ -355,10 +355,12 @@ const watchFilters = (changed: () => void) => {
 };
 const useFiltersOpened = () => useSyncExternalStore(watchFilters, () => filtersOpened, () => false);
 /**
- * A pill's menu changed a filter just now: was it the last one, Filter takes the focus that pill had as the row goes
- * (WidgetFeedbackTools). Not when the filters go another way (Back, a sign-out under Mine): the focus is someone else's then.
+ * The focus was the filters' row's just now: a pill's menu changed a filter, or the row went with the focus on a pill
+ * (Back past its last filter). Was that the last filter, Filter takes that focus as the row goes (WidgetFeedbackTools).
+ * Not when the filters go with the focus elsewhere or on nothing (a sign-out under Mine, the reader on the host's page):
+ * it's someone else's then.
  */
-let filterPicked = false;
+let filtersHadFocus = false;
 
 /** The search field's id: the header's Search opens it and gives it the focus. */
 const SEARCH_ID = "widget-feedback-search";
@@ -380,17 +382,17 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
   const filters = set || opened;
   const filter = useRef<HTMLButtonElement>(null);
-  // With each render: a pill's pick is this one's (the address it changed renders this), and no later one's.
+  // With each render: the row's focus is this one's (what changed its filters renders this), and no later one's.
   useEffect(() => {
     // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
     if (set) {
       openFilters(false);
     }
-    // Gone with its last filter, taken off in a pill's menu: the focus that pill had comes to Filter.
-    if (filterPicked && !filters) {
+    // Gone with its last filter: the focus its pill had comes to Filter.
+    if (filtersHadFocus && !filters) {
       filter.current?.focus();
     }
-    filterPicked = false;
+    filtersHadFocus = false;
   });
   if (posting !== null) {
     return null;
@@ -621,9 +623,16 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
   const locale = useLocale();
   const row = useRef<HTMLDivElement>(null);
   const pick = (changes: Record<string, string | null>) => {
-    filterPicked = true;
+    filtersHadFocus = true;
     moveAddress(changes);
   };
+  // As the row goes: whether a pill has the focus, asked before the pill is taken out (a layout effect's cleanup is).
+  useLayoutEffect(() => {
+    const pills = row.current;
+    return () => {
+      filtersHadFocus ||= !!pills?.contains(document.activeElement);
+    };
+  }, []);
   useEffect(() => {
     // Opened by Filter just now: its first pill takes the focus (not as a filtered list is read, or the tab comes back).
     if (takeFiltersFocus()) {

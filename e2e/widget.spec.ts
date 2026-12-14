@@ -641,7 +641,14 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   await pickFilter(rita, "Status", /^Planned/);
   await expect(titles).toHaveText(["Crash on save"]);
-  // Gone another way (Back past its one filter, the focus on nothing): Filter doesn't take the focus.
+  // Gone another way, Back past its one filter: the focus a pill had comes to Filter too.
+  await expect(filters.getByRole("button", { name: /^Status/ })).toBeFocused();
+  await rita.goBack();
+  await expect(filters).toBeHidden();
+  await expect(filter).toBeFocused();
+  await rita.goForward();
+  await expect(titles).toHaveText(["Crash on save"]);
+  // With the focus on nothing, Filter doesn't take it.
   await rita.evaluate(() => (document.activeElement as HTMLElement).blur());
   await rita.goBack();
   await expect(filters).toBeHidden();
