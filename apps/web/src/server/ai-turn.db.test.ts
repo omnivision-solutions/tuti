@@ -160,10 +160,19 @@ test("a new email conversation starts with the AI, which answers from the docs o
 });
 
 test("a question in another language, far from the docs as written, is searched in the team's language too: its translation on the way is waited for, and the model still gets the user's words", async () => {
-  const { projectId, mail, turn, state, conversation, questions } = await setup();
-  // As written, nowhere near the article (its own direction); its English translation is QUESTION, close to it.
+  const { admin, projectId, mail, turn, state, conversation, questions } = await setup();
+  // As written, too far from setup's "Exporting" (0.25 alike), which its English translation (QUESTION) is close to. Two
+  // more articles: one close to the words as written only, one close to both (sent to the model once).
   const GERMAN = "Wie kann ich meine Datn exportieren?";
-  model.embeddings.setVector(GERMAN, [0, 0, 1]);
+  model.embeddings.setVector(GERMAN, [0.5, 0, Math.sqrt(0.75)]);
+  for (const [title, vector] of [
+    ["Daten", [0, 0, 1]],
+    ["Both", [0.6, 0, 0.8]],
+  ] as const) {
+    model.embeddings.setVector(articleChunkText(title, { heading: "", text: `${title}.` }), [...vector]);
+    await call(publishArticle, admin, { slug: (await call(createArticle, admin, { title, body: `${title}.` })).slug });
+  }
+  actAs(null);
   await mail(GERMAN);
   // Translation on once the message is in: its job is still to run when the turn starts, and lands while the turn waits.
   await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
@@ -177,7 +186,10 @@ test("a question in another language, far from the docs as written, is searched 
   model.decide({ person: 0.05, reply: 0.9 });
   model.reply(answer("Gehen Sie zu Einstellungen → Export."));
   expect(await turn()).toBe("answered");
-  expect(JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))).question).toBe(GERMAN);
+  const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
+  expect(prompt.question).toBe(GERMAN);
+  // Each search's closest first, taking turns.
+  expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);
   expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
 });
