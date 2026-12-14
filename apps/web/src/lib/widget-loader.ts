@@ -394,8 +394,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var reactor = false;
   var person = 0;
   var pills = [];
-  // Reactions being saved: one at a time each, so two can't reach the server out of order (a click meanwhile is dropped; the
-  // pill says it's busy).
+  // Reactions being saved: one at a time each per person, so one person's two can't reach the server out of order (a click
+  // meanwhile is dropped; the pill says it's busy). The next person may save while the last one's is on its way: their
+  // answers can come back in either order, the count shown then off by one till the next load (ponytail: numbering saves,
+  // if it's ever seen).
   var saving = {};
   // Saves of each reaction the server has answered with its count, so far: a count it gave outdates every guess before it.
   var answered = {};
