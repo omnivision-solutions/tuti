@@ -36,7 +36,7 @@ test("the hint finds the project's user whatever the capitals in their saved add
 
 test("beside a conversation, who someone writing without an account may be: in one line with their id, then their properties, said as theirs", async () => {
   const project = await createProject(await signUp());
-  await upsertProjectUser(project.id, "kim-1", { name: "Kim Lee", email: "e2e-kim@example.com", properties: { plan: "Business" } });
+  await upsertProjectUser(project.id, "kim-1", { name: "Kim Lee", email: "e2e-kim@example.com", properties: { plan: "Business", company: "Acme" } });
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
   const card = async (person: Person) =>
     renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person, besides: 1 })).match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
@@ -51,6 +51,15 @@ test("beside a conversation, who someone writing without an account may be: in o
   expect(emailed).toContain("e2e-kim@example.com");
   expect(emailed).toContain(">Maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
   expect(emailed).not.toContain("Not verified");
+  // Their company on the companies line (the address is verified), not again as a property.
+  expect(emailed).toContain("/users/companies/Acme\"");
+  expect(emailed).not.toContain(">Company</dt>");
+  expect(typed).toContain(">Company</dt>");
+  // Named, but not verified: the address under the name, said not verified after it (never broken inside the words).
+  const named = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: false, name: "Kim" });
+  expect(named).toContain("e2e-kim@example.com</span> (not verified)");
+  expect(named).not.toContain("Not verified ·");
+  expect(named).toContain(">Maybe Kim Lee<span");
 });
 
 test("a user's page lists what they did with every account that is them, as Users counts it; not spam", async () => {

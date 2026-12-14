@@ -200,7 +200,7 @@ export function PersonPanel({
   // Beside a conversation, the companies line stands for their `company` property when it names one of them (by the
   // name trimmed and lowercase); one naming another company stays a property.
   const companyKeys = new Set(details.companies.map((company) => company.name.trim().toLowerCase()));
-  const cardProperties = lookalike ? lookalike.properties : allProperties.filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
+  const cardProperties = (lookalike ? lookalike.properties : allProperties).filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
   const hasProfile = !user || !!blocked || !!lookalike || (id !== null && (groups.length > 0 || allProperties.length > 0));
   return page ? (
     <div className="flex flex-col gap-6">
