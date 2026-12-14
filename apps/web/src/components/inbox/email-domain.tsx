@@ -718,7 +718,7 @@ function SenderEditor({
         />
       )}
       {custom && (
-        <div className="grid gap-3 @min-[40rem]/settings:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="grid gap-3 @min-[40rem]/settings:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)]">
           <Field>
             <FieldLabel htmlFor={`${id}-name`}>Sender name</FieldLabel>
             <Input id={`${id}-name`} value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder={projectName} autoComplete="off" />
