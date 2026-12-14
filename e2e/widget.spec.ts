@@ -6664,7 +6664,8 @@ test("a panel in the customer's page reads none of its tabs ahead until the visi
   const visitor = await context.newPage();
   const reads: string[] = [];
   visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
-  // Without the pointer on it (Playwright's starts at the page's corner, which is the panel's).
+  // The pointer resting on it, not moved there: Playwright's starts at the page's corner, which is the panel's, and the
+  // browser tells the page it's over whatever is laid out under it.
   await visitor.goto("/widget?display=inline");
   await expect(visitor.getByText("How can we help?")).toBeVisible();
   // Home's own links prefetched (their tree and shell), and nothing else on its way.
