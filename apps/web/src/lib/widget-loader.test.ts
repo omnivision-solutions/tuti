@@ -122,7 +122,7 @@ type FakePage = ReturnType<typeof loadWidget>;
 function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter, mine, react, card }: {
   /** The popup's card /api/widget/seen gives the bearer of each token (the newest announcement they may read); none by default. */
   card?: (token: string) => object | undefined;
-  /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about (its card's, with one). */
+  /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about, and on its card. */
   mine?: (token: string) => string[];
   /** Its answer to a reaction saved (PUT { entry, reaction, reacted }): `{ reactions }`, the entry's counts; null, a refusal. */
   react?: (body: { entry: string; reaction: string; reacted: boolean }) => Promise<object | null>;
@@ -278,8 +278,9 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
           const told = typeof privateLatest === "function" ? await privateLatest(init!.headers!.authorization!.slice("Bearer ".length)) : privateLatest;
           const bearer = init!.headers!.authorization!.slice("Bearer ".length);
           const announcement = card?.(bearer);
-          const reactions = mine && (url.includes("&entry=") || announcement) ? mine(bearer) : undefined;
-          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }), ...(announcement && { announcement }), ...(reactions && { reactions }) }) };
+          const reactions = mine && url.includes("&entry=") ? mine(bearer) : undefined;
+          const cardReactions = mine && announcement ? mine(bearer) : undefined;
+          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }), ...(announcement && { announcement, cardReactions }), ...(reactions && { reactions }) }) };
         }
         if (latest === "hang") return new Promise(() => {});
         await latestAfter;
@@ -2610,6 +2611,36 @@ test("Tuti.identify with someone else drops the last person's card at once; thei
   await settled();
   // Bob's newest is everyone's: its card.
   expect(popupParts(page.popup!).texts[0]).toBe("Dark mode");
+});
+
+test("a reaction whose save fails after the page switched people is undone on its own card, which shows its count rightly when it's back", async () => {
+  let hold: (token: string) => void = () => {};
+  let holding = false;
+  const bob = () => (holding ? new Promise<string>((resolve) => (hold = resolve)) : Promise.resolve("bob"));
+  const page = loadWidget({
+    settings: { identify: bob },
+    latest: { ...ANNOUNCED, groups: true, announcement: { ...ANNOUNCED.announcement, reactions: { thumbs_up: 0, heart: 0, tada: 0 } } },
+    privateLatest: async (who) => (who === "ada" ? NEWER : ANNOUNCED.latest),
+    card: (who) => (who === "ada" ? GROUP_CARD : undefined),
+    react: async () => ({ reactions: { thumbs_up: 1, heart: 0, tada: 0 } }),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  holding = true;
+  popupParts(page.popup!).pill("👍").click();
+  expect(popupParts(page.popup!).reactions[0]!.label).toBe("React with 👍 (1)");
+  page.Tuti.identify(() => Promise.resolve("ada"));
+  await settled();
+  expect(popupParts(page.popup!).texts[0]).toBe("Single sign-on");
+  // Bob's token comes after the switch: nothing's sent, and everyone's card loses the 👍 it showed.
+  hold("bob");
+  await settled();
+  holding = false;
+  page.Tuti.identify(bob);
+  await settled();
+  await settled();
+  expect(popupParts(page.popup!).texts[0]).toBe("Dark mode");
+  expect(popupParts(page.popup!).reactions[0]!.label).toBe("React with 👍");
 });
 
 /** The portal serves English (its default), German and Brazilian Portuguese. */

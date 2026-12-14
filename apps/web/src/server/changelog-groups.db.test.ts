@@ -215,7 +215,7 @@ test("a private portal's widget tells a reader the newest announcement they may 
       .setExpirationTime(now + 300)
       .sign(new TextEncoder().encode(secret));
     const response = await widgetSeen(new Request(`http://x/api/widget/seen?project=${project.slug}${query}`, { headers: { authorization: `Bearer ${token}` } }));
-    return (await response.json()) as { latest: string | null; announcement?: { slug: string; title: string; lang?: string }; reactions?: string[] };
+    return (await response.json()) as { latest: string | null; announcement?: { slug: string; title: string; lang?: string }; reactions?: string[]; cardReactions?: string[] };
   };
   const latestFor = async (user: TestUser) => (await seenBy(user)).latest;
   const cardFor = async (user: TestUser) => (await seenBy(user)).announcement?.title;
@@ -229,10 +229,10 @@ test("a private portal's widget tells a reader the newest announcement they may 
   expect(await latestFor(bob)).toBe(await at(everyone));
   expect([await cardFor(ada), await cardFor(bob)]).toEqual(["Enterprise news", "Public news"]);
   // In the language asked for, as /api/widget/latest's (here only the default's, which it names); their reactions on it,
-  // not on the public card's entry the script names.
+  // and on the public card's entry the script names.
   const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: enterprise } });
   await prisma.changelogReaction.create({ data: { entryId: id, userId: ada.id, kind: "TADA" } });
-  expect(await seenBy(ada, "&language=de&entry=public-news")).toMatchObject({ announcement: { slug: "enterprise-news", lang: "en" }, reactions: ["tada"] });
+  expect(await seenBy(ada, "&language=de&entry=public-news")).toMatchObject({ announcement: { slug: "enterprise-news", lang: "en" }, cardReactions: ["tada"], reactions: [] });
   // A teammate the customer's site signs in is a reader there, whatever their role: not the team's view (every entry), but
   // what their own groups (none here) may read.
   await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: `user-${owner.id}`, userId: owner.id } });

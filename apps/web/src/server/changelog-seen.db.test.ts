@@ -42,7 +42,7 @@ async function ask(token: string | null, { at, slug = project.slug }: { at?: str
   };
   const request = new Request(`http://tuti.localhost:3100/api/widget/seen?project=${slug}`, init);
   const response = await (at === undefined ? GET : POST)(request);
-  return { status: response.status, headers: response.headers, body: (await response.json()) as { seen?: string | null; latest?: string | null; error?: string; announcement?: object; reactions?: string[] } };
+  return { status: response.status, headers: response.headers, body: (await response.json()) as { seen?: string | null; latest?: string | null; error?: string; announcement?: object; reactions?: string[]; cardReactions?: string[] } };
 }
 
 const rows = () => prisma.changelogSeen.findMany({ orderBy: [{ projectId: "asc" }, { userId: "asc" }] });
@@ -242,9 +242,12 @@ test("with the popup's entry, it says which reactions this person left on it, an
   expect(await mine("app-user-1")).toEqual([]);
   // A PUT: a POST is "seen", as before (a release from before reactions refuses a PUT, so a reaction is never taken for it).
   expect(OPTIONS().headers.get("access-control-allow-methods")).toContain("PUT");
-  // Without the entry, theirs on the card the answer carries (the popup's for them, changelog-groups.db.test.ts): this one.
+  // Without the entry, theirs on the card the answer carries (the popup's for them, changelog-groups.db.test.ts), this one;
+  // with it, the same on both.
   await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "heart", reacted: true });
-  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ announcement: { slug: "dark-mode" }, reactions: ["heart"] });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ announcement: { slug: "dark-mode" }, cardReactions: ["heart"] });
+  expect((await ask(await ssoToken("app-user-1"))).body).not.toHaveProperty("reactions");
+  expect(await mine("app-user-1")).toEqual(["heart"]);
   await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "heart", reacted: false });
 
   // Signed out, or a reaction that isn't one, or an entry that isn't published: refused, and nothing changes.

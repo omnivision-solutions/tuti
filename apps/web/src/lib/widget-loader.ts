@@ -410,8 +410,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var saving = {};
   // Saves of each reaction the server has answered with its count, so far: a count it gave outdates every guess before it.
   var answered = {};
-  function countOf(key) {
-    return typeof counts[key] === "number" && counts[key] > 0 ? counts[key] : 0;
+  // In the shown card's counts, or another card's (\`from\`).
+  function countOf(key, from) {
+    from = from || counts;
+    return typeof from[key] === "number" && from[key] > 0 ? from[key] : 0;
   }
   // From /api/widget/seen's answer for this person (null: nobody's signed in, or it failed).
   function heard(data) {
@@ -473,11 +475,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var entry = announcement.slug;
     // The count is everyone's; which are theirs only while they're still who's here (a save that ends after the page switched
     // people changes nobody's).
+    // Its card's own counts (\`counts\` is another card's after a switch): a save that ends then still settles there, so the
+    // card shows the right count if it comes back in this page view.
+    var own = counts;
     var settle = function (count, theirs) {
       if (saving[key] === op) delete saving[key];
-      // Another card since (someone else's): its counts aren't this entry's.
+      own[key] = Math.max(0, count);
       if (announcement !== card) return;
-      counts[key] = Math.max(0, count);
       if (theirs && who === person) mine = theirs;
       paintPills();
     };
@@ -500,11 +504,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       })
       .then(function (data) {
         if (!data || !data.reactions || typeof data.reactions[key] !== "number") throw new Error("not saved");
-        answered[key] = (answered[key] || 0) + 1;
+        if (announcement === card) answered[key] = (answered[key] || 0) + 1;
         settle(data.reactions[key], null);
       })
       .catch(function () {
-        settle((answered[key] || 0) === since ? countOf(key) - shown : countOf(key),
+        settle(announcement !== card || (answered[key] || 0) === since ? countOf(key, own) - shown : countOf(key, own),
           on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
       });
   }
@@ -1133,8 +1137,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
           if (!at && forGroups && read === countReads) latest = everyones;
           return null;
         }
-        // With everyone's card: which reactions on it are theirs (on their own card instead, when it brings one), and the
-        // languages that one's asked in.
+        // With everyone's card: which reactions on it are theirs; and the languages their own card's asked in.
         return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug) + (!at && everyonesCard ? "&entry=" + encodeURIComponent(everyonesCard.slug) : "") +
           (!at && asking.length ? "&language=" + encodeURIComponent(asking.join(",")) : ""), at
           ? { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ at: at }) }
@@ -1151,9 +1154,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
           var card = data && data.announcement;
           var theirs = !!card && typeof card.slug === "string" && typeof card.title === "string" && !!latest && data.latest === latest;
           setCard(theirs ? card : everyonesCard, theirs ? latest : everyones);
-          // Their reactions are on the card the answer brought, else on everyone's: none known on another card.
-          var about = card || everyonesCard;
-          heard(data && about && announcement && about.slug !== announcement.slug ? {} : data);
+          // Their reactions: on their card (\`cardReactions\`), or on everyone's, the entry asked about.
+          heard(data && (theirs ? { reactions: data.cardReactions } : data));
         }
         return data && typeof data.seen === "string" ? data.seen : null;
       })
