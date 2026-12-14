@@ -112,7 +112,8 @@ export function ChangelogEntryView({
     </span>
   );
   return (
-    <article className="flex gap-6" aria-labelledby={`entry-${entry.slug}`}>
+    // Its title's id with an underscore, which no heading's id has (docHeadings): a section of its text never shares it.
+    <article className="flex gap-6" aria-labelledby={`entry_${entry.slug}`}>
       {/* On the list's timeline (wide screens): the date in a margin, a dot by it on the line down the list. A long one (Portuguese's "26 de nov. de 2026") wraps in it. */}
       {dateMargin && (
         <p className="relative hidden w-[6.875rem] shrink-0 pt-[2.375rem] pl-4 text-sm font-medium text-muted-foreground tabular-nums lg:block">
@@ -122,13 +123,13 @@ export function ChangelogEntryView({
       )}
       <div className={cn("flex min-w-0 flex-1 flex-col gap-3", excerpt && "relative")}>
         {back ? (
-          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={`entry-${entry.slug}`} description={meta} className="mb-4" />
+          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={`entry_${entry.slug}`} description={meta} className="mb-4" />
         ) : (
           <>
             {meta}
             <Title
               lang={textLang}
-              id={`entry-${entry.slug}`}
+              id={`entry_${entry.slug}`}
               className={cn(
                 "font-heading font-semibold tracking-tight break-words",
                 onPage ? "-mt-1 text-2xl leading-tight font-[650] tracking-[-0.022em] sm:text-[1.75rem]" : "text-xl",

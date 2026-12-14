@@ -7,6 +7,7 @@ import { changelogMetadata } from "@/components/changelog-pages";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
 import { OnThisPage } from "@/components/on-this-page";
+import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 import { actAs, asTheApp, createProject, onPortalHost, signUp } from "@/test/helpers";
@@ -341,6 +342,8 @@ test("an entry's page has its sections beside it (On this page), as an article's
     { id: "columns", text: "Columns", level: 2 },
     { id: "filters", text: "Filters", level: 2 },
   ]);
+  // A section named as the page's comments heading doesn't take its id (where focus goes once a comment is deleted).
+  expect(await sections("Entry comments", "Filters")).not.toContainEqual(expect.objectContaining({ id: COMMENTS_HEADING }));
 });
 
 test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {
