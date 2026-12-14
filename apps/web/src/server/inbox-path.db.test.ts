@@ -200,6 +200,21 @@ test("someone Tuti doesn't know is in no group: a signed-out visitor, an address
   expect(await notes(await start("user-1"))).toEqual(["No plan yet marked this priority"]);
 });
 
+test("a Tuti account with a verified address is in the groups of the project's user with it, as the card beside it shows them", async () => {
+  const { projectId, workflow } = await setup();
+  await workflow("VIPs first", "conversation_started", "vip");
+  const reader = await signUp("Reader");
+  await upsertProjectUser(projectId, "user-2", { email: reader.email, properties: { plan: "vip" } });
+  const started = async () => {
+    const { conversation, message } = await startConversation(projectId, { userId: reader.id, email: null, body: "Hello", origin: "EMAIL", channel: "EMAIL" });
+    return runWorkflows(projectId, conversation.id, message.id, "conversation_started");
+  };
+  expect(await started()).toEqual({ priority: true });
+  // Not an unverified address: anyone can type one.
+  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: false } });
+  expect(await started()).toEqual({ priority: false });
+});
+
 test("a workflow on what a conversation says matches as the spam filter's rules do, and only where all its conditions do", async () => {
   const { projectId, admin, mail, replyAddress, start } = await setup();
   const workflow = (name: string, trigger: Trigger, conditions: object[]) => call(createWorkflow, admin, { name, trigger, conditions: conditions as never, actions: [{ kind: "mark_priority" }] });

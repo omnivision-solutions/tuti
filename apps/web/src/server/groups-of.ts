@@ -7,10 +7,16 @@ import { storedProperties } from "@tuti/shared/user-properties";
  * each group's conditions, as the panel beside the conversation works them out (operations/users.ts, viewsOf). Only one
  * of the project's users has properties: a signed-out visitor, an address that isn't a user's and a portal account are
  * in no group. `address`: a proven address of theirs, whose user (by its email, as portal access goes) counts too, so a
- * second account with the same address is in that user's groups. For workflows' conditions (server/inbox-path.ts) and
+ * second account with the same address is in that user's groups. Without one, a Tuti account's own verified address is
+ * (as the panel matches it: conversation-person.ts appUserOf). For workflows' conditions (server/inbox-path.ts) and
  * spam rules' "User in group" (server/spam.ts).
  */
 export async function groupsOf(tx: Prisma.TransactionClient, projectId: string, userId: string | null, address?: string | null) {
+  if (userId && !address) {
+    const account = await tx.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true } });
+    // Identities' addresses are kept lowercase.
+    address = account?.emailVerified && !account.deletedAt ? account.email.toLowerCase() : null;
+  }
   const or = [...(userId ? [{ userId }] : []), ...(address ? [{ email: address }] : [])];
   const identities = or.length ? await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { properties: true } }) : [];
   const properties = identities.map((identity) => storedProperties(identity.properties));
