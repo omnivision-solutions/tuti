@@ -79,6 +79,7 @@ export function ChangelogMonths({ months, current }: { months: Month[]; current?
       ref={scroller}
       data-more-above={cut.above ? "" : undefined}
       data-more-below={cut.below ? "" : undefined}
+      // Its scroll padding keeps a month tabbed to clear of a fade.
       className="min-h-0 scroll-py-7 overflow-y-auto [mask-image:linear-gradient(to_bottom,var(--above),#000_1.75rem,#000_calc(100%-1.75rem),var(--below))] [scrollbar-width:none] [--above:#000] [--below:#000] data-more-above:[--above:transparent] data-more-below:[--below:transparent] [&::-webkit-scrollbar]:hidden"
     >
       <div className="relative flex flex-col">

@@ -1050,6 +1050,14 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   const scrolling = months.locator("[data-more-below]");
   await expect(scrolling).toHaveCSS("scrollbar-width", "none");
   await expect(scrolling).not.toHaveAttribute("data-more-above");
+  // Tabbed through, each month is brought clear of the fade (28px, the index's scroll padding), not left dimmed at the edge.
+  await months.getByRole("link").first().focus();
+  for (let month = 1; month <= 17; month++) {
+    await reader.keyboard.press("Tab");
+    await expect
+      .poll(() => scrolling.evaluate((view) => view.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().bottom))
+      .toBeGreaterThanOrEqual(27);
+  }
   await main.getByRole("heading", { name: "Release 2", exact: true }).scrollIntoViewIfNeeded();
   await expect(months.getByRole("link", { name: "March 2025, 1 entry" })).toBeInViewport();
   // Scrolled, the top fades too, and "Jump to month" stays above the months.
