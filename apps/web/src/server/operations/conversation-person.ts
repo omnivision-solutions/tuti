@@ -16,6 +16,7 @@ import {
   teamSubjects,
   toApiStatus,
 } from "./conversations";
+import { appUserOf } from "../groups-of";
 import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
@@ -56,25 +57,6 @@ async function maybeUser(projectId: string, email: string) {
 }
 
 /**
- * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
- * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
- * id, properties, companies and activity, as the Inbox list's companies match them (conversationCompanyRecords). The
- * team's accounts too, though that list and Users' counts (accountsOf) leave those out: on the card it's only who they
- * are. Never for an unverified address, which anyone can type.
- */
-async function appUserOf(projectId: string, userId: string) {
-  const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
-  if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
-    return null;
-  }
-  return prisma.ssoIdentity.findFirst({
-    where: { projectId, email: { equals: account.email, mode: "insensitive" } },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
-  });
-}
-
-/**
  * Someone Tuti knows (their account; with `accounts`, every account that is them, theirs first, as Users counts them),
  * or only their address (verified or not), with the name its email came from.
  */
@@ -89,7 +71,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   // ponytail: all of them up to 500 on their own page (the count says how many), pages of them if anyone has more.
   const take = all ? 500 : shown;
   const { userId, email } = person;
-  const appUser = userId && !person.accounts ? await appUserOf(projectId, userId) : null;
+  const appUser = userId && !person.accounts ? await appUserOf(prisma, projectId, userId) : null;
   const accounts = userId ? (person.accounts ?? (appUser ? [userId, appUser.userId] : [userId])) : [];
   // Theirs: with one of their accounts, or (known or not) started by email from their address, verified. Not spam, nor
   // past the plan's history. Nobody's with neither (an anonymous contact an import brought in): none is theirs.
