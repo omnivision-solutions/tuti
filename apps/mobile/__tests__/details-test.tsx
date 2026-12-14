@@ -165,32 +165,48 @@ describe("the details sheet", () => {
 
     expect(await screen.findByText("Sam Lee")).toBeTruthy();
     expect(screen.getByText("e2e-sam@example.com")).toBeTruthy();
-    expect(screen.getByText("id user-42")).toBeTruthy();
+    expect(screen.getByLabelText("ID, user-42")).toBeTruthy();
     expect(screen.getByText("Enterprise")).toBeTruthy();
     expect(screen.getByLabelText("MRR, $1,200")).toBeTruthy();
     expect(screen.getByText("Posts · 3")).toBeTruthy();
     expect(screen.getByLabelText("Export to CSV, Planned")).toBeTruthy();
     expect(screen.getByText("No votes on others' posts.")).toBeTruthy();
-    expect(screen.queryByText("Known only by this address.")).toBeNull();
+    // Signed in, with a verified address: no pill.
+    expect(screen.queryByText(/^Not (signed in|verified)$/)).toBeNull();
 
     await fireEvent.press(screen.getByRole("button", { name: /^Invoices, #9, Closed/ }));
     expect(mockBack).toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith("/conversation/9");
   });
 
-  it("shows someone known only by email with the web's notices, and none of a user's posts or votes", async () => {
-    serve(EMAIL_ONLY);
+  it("shows someone writing without an account as the web's card does: as the user with their address, not signed in, with that user's id, groups and properties", async () => {
+    serve({
+      ...EMAIL_ONLY,
+      maybe: { name: "Sam Lee", id: "user-42", properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }], groups: [{ key: "enterprise", name: "Enterprise" }] },
+    });
     await render(<Details />);
 
-    expect(await screen.findByText("Known only by this address.")).toBeTruthy();
-    // Named by their address, as the web does, and it's not verified.
-    expect(screen.getByRole("header", { name: "e2e-visitor@example.com" })).toBeTruthy();
-    expect(screen.getByText("e2e-visitor@example.com (not verified)")).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Sam Lee" })).toBeTruthy();
+    expect(screen.getByText("Not signed in")).toBeTruthy();
+    expect(screen.getByText("e2e-visitor@example.com")).toBeTruthy();
+    expect(screen.getByLabelText("ID, user-42")).toBeTruthy();
+    expect(screen.getByText("Enterprise")).toBeTruthy();
+    expect(screen.getByLabelText("Plan, Business")).toBeTruthy();
+    expect(screen.queryByText(/not verified|Known only|Maybe/i)).toBeNull();
     expect(screen.getByText("Marked your email as spam, so replies aren't emailed to them any more.")).toBeTruthy();
-    expect(screen.getByText("Maybe Sam Lee (not signed in), id user-42")).toBeTruthy();
     expect(screen.queryByText(/^Posts/)).toBeNull();
     expect(screen.queryByText(/^Votes/)).toBeNull();
     expect(screen.getByText("None.")).toBeTruthy();
+  });
+
+  it("names someone with only an address nobody verified by it, said not verified", async () => {
+    serve({ ...EMAIL_ONLY, maybe: null });
+    await render(<Details />);
+
+    expect(await screen.findByRole("header", { name: "e2e-visitor@example.com" })).toBeTruthy();
+    expect(screen.getByText("Not verified")).toBeTruthy();
+    // Not again under the name.
+    expect(screen.getAllByText("e2e-visitor@example.com")).toHaveLength(1);
   });
 
   it("says an address that bounced for good doesn't take email, not that they marked it as spam", async () => {
