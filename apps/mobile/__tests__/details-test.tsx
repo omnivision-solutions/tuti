@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, BackHandler } from "react-native";
 
-import Details, { ActivitySection } from "~/app/conversation/[number]/details";
+import Details, { ActivitySection, REREAD_MS } from "~/app/conversation/[number]/details";
 import { behaviourFor, lookAt } from "~/lib/notifications";
 import { startCache } from "~/lib/offline";
 import { useColors } from "~/lib/theme";
@@ -431,6 +431,26 @@ describe("the details sheet", () => {
     expect(patches()).toEqual([{ spam: true, blockDomain: true }]);
     await act(async () => read());
     expect(await screen.findByRole("button", { name: "Not spam, and remove the rule" })).toBeTruthy();
+  });
+
+  it("waits for that read no longer than REREAD_MS: a stalled one leaves the sheet's actions on", async () => {
+    serve(SAM, { ...OPEN, reportSpam: BLOCKS });
+    const answer = mockApi.getMockImplementation()!;
+    let reported = false;
+    mockApi.mockImplementation((path, init) => {
+      if (init?.method === "PATCH") {
+        reported = reported || (init.body as { spam?: boolean }).spam === true;
+        return answer(path, init);
+      }
+      return path === "/conversations/12" && reported ? new Promise(() => {}) : answer(path, init);
+    });
+    await render(<Details />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Report spam…" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Report spam" }));
+    expect(await screen.findByRole("button", { name: "Mark priority" })).toBeDisabled();
+    await act(async () => jest.advanceTimersByTime(REREAD_MS));
+    expect(screen.getByRole("button", { name: "Mark priority" })).toBeEnabled();
   });
 
   it("marks it priority and back, and says so to screen readers", async () => {

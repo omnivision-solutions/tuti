@@ -37,6 +37,8 @@ import { useClient, useSession } from "~/lib/session";
 import { type Colors, useColors } from "~/lib/theme";
 
 const IOS = Platform.OS === "ios";
+/** How long the sheet waits, busy, for its read after Report spam or Not spam. */
+export const REREAD_MS = 10_000;
 
 type Pane = "details" | "assign" | "snooze" | "spam";
 
@@ -163,13 +165,16 @@ export default function Details() {
       setNotice(answered.notice ?? null);
       AccessibilityInfo.announceForAccessibility(answered.notice ? `${done}. ${answered.notice}` : done);
       // Marked or unmarked, what Report spam can block and Not spam undo has changed: read again (the answer doesn't say),
-      // still busy, so no other change answers first and has the read dropped.
+      // still busy, so no other change answers first and has the read dropped; for REREAD_MS at most, as the change is done.
       if ("spam" in body) {
         const since = triageChanges(key);
-        await getConversation(client, number).then(
-          (loaded) => showTriage(key, loaded, since),
-          () => {},
-        );
+        await Promise.race([
+          getConversation(client, number).then(
+            (loaded) => showTriage(key, loaded, since),
+            () => {},
+          ),
+          new Promise((resolve) => setTimeout(resolve, REREAD_MS)),
+        ]);
       }
     } catch (e) {
       handedBack.current = false;
