@@ -101,8 +101,9 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   // page not yet translated", as an article's).
   const notTranslated = entry.untranslated ? createTranslator({ locale: language, messages: MESSAGES[language], namespace: "docs" })("notTranslated") : null;
   const byEmail = await changelogByEmail({ slug });
-  // Its sections, as an article's: with two or more, "On this page" beside it.
-  const headings = docHeadings(entry.doc);
+  // Its sections, as an article's: with two or more, "On this page" beside it. A heading left empty isn't one (it has an
+  // id all the same, so the others' match the text's).
+  const headings = docHeadings(entry.doc).filter((heading) => heading.text.trim());
   return (
     <div className="relative flex flex-col gap-6">
       {jsonLd}

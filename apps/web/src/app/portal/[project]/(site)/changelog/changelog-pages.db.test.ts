@@ -325,7 +325,7 @@ test("an entry's page has its sections beside it (On this page), as an article's
   const sections = async (...headings: string[]) => {
     await prisma.changelogEntry.updateMany({
       where: { projectId: project.id, number: 1 },
-      data: { content: { type: "doc", content: headings.map((text) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] })) } },
+      data: { content: { type: "doc", content: headings.map((text) => ({ type: "heading", attrs: { level: 2 }, ...(text && { content: [{ type: "text", text }] }) })) } },
     });
     let listed: unknown;
     const walk = (node: ReactNode): void => {
@@ -345,6 +345,12 @@ test("an entry's page has its sections beside it (On this page), as an article's
     return listed;
   };
   expect(await sections("Columns")).toBeUndefined();
+  // A heading left empty isn't a section: with one other, none; with two, those (their ids as the text has them).
+  expect(await sections("Columns", "")).toBeUndefined();
+  expect(await sections("", "Columns", "Filters")).toEqual([
+    { id: "columns", text: "Columns", level: 2 },
+    { id: "filters", text: "Filters", level: 2 },
+  ]);
   expect(await sections("Columns", "Filters")).toEqual([
     { id: "columns", text: "Columns", level: 2 },
     { id: "filters", text: "Filters", level: 2 },
