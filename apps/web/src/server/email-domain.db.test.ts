@@ -2,7 +2,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 
 import { billingFile, configFile, startDnsFake } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
-import { checkEmailDomain, fixBy, handlers, projectSender, withEmailDomainLocks, workEmailKeySteps } from "@tuti/jobs";
+import { checkEmailDomain, dropEmailDomain, fixBy, handlers, projectSender, withEmailDomainLocks, workEmailKeySteps } from "@tuti/jobs";
 import { formatDeadline } from "@tuti/shared/dates";
 import { jobs, log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
@@ -192,7 +192,8 @@ test("replies' own sender's domain removed: replies come from the default one, w
   await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
   await call(setEmailSender, team, { kind: "default", address: `e2e-team@${a}` });
   expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`support@${a}`, `e2e-desk@${b}`]);
-  await call(removeEmailDomain, team, { domain: b });
+  // Removed by the daily job (its records missing a week), which goes through the same removal as Settings' Remove.
+  await dropEmailDomain(project.id, undefined, b);
   expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-team@${a}`]);
 });
 

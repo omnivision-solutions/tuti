@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, followReplies, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, repliesFrom, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -282,27 +282,6 @@ export const setEmailSender = defineOperation({
  * only support@ it. Only an address Tuti chose (`addressFollows`) and not yet forwarded: one the team typed (support@ the
  * domain too), or mail already reaches, stays.
  */
-/**
- * Who replies come from once their domain sends, from the stored senders: Conversations' own while its domain is verified
- * (or is `also`, a domain being added), else the Default one's. ownSender's choice without what holds a domain back for a
- * while (a key step, the plan), so an address follows the sender it will send from, not only the one sending right now.
- */
-async function repliesFrom(tx: Prisma.TransactionClient, projectId: string, also?: string): Promise<{ domain: string; address: string } | null> {
-  const senders = await tx.projectEmailSender.findMany({ where: { projectId, kind: { in: ["CONVERSATIONS", "DEFAULT"] } }, select: { kind: true, address: true } });
-  for (const kind of ["CONVERSATIONS", "DEFAULT"] as const) {
-    const address = senders.find((one) => one.kind === kind)?.address;
-    if (!address) {
-      continue;
-    }
-    const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
-    const where = { projectId, domain, verifiedAt: { not: null } };
-    if (domain === also || (await tx.emailDomain.findFirst({ where })) || (await tx.projectEmailDomain.findFirst({ where }))) {
-      return { domain, address };
-    }
-  }
-  return null;
-}
-
 async function changeSender(projectId: string, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   await withEmailDomainLocks([projectId], async (tx) => {
     await change(tx);
@@ -310,16 +289,6 @@ async function changeSender(projectId: string, change: (tx: Prisma.TransactionCl
   });
 }
 
-/** The domain replies come from takes their sender's address, where Tuti chose it and nothing's forwarded yet (changeSender). */
-async function followReplies(tx: Prisma.TransactionClient, projectId: string) {
-  const replies = await repliesFrom(tx, projectId);
-  if (replies) {
-    const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, addressFollows: true };
-    const moved = { address: replies.address, addressFollows: true };
-    await tx.emailDomain.updateMany({ where, data: moved });
-    await tx.projectEmailDomain.updateMany({ where, data: moved });
-  }
-}
 
 /** A domain name: dot-separated labels of letters, digits and inner hyphens. */
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -597,8 +566,6 @@ export const removeEmailDomain = defineOperation({
   output: settingsOutput,
   run: async ({ projectId }, { domain }) => {
     await dropEmailDomain(projectId, undefined, domain);
-    // Replies' own sender on the domain gone: they come from the default one now, whose domain's address follows it.
-    await withEmailDomainLocks([projectId], (tx) => followReplies(tx, projectId));
     return supportSettings(projectId);
   },
 });
