@@ -44,6 +44,8 @@ test("beside a conversation, someone writing without an account shows as the use
   // A visitor who typed the address: named as the user, with the pill, the address to copy and the user's id to copy.
   const typed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: false });
   expect(text(typed)).toMatch(/\|Kim Lee\|+Not signed in\|/);
+  // A state pill as every other: its dot, then its words (design.md, Status).
+  expect(typed).toMatch(/<span aria-hidden="true" class="[^"]*rounded-full bg-status-under-review"><\/span>Not signed in/);
   expect(typed).toMatch(/<button[^>]*title="e2e-kim@example.com"[^>]*>e2e-kim@example.com<\/button>/);
   expect(typed).toMatch(/<button[^>]*title="kim-1"[^>]*>kim-1<\/button>/);
   expect(typed).not.toContain("Not verified");
