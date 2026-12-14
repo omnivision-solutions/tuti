@@ -29,9 +29,26 @@ test("the hint finds the project's user whatever the capitals in their saved add
   await prisma.ssoIdentity.update({ where: { userId }, data: { email: "E2E-Kim@Example.com" } });
   // Beside a conversation from someone who typed the address signed out.
   const maybe = async (projectId: string) => (await personPanel(projectId, { userId: null, email: "e2e-kim@example.com", emailVerified: false })).maybe;
-  expect(await maybe(project.id)).toEqual({ name: "Kim Lee", id: "kim-1" });
+  expect(await maybe(project.id)).toMatchObject({ name: "Kim Lee", id: "kim-1" });
   const other = await createProject(await signUp());
   expect(await maybe(other.id)).toBeNull();
+});
+
+test("beside a conversation, who someone writing without an account may be: in one line with their id, then their properties, said as theirs", async () => {
+  const project = await createProject(await signUp());
+  await upsertProjectUser(project.id, "kim-1", { name: "Kim Lee", email: "e2e-kim@example.com", properties: { plan: "Business" } });
+  const card = async (person: Person) =>
+    renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person, besides: 1 })).match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
+  // A visitor who typed the address: named by it, and not verified.
+  const typed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: false });
+  expect(typed).toContain("Not verified · maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
+  expect(typed).not.toContain("(not verified)");
+  expect(typed).toMatch(/<dl aria-label="Kim Lee&#x27;s properties"[^>]*>.*Business/);
+  // An email from the address, named: the address under the name, then the hint.
+  const emailed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: true, name: "Kim" });
+  expect(emailed).toContain("e2e-kim@example.com");
+  expect(emailed).toContain(">Maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
+  expect(emailed).not.toContain("Not verified");
 });
 
 test("a user's page lists what they did with every account that is them, as Users counts it; not spam", async () => {

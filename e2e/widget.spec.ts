@@ -4908,10 +4908,10 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await owner.getByRole("main").getByRole("listitem").filter({ hasText: "Is there a nonprofit discount?" }).getByRole("link").click();
   const about = owner.getByRole("complementary", { name: "About them" });
   await expect(about).toContainText(kim);
-  await expect(about).toContainText("Not verified · maybe Kim Lee");
-  await expect(about).toContainText("id kim-1");
-  // Their properties, so the team can tell whether it's them.
+  await expect(about).toContainText("Not verified · maybe Kim Lee, id kim-1");
+  // Their properties, said as theirs, so the team can tell whether it's them.
   await expect(about.getByRole("definition")).toHaveText(["Business"]);
+  await expect(about.getByLabel("Kim Lee's properties")).toBeVisible();
   await checkpoint(owner, "inbox-maybe-user");
   await owner.getByRole("textbox", { name: "Reply" }).fill("Yes: 50% off for registered charities.");
   await owner.getByRole("button", { name: "Send", exact: true }).click();

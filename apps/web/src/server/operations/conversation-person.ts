@@ -30,8 +30,8 @@ const INBOX_SHOWN = 20;
  * may be them, or may only have typed their address, so it's never linked and the visitor sees
  * nothing of theirs. Someone from the project's app, else an account with that address verified
  * that has posted, voted or commented here (never just any account, which would tell the team who
- * has one). With someone from the project's app, their SSO identity: the panel shows their properties and groups,
- * marked as not signed in, so the team can tell whether the visitor is them.
+ * has one). With someone from the project's app, their SSO identity: the team sees their properties and groups as
+ * the hint's, so it can tell whether the visitor is them.
  */
 async function maybeUser(projectId: string, email: string) {
   const sso = await prisma.ssoIdentity.findFirst({
@@ -115,11 +115,11 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   ]);
   const otherMessages = new Map([...latest].map(([id, m]) => [id, m.teamText ?? m.body]));
   const maybe = !userId && email ? await maybeUser(projectId, email) : null;
-  const lookalike = maybe && { name: maybe.name, id: maybe.id };
   const sso = user?.ssoIdentity;
-  // Theirs, else (writing without an account) those of who they may be: properties and groups, never their id.
-  const identity = sso && user ? { ...sso, user: { name: user.name, image: user.image } } : maybe?.identity;
-  const view = identity ? (await viewsOf(projectId, [identity]))[0]! : null;
+  // Theirs, and (writing without an account) those of who they may be, kept apart: never shown as theirs.
+  const [view = null, maybeView = null] = await Promise.all(
+    [sso && user ? { ...sso, user: { name: user.name, image: user.image } } : null, maybe?.identity].map(async (identity) => (identity ? (await viewsOf(projectId, [identity]))[0]! : null)),
+  );
   const [posts, postCount, votes, voteCount] = userId
     ? await Promise.all([
         prisma.post.findMany({
@@ -140,7 +140,12 @@ async function personDetails(projectId: string, person: Person, { besides, all =
       ])
     : [[], 0, [], 0];
   const groupNames = new Map(groups.map((g) => [g.key, g.name]));
-  const headings = propertyHeadings(formats, Object.keys(view?.properties ?? {}));
+  const headings = propertyHeadings(formats, [...Object.keys(view?.properties ?? {}), ...Object.keys(maybeView?.properties ?? {})]);
+  const described = (of: typeof view) => ({
+    properties: Object.entries(of?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
+    groups: (of?.groups ?? []).map((key) => ({ key, name: groupNames.get(key) ?? key })),
+  });
+  const lookalike = maybe && { name: maybe.name, id: maybe.id, ...described(maybeView) };
   // A deleted user (users.delete) has only a placeholder address.
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
@@ -154,9 +159,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     user,
     name: user?.name ?? person.name ?? null,
     view,
-    groupNames,
-    formats,
-    headings,
+    ...described(view),
     shownEmail,
     verified,
     blocked: !!blocked,
@@ -177,6 +180,21 @@ const postOutput = z.object({
   number: z.number().int().describe("The post's number").meta({ examples: [7] }),
   title: z.string().describe("Its title").meta({ examples: ["Export to CSV"] }),
   status: z.enum(POST_STATUSES).describe("Where it is on the roadmap").meta({ examples: ["planned"] }),
+});
+
+const propertyOutput = z.object({
+  key: z.string().describe("The property's name, as your app sends it").meta({ examples: ["mrr"] }),
+  label: z.string().describe("Its name as the team calls it (project.update's `propertyFormats`), else its key in words").meta({ examples: ["MRR"] }),
+  value: z
+    .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
+    .describe("Its value, as your app sent it")
+    .meta({ examples: [1200] }),
+  text: z.string().describe("Its value as the team formats it: numbers, money and dates, as Tuti's app shows it").meta({ examples: ["$1,200"] }),
+});
+
+const groupOutput = z.object({
+  key: z.string().describe("The reader group's key").meta({ examples: ["enterprise"] }),
+  name: z.string().describe("Its name").meta({ examples: ["Enterprise"] }),
 });
 
 export const getConversationPerson = defineOperation({
@@ -212,22 +230,14 @@ export const getConversationPerson = defineOperation({
         .object({
           name: z.string().describe("Their name").meta({ examples: ["Sam Lee"] }),
           id: z.string().nullable().describe("Their id in your app; null for a portal account").meta({ examples: ["user-42"] }),
+          properties: z.array(propertyOutput).describe("Their properties, as `properties` gives them; empty for a portal account"),
+          groups: z.array(groupOutput).describe("The reader groups they're in now"),
         })
         .nullable()
         .describe("Someone writing without an account: one of your users with this address, who they may be (not signed in, so never theirs to see)"),
       properties: z
-        .array(
-          z.object({
-            key: z.string().describe("The property's name, as your app sends it").meta({ examples: ["mrr"] }),
-            label: z.string().describe("Its name as the team calls it (project.update's `propertyFormats`), else its key in words").meta({ examples: ["MRR"] }),
-            value: z
-              .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
-              .describe("Its value, as your app sent it")
-              .meta({ examples: [1200] }),
-            text: z.string().describe("Its value as the team formats it: numbers, money and dates, as Tuti's app shows it").meta({ examples: ["$1,200"] }),
-          }),
-        )
-        .describe("What your app tells Tuti about them, in the order it's stored (writing without an account, those of who they may be: `maybe`); empty without SSO"),
+        .array(propertyOutput)
+        .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
       companies: z
         .array(
           z.object({
@@ -239,13 +249,8 @@ export const getConversationPerson = defineOperation({
           "The companies they're at, as your app says (their companies, in the order they joined, or their `company` property until those are records; for someone known by a verified address, those of your user with it); empty when it says none",
         ),
       groups: z
-        .array(
-          z.object({
-            key: z.string().describe("The reader group's key").meta({ examples: ["enterprise"] }),
-            name: z.string().describe("Its name").meta({ examples: ["Enterprise"] }),
-          }),
-        )
-        .describe("The reader groups they're in now (writing without an account, those of who they may be: `maybe`)"),
+        .array(groupOutput)
+        .describe("The reader groups they're in now"),
       posts: z.array(postOutput).describe("Their latest 5 posts, newest first (merged ones left out)"),
       postCount: z.number().int().describe("How many posts they have").meta({ examples: [3] }),
       votes: z.array(postOutput).describe("The latest 5 posts they voted on, newest vote first; never their own"),
@@ -267,9 +272,9 @@ export const getConversationPerson = defineOperation({
   run: async ({ projectId }, { number }) => {
     const conversation = await findConversation(projectId, number);
     const details = await personDetails(projectId, { ...conversation, name: conversationPerson(conversation).name }, { besides: number });
-    const { user, view, formats, headings } = details;
+    const { user, view } = details;
     return {
-      id: user ? (view?.id ?? null) : null,
+      id: view?.id ?? null,
       name: details.name,
       email: details.shownEmail,
       verified: details.verified,
@@ -277,9 +282,9 @@ export const getConversationPerson = defineOperation({
       blocked: details.blocked,
       bounced: details.bounced,
       maybe: details.lookalike,
-      properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
+      properties: details.properties,
       companies: details.companies,
-      groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
+      groups: details.groups,
       posts: details.posts.map((p) => ({ number: p.number, title: p.title, status: toPostStatus(p.status) })),
       postCount: details.postCount,
       votes: details.votes.map((p) => ({ number: p.number, title: p.title, status: toPostStatus(p.status) })),
@@ -308,19 +313,19 @@ export async function personPanel(
   { besides, all = false, inbox }: { besides?: number; all?: boolean; inbox?: { userId: string; view: InboxView; q: string } } = {},
 ) {
   const details = await personDetails(projectId, person, { besides, all, ...(inbox && { shown: INBOX_SHOWN }) });
-  const { user, view, formats, headings } = details;
+  const { user, view } = details;
   const inView = inbox ? await inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>();
   return {
     account: !!user,
-    id: user ? (view?.id ?? null) : null,
+    id: view?.id ?? null,
     name: details.name,
     email: details.shownEmail,
     verified: details.verified,
     blocked: details.blocked,
     bounced: details.bounced,
     maybe: details.lookalike,
-    properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, text: formatProperty(formats, key, value) })),
-    groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
+    properties: details.properties,
+    groups: details.groups,
     companies: details.companies,
     posts: details.posts,
     postCount: details.postCount,
@@ -342,6 +347,8 @@ export type PersonPanelData = Awaited<ReturnType<typeof personPanel>>;
 
 const panelPost = z.object({ number: z.number().int(), title: z.string(), status: z.enum(Object.values(PostStatus) as [PostStatus, ...PostStatus[]]), voteCount: z.number().int() });
 
+const panelProperty = z.object({ key: z.string(), label: z.string(), text: z.string() });
+
 /** personPanel's output, for inbox.conversation's `person`. */
 export const personPanelOutput = z.object({
   account: z.boolean(),
@@ -351,8 +358,10 @@ export const personPanelOutput = z.object({
   verified: z.boolean(),
   blocked: z.boolean(),
   bounced: z.boolean(),
-  maybe: z.object({ name: z.string(), id: z.string().nullable() }).nullable(),
-  properties: z.array(z.object({ key: z.string(), label: z.string(), text: z.string() })),
+  maybe: z
+    .object({ name: z.string(), id: z.string().nullable(), properties: z.array(panelProperty), groups: z.array(z.object({ key: z.string(), name: z.string() })) })
+    .nullable(),
+  properties: z.array(panelProperty),
   groups: z.array(z.object({ key: z.string(), name: z.string() })),
   companies: z.array(z.object({ name: z.string(), domain: z.string().nullable() })),
   posts: z.array(panelPost),

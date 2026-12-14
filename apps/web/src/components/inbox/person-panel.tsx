@@ -92,15 +92,16 @@ export function PersonPanel({
     meta: <PostStatusBadge status={p.status} />,
   });
 
-  const groupBadges = groups.length > 0 && (
-    <div className="mt-1 flex flex-wrap gap-1">
-      {groups.map((group) => (
-        <Badge key={group.key} variant="secondary" className="h-auto max-w-full shrink whitespace-normal break-words">
-          {group.name}
-        </Badge>
-      ))}
-    </div>
-  );
+  const groupBadges = (shown: typeof groups) =>
+    shown.length > 0 && (
+      <div className="mt-1 flex flex-wrap gap-1">
+        {shown.map((group) => (
+          <Badge key={group.key} variant="secondary" className="h-auto max-w-full shrink whitespace-normal break-words">
+            {group.name}
+          </Badge>
+        ))}
+      </div>
+    );
   const properties = (entries: PersonPanelData["properties"], title?: string) => {
     if (entries.length === 0) {
       return null;
@@ -142,15 +143,15 @@ export function PersonPanel({
             {bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
           </p>
         )}
-        {/* Named by their address alone: it says it isn't verified here. Who they may be: the properties below are theirs. */}
+        {/* Named by their address alone: it says it isn't verified here. Who they may be, whose properties follow. */}
         {((!verified && !name) || lookalike) && (
           <p className="text-xs break-words text-muted-foreground">
             {!verified && !name && "Not verified"}
-            {lookalike && (!verified && !name ? ` · maybe ${lookalike.name}` : `Maybe ${lookalike.name}`)}
+            {lookalike && `${!verified && !name ? " · maybe" : "Maybe"} ${lookalike.name}`}
+            {lookalike?.id && <span className="break-all">, id {lookalike.id}</span>}
           </p>
         )}
-        {lookalike?.id && <p className="text-xs break-all text-muted-foreground">id {lookalike.id}</p>}
-        {page && groupBadges}
+        {page && groupBadges(groups)}
       </section>
 
       {page ? properties(allProperties, "Properties") : null}
@@ -199,7 +200,7 @@ export function PersonPanel({
   // Beside a conversation, the companies line stands for their `company` property when it names one of them (by the
   // name trimmed and lowercase); one naming another company stays a property.
   const companyKeys = new Set(details.companies.map((company) => company.name.trim().toLowerCase()));
-  const panelProperties = allProperties.filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
+  const cardProperties = lookalike ? lookalike.properties : allProperties.filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
   const hasProfile = !user || !!blocked || !!lookalike || (id !== null && (groups.length > 0 || allProperties.length > 0));
   return page ? (
     <div className="flex flex-col gap-6">
@@ -239,11 +240,12 @@ export function PersonPanel({
           </span>
         </div>
       )}
-      {groupBadges}
-      {panelProperties.length > 0 && (
+      {/* Writing without an account: those of who they may be, said as theirs. */}
+      {groupBadges(lookalike ? lookalike.groups : groups)}
+      {cardProperties.length > 0 && (
         // Two to a row, each its name over its value.
-        <dl aria-label="Properties" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
-          {panelProperties.map((property) => (
+        <dl aria-label={lookalike ? `${lookalike.name}'s properties` : "Properties"} className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
+          {cardProperties.map((property) => (
             <div key={property.key} className="flex min-w-0 flex-col">
               <dt className="text-xs break-all text-muted-foreground">{property.label}</dt>
               <dd className="min-w-0 text-[0.8125rem] break-words">{property.text}</dd>
