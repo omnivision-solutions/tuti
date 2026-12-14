@@ -636,14 +636,15 @@ export const listCompanies = defineOperation({
       : Prisma.sql`NULL::numeric`;
     // Each person at each company once (companyMembers), with their properties and accounts.
     const person = Prisma.sql`person AS (
-        SELECT m.name, m.domain, s.attributes, who.ids FROM (${companyMembers(projectId, textCompaniesMovedAt !== null)}) m
+        SELECT m.name, m.domain, s.attributes, who.ids, coalesce(s.email, s.id) AS who FROM (${companyMembers(projectId, textCompaniesMovedAt !== null)}) m
           JOIN sso_identity s ON s.id = m.identity ${accountsOf}
       ),
       company AS (SELECT name, domain, count(*)::int AS users, ${total} AS total FROM person GROUP BY name, domain)`;
-    // A company's votes: each once, though two of its users share an account (the same address, verified), on posts none
-    // of their accounts wrote, as a user's are counted; of the companies in `scope`.
+    // A company's votes: each person's once per post, by their address (which links their accounts: accountsOf), though
+    // two of its users share it or they voted from two of their accounts; on posts none of their accounts wrote, as a
+    // user's are counted; of the companies in `scope`.
     const votes = (scope: Prisma.Sql) => Prisma.sql`votes AS (
-        SELECT q.name, count(DISTINCT (v."postId", v."userId"))::int AS votes
+        SELECT q.name, count(DISTINCT (v."postId", q.who))::int AS votes
         FROM person q JOIN ${scope} USING (name) CROSS JOIN unnest(q.ids) AS a(id)
           JOIN vote v ON v."userId" = a.id JOIN post p ON p.id = v."postId"
         WHERE v."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL AND p."authorId" <> ALL(q.ids)

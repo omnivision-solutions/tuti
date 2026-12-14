@@ -493,9 +493,17 @@ test.each(paths)("from $from, a company's votes count each once, though two of i
   await moveCompanies(moved);
   // Sam on the portal, with the address verified: both users' account.
   const portal = await prisma.user.create({ data: { id: randomUUID(), name: "Sam", email, emailVerified: true } });
+  const posts = [];
   for (const number of [1, 2, 3]) {
     const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Idea ${number}` } });
     await prisma.vote.create({ data: { postId: post.id, userId: portal.id, projectId: project.id } });
+    posts.push(post);
+  }
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 3, total: null }]);
+  // Each of their app users voting for one of those too: still that one vote of theirs.
+  for (const externalId of ["sam", "sam-legacy"]) {
+    const { userId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId }, select: { userId: true } });
+    await prisma.vote.create({ data: { postId: posts[0]!.id, userId, projectId: project.id } });
   }
   expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 3, total: null }]);
 });
