@@ -2481,6 +2481,10 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await sender.getByRole("button", { name: "Save" }).click();
   await expect(senderEmail).toBeVisible();
   expect(await senderEmail.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
+  // Longer than mail allows before the @: refused in the field too, never sent.
+  await senderEmail.fill("e".repeat(65));
+  await sender.getByRole("button", { name: "Save" }).click();
+  expect(await senderEmail.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
   await senderEmail.fill("hello");
   await expect(sender).toContainText(`From: Acme Team <hello@${domain}>`);
   // Escape in the open Domain list closes only the list: the row stays open, its edits kept.
