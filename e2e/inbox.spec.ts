@@ -503,17 +503,11 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.goto(`/app/${slug}/inbox/2`);
   // Someone known only by their address.
   await expect(meta(owner)).toContainText("(not verified)");
-  await expect(owner.getByRole("complementary", { name: "About them" })).toContainText("e2e-asker@example.com (not verified)");
-  // Never broken mid-word ("not verifie / d"), wherever the line ends: only the address breaks anywhere.
-  expect(
-    await owner.getByRole("complementary", { name: "About them" }).evaluate((panel) => {
-      const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        if (walker.currentNode.textContent!.includes("(not verified)")) return getComputedStyle(walker.currentNode.parentElement!).wordBreak;
-      }
-    }),
-  ).toBe("normal");
-  await expect(owner.getByRole("complementary", { name: "About them" })).toContainText("Known only by this address.");
+  // Named by the address, then that it isn't verified: said once, not again beside the address.
+  const asker = owner.getByRole("complementary", { name: "About them" });
+  await expect(asker).toContainText("e2e-asker@example.com");
+  await expect(asker).toContainText("Not verified");
+  await expect(asker).not.toContainText("(not verified)");
   // Linked to the post as well (through the API): the post lists it until it's spam.
   await api("/conversations/2/posts", { post: 1 });
   await owner.goto(`/app/${slug}/p/1`);

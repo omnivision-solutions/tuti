@@ -30,17 +30,18 @@ const INBOX_SHOWN = 20;
  * may be them, or may only have typed their address, so it's never linked and the visitor sees
  * nothing of theirs. Someone from the project's app, else an account with that address verified
  * that has posted, voted or commented here (never just any account, which would tell the team who
- * has one).
+ * has one). With someone from the project's app, their SSO identity: the panel shows their properties and groups,
+ * marked as not signed in, so the team can tell whether the visitor is them.
  */
 async function maybeUser(projectId: string, email: string) {
   const sso = await prisma.ssoIdentity.findFirst({
     // Case-insensitive: emails older instances saved kept their capitals.
     where: { projectId, email: { equals: email, mode: "insensitive" } },
     orderBy: { updatedAt: "desc" },
-    select: { externalId: true, user: { select: { name: true } } },
+    select: { externalId: true, email: true, properties: true, createdAt: true, updatedAt: true, user: { select: { name: true, image: true } } },
   });
   if (sso) {
-    return { name: sso.user.name, id: sso.externalId };
+    return { name: sso.user.name, id: sso.externalId as string | null, identity: sso };
   }
   const account = await prisma.user.findFirst({
     where: {
@@ -51,7 +52,7 @@ async function maybeUser(projectId: string, email: string) {
     },
     select: { name: true },
   });
-  return account && { name: account.name, id: null };
+  return account && { name: account.name, id: null, identity: null };
 }
 
 /**
@@ -113,9 +114,12 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     teamSubjects(others),
   ]);
   const otherMessages = new Map([...latest].map(([id, m]) => [id, m.teamText ?? m.body]));
-  const lookalike = !userId && email ? await maybeUser(projectId, email) : null;
+  const maybe = !userId && email ? await maybeUser(projectId, email) : null;
+  const lookalike = maybe && { name: maybe.name, id: maybe.id };
   const sso = user?.ssoIdentity;
-  const view = sso && user ? (await viewsOf(projectId, [{ ...sso, user: { name: user.name, image: user.image } }]))[0]! : null;
+  // Theirs, else (writing without an account) those of who they may be: properties and groups, never their id.
+  const identity = sso && user ? { ...sso, user: { name: user.name, image: user.image } } : maybe?.identity;
+  const view = identity ? (await viewsOf(projectId, [identity]))[0]! : null;
   const [posts, postCount, votes, voteCount] = userId
     ? await Promise.all([
         prisma.post.findMany({
@@ -223,7 +227,7 @@ export const getConversationPerson = defineOperation({
             text: z.string().describe("Its value as the team formats it: numbers, money and dates, as Tuti's app shows it").meta({ examples: ["$1,200"] }),
           }),
         )
-        .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
+        .describe("What your app tells Tuti about them, in the order it's stored (writing without an account, those of who they may be: `maybe`); empty without SSO"),
       companies: z
         .array(
           z.object({
@@ -241,7 +245,7 @@ export const getConversationPerson = defineOperation({
             name: z.string().describe("Its name").meta({ examples: ["Enterprise"] }),
           }),
         )
-        .describe("The reader groups they're in now"),
+        .describe("The reader groups they're in now (writing without an account, those of who they may be: `maybe`)"),
       posts: z.array(postOutput).describe("Their latest 5 posts, newest first (merged ones left out)"),
       postCount: z.number().int().describe("How many posts they have").meta({ examples: [3] }),
       votes: z.array(postOutput).describe("The latest 5 posts they voted on, newest vote first; never their own"),
@@ -265,7 +269,7 @@ export const getConversationPerson = defineOperation({
     const details = await personDetails(projectId, { ...conversation, name: conversationPerson(conversation).name }, { besides: number });
     const { user, view, formats, headings } = details;
     return {
-      id: view?.id ?? null,
+      id: user ? (view?.id ?? null) : null,
       name: details.name,
       email: details.shownEmail,
       verified: details.verified,
@@ -308,7 +312,7 @@ export async function personPanel(
   const inView = inbox ? await inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>();
   return {
     account: !!user,
-    id: view?.id ?? null,
+    id: user ? (view?.id ?? null) : null,
     name: details.name,
     email: details.shownEmail,
     verified: details.verified,

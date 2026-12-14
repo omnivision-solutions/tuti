@@ -130,7 +130,7 @@ export function PersonPanel({
         {page && user ? null : ( // On their own page the header has their face, name, address and id.
           <p className="font-medium break-words">{name ?? shownEmail ?? "Unknown"}</p>
         )}
-        {shownEmail && !(page && user) && (
+        {shownEmail && name && !(page && user) && (
           // A long address breaks anywhere; "(not verified)" only between its words.
           <p className="text-sm break-words text-muted-foreground">
             <span className="break-all">{shownEmail}</span>
@@ -142,12 +142,14 @@ export function PersonPanel({
             {bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
           </p>
         )}
-        {!user && <p className="text-xs text-muted-foreground">Known only by this address.</p>}
-        {lookalike && (
+        {/* Named by their address alone: it says it isn't verified here. Who they may be: the properties below are theirs. */}
+        {((!verified && !name) || lookalike) && (
           <p className="text-xs break-words text-muted-foreground">
-            Maybe {lookalike.name} (not signed in){lookalike.id && <span className="break-all">, id {lookalike.id}</span>}
+            {!verified && !name && "Not verified"}
+            {lookalike && (!verified && !name ? ` · maybe ${lookalike.name}` : `Maybe ${lookalike.name}`)}
           </p>
         )}
+        {lookalike?.id && <p className="text-xs break-all text-muted-foreground">id {lookalike.id}</p>}
         {page && groupBadges}
       </section>
 

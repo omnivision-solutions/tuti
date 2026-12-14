@@ -75,7 +75,7 @@ test("conversations.person gives one of the project's users as the panel shows t
   }
 });
 
-test("conversations.person gives someone known only by email: their name once verified, other emails from the address, the spam notice and who they may be", async () => {
+test("conversations.person gives someone known only by email: their name once verified, other emails from the address, the spam notice and who they may be, with that user's properties", async () => {
   const owner = await signUp();
   const project = await createProject(owner);
   const person = { email: "e2e-ann@example.com", emailVerified: true, name: "Ann Ash", origin: "EMAIL" };
@@ -84,7 +84,8 @@ test("conversations.person gives someone known only by email: their name once ve
   // Someone else's.
   await conversation(project, 3, { ...person, email: "e2e-other@example.com" });
   await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-ann@example.com" } });
-  await upsertProjectUser(project.id, "ann-9", { name: "Ann from Acme", email: "e2e-ann@example.com" });
+  // Their properties shown as who they may be, so the team can tell; their id stays the hint's, not theirs.
+  await upsertProjectUser(project.id, "ann-9", { name: "Ann from Acme", email: "e2e-ann@example.com", properties: { plan: "Business" } });
 
   const result = await personOf(project, owner, 1);
   expect(result).toMatchObject({
@@ -96,7 +97,7 @@ test("conversations.person gives someone known only by email: their name once ve
     blocked: true,
     bounced: false,
     maybe: { name: "Ann from Acme", id: "ann-9" },
-    properties: [],
+    properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
     groups: [],
     posts: [],
     votes: [],

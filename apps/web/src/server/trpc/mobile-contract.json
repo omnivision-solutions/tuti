@@ -1767,7 +1767,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "What your app tells Tuti about them, in the order it's stored; empty without SSO"
+          "description": "What your app tells Tuti about them, in the order it's stored (writing without an account, those of who they may be: `maybe`); empty without SSO"
         },
         "companies": {
           "type": "array",
@@ -1826,7 +1826,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "The reader groups they're in now"
+          "description": "The reader groups they're in now (writing without an account, those of who they may be: `maybe`)"
         },
         "posts": {
           "type": "array",
