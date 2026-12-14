@@ -69,13 +69,15 @@ async function appUserOf(projectId: string, userId: string) {
   if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
     return null;
   }
-  // Exactly, as groupsOf and conversationCompanyRecords match it: identities' addresses are kept lowercase (never by
-  // Prisma's insensitive equals, which is ILIKE, where an address's "_" or "%" matches anything).
-  return prisma.ssoIdentity.findFirst({
-    where: { projectId, email: account.email.toLowerCase() },
+  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf
+  // matches it; but not by Prisma's insensitive equals alone, which is ILIKE, where an address's "_" or "%" matches anything.
+  const address = account.email.toLowerCase();
+  const identities = await prisma.ssoIdentity.findMany({
+    where: { projectId, email: { equals: address, mode: "insensitive" } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
   });
+  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
 }
 
 /**

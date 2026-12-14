@@ -204,7 +204,9 @@ test("a Tuti account with a verified address is in the groups of the project's u
   const { projectId, workflow } = await setup();
   await workflow("VIPs first", "conversation_started", "vip");
   const reader = await signUp("Reader");
+  // Kept in capitals, as an older instance overlapping a deploy may write it.
   await upsertProjectUser(projectId, "user-2", { email: reader.email, properties: { plan: "vip" } });
+  await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "user-2" }, data: { email: reader.email.toUpperCase() } });
   const started = async () => {
     const { conversation, message } = await startConversation(projectId, { userId: reader.id, email: null, body: "Hello", origin: "EMAIL", channel: "EMAIL" });
     return runWorkflows(projectId, conversation.id, message.id, "conversation_started");
