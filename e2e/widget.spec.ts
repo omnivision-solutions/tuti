@@ -6670,10 +6670,15 @@ test("a panel in the customer's page reads none of its tabs ahead until the visi
   const visitor = await context.newPage();
   const reads: string[] = [];
   visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
-  // Without the pointer on it (Playwright's starts at the page's corner, which is the panel's).
+  // Home's own links prefetched (their tree and shell) once it's hydrated: the panel is listening for the visitor by then.
+  const hydrated = visitor.waitForRequest((request) => !!request.headers()["next-router-prefetch"]);
   await visitor.goto("/widget?display=inline");
   await expect(visitor.getByText("How can we help?")).toBeVisible();
-  // Home's own links prefetched (their tree and shell), and nothing else on its way.
+  await hydrated;
+  // A pointer resting where the panel is laid out or scrolled to (Playwright's rests at the page's corner, the panel's) is
+  // told it's over it without moving: not the visitor coming to it.
+  await visitor.getByRole("navigation", { name: "Widget" }).dispatchEvent("pointerover");
+  // Nothing else on its way.
   await visitor.waitForLoadState("networkidle");
   expect(reads).toEqual([]);
   // The pointer onto it: its tabs are read ahead.

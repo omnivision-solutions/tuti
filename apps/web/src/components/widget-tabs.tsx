@@ -20,7 +20,7 @@ let refreshing = false;
  * address's) lights again as the next view arrives, by a click, Back or Forward or a link in the screen. A tab shown from a prefetch
  * older than FRESH_MS (`renderedAt`, when the server rendered it) is read again, so it's as fresh as when every click
  * asked the server. A panel in the page (`inline`, on every page view of it) prefetches them only once the visitor
- * comes to it: a pointer onto it, a press or focus in it.
+ * comes to it: a pointer moving in it, a press or focus in it.
  */
 export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string; renderedAt: number; inline: boolean; children: ReactNode }) {
   const router = useRouter();
@@ -30,7 +30,8 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
       return;
     }
     const used = () => setPrefetch(true);
-    const events = ["pointerover", "pointerdown", "focusin"] as const;
+    // A pointer moving, not just over it: a resting one is "over" whatever is laid out or scrolled under it.
+    const events = ["pointermove", "pointerdown", "focusin"] as const;
     events.forEach((event) => document.addEventListener(event, used, { once: true }));
     return () => events.forEach((event) => document.removeEventListener(event, used));
   }, [prefetch]);
