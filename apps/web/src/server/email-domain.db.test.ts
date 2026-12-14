@@ -178,6 +178,19 @@ test("replies' sender (or the default one, while replies have none) becomes its 
   expect(await addresses()).toEqual([[`e2e-crew@${a}`, null], [`e2e-desk@${b}`, null]]);
 });
 
+test("a sender set while its domain is held back (a key step) still becomes that domain's address", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { domain });
+    await verify(domain, team);
+  }
+  // b taking a new key: it doesn't send until the step ends, but replies will come from it then.
+  await prisma.projectEmailDomainKey.update({ where: { domain_provider: { domain: b, provider: "ses" } }, data: { openedAt: new Date(), hourEndsAt: new Date(Date.now() + 3_600_000) } });
+  await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`support@${a}`, `e2e-desk@${b}`]);
+});
+
 test("a domain added back by name takes the address replies' stored sender has on it", async () => {
   const { project, team } = await setup();
   const a = `${project.slug}.example.com`;
