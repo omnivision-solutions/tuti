@@ -16,6 +16,7 @@ import {
   teamSubjects,
   toApiStatus,
 } from "./conversations";
+import { groupsOf } from "../groups-of";
 import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
@@ -56,6 +57,30 @@ async function maybeUser(projectId: string, email: string) {
 }
 
 /**
+ * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
+ * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
+ * id, properties, companies and activity, as the Inbox list's companies match them (conversationCompanyRecords). The
+ * team's accounts too, though that list and Users' counts (accountsOf) leave those out: on the card it's only who they
+ * are. Never for an unverified address, which anyone can type. Its groups on the card are every such user's, as
+ * workflows, spam rules and the portal count them (groupsOf).
+ */
+async function appUserOf(projectId: string, userId: string) {
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
+  if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
+    return null;
+  }
+  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf
+  // matches it; but not by Prisma's insensitive equals alone, which is ILIKE, where an address's "_" or "%" matches anything.
+  const address = account.email.toLowerCase();
+  const identities = await prisma.ssoIdentity.findMany({
+    where: { projectId, email: { equals: address, mode: "insensitive" } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
+  });
+  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
+}
+
+/**
  * Someone Tuti knows (their account; with `accounts`, every account that is them, theirs first, as Users counts them),
  * or only their address (verified or not), with the name its email came from.
  */
@@ -70,7 +95,8 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   // ponytail: all of them up to 500 on their own page (the count says how many), pages of them if anyone has more.
   const take = all ? 500 : shown;
   const { userId, email } = person;
-  const accounts = userId ? (person.accounts ?? [userId]) : [];
+  const appUser = userId && !person.accounts ? await appUserOf(projectId, userId) : null;
+  const accounts = userId ? (person.accounts ?? (appUser ? [userId, appUser.userId] : [userId])) : [];
   // Theirs: with one of their accounts, or (known or not) started by email from their address, verified. Not spam, nor
   // past the plan's history. Nobody's with neither (an anonymous contact an import brought in): none is theirs.
   const theirs = {
@@ -115,7 +141,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   ]);
   const otherMessages = new Map([...latest].map(([id, m]) => [id, m.teamText ?? m.body]));
   const maybe = !userId && email ? await maybeUser(projectId, email) : null;
-  const sso = user?.ssoIdentity;
+  const sso = user?.ssoIdentity ?? appUser;
   // Theirs, and (writing without an account) those of who they may be, kept apart: never shown as theirs.
   const [view = null, maybeView = null] = await Promise.all(
     [sso && user ? { ...sso, user: { name: user.name, image: user.image } } : null, maybe?.identity].map(async (identity) => (identity ? (await viewsOf(projectId, [identity]))[0]! : null)),
@@ -150,16 +176,24 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
   // On the project's block list (they marked its email as spam, or the address bounced for good): replies aren't emailed to it any more.
-  const [blocked, companies] = await Promise.all([
+  const [blocked, companies, groupsByAddress] = await Promise.all([
     shownEmail ? emailBlocks(projectId, [shownEmail]).then((blocks) => blocks.get(shownEmail.toLowerCase()) ?? null) : null,
     // The companies they're at, as the Inbox list says (conversationCompanyRecords).
-    conversationCompanyRecords(projectId, [{ id: "", userId, email, emailVerified: person.emailVerified, user }]),
+    conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user: user && { ...user, ssoIdentity: sso ?? null } }]),
+    // A Tuti account's groups: every user's with its address, as workflows and the portal count them (groupsOf).
+    appUser && userId ? groupsOf(prisma, projectId, userId) : null,
   ]);
   return {
     user,
     name: user?.name ?? person.name ?? null,
     view,
     ...described(view),
+    ...(groupsByAddress && {
+      groups: [...groupsByAddress]
+        .filter(([, group]) => group.in)
+        .map(([key, group]) => ({ key, name: group.name }))
+        .sort((a, b) => (a.key < b.key ? -1 : 1)),
+    }),
     shownEmail,
     verified,
     blocked: !!blocked,
@@ -209,7 +243,7 @@ export const getConversationPerson = defineOperation({
   input: z.object({ number: conversationNumber }),
   output: z
     .object({
-      id: z.string().nullable().describe("Their id in your app, when they came through SSO or the API; null otherwise").meta({ examples: ["user-42"] }),
+      id: z.string().nullable().describe("Their id in your app, when they came through SSO or the API, or wrote from the verified address of a Tuti account that one of your users also has (the oldest such user); null otherwise").meta({ examples: ["user-42"] }),
       name: z
         .string()
         .nullable()
@@ -237,7 +271,7 @@ export const getConversationPerson = defineOperation({
         .describe("Someone writing without an account: one of your users with this address, who they may be (not signed in, so never theirs to see)"),
       properties: z
         .array(propertyOutput)
-        .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
+        .describe("What your app tells Tuti about them (or about your user with their verified address, as `id`), in the order it's stored; empty for anyone else"),
       companies: z
         .array(
           z.object({

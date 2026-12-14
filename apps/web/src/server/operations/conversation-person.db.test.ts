@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -33,7 +35,10 @@ test("conversations.person gives one of the project's users as the panel shows t
   const owner = await signUp();
   const project = await createProject(owner);
   await prisma.project.update({ where: { id: project.id }, data: { propertyFormats: { mrr: { label: "MRR", format: "money", currency: "USD" } } } });
-  await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
+  // The look-alike's group isn't theirs either.
+  for (const [key, plan] of [["business", "Business"], ["free", "Free"]]) {
+    await prisma.readerGroup.create({ data: { projectId: project.id, key, name: `${plan} plan`, conditions: [{ property: "plan", op: "is", value: plan }] } });
+  }
   const userId = await upsertProjectUser(project.id, "sam-1", { name: "Sam Lee", email: "e2e-sam@example.com", properties: { plan: "Business", mrr: 1200 } });
   const board = project.boards[0]!;
   await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: userId, number: 1, title: "Dark mode", status: "PLANNED" } });
@@ -85,7 +90,10 @@ test("conversations.person gives someone known only by email: their name once ve
   await conversation(project, 3, { ...person, email: "e2e-other@example.com" });
   await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-ann@example.com" } });
   // Their properties and groups as the hint's, so the team can tell; never as the writer's own.
-  await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
+  // The look-alike's group isn't theirs either.
+  for (const [key, plan] of [["business", "Business"], ["free", "Free"]]) {
+    await prisma.readerGroup.create({ data: { projectId: project.id, key, name: `${plan} plan`, conditions: [{ property: "plan", op: "is", value: plan }] } });
+  }
   await upsertProjectUser(project.id, "ann-9", { name: "Ann from Acme", email: "e2e-ann@example.com", properties: { plan: "Business" } });
 
   const result = await personOf(project, owner, 1);
@@ -152,4 +160,51 @@ test("conversations.person gives the companies they're at as the panel shows the
     { name: "Hooli", domain: "hooli.com" },
     { name: "Globex", domain: null },
   ]);
+});
+
+test("conversations.person gives someone writing from their Tuti account the project's user with its address: their app's id, properties and activity", async () => {
+  const owner = await signUp("Test user", `e2e-own_${randomUUID()}@example.com`);
+  const project = await createProject(owner);
+  // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
+  // Not an older one whose address only looks alike to SQL's ILIKE, where "_" matches anything.
+  await upsertProjectUser(project.id, "own-0", { email: owner.email.replace("own_", "ownx"), properties: { plan: "Free" } });
+  await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-0" }, data: { createdAt: new Date(Date.now() - 60_000) } });
+  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email, properties: { plan: "Business" } });
+  // Kept in capitals, as an older instance overlapping a deploy may write it.
+  await prisma.ssoIdentity.update({ where: { userId: appUserId }, data: { email: owner.email.toUpperCase() } });
+  // The look-alike's group isn't theirs either.
+  for (const [key, plan] of [["business", "Business"], ["free", "Free"]]) {
+    await prisma.readerGroup.create({ data: { projectId: project.id, key, name: `${plan} plan`, conditions: [{ property: "plan", op: "is", value: plan }] } });
+  }
+  // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords); its groups
+  // count too, as workflows and the portal count them (groupsOf).
+  await prisma.readerGroup.create({ data: { projectId: project.id, key: "beta", name: "Beta", conditions: [{ property: "beta", op: "is", value: "yes" }] } });
+  const laterId = await upsertProjectUser(project.id, "own-2", { email: owner.email, properties: { beta: "yes" } });
+  await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-2" }, data: { createdAt: new Date(Date.now() + 60_000) } });
+  // Each at a company, as records.
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  for (const [userId, name] of [[appUserId, "Acme"], [laterId, "Globex"]] as const) {
+    const company = await prisma.company.create({ data: { projectId: project.id, externalId: name, name } });
+    await prisma.companyMember.create({ data: { companyId: company.id, userId, source: "API" } });
+  }
+  // Emailed from that address: linked to the Tuti account (inbound.ts userWithAddress).
+  await conversation(project, 1, { userId: owner.id, origin: "EMAIL" });
+  await conversation(project, 2, { userId: appUserId });
+
+  expect(await personOf(project, owner, 1)).toMatchObject({
+    id: "own-1",
+    email: owner.email.toUpperCase(),
+    verified: true,
+    maybe: null,
+    properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
+    groups: [
+      { key: "beta", name: "Beta" },
+      { key: "business", name: "Business plan" },
+    ],
+    companies: [{ name: "Acme", domain: null }],
+    conversations: [{ number: 2 }],
+  });
+  // Not an unverified account's address: anyone can type one.
+  await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+  expect(await personOf(project, owner, 1)).toMatchObject({ id: null, properties: [], conversations: [] });
 });
