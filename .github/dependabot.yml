@@ -12,13 +12,16 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # Keep the two runtime builds on the same reviewed multi-platform image digests.
+  # Review major upgrades separately, especially Node which must move together with CI.
   - package-ecosystem: docker
     directories: ["/apps/web", "/apps/worker"]
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       runtime-images:
         patterns: ["*"]

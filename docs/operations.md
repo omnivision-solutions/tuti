@@ -8,7 +8,8 @@ and stores it in the OCI revision label. Use a clean checkout and retain the bui
 record of the commit, platform and resulting image digest. A label is a claim by the builder.
 A separate build of the same commit can produce a different image.
 
-The Docker job in CI checks that each image runs as a non-root user and the CLI starts.
+The Docker job checks that each image uses the same Node major as CI, runs as a non-root
+user and can start the CLI.
 It generates an SPDX software bill of materials with Syft. On pushes to main, scheduled
 runs and manual runs it also runs Grype against the same image archive. Fixable high
 and critical findings fail the job. Keep any exceptions in `.grype.yaml` with a reason,
@@ -22,7 +23,7 @@ enable **Include Source Commit in Build**). Rebuild both images. A runtime-only 
 leaves the revision label empty and the verification below will stop.
 
 Check the deployed image on its Docker host. Run from the reviewed checkout with Bash,
-Docker, jq and sha256sum. Use a new directory outside the checkout
+Docker, jq and either sha256sum or shasum. Use a new directory outside the checkout
 on a filesystem with room for a temporary image archive. Set `CONTAINER` to the running
 container name and `RECORD` to the new private directory for this service and release.
 
@@ -64,15 +65,19 @@ them on failed jobs, stale backups and failed restore drills.
 1. Start a timer and choose a common recovery point. Verify the backup checksums. Provision
    an isolated PostgreSQL instance with compatible extensions and a new private media bucket.
    Block outbound traffic, production job queues, mail and webhooks. Keep workers stopped.
-2. Restore into an empty database using the backup provider's restore procedure. For a
-   PostgreSQL custom-format dump, use `pg_restore --exit-on-error --no-owner --no-acl`
-   with an explicit isolated target. Have an administrator prepare pgvector and restore the
-   intended ownership and grants before starting the app. Restore the matching object versions.
+2. Follow the provider's restore procedure. For a PostgreSQL custom-format dump, create an
+   empty isolated database owned by the restore role. Before restoring, have a superuser run
+   `CREATE EXTENSION vector;` there, using the same schema as the source. Database ownership
+   alone cannot install pgvector. Run `pg_restore --exit-on-error --no-owner --no-acl --no-comments`
+   as the restore role against that target. Skipping comments avoids changing the administrator's
+   extension comments. Reapply the intended ownership, grants and any required comments before
+   starting the app. Restore the matching object versions.
 3. Compare migration history, per-project record counts, memberships, object references and
-   sampled file checksums against the backup record. Start the matching web image with isolated
-   settings. It applies migrations at startup. Check `/api/health`, sign in with test accounts
-   and verify a private attachment is readable only by the intended project. Check an isolated
-   worker job with test services before reconnecting any real integrations.
+   sampled file checksums against the backup record. With `JOBS_DRIVER=inline`, set
+   `AUTOPILOT_TIMER=off` before starting the matching web image to disable scheduled jobs
+   during validation. Startup still applies migrations and can run backfills. Check
+   `/api/health`, sign in with test accounts and verify a private attachment is readable only
+   by the intended project. Enable jobs only for a controlled check with isolated test services.
 4. Record the recovered timestamp, measured data loss, elapsed time, validation results and
    owner privately. Compare with both targets. Track discrepancies through a successful repeat.
    Destroy the isolated copies after the drill. A drill never changes live routing.

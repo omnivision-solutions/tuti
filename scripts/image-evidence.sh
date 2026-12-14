@@ -27,7 +27,7 @@ docker run --rm --network none -e SYFT_CHECK_FOR_APP_UPDATE=false "${mounts[@]}"
 # An image entry by itself is not an inventory. Both images contain Alpine, Node and Go packages.
 jq -e '
   [.packages[].externalRefs[]? | select(.referenceType == "purl") | .referenceLocator | split("/")[0]]
-  | contains(["pkg:apk", "pkg:npm", "pkg:golang"])
+  | (["pkg:apk", "pkg:npm", "pkg:golang"] - .) == []
 ' "$out/sbom.spdx.json" > /dev/null
 
 result=not-run
@@ -41,7 +41,11 @@ if [[ ${4:-} == --scan ]]; then
   if ((status == 0)); then result=passed; else result=failed; fi
 fi
 
-hash=$(sha256sum "$out/sbom.spdx.json")
+if command -v sha256sum >/dev/null; then
+  hash=$(sha256sum < "$out/sbom.spdx.json")
+else
+  hash=$(shasum -a 256 < "$out/sbom.spdx.json")
+fi
 jq -n --arg image "$id" --arg revision "$revision" --arg sha "${hash%% *}" --arg syft "$syft" \
   --arg grype "$grype" --arg result "$result" --argjson status "$status" \
   '{recordedAt: (now | todate), imageId: $image, revision: $revision, sbom: {sha256: $sha, tool: $syft},

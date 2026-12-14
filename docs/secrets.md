@@ -25,15 +25,16 @@ never the value. Review on staff or access changes and before expiry. For replac
 credentials, prefer short-lived tokens and automatic renewal. If renewal is manual, agree on a
 maximum lifetime with the operator and set an alert early enough to complete a rollout.
 
-1. Issue a replacement with the minimum permissions for one consumer and environment. Set
-   an expiry and limit a bootstrap credential to one use where supported.
-2. Update that consumer's runtime settings. Restart it, check web health or completion of a
-   harmless worker job, and confirm the replacement was used. Keep the previous credential
-   available for rollback during a planned switch. For suspected exposure, revoke immediately
-   and follow incident procedures.
-3. Revoke the superseded access token and any unused bootstrap credential. Confirm revocation
-   in the provider, record the date and check that the next scheduled run succeeds. Repeat
-   for the other consumers. Removing a local copy alone leaves provider access unchanged.
+For suspected exposure, revoke immediately and follow incident procedures. For a planned switch:
+
+1. Identify every consumer of the credential in this environment. Issue replacements with
+   the minimum permissions, set an expiry and limit bootstrap credentials to one use where supported.
+2. Update and restart each consumer. Check web health or completion of a harmless worker job
+   and confirm that each service used the replacement. Keep the old credential for rollback
+   until every consumer has switched, including both web and worker for shared keys.
+3. Only then revoke the superseded credential and any unused bootstrap credential. Confirm
+   revocation in the provider, record the date and check that the next scheduled run succeeds.
+   Removing a local copy alone leaves provider access unchanged.
 
 Signing keys require a separate plan. A session key change can sign users out. Coordinate SSO
 key changes with the customer's issuer. Preserve keys needed to verify previously issued links

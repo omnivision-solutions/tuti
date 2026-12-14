@@ -37,9 +37,16 @@ Save the token at the prompt.
 gh secret set GH_DEPENDENCY_UPDATES_PAT --repo omnivision-solutions/tuti
 ```
 
-After a planned replacement, confirm that the next dependency pull request starts CI, then
-revoke the old token at its issuer. A manual run from **Actions → Weekly dependency updates**
-can open a real pull request.
+For a planned replacement, verify that the new token can push a branch and open a pull
+request that starts CI. A manual run of **Weekly dependency updates** can do this, but
+skips publishing if a weekly PR is open or there are no changes. A skipped publish proves
+nothing about the replacement.
+
+If nothing was published, use the same replacement token for both Git and the GitHub CLI
+in an isolated session. Push a temporary branch with a harmless Markdown change, open
+a draft PR and check that a new pull request CI run starts on that commit. Close the PR
+without merging and delete the temporary branch. Keep the token out of URLs and logs.
+Revoke the previous token at its issuer only after confirming CI started with the replacement.
 
 ## Security
 
