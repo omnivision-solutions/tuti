@@ -48,8 +48,15 @@ test("someone the page signs in attaches files to a new conversation and to a re
   const auth = { token: widgetToken(project.id, await upsertProjectUser(project.id, "user-42", { name: "Sam" })) };
 
   const shot = await upload(project.slug, auth, "error.png", Buffer.from("\x89PNG the error"));
+  // The same external user id in another project has its own uploads and its own conversation #1.
+  const { project: other } = await setup();
+  const elsewhere = { token: widgetToken(other.id, await upsertProjectUser(other.id, "user-42", { name: "Sam" })) };
+  const missing = { error: "An attachment isn't there any more: add it again" };
+  expect(await widgetStartConversation(other.slug, elsewhere, "Export fails", undefined, [shot])).toEqual(missing);
+  expect(await widgetStartConversation(other.slug, elsewhere, "Hello")).toEqual({ number: 1 });
   expect(await widgetStartConversation(project.slug, auth, "Export fails", undefined, [shot])).toEqual({ number: 1 });
   const log = await upload(project.slug, auth, "export.log", Buffer.from("stack trace"), "text/plain");
+  expect(await widgetSendMessage(other.slug, elsewhere, 1, "And the log", [log])).toEqual(missing);
   expect(await widgetSendMessage(project.slug, auth, 1, "And the log", [log])).toEqual({});
 
   const messages = (await call(getConversation, team, { number: 1 })).messages;

@@ -578,6 +578,7 @@ describe("deciding", () => {
     const asked = model.decisions.filter((request) => "effect" in request.questions).map((request) => JSON.stringify(request.state));
     expect(asked.some((state) => state.includes("Custom colour themes"))).toBe(true);
     expect(asked.filter((state) => state.includes('"title":"Dark mode"') || state.includes("Keyboard shortcuts"))).toEqual([]);
+    expect(JSON.stringify(model.requests)).not.toContain("Keyboard shortcuts");
   });
 
   test("the ready event is saved with the code change: if it can't be, the code change isn't ready, and the next run sends it", async () => {

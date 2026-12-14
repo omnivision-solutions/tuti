@@ -299,6 +299,14 @@ describe("applying", () => {
     await expect(call(applyCodeChangeAction, them, { id: action.id })).rejects.toThrow("Action not found");
     await expect(call(dismissCodeChangeAction, them, { id: action.id })).rejects.toThrow("Action not found");
     await expect(call(getCodeChange, them, { id: change.id })).rejects.toThrow("Code change not found");
+    // A batch reports refusals per item. Use an actionable proposal that needs no edits.
+    const { action: link, post } = await proposal("LINKS");
+    expect((await call(applyCodeChangeActions, them, { actions: [{ id: link.id }] })).results).toEqual([
+      { id: link.id, status: "failed", code: "not_found", message: "Action not found" },
+    ]);
+    expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: link.id } })).toEqual(link);
+    expect((await postOf(post.id)).links).toEqual([]);
+    expect((await call(applyCodeChangeActions, team(), { actions: [{ id: link.id }] })).results).toEqual([{ id: link.id, status: "applied" }]);
   });
 });
 

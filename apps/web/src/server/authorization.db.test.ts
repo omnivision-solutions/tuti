@@ -16,8 +16,8 @@ import { actAs, callerAs, createProject, inGroupNamed, onPortal, signUp, type Te
 import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
 import { TRPCError } from "@trpc/server";
-import type { OperationName } from "./operations";
-import { OperationError } from "./operations/define";
+import type { all, OperationName } from "./operations";
+import { type InputOf, OperationError } from "./operations/define";
 import { PRODUCT_NAMES, productsOf } from "./operations/products";
 import { request } from "@/test/next-headers";
 
@@ -628,7 +628,16 @@ async function readsSettled<T>(call: Promise<T>) {
   return result;
 }
 
-const procedures: { [N in RoleChecked]: ProcedureCase } = {
+// Require an explicit decision for top-level id fields, including optional ones. Other names
+// (revision, group) and nested ids still need a manual decision when adding the fixture.
+type IdField = "id" | "ids" | `${string}Id` | `${string}Ids`;
+type IdCases = {
+  [Op in (typeof all)[number] as Op["name"] extends RoleChecked
+    ? Extract<keyof InputOf<Op>, IdField> extends never ? never : Op["name"]
+    : never]: { takesIds: true } | { idScope: "account" | "external" | "empty result" };
+};
+
+const procedures: { [N in RoleChecked]: ProcedureCase } & IdCases = {
   // A claim for an unclaimed license (from AppSumo's sign-in), to the account that makes it.
   "account.claimLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.claimLicense({ claim: f.planLicenseClaim }) },
   "account.get": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.get({}) },
@@ -639,7 +648,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
   "account.shell": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.shell({}) },
   // The license "signed in" holds, on its own project.
-  "account.unassignLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.unassignLicense({ licenseId: f.assignedPlanLicenseId }) },
+  "account.unassignLicense": { idScope: "account", allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.unassignLicense({ licenseId: f.assignedPlanLicenseId }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.get({ project: slug }) },
@@ -838,12 +847,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
   // Autopilot's pages: the team's. Another project's ids find nothing here (null), never its data.
-  "autopilot.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.activity({ project: slug, id: f.codeChangeId }) },
+  "autopilot.activity": { idScope: "empty result", allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.activity({ project: slug, id: f.codeChangeId }) },
   "autopilot.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.list({ project: slug }) },
   "autopilot.notices": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.notices({ project: slug }) },
   "autopilot.record": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.autopilot.record({ project: slug }) },
   "autopilot.reviewPath": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.reviewPath({ project: slug, change: f.codeChangeId, update: f.linkActionId }) },
-  "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.target({ project: slug, type: "feedback", id: f.postId }) },
+  "autopilot.target": { idScope: "empty result", allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.target({ project: slug, type: "feedback", id: f.postId }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
@@ -1090,7 +1099,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // Analysed inline with AI on (its repository isn't the project's, so it stops there, unread).
   "codeChanges.analyse": { allowed: "MEMBER", scope: "write", takesIds: true, call: (caller, slug, f) => caller.codeChanges.analyse({ project: slug, id: f.codeChangeId }) },
   // What an Autopilot email's button acts on (the act route).
-  "codeChanges.button": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
+  "codeChanges.button": { idScope: "empty result", allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
   "codeChanges.get": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.codeChanges.get({ project: slug, id: f.codeChangeId }) },
   "codeChanges.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.list({ project: slug }) },
   "codeChanges.resume": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.codeChanges.resume({ project: slug }) },
@@ -1139,7 +1148,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => upsertProjectUser(f.projectId, "matrix-user", { name: "Matrix user" }),
     call: (caller, slug, f) => caller.companies.setMembers({ project: slug, company: f.companyId, users: ["matrix-user"] }),
   },
-  "companies.upsert": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.companies.upsert({ project: slug, externalId: "matrix", name: "Matrix company" }) },
+  "companies.upsert": { idScope: "external", allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.companies.upsert({ project: slug, externalId: "matrix", name: "Matrix company" }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
   // search, Link and Unlink).
   "conversations.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.conversations.activity({ project: slug, number: 1 }) },
@@ -1154,7 +1163,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // The reply box: Send, its preview (translation is off in the fixture: no preview, and the model isn't asked), Draft
   // with AI (nothing in the docs is close: no draft, and the model isn't asked), a file for it (people only), Insert
   // article's search, and the conversation's language after a reply couldn't be translated.
-  "conversations.reply": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.conversations.reply({ project: slug, number: 1, body: "Thanks!" }) },
+  "conversations.reply": { idScope: "external", allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.conversations.reply({ project: slug, number: 1, body: "Thanks!" }) },
   // No message's translation failed in the fixture: nothing is queued.
   "conversations.retryTranslation": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.conversations.retryTranslation({ project: slug, number: 1 }) },
   "conversations.suggestReply": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.conversations.suggestReply({ project: slug, number: 1 }) },
@@ -1188,6 +1197,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // A teammate's own phones, from the app (each call names a project they're on): never a key, nor a portal's session.
   "devices.register": {
+    idScope: "external",
     allowed: "MEMBER",
     scope: "write",
     peopleOnly: true,
@@ -1195,7 +1205,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.devices.register({ project: slug, deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios" }),
   },
   // The allowed member's phone, there for the refused calls to leave (and for the key's after the member removed it).
-  "devices.remove": { allowed: "MEMBER", scope: "write", peopleOnly: true, seed: memberPhone, call: (caller, slug) => caller.devices.remove({ project: slug, deviceId: "matrix-phone" }) },
+  "devices.remove": { idScope: "external", allowed: "MEMBER", scope: "write", peopleOnly: true, seed: memberPhone, call: (caller, slug) => caller.devices.remove({ project: slug, deviceId: "matrix-phone" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
   "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true, history: true }) },
   "docs.articleVersion": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.articleVersion({ project: slug, slug: "matrix-article", language: "de" }) },
@@ -1371,9 +1381,9 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // Joining (the account's own, no project): the token is the permission, anyone signed in to the app who has it may join.
   "invitations.accept": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.accept({ token: f.invitationToken }) },
   // Only for invites addressed to the account's own verified email (see invitations.db.test.ts).
-  "invitations.acceptMine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.acceptMine({ id: f.emailInvitationId }) },
+  "invitations.acceptMine": { idScope: "account", allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.acceptMine({ id: f.emailInvitationId }) },
   "invitations.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.create({ project: slug, email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }) },
-  "invitations.decline": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.decline({ id: f.emailInvitationId }) },
+  "invitations.decline": { idScope: "account", allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.decline({ id: f.emailInvitationId }) },
   "invitations.mine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.invitations.mine({}) },
   "invitations.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.revoke({ project: slug, id: f.invitationId }) },
   // An invite an import made, not sent yet.
@@ -1805,7 +1815,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "users.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.list({ project: slug }) },
   // Users: the page's read beside its lists, and a user's page (another project's user's id finds no one here).
   "users.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.page({ project: slug, view: "people" }) },
-  "users.person": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.person({ project: slug, id: "ext-1" }) },
+  "users.person": { idScope: "external", allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.person({ project: slug, id: "ext-1" }) },
   "users.sync": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.users.sync({ project: slug, users: [{ id: "matrix-user", properties: { plan: "pro" } }] }) },
   // Docs' home, when its read says the Verify all is stuck: moves it on.
   "verify.resume": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.verify.resume({ project: slug }) },
@@ -2071,11 +2081,14 @@ test("Autopilot's pages: another project's team, with its own slug and this proj
   const fixture = await createFixture();
   const caller = await callerAs(users.outsider);
   const project = otherProject.slug;
+  const button = { id: fixture.codeChangeId, actions: [fixture.linkActionId] };
+  expect((await caller.codeChanges.button({ project, ...button })).actions).toEqual([]);
   expect((await caller.autopilot.activity({ project, id: fixture.codeChangeId })).change).toBeNull();
   expect((await caller.autopilot.reviewPath({ project, change: fixture.codeChangeId, update: fixture.linkActionId })).path).toBeNull();
   expect((await caller.autopilot.target({ project, type: "feedback", id: fixture.postId })).review).toBeNull();
   // The same ids find it in its own project, so the nulls above are the project's scoping.
   const team = await callerAs(users.MEMBER);
+  expect((await team.codeChanges.button({ project: fixture.slug, ...button })).actions).toMatchObject([{ id: fixture.linkActionId }]);
   expect((await team.autopilot.activity({ project: fixture.slug, id: fixture.codeChangeId })).change).not.toBeNull();
   expect((await team.autopilot.reviewPath({ project: fixture.slug, change: fixture.codeChangeId, update: fixture.linkActionId })).path).not.toBeNull();
   expect((await team.autopilot.target({ project: fixture.slug, type: "feedback", id: fixture.postId })).review).not.toBeNull();

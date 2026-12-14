@@ -1,3 +1,4 @@
+import * as SecureStore from "expo-secure-store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { afterChanged, afterEnded, forgetSession, keepSession, readSession, RECHECK_MS, recheckOnForeground, sessionHolds, writeSession } from "./session-store";
@@ -12,7 +13,7 @@ vi.mock("expo-secure-store", () => ({
     }
     return stored.get(key) ?? null;
   },
-  setItemAsync: async (key: string, value: string) => void stored.set(key, value),
+  setItemAsync: vi.fn(async (key: string, value: string) => void stored.set(key, value)),
   deleteItemAsync: async (key: string) => void stored.delete(key),
 }));
 vi.mock("expo-crypto", () => ({}));
@@ -22,6 +23,7 @@ const session = { server: "https://tuti.example.com", token: "token-1", cookie: 
 
 afterEach(() => {
   stored.clear();
+  vi.mocked(SecureStore.setItemAsync).mockClear();
   store.failReads = false;
   vi.unstubAllGlobals();
 });
@@ -64,6 +66,9 @@ describe("keeping a session", () => {
     expect(shown).toEqual([]);
     await keepSession(session, (next) => shown.push(next), writeSession);
     expect(shown).toEqual([session]);
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith("session", JSON.stringify(session), {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    });
     expect(await readSession()).toEqual(session);
   });
   it("shows a change saved late only if it's still the session in use", () => {

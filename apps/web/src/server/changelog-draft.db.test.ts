@@ -243,8 +243,8 @@ test("the model gets what Autopilot wrote about each pull request and the posts 
     { title: "Speed up post search", ref: "acme/app#13", completes: [url(faster)] },
     { title: "Add dark theme toggle", ref: "acme/app#12", whatChangedForUsers: "You can switch to a dark theme from your profile menu.", completes: [postUrl] },
   ]);
-  expect(request!.user).not.toContain("Tokens logged in plain text");
-  expect(request!.user).not.toContain(url(secret));
+  expect(JSON.stringify(model.requests)).not.toContain("Tokens logged in plain text");
+  expect(JSON.stringify(model.requests)).not.toContain(url(secret));
   expect(JSON.stringify(drafted.content)).toContain("are no longer logged");
   expect(JSON.stringify(drafted.content)).not.toContain(url(secret));
 });

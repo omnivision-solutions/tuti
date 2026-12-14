@@ -106,7 +106,10 @@ describe("deliveries", () => {
     expect(delivery).toMatchObject({ attempts: 1, lastStatus: 500, lastError: "Answered 500", deliveredAt: null });
 
     receiver.status = 200;
-    await handlers.webhookDelivery({ deliveryId: delivery.id }, { info: () => {}, warn: () => {} });
+    const retry = () => handlers.webhookDelivery({ deliveryId: delivery.id }, { info: () => {}, warn: () => {} });
+    await retry();
+    expect(received).toHaveLength(2);
+    await retry(); // The queue hands back a job whose success was already recorded.
     expect(received.map((r) => r.headers["tuti-event-id"])).toEqual([delivery.eventId, delivery.eventId]);
     expect(await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: delivery.id } })).toMatchObject({
       attempts: 2,

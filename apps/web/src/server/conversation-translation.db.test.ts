@@ -167,6 +167,7 @@ test("incoming, de → en: translated in the request that detects its language, 
   expect(model.requests).toHaveLength(1);
   expect(model.requests[0]!.model).toBe("openai/gpt-6.1-terra");
   expect(model.requests[0]!.system).toContain("into English");
+  expect(JSON.stringify(model.requests).toLowerCase()).not.toContain(`e2e-kai-${project.slug}@example.com`);
   // The model says which language: it isn't told.
   expect(model.requests[0]!.system).toContain('"language"');
   expect(conversation.language).toBe("de");
