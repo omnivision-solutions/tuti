@@ -1746,17 +1746,19 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   // an announcement published since Ada's visit is only the dot, and the script isn't told about it.
   await owner.goto(`/app/${slug}/settings/changelog`);
   const setting = owner.getByRole("switch", { name: "Announcement popup" });
+  // Saved once nothing's left to save ("Saving…" till then), not by its toast: the first save's may still be up.
   const save = async () => {
     const saved = trpcRequest(owner, "widget.update");
     await owner.getByRole("button", { name: "Save changes" }).click();
     await saved;
-    await expect(owner.getByText("Announcements saved")).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Save changes" })).toBeDisabled();
   };
   await expect(setting).toBeChecked();
   await setting.scrollIntoViewIfNeeded();
   await checkpoint(owner, "settings-changelog-popup", { fullPage: false });
   await setting.click();
   await save();
+  await expect(owner.getByText("Announcements saved")).toBeVisible();
   await announce(2, "Saved filters", "Keep the views you use.");
   expect(await visit(ada)).not.toHaveProperty("announcement");
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
