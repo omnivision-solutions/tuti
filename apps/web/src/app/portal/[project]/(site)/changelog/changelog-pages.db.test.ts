@@ -3,9 +3,12 @@ import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { ChangelogEntryView, entryTitleId } from "@/components/changelog-entry";
 import { changelogMetadata } from "@/components/changelog-pages";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
+import { OnThisPage } from "@/components/on-this-page";
+import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 import { actAs, asTheApp, createProject, onPortalHost, signUp } from "@/test/helpers";
@@ -312,6 +315,50 @@ test("where there's no email box (no email here, or the project can't email its 
         ((typeof node.type === "string" && /\bborder-t\b/.test(node.props.className ?? "") && node.props.children == null) || emptySection(node.props.children));
   expect(emptySection(page)).toBe(false);
   vi.unstubAllEnvs();
+});
+
+test("an entry's page has its sections beside it (On this page), as an article's, with two or more headings; with fewer, none", async () => {
+  onPortalHost(project.slug);
+  /** The entry's address (its slug), which its title's id is made from. */
+  let address = "";
+  /** What "On this page" lists on entry 1's page with these headings; undefined without it. */
+  const sections = async (...headings: string[]) => {
+    await prisma.changelogEntry.updateMany({
+      where: { projectId: project.id, number: 1 },
+      data: { content: { type: "doc", content: headings.map((text) => ({ type: "heading", attrs: { level: 2 }, ...(text && { content: [{ type: "text", text }] }) })) } },
+    });
+    let listed: unknown;
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+      } else if (isValidElement<{ children?: ReactNode; headings?: unknown; entry?: { slug: string } }>(node)) {
+        if (node.type === OnThisPage) {
+          listed = node.props.headings;
+        } else if (node.type === ChangelogEntryView) {
+          address = node.props.entry!.slug;
+        } else {
+          walk(node.props.children);
+        }
+      }
+    };
+    walk((await ChangelogEntryPage({ params: Promise.resolve({ project: project.slug, number: "1" }), searchParams: Promise.resolve({}) } as never)) as ReactNode);
+    return listed;
+  };
+  expect(await sections("Columns")).toBeUndefined();
+  // A heading left empty isn't a section: with one other, none; with two, those (their ids as the text has them).
+  expect(await sections("Columns", "")).toBeUndefined();
+  expect(await sections("", "Columns", "Filters")).toEqual([
+    { id: "columns", text: "Columns", level: 2 },
+    { id: "filters", text: "Filters", level: 2 },
+  ]);
+  expect(await sections("Columns", "Filters")).toEqual([
+    { id: "columns", text: "Columns", level: 2 },
+    { id: "filters", text: "Filters", level: 2 },
+  ]);
+  // A section named as the page's comments heading doesn't take its id (where focus goes once a comment is deleted).
+  expect(await sections("Entry comments", "Filters")).not.toContainEqual(expect.objectContaining({ id: COMMENTS_HEADING }));
+  // Nor one named as the entry's title is ("Entry", then its address's words) the title's.
+  expect(await sections(`Entry ${address.replaceAll("-", " ")}`, "Filters")).not.toContainEqual(expect.objectContaining({ id: entryTitleId(address) }));
 });
 
 test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {
