@@ -40,10 +40,10 @@ import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /**
  * What the editor changes. `conditions`: all must match, none for everyone (a group's key "" while none is picked);
- * `reply`: Reply with set text's text.
+ * `reply`: Reply with set text's text; `translate`: sent in the user's language.
  */
-type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; enabled: boolean };
-const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "enabled"] as const;
+type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; translate: boolean; enabled: boolean };
+const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const PROPERTIES = [{ value: "in_group", label: "User in group" }, ...MATCH_FIELDS.map((field) => ({ value: field, label: SPAM_RULE_FIELDS[field] }))];
@@ -150,7 +150,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     startSaving(async () => {
       // Only what changed here (all of it for a new one): what's left out stays as stored, a teammate's change too.
       const changed = (field: (typeof FIELDS)[number]) => id === null || !same(sent[field], saved[field]);
-      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply } : { kind }));
+      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply, ...(sent.translate && { translate: true }) } : { kind }));
       const result = await send((client) =>
         id === null
           ? client.workflows.create.mutate({ project: projectSlug, name: sent.name, trigger: sent.trigger, conditions: sent.conditions, actions: workflowActions, enabled: sent.enabled })
@@ -160,7 +160,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
               ...(changed("name") && { name: sent.name }),
               ...(changed("trigger") && { trigger: sent.trigger }),
               ...(changed("conditions") && { conditions: sent.conditions }),
-              ...((changed("actions") || changed("reply")) && { actions: workflowActions }),
+              ...((changed("actions") || changed("reply") || changed("translate")) && { actions: workflowActions }),
               ...(changed("enabled") && { enabled: sent.enabled }),
             }),
       );
@@ -358,6 +358,15 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
                         aria-describedby={replyError ? "workflow-reply-error" : undefined}
                       />
                       {replyError && <FieldError id="workflow-reply-error">{replyError}</FieldError>}
+                      <Label className="mt-1.5 w-fit cursor-pointer font-normal">
+                        <Switch
+                          id="workflow-reply-translate"
+                          aria-readonly={locked || undefined}
+                          checked={draft.translate}
+                          onChange={(event) => set({ translate: event.currentTarget.checked })}
+                        />
+                        Translate into the user&apos;s language
+                      </Label>
                     </div>
                   )}
                 </li>

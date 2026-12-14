@@ -13,12 +13,14 @@ import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { widgetToken } from "@/server/auth/widget-session";
 
 import { mailSubdomain } from "./inbound";
+import { handOver } from "./inbox-path";
 import { upsertProjectUser } from "./project-users";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { summarizeConversation } from "./operations/support-ai";
+import { createWorkflow, updateWorkflow } from "./operations/workflows";
 
 /** Settings → Inbox › General's Translate conversations and Team language (support.update), as the person acting: `{}`, or why not. */
 async function setTranslation(project: string, change: { translate?: boolean; teamLanguage?: string }) {
@@ -960,4 +962,73 @@ test("translation turned on with untranslated history: its old messages don't ho
   const { owner, messages } = await history(3 * 24 * 60 * 60_000, { body: GERMAN, agoMs: 2 * 24 * 60 * 60_000 }, { body: "Hallo, ist da jemand? Ich warte noch.", agoMs: 0 });
   expect(await handlers.conversationMessage({ messageId: messages[1]!.id }, quiet)).toMatchObject({ emailed: 1 });
   expect((await mailbox.latestTo(owner.email)).text).toContain("Hallo, ist da jemand?");
+});
+
+type Team = Awaited<ReturnType<typeof setup>>["team"];
+
+/** A new German conversation (its first message translated, so its language is known): its id. */
+async function germanConversation(team: Team, n: number) {
+  model.reply(translated(ENGLISH, "de"));
+  const { number } = await call(createConversation, team, { email: `e2e-kai-${n}@example.com`, body: GERMAN });
+  return (await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: team.projectId, number } } })).id;
+}
+
+/** The user writes again and it's about to go to a person ("About to go to a person"'s list): the set reply it got. */
+async function setReply(projectId: string, conversationId: string) {
+  const message = await addMessage(conversationId, projectId, { author: "USER", authorId: null, channel: "WIDGET", body: "Hallo, ist da jemand?" });
+  await handOver(projectId, conversationId, message.id, "ai_off");
+  return prisma.conversationMessage.findFirst({ where: { conversationId, author: "AI" }, select: { body: true, teamText: true, language: true } });
+}
+
+const sayHello = (team: Team, text: string, translate?: boolean) =>
+  call(createWorkflow, team, { name: "Say hello", trigger: "about_to_hand_over", actions: [{ kind: "reply_text", text, ...(translate !== undefined && { translate }) }] });
+
+const HELLO = "Thanks! Someone will be with you shortly.";
+const HELLO_DE = "Danke! Gleich ist jemand für Sie da.";
+
+test("a set reply with Translate goes in the user's language, translated once per language and kept until its text changes", async () => {
+  const { project, team } = await setup();
+  // Started before the workflow: a new conversation's language is known once its first message is translated.
+  const [first, second, third] = [await germanConversation(team, 1), await germanConversation(team, 2), await germanConversation(team, 3)];
+  const { id } = await sayHello(team, HELLO, true);
+
+  model.reply(translated(HELLO_DE));
+  expect(await setReply(project.id, first)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  expect(model.requests.at(-1)!.system).toContain("from English into German");
+
+  // Another conversation in German: the kept translation, with no request (one would fail: none is scripted).
+  const asked = model.requests.length;
+  expect(await setReply(project.id, second)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  expect(model.requests).toHaveLength(asked);
+
+  // Its text changed: translated afresh.
+  await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: "Thanks! We'll answer within the hour.", translate: true }] });
+  model.reply(translated("Danke! Wir antworten innerhalb einer Stunde."));
+  expect(await setReply(project.id, third)).toEqual({ body: "Danke! Wir antworten innerhalb einer Stunde.", teamText: "Thanks! We'll answer within the hour.", language: "de" });
+  expect(model.requests).toHaveLength(asked + 1);
+});
+
+test("a set reply goes as written without Translate, in the team's language, and when its translation fails (kept for no later send)", async () => {
+  const { project, team } = await setup();
+  const german = await germanConversation(team, 1);
+  // One in the team's language, as the decision model finds it.
+  model.decide({ needs_translation: 0.03, own_words: 0.99 }, "export button");
+  await call(createConversation, team, { email: "e2e-kai-2@example.com", body: ENGLISH });
+  const english = (await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 2 } } })).id;
+  const failing = await germanConversation(team, 3);
+  const later = await germanConversation(team, 4);
+  const asWritten = { body: HELLO, teamText: null, language: null };
+
+  const { id } = await sayHello(team, HELLO);
+  expect(await setReply(project.id, german)).toEqual(asWritten);
+  await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: HELLO, translate: true }] });
+  expect(await setReply(project.id, english)).toEqual(asWritten);
+  const asked = model.requests.length;
+  // Asked, and asked again once: the provider doesn't answer either. The user still gets an answer.
+  model.fail(500);
+  model.fail(500);
+  expect(await setReply(project.id, failing)).toEqual(asWritten);
+  model.reply(translated(HELLO_DE));
+  expect(await setReply(project.id, later)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  expect(model.requests).toHaveLength(asked + 3);
 });

@@ -152,6 +152,13 @@ const ACTION_SCHEMAS = {
       .max(MAX_WORKFLOW_REPLY, `Keep the reply under ${MAX_WORKFLOW_REPLY.toLocaleString("en")} characters`)
       .describe("The reply, as plain text")
       .meta({ examples: ["Thanks! Our team answers Enterprise questions within the hour."] }),
+    translate: z
+      .boolean()
+      .optional()
+      .describe(
+        "Sent in the user's language where the project translates conversations and theirs is known and isn't the team's (translated once per language and kept; as written if the translation fails). Off unless set",
+      )
+      .meta({ examples: [true] }),
   }),
   straight_to_person: z.object({
     kind: z

@@ -24,7 +24,7 @@ afterEach(() => {
 async function editor(conditions: WorkflowCondition[], groups: Record<string, string>, id: string | null = "w1") {
   const box = document.createElement("div");
   document.body.append(box);
-  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", enabled: true };
+  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", translate: false, enabled: true };
   await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id, workflow, groups })));
   return box;
 }

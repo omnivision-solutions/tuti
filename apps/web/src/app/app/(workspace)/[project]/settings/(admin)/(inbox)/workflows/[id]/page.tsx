@@ -30,6 +30,7 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
         conditions: stored.conditions,
         actions: stored.actions.map((action) => action.kind),
         reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
+        translate: stored.actions.find((action) => action.kind === "reply_text")?.translate ?? false,
         enabled: stored.enabled,
       }}
       groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}

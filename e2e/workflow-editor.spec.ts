@@ -266,7 +266,7 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
 });
 
-test("an owner changes only the text of a saved workflow's set reply, and it's saved", async ({ browser }) => {
+test("an owner changes only the text of a saved workflow's set reply, then has it translated, and each is saved", async ({ browser }) => {
   test.setTimeout(60_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -296,6 +296,18 @@ test("an owner changes only the text of a saved workflow's set reply, and it's s
   expect(stored.actions).toEqual([{ kind: "reply_text", text: written }, { kind: "dont_hand_over" }]);
   await owner.reload();
   await expect(reply).toHaveValue(written);
+
+  // Sent in the user's language: the switch alone is a change to save, and it's kept with the text.
+  const translate = owner.getByRole("switch", { name: "Translate into the user's language" });
+  await expect(translate).not.toBeChecked();
+  await translate.check();
+  await save.click();
+  await expect(owner.getByText("Saved Say hello")).toBeVisible();
+  await expect(save).toBeDisabled();
+  const translated = (await api(`/workflows/${id}`, undefined, "GET")) as unknown as { actions: unknown[] };
+  expect(translated.actions).toEqual([{ kind: "reply_text", text: written, translate: true }, { kind: "dont_hand_over" }]);
+  await owner.reload();
+  await expect(translate).toBeChecked();
 
   // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
   // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.

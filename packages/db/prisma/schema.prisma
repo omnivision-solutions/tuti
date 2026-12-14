@@ -522,6 +522,7 @@ model Project {
   spamSenders              SpamSender[]
   spamRules                SpamRule[]
   workflows                Workflow[]
+  setReplyTranslations     SetReplyTranslation[]
   emailBlocks              EmailBlock[]
   emailDays                ProjectEmailDay[]
   emailMonths              ProjectEmailMonth[]
@@ -1641,6 +1642,23 @@ model Workflow {
 
   @@index([projectId, trigger, position])
   @@map("workflow")
+}
+
+/// A workflow's set reply (Reply with set text, "Translate into the user's language") translated into a language, kept
+/// so later sends in that language reuse it: by a hash of the text as the team wrote it, so an edited reply misses.
+model SetReplyTranslation {
+  projectId String
+  /// SHA-256 of the reply's text (hex).
+  textHash  String
+  /// The language `text` is in (a BCP 47 code, the conversation's).
+  language  String
+  text      String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, textHash, language])
+  @@map("workflow_reply_translation")
 }
 
 /// A teammate's last opening of a conversation; customer messages after it are unread for that teammate.
