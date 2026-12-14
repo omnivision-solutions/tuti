@@ -2599,6 +2599,28 @@ test("someone signed in gets the popup for the newest announcement they may read
   expect(member.stored.get("tuti:popup:acme")).toBe("sso");
 });
 
+test("Tuti.identify again while the first lookup's out: the new person's answer is read, so their card's reactions can be pressed", async () => {
+  let answer = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    latest: REACTED,
+    mine: (bearer) => (bearer === "second-token" ? ["heart"] : ["tada"]),
+    seenAfter: new Promise<void>((resolve) => (answer = resolve)),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("second-token"));
+  await settled();
+  answer();
+  await settled();
+  await settled();
+  expect(popupParts(page.popup!).reactions).toEqual([
+    { label: "React with 👍", pressed: false, enabled: true },
+    { label: "React with ❤️ (1,234)", pressed: true, enabled: true },
+    { label: "React with 🎉 (2)", pressed: false, enabled: true },
+  ]);
+});
+
 test("Tuti.identify with someone else drops the last person's card at once; theirs, or everyone's, shows once their answer's in", async () => {
   let answer = () => {};
   const bobAnswers = new Promise<void>((resolve) => (answer = resolve));

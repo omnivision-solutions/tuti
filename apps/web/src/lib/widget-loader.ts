@@ -1443,7 +1443,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       relabel();
       // Read before it's reset below: a count from a panel means the team writes to people here, even
       // if the inbox flag the script read is from before it was turned on.
-      var check = unseen || inbox || privatePortal || forGroups;
+      // A lookup still out counts too: its answer is the last person's, dropped, so the new person's is asked for.
+      var check = unseen || inbox || privatePortal || forGroups || checking > 0;
       // Someone else, maybe: the team's messages counted so far were to whoever was before (counts
       // already on their way are too, so they're old now). Their own count comes from the server or a panel.
       unseenMessages = 0;
@@ -1466,8 +1467,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       }
       // Signed in after the status was worked out: they may have seen it elsewhere, and the team may have written.
       if (check) {
-        var checking = checkElsewhere();
-        ready = ready.then(function () { return checking; });
+        var lookup = checkElsewhere();
+        ready = ready.then(function () { return lookup; });
       }
     },
     // \`returnFocus\` (the portal's own): where focus goes back to on closing, for a panel opened from a dialog of the page's.
