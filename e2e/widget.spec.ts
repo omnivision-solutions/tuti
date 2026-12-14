@@ -2558,7 +2558,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
     })
     .toEqual([offline]);
   // Answered before the page goes, so its reply is used.
-  await expect(late.frameLocator('iframe[title="Feedback"]').getByRole("log", { name: "Conversation" }).getByText("I don't know")).toBeVisible();
+  await expect(late.frameLocator('iframe[title="Feedback"]').getByRole("log", { name: "Conversation" }).getByText("I don't have an answer for that")).toBeVisible();
   await late.context().close();
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");
@@ -3818,9 +3818,9 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const unrelated = "Can I pay with crypto?";
   await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill(unrelated);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toBeVisible();
+  await expect(ai.getByText("I don't have an answer for that")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
-  await ai.getByRole("link", { name: "Post feedback" }).click();
+  await ai.getByRole("link", { name: "Post as feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
   await expect(assistant).toBeHidden();
@@ -3860,7 +3860,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await openAssistant();
   await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
   // With Feedback turned off in the widget (Customize → Widget), the assistant doesn't offer to post as feedback.
-  const postAsFeedback = ai.getByRole("link", { name: "Post feedback" });
+  const postAsFeedback = ai.getByRole("link", { name: "Post as feedback" });
   await expect(postAsFeedback).toHaveCount(1);
   const showFeedback = async (shown: boolean) => {
     const response = await fetch(`${APP_URL}/api/v1/widget`, {
@@ -3923,7 +3923,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   // Kim's is empty: a first question, not a follow-up.
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(kims);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toHaveCount(1);
+  await expect(ai.getByText("I don't have an answer for that")).toHaveCount(1);
   await expect(ai.getByText(kims)).toBeVisible();
   await expect(ai.getByText("Only owners and admins can send invites.")).toHaveCount(0);
   await expect(ai.getByText(guests)).toHaveCount(0);
@@ -3945,7 +3945,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const invoice = "Can I pay by invoice?";
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(invoice);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toBeVisible();
+  await expect(ai.getByText("I don't have an answer for that")).toBeVisible();
   await visitor.context().clearCookies({ name: "tuti_reader" });
   let releaseAsk!: () => void;
   const askReleased = new Promise<void>((resolve) => (releaseAsk = resolve));
@@ -3983,7 +3983,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await reloaded.waitForFunction(() => (window as unknown as Counted).identified >= 1);
   releaseAsk();
   await expect(ai.getByText(euros)).toBeVisible();
-  await expect(ai.getByText("I don't know")).toHaveCount(1);
+  await expect(ai.getByText("I don't have an answer for that")).toHaveCount(1);
   await expect(ai.getByText("Thinking…")).toHaveCount(0);
   await expect(ai.getByText(invoice)).toHaveCount(0);
   // Sam's, nothing left as nobody's for whoever's next in this tab.
@@ -4004,7 +4004,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const earlier = "Do you have a status page?";
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(earlier);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toHaveCount(1);
+  await expect(ai.getByText("I don't have an answer for that")).toHaveCount(1);
   // Then Sam, the site slow to sign them in.
   let releaseSam!: () => void;
   const samReleased = new Promise<void>((resolve) => (releaseSam = resolve));
@@ -4021,7 +4021,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const later = "Do you have an API?";
   await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill(later);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toHaveCount(2);
+  await expect(ai.getByText("I don't have an answer for that")).toHaveCount(2);
   const signedInSam = visitor.waitForResponse((response) => isAction(response.request()));
   releaseSam();
   await signedInSam;
@@ -4044,7 +4044,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const meanwhile = "Is there a free trial?";
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(meanwhile);
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(ai.getByText("I don't know")).toHaveCount(1);
+  await expect(ai.getByText("I don't have an answer for that")).toHaveCount(1);
   await visitor.unroute("**/token/**");
   await visitor.route("**/token/**", (route) =>
     route.fulfill({ contentType: "text/plain", body: ssoToken(ssoSecrets.get(slug)!, { sub: "app-user-7", name: "Sam from Acme", email: samEmail(slug) }) }),

@@ -290,6 +290,7 @@ export function AskAPerson({
   sent: sentBefore,
   onSent,
   onLeave,
+  trigger,
 }: {
   projectSlug: string;
   questionId: string | null;
@@ -301,6 +302,8 @@ export function AskAPerson({
   onSent?: () => void;
   /** Closes the assistant around it when "Open Messages" leaves for the Messages tab. */
   onLeave?: () => void;
+  /** What opens the form, given how to open it (the assistant's "I don't know" row); else an "Ask a person" button. */
+  trigger?: (open: () => void) => React.ReactNode;
 }) {
   const { escalateDocs } = useAskAi();
   const { widgetStartConversation } = useMessages();
@@ -363,7 +366,9 @@ export function AskAPerson({
     );
   }
   if (!open) {
-    return (
+    return trigger ? (
+      trigger(() => setOpen(true))
+    ) : (
       <Button variant="outline" onClick={() => setOpen(true)}>
         {t("askPerson")}
       </Button>
