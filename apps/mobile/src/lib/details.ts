@@ -15,7 +15,8 @@ export type PostStatus = Person["posts"][number]["status"];
 export type Assignee = Outputs["conversations"]["assignees"]["assignees"][number];
 
 /** What the sheet changes, and the header shows. */
-export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority"> & Partial<Pick<Conversation, "handBack">>;
+/** `reportSpam`: what Report spam can block with it (conversations.get; a server before it says nothing, and it reports at once). */
+export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority"> & Partial<Pick<Conversation, "handBack" | "reportSpam">>;
 
 export const getPerson = ({ trpc, project }: Client, number: number) => viaTrpc(trpc.conversations.person.query({ project, number }));
 
@@ -31,6 +32,8 @@ export type Change =
   | { status: "open" | "closed" }
   | { assignee: string | null }
   | { spam: boolean }
+  | { spam: true; blockSender: true }
+  | { spam: true; blockDomain: true }
   | { snoozedUntil: string | null }
   | { handledBy: "team" }
   | { handledBy: "ai"; ifNobodyWaits: true }
@@ -86,7 +89,7 @@ export const triageChanges = (key: string) => changes.get(key) ?? 0;
  * after the fetch started, so it doesn't put back what the change replaced. Nothing is kept for a key nobody holds: an
  * answer after its screen and sheet closed.
  */
-export function showTriage(key: string, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack }: Triage, since?: number) {
+export function showTriage(key: string, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack, reportSpam }: Triage, since?: number) {
   if (!holders.has(key)) {
     return;
   }
@@ -95,7 +98,8 @@ export function showTriage(key: string, { status, assignee, spam, snoozedUntil, 
   } else if (since !== triageChanges(key)) {
     return;
   }
-  shown.set(key, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack });
+  // An update's answer doesn't say what Report spam can block: kept from the latest fetch.
+  shown.set(key, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack, reportSpam: reportSpam ?? shown.get(key)?.reportSpam });
   notify();
 }
 export const getTriage = (key: string) => shown.get(key) ?? null;

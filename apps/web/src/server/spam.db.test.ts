@@ -216,6 +216,9 @@ test("Report spam and block domain offers the organisational domain to owners an
   expect(await choices(2, true)).toEqual({ blockSender: "e2e-kim@m2.spam.example", blockDomain: "spam.example", unblocks: null, removesRule: null });
   // The rules are the owners' and admins': a member is offered neither, nor can ask for it.
   expect(await choices(2, false)).toEqual({ blockSender: null, blockDomain: null, unblocks: null, removesRule: null });
+  // conversations.get says the same to each (the mobile app's Report spam reads it there).
+  expect((await call(getConversation, admin, { number: 2 })).reportSpam).toEqual({ blockSender: "e2e-kim@m2.spam.example", blockDomain: "spam.example" });
+  expect((await call(getConversation, asMember, { number: 2 })).reportSpam).toEqual({ blockSender: null, blockDomain: null });
   await expect(call(updateConversation, asMember, { number: 2, spam: true, blockDomain: true })).rejects.toMatchObject({ status: 403 });
   await expect(call(updateConversation, admin, { number: 1, spam: true, blockDomain: true })).rejects.toThrow(
     new OperationError(409, "no_domain", "Anyone can get an address at this domain, so it isn't blocked: marking as spam blocks this address"),

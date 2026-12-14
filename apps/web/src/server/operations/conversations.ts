@@ -21,7 +21,7 @@ import { inboxPath } from "../inbox-path";
 import { notifyInbox, notifyInboxNow } from "../live";
 import { onlineUntil, presenceKey } from "../presence";
 import { namedProjectUser } from "../project-users";
-import { blockDomainOf, blockSenderOf, recordMark } from "../spam";
+import { blockDomainOf, blockSenderOf, recordMark, spamChoices } from "../spam";
 import { SPAM_HOLD_MS } from "../spam-models";
 import { actingUserId, type Actor, defineOperation, OperationError } from "./define";
 import { findPost, postNumber, projectSlug, STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
@@ -779,6 +779,15 @@ export const getConversation = defineOperation({
           "Whether Hand back to the AI is offered: the team has it, nobody waits on the team, and the AI would answer its user's next message (it can answer here, and its answer reaches them). Send conversations.update with `handledBy: ai` and `ifNobodyWaits: true`",
         )
         .meta({ examples: [false] }),
+      reportSpam: z
+        .object({
+          blockSender: z.string().nullable().describe("The sender's address, where Report spam can block it too (conversations.update with `spam: true` and `blockSender: true`); null otherwise"),
+          blockDomain: z.string().nullable().describe("The sender's organisation's domain, where Report spam can block it too (`blockDomain: true`); null otherwise"),
+        })
+        .describe(
+          "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else",
+        )
+        .meta({ examples: [{ blockSender: "kim@acme.example", blockDomain: "acme.example" }] }),
       canRetryTranslation: z
         .boolean()
         .describe("Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI")
@@ -832,12 +841,15 @@ export const getConversation = defineOperation({
     );
     const online = conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey(conversation)) : null;
     const me = teamMemberId(actor);
+    const member = await prisma.teamMember.findFirst({ where: { projectId, userId: me }, select: { role: true } });
+    const { blockSender, blockDomain } = await spamChoices(prisma, { ...conversation, projectId }, !!member && isAdminRole(member.role));
     return {
       ...view(conversation, await projectSlug(projectId)),
       subject: (await teamSubjects([conversation])).get(conversation.id) ?? conversation.subject,
       ...(await inboxDetails(projectId, me, [conversation.id])).get(conversation.id)!,
       onlineUntil: online,
       handBack: await handBackOffered(projectId, conversation),
+      reportSpam: { blockSender, blockDomain },
       canRetryTranslation: (await translationSettings(projectId)).translate && aiEnabled(),
       posts: await linkedPosts(conversation.id),
       messages: messages.map((message) => {

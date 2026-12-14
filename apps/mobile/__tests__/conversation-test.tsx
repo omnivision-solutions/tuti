@@ -105,6 +105,7 @@ const conversation = (messages: Message[], status: Conversation["status"] = "ope
   url: "https://tuti.example.com/app/acme/inbox/12",
   lastMessageAt: "2026-11-25T09:00:00.000Z",
   handBack: false,
+  reportSpam: { blockSender: null, blockDomain: null },
   canRetryTranslation: false,
   posts: [],
   messages,

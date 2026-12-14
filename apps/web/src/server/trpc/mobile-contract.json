@@ -584,6 +584,37 @@
             false
           ]
         },
+        "reportSpam": {
+          "type": "object",
+          "properties": {
+            "blockSender": {
+              "description": "The sender's address, where Report spam can block it too (conversations.update with `spam: true` and `blockSender: true`); null otherwise",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "blockDomain": {
+              "description": "The sender's organisation's domain, where Report spam can block it too (`blockDomain: true`); null otherwise",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "blockSender",
+            "blockDomain"
+          ],
+          "additionalProperties": false,
+          "description": "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else",
+          "examples": [
+            {
+              "blockSender": "kim@acme.example",
+              "blockDomain": "acme.example"
+            }
+          ]
+        },
         "canRetryTranslation": {
           "type": "boolean",
           "description": "Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI",
@@ -831,6 +862,7 @@
         "unread",
         "onlineUntil",
         "handBack",
+        "reportSpam",
         "canRetryTranslation",
         "posts",
         "messages"

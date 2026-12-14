@@ -38,7 +38,7 @@ import { type Colors, useColors } from "~/lib/theme";
 
 const IOS = Platform.OS === "ios";
 
-type Pane = "details" | "assign" | "snooze";
+type Pane = "details" | "assign" | "snooze" | "spam";
 
 // The sheet over a conversation (its header opens it): who it's with, as the web's panel shows them, assigning,
 // snoozing, closing, priority and spam, and its Activity. iOS's sheet, Android's bottom sheet (`_layout.tsx` sets its sizes).
@@ -64,6 +64,9 @@ export default function Details() {
   const [busy, setBusy] = useState(false);
   // Why the latest change didn't happen, in the server's words.
   const [failed, setFailed] = useState<string | null>(null);
+  // Report spam's ticks: back to these each time it opens; a report that failed leaves them as they were, to try again.
+  const [blockSender, setBlockSender] = useState(true);
+  const [blockDomain, setBlockDomain] = useState(false);
 
   useEffect(() => holdTriage(key), [key]);
   const load = useCallback(() => {
@@ -100,6 +103,7 @@ export default function Details() {
   // it, as the control it was on is gone.
   const assignRow = useRef<HostInstance>(null);
   const snoozeRow = useRef<HostInstance>(null);
+  const spamRow = useRef<HostInstance>(null);
   // Handed back here: its row goes (it's the AI's now), so a screen reader's focus moves to the Status, which says so.
   const statusRow = useRef<HostInstance>(null);
   const handedBack = useRef(false);
@@ -114,7 +118,7 @@ export default function Details() {
   useEffect(() => {
     const from = last.current;
     last.current = pane;
-    const row = pane === "details" ? { assign: assignRow, snooze: snoozeRow, details: null }[from]?.current : null;
+    const row = pane === "details" ? { assign: assignRow, snooze: snoozeRow, spam: spamRow, details: null }[from]?.current : null;
     if (row) {
       AccessibilityInfo.sendAccessibilityEvent(row, "focus");
     }
@@ -168,6 +172,15 @@ export default function Details() {
   const canSnooze = !!triage && triage.status !== "closed" && !triage.spam;
   const snoozed = !!triage && isSnoozed(triage);
   const background = IOS ? colors.page : colors.card;
+  // What Report spam can block too, for an owner or admin: then it asks first, with Block sender ticked.
+  const offers = triage?.reportSpam;
+  const asks = !!(offers?.blockSender || offers?.blockDomain);
+  const report = () => {
+    // The domain's rule covers its addresses: with both ticked, only the domain is blocked (the one rule Not spam removes).
+    const blocked = blockDomain && offers?.blockDomain ? offers.blockDomain : blockSender && offers?.blockSender ? offers.blockSender : null;
+    const blocks = !blocked ? {} : blocked === offers?.blockDomain ? { blockDomain: true as const } : { blockSender: true as const };
+    void change({ spam: true, ...blocks }, blocked ? `Marked as spam, and blocked ${blocked}` : "Marked as spam");
+  };
 
   // A list (assign, snooze) in place of the details, which stay mounted, hidden, so what they hold (the Activity's tab,
   // its pages, whether it's offline) is there on coming back.
@@ -200,6 +213,24 @@ export default function Details() {
           <Choice busy={busy} key={label} label={label} colors={colors} onPress={() => void change({ snoozedUntil: at.toISOString() }, `Snoozed till ${snoozeTime(at)}`)} />
         ))}
         {snoozed && <Choice busy={busy} label="Wake now" colors={colors} onPress={() => void change({ snoozedUntil: null }, "Back in the inbox")} />}
+      </Choices>
+    );
+  }
+
+  if (pane === "spam") {
+    list = (
+      <Choices
+        title="Report spam"
+        intro="Move this conversation to spam. Optionally block future messages:"
+        after={<Row label="Report spam" busy={busy} action danger colors={colors} onPress={report} />}
+        colors={colors}
+        background={background}
+        busy={busy}
+        failed={failed}
+        onBack={() => setPane("details")}
+      >
+        {offers?.blockSender && <Choice checkbox busy={busy} label="Block sender" detail={offers.blockSender} chosen={blockSender} colors={colors} onPress={() => setBlockSender(!blockSender)} />}
+        {offers?.blockDomain && <Choice checkbox busy={busy} label="Block domain" detail={offers.blockDomain} chosen={blockDomain} colors={colors} onPress={() => setBlockDomain(!blockDomain)} />}
       </Choices>
     );
   }
@@ -310,12 +341,24 @@ export default function Details() {
           )}
           {triage && (
             <Row
-              label={triage.spam ? "Not spam" : "Mark as spam"}
+              ref={spamRow}
+              label={triage.spam ? "Not spam" : asks ? "Report spam…" : "Report spam"}
               busy={busy}
               action
               danger={!triage.spam}
               colors={colors}
-              onPress={() => void change({ spam: !triage.spam }, triage.spam ? "Moved back to the inbox" : "Marked as spam")}
+              onPress={() => {
+                if (triage.spam) {
+                  void change({ spam: false }, "Moved back to the inbox");
+                } else if (asks) {
+                  setBlockSender(true);
+                  setBlockDomain(false);
+                  setFailed(null);
+                  setPane("spam");
+                } else {
+                  void change({ spam: true }, "Marked as spam");
+                }
+              }}
             />
           )}
         </Group>
@@ -718,8 +761,28 @@ function Row({
   );
 }
 
-/** A list of choices in place of the details (assign, snooze), with Back. */
-function Choices({ title, colors, background, busy, failed, onBack, children }: { title: string; colors: Colors; background: string; busy: boolean; failed: string | null; onBack: () => void; children: ReactNode }) {
+/** A list of choices in place of the details (assign, snooze, report spam), with Back; `intro` over them, `after` in a card of its own under them. */
+function Choices({
+  title,
+  intro,
+  after,
+  colors,
+  background,
+  busy,
+  failed,
+  onBack,
+  children,
+}: {
+  title: string;
+  intro?: string;
+  after?: ReactNode;
+  colors: Colors;
+  background: string;
+  busy: boolean;
+  failed: string | null;
+  onBack: () => void;
+  children: ReactNode;
+}) {
   return (
     <ScrollView style={{ backgroundColor: background }} contentContainerStyle={styles.sheet}>
       <View style={styles.bar}>
@@ -737,32 +800,59 @@ function Choices({ title, colors, background, busy, failed, onBack, children }: 
           {failed}
         </Text>
       )}
+      {intro && <Text style={[styles.detail, styles.intro, { color: colors.muted }]}>{intro}</Text>}
       <View style={IOS ? [styles.card, { backgroundColor: colors.card }] : undefined}>{children}</View>
+      {after && <View style={[styles.after, IOS && [styles.card, { backgroundColor: colors.card }]]}>{after}</View>}
     </ScrollView>
   );
 }
 
-function Choice({ label, detail, chosen = false, busy, colors, onPress }: { label: string; detail?: string; chosen?: boolean; busy: boolean; colors: Colors; onPress: () => void }) {
+/** One to pick (its tick shows the one chosen), or with `checkbox` one to tick or untick (an empty box unticked). */
+function Choice({
+  label,
+  detail,
+  chosen = false,
+  checkbox = false,
+  busy,
+  colors,
+  onPress,
+}: {
+  label: string;
+  detail?: string;
+  chosen?: boolean;
+  checkbox?: boolean;
+  busy: boolean;
+  colors: Colors;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       // Not `disabled`, which would drop focus: a press is ignored while a change runs.
       onPress={() => !busy && onPress()}
-      accessibilityRole="button"
-      accessibilityState={{ selected: chosen, disabled: busy, busy }}
+      accessibilityRole={checkbox ? "checkbox" : "button"}
+      accessibilityState={checkbox ? { checked: chosen, disabled: busy, busy } : { selected: chosen, disabled: busy, busy }}
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
       android_ripple={{ color: colors.border }}
       style={({ pressed }) => [
         styles.row,
-        IOS ? { borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth } : [{ paddingRight: 16, borderRadius: 28 }, chosen && { backgroundColor: colors.soft }],
+        IOS ? { borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth } : [{ paddingRight: 16, borderRadius: 28 }, chosen && !checkbox && { backgroundColor: colors.soft }],
         IOS && pressed && !busy && { backgroundColor: colors.secondary },
         busy && { opacity: 0.6 },
       ]}
     >
       <View style={styles.choiceText}>
-        <Text style={[styles.label, { color: !IOS && chosen ? colors.onSoft : colors.text }]}>{label}</Text>
+        <Text style={[styles.label, { color: !IOS && chosen && !checkbox ? colors.onSoft : colors.text }]}>{label}</Text>
         {detail && <Text style={[styles.meta, { color: colors.muted }]}>{detail}</Text>}
       </View>
-      {chosen && <Icon name={{ ios: "checkmark", android: "check" }} size={16} color={IOS ? colors.primary : colors.onSoft} />}
+      {checkbox ? (
+        <Icon
+          name={chosen ? { ios: "checkmark.circle.fill", android: "check_box" } : { ios: "circle", android: "check_box_outline_blank" }}
+          size={22}
+          color={chosen ? colors.primary : colors.muted}
+        />
+      ) : (
+        chosen && <Icon name={{ ios: "checkmark", android: "check" }} size={16} color={IOS ? colors.primary : colors.onSoft} />
+      )}
     </Pressable>
   );
 }
@@ -818,6 +908,8 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, marginBottom: 12 },
   back: { flexDirection: "row", alignItems: "center", gap: 4 },
   barTitle: { fontSize: 17, fontWeight: "600", flex: 1 },
+  intro: { marginBottom: 12, marginHorizontal: 4 },
+  after: { marginTop: 20 },
   choiceText: { flex: 1, gap: 1, paddingLeft: IOS ? 0 : 16 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 10, paddingRight: IOS ? 12 : 0 },
   filter: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 28, justifyContent: "center" },
