@@ -394,7 +394,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var reactor = false;
   var person = 0;
   var pills = [];
-  // Reactions being saved: one at a time each, so two can't reach the server out of order (another click waits it out).
+  // Reactions being saved: one at a time each, so two can't reach the server out of order (a click meanwhile is dropped; the
+  // pill says it's busy).
   var saving = {};
   function countOf(key) {
     return typeof counts[key] === "number" && counts[key] > 0 ? counts[key] : 0;
@@ -420,6 +421,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       pill.el.disabled = !reactor;
       pill.el.title = reactor ? "" : say("signInToReact");
       pill.el.setAttribute("aria-pressed", on ? "true" : "false");
+      pill.el.setAttribute("aria-busy", saving[pill.key] ? "true" : "false");
       pill.el.setAttribute("aria-label", (n > 0 ? say("reactWithCount").replace("{count, number}", shown) : say("reactWith")).replace("{emoji}", pill.emoji));
       var hover = reactor && pill.hover;
       css(pill.el, {

@@ -2257,7 +2257,7 @@ test("someone the page signs in sees which are theirs, and a reaction shows at o
   expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
 });
 
-test("one save at a time per reaction: a click while it's under way waits it out, so two can't land out of order", async () => {
+test("one save at a time per reaction: a click while it's under way (the pill busy) is dropped, so two can't land out of order", async () => {
   const saves: object[] = [];
   let answer: (counts: object | null) => void = () => {};
   const page = loadWidget({
@@ -2273,8 +2273,10 @@ test("one save at a time per reaction: a click while it's under way waits it out
   await settled();
   expect(saves).toEqual([{ entry: "dark-mode", reaction: "heart", reacted: true }]);
   expect(popupParts(page.popup!).reactions[1]!.pressed).toBe(true);
+  expect(popupParts(page.popup!).pill("❤️").getAttribute("aria-busy")).toBe("true");
   answer({ reactions: { thumbs_up: 0, heart: 1235, tada: 2 } });
   await settled();
+  expect(popupParts(page.popup!).pill("❤️").getAttribute("aria-busy")).toBe("false");
   // Saved, it can be taken back.
   popupParts(page.popup!).pill("❤️").click();
   await settled();
