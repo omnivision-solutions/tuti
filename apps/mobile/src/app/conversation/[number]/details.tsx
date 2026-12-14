@@ -384,7 +384,20 @@ export default function Details() {
           )}
           {/* An owner's or admin's, on one a block rule filed: Not spam that removes the rule too. */}
           {triage?.spam && triage.notSpam?.removesRule && (
-            <Row label="Not spam, and remove the rule" busy={busy} action colors={colors} onPress={() => void change({ spam: false, removeRule: true }, "Moved back to the inbox")} />
+            <Row
+              label="Not spam, and remove the rule"
+              busy={busy}
+              action
+              colors={colors}
+              onPress={() =>
+                void change({ spam: false, removeRule: true }, "Moved back to the inbox").then(() => {
+                  // Out of Spam, this row goes: a screen reader's focus moves to the one above, which stays (Report spam now).
+                  if (!getTriage(key)?.spam && spamRow.current) {
+                    AccessibilityInfo.sendAccessibilityEvent(spamRow.current, "focus");
+                  }
+                })
+              }
+            />
           )}
         </Group>
         {busy && <ActivityIndicator style={styles.busy} color={colors.muted} />}

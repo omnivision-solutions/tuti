@@ -386,9 +386,13 @@ describe("the details sheet", () => {
 
     // Filed by the rule again: this time the rule goes too.
     await act(async () => showTriage(KEY, filed));
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {});
     await fireEvent.press(await screen.findByRole("button", { name: "Not spam, and remove the rule" }));
     expect(patches().at(-1)).toEqual({ spam: false, removeRule: true });
-    expect(await screen.findByRole("button", { name: "Report spam" })).toBeTruthy();
+    // Its row goes with Spam: a screen reader's focus moves to the one that stays.
+    const report = await screen.findByRole("button", { name: "Report spam" });
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityLabel: "Report spam" }) }), "focus");
+    expect(report).toBeTruthy();
     expect(screen.queryByText(/stays blocked/)).toBeNull();
     expect(announce).toHaveBeenLastCalledWith("Moved back to the inbox");
   });

@@ -851,8 +851,10 @@ export const getConversation = defineOperation({
     );
     const online = conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey(conversation)) : null;
     const me = teamMemberId(actor);
-    const member = await prisma.teamMember.findFirst({ where: { projectId, userId: me }, select: { role: true } });
-    const marks = await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id }, select: { spamPhrase: true, reportedRuleId: true, spamMarkedAt: true } });
+    const [member, marks] = await Promise.all([
+      prisma.teamMember.findFirst({ where: { projectId, userId: me }, select: { role: true } }),
+      prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id }, select: { spamPhrase: true, reportedRuleId: true, spamMarkedAt: true } }),
+    ]);
     const choices = await spamChoices(prisma, { ...conversation, ...marks, projectId }, !!member && isAdminRole(member.role));
     // In Spam (not one the filter still holds, which a report decides): conversations.update refuses a block on it.
     const filed = conversation.spam && !(conversation.spamHeldAt && !marks.spamMarkedAt);
