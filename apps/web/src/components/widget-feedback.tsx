@@ -631,11 +631,12 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
   // (a layout effect's cleanup is). Handed over here, not told to the header: on a page just read the header renders
   // the new address a commit before this row goes, and would hear of it too late. Only with the focus in this frame: a
   // browser that keeps a frame's focused element while the reader is on the host's page (Firefox; Chromium forgets it)
-  // would take the focus from that page.
+  // would take the focus from that page. Not while Filter holds the row open, none set: it isn't going then (in
+  // development React runs this cleanup once as the row shows, its first pill just focused).
   useLayoutEffect(() => {
     const pills = row.current;
     return () => {
-      if (document.hasFocus() && pills?.contains(document.activeElement)) {
+      if (!filtersOpened && document.hasFocus() && pills?.contains(document.activeElement)) {
         document.querySelector<HTMLElement>("[data-feedback-filter]")?.focus();
       }
     };
