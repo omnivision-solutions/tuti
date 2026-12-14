@@ -403,7 +403,8 @@ export async function answerTurn(
   };
   /** Asks for a person: logged as unanswered, out of Gaps. */
   const person = async () => ({ ...(await finish("failed")), person: true });
-  if (offLimitsTopic(question, settings.offLimits)) {
+  // The team writes its topics in its own language: a question in another is checked in its translation too.
+  if (offLimitsTopic(question, settings.offLimits) || (translation && offLimitsTopic(translation, settings.offLimits))) {
     return (await asksPerson()) ? person() : finish("off_limits");
   }
   // A follow-up ("and on mobile?") says little alone: the docs are searched with the latest earlier questions too.

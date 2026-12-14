@@ -194,6 +194,27 @@ test("a question in another language, far from the docs as written, is searched 
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
 });
 
+test("a question in another language whose translation names an off-limits topic is handed over as off-limits, not answered from the docs", async () => {
+  const { projectId, mail, turn, handovers, conversation } = await setup();
+  const GERMAN = "Wie kann ich meine Datn exportieren?";
+  model.embeddings.setVector(GERMAN, [0.5, 0, Math.sqrt(0.75)]);
+  // The team's topic in its own language: only the translation (QUESTION, close to setup's "Exporting") has it.
+  await prisma.project.update({ where: { id: projectId }, data: { assistantOffLimits: ["export"] } });
+  actAs(null);
+  await mail(GERMAN);
+  // Translation on once the message is in, as in the test above, and its job run by hand before the turn.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  model.decide({ needs_translation: 0.99, own_words: 0.99 });
+  model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply("They want to export their data.", undefined, "askedBefore");
+  expect(await turn()).toBe("handed_over");
+  expect(await handovers()).toEqual(["off_limits"]);
+});
+
 test("an email's images aren't read: it's answered from its text, as before", async () => {
   const { mail, turn, conversation } = await setup();
   await mail();

@@ -524,7 +524,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     // count cards as questions) there's no card either.
     const offering =
       read?.feature &&
-      !offLimitsTopic(question, (await assistantSettings(projectId)).offLimits) &&
+      !(await assistantSettings(projectId).then(async ({ offLimits }) => offLimitsTopic(question, offLimits) || offLimitsTopic((await translation) ?? "", offLimits))) &&
       (await askLimit(prisma, projectId, conversation.userId ?? conversationId)) === null;
     if (offering) {
       const offer = await chatCard(projectId, question, read.ai, [conversation.language, latest.pageLanguage]).catch((error: unknown) => {
