@@ -316,9 +316,10 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
         {listed.length >= MONTH_INDEX_FROM && (
           <nav
             aria-label={t("months")}
-            className="hidden flex-col overflow-y-auto lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
+            className="hidden flex-col lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
           >
-            <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
+            {/* Above the months, which scroll under it. */}
+            <h2 className="mb-2 shrink-0 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
             <ChangelogMonths
               months={[...months].map(([key, month]) => ({
                 key,
