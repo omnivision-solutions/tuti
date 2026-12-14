@@ -627,10 +627,12 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
     moveAddress(changes);
   };
   // As the row goes: whether a pill has the focus, asked before the pill is taken out (a layout effect's cleanup is).
+  // Only with the focus in this frame: a browser that keeps a frame's focused element while the reader is on the host's
+  // page (Firefox; Chromium forgets it) would have Filter take the focus from that page.
   useLayoutEffect(() => {
     const pills = row.current;
     return () => {
-      filtersHadFocus ||= !!pills?.contains(document.activeElement);
+      filtersHadFocus ||= document.hasFocus() && !!pills?.contains(document.activeElement);
     };
   }, []);
   useEffect(() => {
