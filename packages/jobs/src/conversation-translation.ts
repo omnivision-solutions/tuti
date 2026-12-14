@@ -428,6 +428,11 @@ export async function replyTranslation(
   if (!translated || !language) {
     return null;
   }
+  return replyInto(projectId, text, language, teamLanguage);
+}
+
+/** The team's text in `language` (replyTranslation's request): null where it goes as written. */
+async function replyInto(projectId: string, text: string, language: string, teamLanguage: string): Promise<null | { text: string; language: string } | { error: string; language: string }> {
   // No AI on the server: replies go as written, as customers' messages stay (nothing a Try again would change).
   if (!aiEnabled()) {
     return null;
@@ -453,39 +458,34 @@ export async function replyTranslation(
 }
 
 /**
- * A workflow's set reply as the conversation's user gets it (Reply with set text, "Translate into the user's language"):
- * as replyTranslation translates a team's reply, but once per language: the translation is kept by the text's hash
- * (setReplyTranslation), so later sends in that language reuse it with no request and no credits, and an edited reply
- * misses. Null where it goes as written: not translated here, or the translation failed (out of credits too), so the user
- * still gets an answer. Never throws.
+ * A workflow's set reply as a user gets it in `language` (Reply with set text, "Translate into the user's language"):
+ * translated as replyTranslation translates a team's reply where the project translates conversations and `language`
+ * isn't the team's, but once per language: kept by the text's hash (setReplyTranslation), so later sends in that language
+ * reuse it with no request and no credits, and an edited reply misses. Null where it goes as written: not translated
+ * here, nothing to translate (kept too), or the translation failed (out of credits too), so the user still gets an answer.
+ * Never throws.
  */
-export async function setReplyTranslation(projectId: string, conversationId: string, text: string): Promise<{ text: string; language: string } | null> {
+export async function setReplyTranslation(projectId: string, text: string, language: string): Promise<{ text: string; language: string } | null> {
   try {
-    const [{ teamLanguage, translate }, conversation] = await Promise.all([
-      translationSettings(projectId),
-      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { language: true } }),
-    ]);
-    const { language } = conversation;
-    if (!translate || !language || sameLanguage(language, teamLanguage) || !aiEnabled()) {
+    const { teamLanguage, translate } = await translationSettings(projectId);
+    if (!translate || sameLanguage(language, teamLanguage) || !aiEnabled()) {
       return null;
     }
     const textHash = createHash("sha256").update(text).digest("hex");
     const kept = await prisma.setReplyTranslation.findUnique({ where: { projectId_textHash_language: { projectId, textHash, language } }, select: { text: true } });
     if (kept) {
-      return { text: kept.text, language };
+      return kept.text === text ? null : { text: kept.text, language };
     }
-    const translated = await replyTranslation(projectId, conversationId, text);
-    if (!translated || !("text" in translated)) {
-      if (translated && "error" in translated) {
-        serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, conversationId, error: translated.error });
-      }
+    const translated = await replyInto(projectId, text, language, teamLanguage);
+    if (translated && "error" in translated) {
+      serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, error: translated.error });
       return null;
     }
-    // Two sends at once: the first kept wins.
-    await prisma.setReplyTranslation.createMany({ data: { projectId, textHash, language: translated.language, text: translated.text }, skipDuplicates: true });
+    // Two sends at once: the first kept wins. Nothing to translate is kept as the text itself.
+    await prisma.setReplyTranslation.createMany({ data: { projectId, textHash, language, text: translated?.text ?? text }, skipDuplicates: true });
     return translated;
   } catch (error) {
-    serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, conversationId, error });
+    serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, error });
     return null;
   }
 }

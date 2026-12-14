@@ -974,9 +974,9 @@ async function germanConversation(team: Team, n: number) {
 }
 
 /** The user writes again and it's about to go to a person ("About to go to a person"'s list): the set reply it got. */
-async function setReply(projectId: string, conversationId: string) {
+async function setReply(projectId: string, conversationId: string, options?: { onlyFromAi: true }) {
   const message = await addMessage(conversationId, projectId, { author: "USER", authorId: null, channel: "WIDGET", body: "Hallo, ist da jemand?" });
-  await handOver(projectId, conversationId, message.id, "ai_off");
+  await handOver(projectId, conversationId, message.id, "ai_off", options);
   return prisma.conversationMessage.findFirst({ where: { conversationId, author: "AI" }, select: { body: true, teamText: true, language: true } });
 }
 
@@ -1008,7 +1008,7 @@ test("a set reply with Translate goes in the user's language, translated once pe
   expect(model.requests).toHaveLength(asked + 1);
 });
 
-test("a set reply goes as written without Translate, in the team's language, and when its translation fails (kept for no later send)", async () => {
+test("a set reply goes as written without Translate, in the team's language, and when its translation fails (kept for no later send); nothing is translated for one the team has", async () => {
   const { project, team } = await setup();
   const german = await germanConversation(team, 1);
   // One in the team's language, as the decision model finds it.
@@ -1017,6 +1017,7 @@ test("a set reply goes as written without Translate, in the team's language, and
   const english = (await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 2 } } })).id;
   const failing = await germanConversation(team, 3);
   const later = await germanConversation(team, 4);
+  const teams = await germanConversation(team, 5);
   const asWritten = { body: HELLO, teamText: null, language: null };
 
   const { id } = await sayHello(team, HELLO);
@@ -1024,6 +1025,8 @@ test("a set reply goes as written without Translate, in the team's language, and
   await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: HELLO, translate: true }] });
   expect(await setReply(project.id, english)).toEqual(asWritten);
   const asked = model.requests.length;
+  // The team's (a later message while the team has it): no set reply can go, so nothing is translated.
+  expect(await setReply(project.id, teams, { onlyFromAi: true })).toBeNull();
   // Asked, and asked again once: the provider doesn't answer either. The user still gets an answer.
   model.fail(500);
   model.fail(500);
@@ -1031,4 +1034,26 @@ test("a set reply goes as written without Translate, in the team's language, and
   model.reply(translated(HELLO_DE));
   expect(await setReply(project.id, later)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
   expect(model.requests).toHaveLength(asked + 3);
+});
+
+test("a new widget conversation's set reply goes in its page's language: the conversation's isn't known before its first message is translated", async () => {
+  const { project, team } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
+  const userId = await upsertProjectUser(project.id, "user-42", { name: "Kai", email: `e2e-kai-${project.slug}@example.com` });
+  await sayHello(team, HELLO, true);
+  actAs(null);
+  // From the panel at /de/widget.
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
+  onTestFinished(() => {
+    request.headers = {};
+  });
+  model.reply(translated(HELLO_DE), undefined, "Someone will be with you");
+  model.reply(translated(ENGLISH, "de"), undefined, "Export-Knopf");
+  expect(await widgetStartConversation(project.slug, { token: widgetToken(project.id, userId) }, GERMAN)).toEqual({ number: 1 });
+  expect(await prisma.conversationMessage.findFirst({ where: { projectId: project.id, author: "AI" }, select: { body: true, teamText: true, language: true } })).toEqual({
+    body: HELLO_DE,
+    teamText: HELLO,
+    language: "de",
+  });
 });
