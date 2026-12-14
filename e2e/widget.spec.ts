@@ -1873,7 +1873,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(heart).toHaveAccessibleName("React with ❤️ (1)");
   await expect(heart).toBeEnabled();
   // Sam reacts: shown at once, and saved; the card stays, not marked seen.
-  const saved = ada.waitForResponse((response) => response.url().includes("/api/widget/seen") && response.request().method() === "POST");
+  const saved = ada.waitForResponse((response) => response.url().includes("/api/widget/seen") && response.request().method() === "PUT");
   await heart.click();
   await expect(heart).toHaveAccessibleName("React with ❤️ (2)");
   await expect(heart).toHaveAttribute("aria-pressed", "true");

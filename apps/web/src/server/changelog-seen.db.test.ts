@@ -5,7 +5,7 @@ import { prisma } from "@tuti/db";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { GET, OPTIONS, POST } from "@/app/api/widget/seen/route";
+import { GET, OPTIONS, POST, PUT } from "@/app/api/widget/seen/route";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { actAs, asTheApp, createProject, signUp } from "@/test/helpers";
 
@@ -225,7 +225,7 @@ test("with the popup's entry, it says which reactions this person left on it, an
     ((await (await GET(new Request(url(`&entry=${entrySlug}`), { headers: { authorization: `Bearer ${await ssoToken(sub)}` } }))).json()) as { reactions?: string[] })
       .reactions;
   const react = async (token: string | null, body: Record<string, unknown>) => {
-    const response = await POST(new Request(url(), { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : undefined, body: JSON.stringify(body) }));
+    const response = await PUT(new Request(url(), { method: "PUT", headers: token ? { authorization: `Bearer ${token}` } : undefined, body: JSON.stringify(body) }));
     return { status: response.status, body: (await response.json()) as { reactions?: Record<string, number>; error?: string } };
   };
 
@@ -240,6 +240,8 @@ test("with the popup's entry, it says which reactions this person left on it, an
   expect((await react(await ssoToken("app-user-2"), { entry: "dark-mode", reaction: "tada", reacted: true })).body.reactions).toMatchObject({ tada: 2 });
   expect((await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "tada", reacted: false })).body.reactions).toMatchObject({ tada: 1 });
   expect(await mine("app-user-1")).toEqual([]);
+  // A PUT: a POST is "seen", as before (a release from before reactions refuses a PUT, so a reaction is never taken for it).
+  expect(OPTIONS().headers.get("access-control-allow-methods")).toContain("PUT");
   // Without the entry, the answer is as before.
   expect((await ask(await ssoToken("app-user-1"))).body).not.toHaveProperty("reactions");
 

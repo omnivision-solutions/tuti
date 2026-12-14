@@ -394,8 +394,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var reactor = false;
   var person = 0;
   var pills = [];
-  // Each reaction's latest save: an older one's answer is old.
-  var saves = {};
+  // Reactions being saved: one at a time each, so two can't reach the server out of order (another click waits it out).
+  var saving = {};
   function countOf(key) {
     return typeof counts[key] === "number" && counts[key] > 0 ? counts[key] : 0;
   }
@@ -436,14 +436,20 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       });
     }
   }
-  // Saves the state wanted (not a toggle, so a repeat can't undo it), shown at once; refused or failed, it goes back.
+  // Saves the state wanted (not a toggle, so a repeat can't undo it), shown at once; refused or failed, it goes back. A PUT,
+  // which a release from before reactions refuses: never taken for "seen" (POST) there.
   function react(key) {
-    if (!reactor || !getToken || !window.fetch || !announcement) return;
+    if (!reactor || !getToken || !window.fetch || !announcement || saving[key]) return;
+    saving[key] = true;
     var on = mine.indexOf(key) < 0;
     var who = person;
-    var save = saves[key] = (saves[key] || 0) + 1;
     var entry = announcement.slug;
-    var settle = function (fn) { if (who === person && save === saves[key]) { fn(); paintPills(); } };
+    // Only while they're still who's here: a save that ends after the page switched people changes nobody's.
+    var settle = function (fn) {
+      saving[key] = false;
+      if (who === person) fn();
+      paintPills();
+    };
     mine = on ? mine.concat([key]) : mine.filter(function (r) { return r !== key; });
     counts[key] = Math.max(0, countOf(key) + (on ? 1 : -1));
     paintPills();
@@ -452,7 +458,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       .then(function (token) {
         if (typeof token !== "string" || !token) throw new Error("signed out");
         return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug), {
-          method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          method: "PUT", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
           body: JSON.stringify({ entry: entry, reaction: key, reacted: on })
         });
       })
@@ -461,8 +467,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         return response.json();
       })
       .then(function (data) {
-        settle(function () { if (data && data.reactions && typeof data.reactions[key] === "number") counts[key] = data.reactions[key]; });
-      }, function () {
+        if (!data || !data.reactions || typeof data.reactions[key] !== "number") throw new Error("not saved");
+        settle(function () { counts[key] = data.reactions[key]; });
+      })
+      .catch(function () {
         settle(function () {
           mine = on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]);
           counts[key] = Math.max(0, countOf(key) + (on ? -1 : 1));
@@ -590,7 +598,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     counts = announcement.reactions && typeof announcement.reactions === "object" ? announcement.reactions : {};
     text.appendChild(title);
     if (popupExcerpt.textContent) text.appendChild(popupExcerpt);
-    text.appendChild(row);
+    // Not on the portal's own pages: its readers sign in there by its cookie, which the script doesn't act with (they react
+    // on the entry's page).
+    if (!onPortal) text.appendChild(row);
     text.appendChild(popupMore);
     popup.appendChild(text);
     var x = document.createElement("button");

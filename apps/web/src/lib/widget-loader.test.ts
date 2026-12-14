@@ -122,7 +122,7 @@ type FakePage = ReturnType<typeof loadWidget>;
 function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter, mine, react }: {
   /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about. */
   mine?: (token: string) => string[];
-  /** Its answer to a reaction saved (POST { entry, reaction, reacted }): the entry's counts, or null for a refusal. */
+  /** Its answer to a reaction saved (PUT { entry, reaction, reacted }): `{ reactions }`, the entry's counts; null, a refusal. */
   react?: (body: { entry: string; reaction: string; reacted: boolean }) => Promise<object | null>;
   /** /api/widget/latest answers once this settles (a slow server). */
   latestAfter?: Promise<void>;
@@ -264,11 +264,11 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
         removeItem: (key: string) => stored.delete(key),
       },
       addEventListener: (type: string, listener: (event: object) => void) => (windowListeners[type] ??= []).push(listener),
-      fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string>; body?: string }) => {
-        const body = init?.body ? (JSON.parse(init.body) as { reaction?: string }) : null;
-        if (react && body?.reaction) {
-          const counts = await react(body as { entry: string; reaction: string; reacted: boolean });
-          return counts ? { ok: true, json: async () => ({ reactions: counts }) } : { ok: false, json: async () => ({ error: "No" }) };
+      fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string>; body?: string; method?: string }) => {
+        if (react && init?.method === "PUT") {
+          const body = JSON.parse(init.body!) as { entry: string; reaction: string; reacted: boolean };
+          const answer = await react(body);
+          return answer ? { ok: true, json: async () => answer } : { ok: false, json: async () => ({ error: "No" }) };
         }
         if (url.startsWith("https://app.tuti.example/api/widget/seen?")) {
           if (seen === "fail") throw new TypeError("Failed to fetch");
@@ -2244,7 +2244,7 @@ test("someone the page signs in sees which are theirs, and a reaction shows at o
   await settled();
   expect(saves).toEqual([{ entry: "dark-mode", reaction: "thumbs_up", reacted: true }]);
   // The server's count once it's saved (someone else reacted meanwhile).
-  answer({ thumbs_up: 2, heart: 1234, tada: 2 });
+  answer({ reactions: { thumbs_up: 2, heart: 1234, tada: 2 } });
   await settled();
   expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (2)", pressed: true, enabled: true });
   // Taking one back says so (not a toggle).
@@ -2257,7 +2257,31 @@ test("someone the page signs in sees which are theirs, and a reaction shows at o
   expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
 });
 
-test("a reaction that isn't saved goes back; one saved after the page switched people changes nobody's", async () => {
+test("one save at a time per reaction: a click while it's under way waits it out, so two can't land out of order", async () => {
+  const saves: object[] = [];
+  let answer: (counts: object | null) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    latest: REACTED,
+    mine: () => [],
+    react: (body) => (saves.push(body), new Promise((resolve) => (answer = resolve))),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("❤️").click();
+  popupParts(page.popup!).pill("❤️").click();
+  await settled();
+  expect(saves).toEqual([{ entry: "dark-mode", reaction: "heart", reacted: true }]);
+  expect(popupParts(page.popup!).reactions[1]!.pressed).toBe(true);
+  answer({ reactions: { thumbs_up: 0, heart: 1235, tada: 2 } });
+  await settled();
+  // Saved, it can be taken back.
+  popupParts(page.popup!).pill("❤️").click();
+  await settled();
+  expect(saves.at(-1)).toEqual({ entry: "dark-mode", reaction: "heart", reacted: false });
+});
+
+test("a reaction that isn't saved goes back: refused, or answered without counts (a release from before reactions); one saved after the page switched people changes nobody's", async () => {
   let answer: (counts: object | null) => void = () => {};
   const page = loadWidget({
     settings: { identify: token },
@@ -2267,20 +2291,33 @@ test("a reaction that isn't saved goes back; one saved after the page switched p
     before: visitedAt("2026-10-17T00:00:00.000Z"),
   });
   await settled();
-  popupParts(page.popup!).pill("❤️").click();
-  await settled();
-  answer(null);
-  await settled();
-  expect(popupParts(page.popup!).reactions[1]).toEqual({ label: "React with ❤️ (1,234)", pressed: false, enabled: true });
+  for (const reply of [null, { seen: "2026-10-18T12:00:00.000Z" }]) {
+    popupParts(page.popup!).pill("❤️").click();
+    await settled();
+    answer(reply);
+    await settled();
+    expect(popupParts(page.popup!).reactions[1]).toEqual({ label: "React with ❤️ (1,234)", pressed: false, enabled: true });
+  }
 
   popupParts(page.popup!).pill("❤️").click();
   await settled();
   page.Tuti.identify(() => Promise.resolve("someone-else"));
   await settled();
-  answer({ thumbs_up: 0, heart: 1235, tada: 2 });
+  answer({ reactions: { thumbs_up: 0, heart: 1235, tada: 2 } });
   await settled();
   // The new person's own: none of the last one's.
   expect(popupParts(page.popup!).reactions.map((reaction) => reaction.pressed)).toEqual([false, false, false]);
+});
+
+test("on the portal's own pages the card has no reactions: its readers sign in there by its cookie, and react on the entry's page", async () => {
+  const page = loadWidget({
+    attributes: { "data-on-portal": "" },
+    latest: REACTED,
+    before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), (p.window.location = { pathname: "/roadmap", origin: "https://acme.com" })),
+  });
+  await settled();
+  expect(page.popup).toBeDefined();
+  expect(popupParts(page.popup!).reactions).toEqual([]);
 });
 
 test("a cover that doesn't load goes, and the title makes room for Close", async () => {

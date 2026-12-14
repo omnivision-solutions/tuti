@@ -229,7 +229,8 @@ the dot for it, and everyone else's button shows only the announcements for ever
 With **Announcement popup** on (Settings → Changelog; on for new projects), a new announcement also shows as a small card
 above Tuti's button: its cover, title, two lines, its reactions (👍 ❤️ 🎉, with everyone's counts) and Read more, which
 opens it in the panel and marks it seen. Users you sign in with `identify` can react from the card (it stays, and isn't
-marked seen); everyone else sees the counts. It shows only for an
+marked seen); everyone else sees the counts. On the portal's own pages the card has no reactions: readers react on the
+entry's page. It shows only for an
 announcement published since this browser last loaded a page with the widget (`tuti:visit:<project>`), still unseen
 by the rule above, so a first visit or an announcement someone has ignored for a while gets just the dot. Closing it
 keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves the dot until Updates is opened.

@@ -15,8 +15,9 @@ import { createCaller, unlessRefused } from "@/server/trpc/server";
  * messages to them in the support inbox they haven't seen (`messages`; 0 with the inbox off), and when the
  * latest announcement they may read was (`latest`: with entries for their reader groups, which
  * /api/widget/latest, everyone's, leaves out; null on a private portal they may not read). With `?entry=<slug>` (the
- * popup's card), GET also says which reactions they left on it (`reactions`), and POST `{ entry, reaction, reacted }`
- * saves one (the state wanted, as changelog.react) and answers the entry's counts now.
+ * popup's card), GET also says which reactions they left on it (`reactions`), and PUT `{ entry, reaction, reacted }`
+ * saves one (the state wanted, as changelog.react) and answers the entry's counts now. A PUT, not a POST: a release from
+ * before it refuses one, where a POST would be taken for "seen".
  *
  * Signed in with a fresh SSO token from the customer's app as a bearer token (checked like
  * /sso: signature, lifetime, single use), never cookies, so any site may call it; the
@@ -51,16 +52,35 @@ export async function POST(request: Request) {
   if (!signed) {
     return refused();
   }
-  const body = (await request.json().catch(() => null)) as { at?: unknown; entry?: unknown; reaction?: unknown; reacted?: unknown } | null;
-  try {
-    if (body?.reaction !== undefined) {
-      const { reactions } = await signed.caller.changelog.react({ project: signed.slug, slug: body.entry as string, reaction: body.reaction as Reaction, reacted: body.reacted as boolean });
-      return Response.json({ reactions }, { headers });
-    }
+  const body = (await request.json().catch(() => null)) as { at?: unknown } | null;
+  return answered(async () => {
     const { seenAt } = await signed.caller.changelog.seen({ project: signed.slug, at: body?.at as string | undefined });
-    return Response.json({ seen: seenAt }, { headers });
+    return { seen: seenAt };
+  });
+}
+
+export async function PUT(request: Request) {
+  const signed = await signedIn(request);
+  if (!signed) {
+    return refused();
+  }
+  const body = (await request.json().catch(() => null)) as { entry?: unknown; reaction?: unknown; reacted?: unknown } | null;
+  return answered(async () => {
+    const { reactions } = await signed.caller.changelog.react({
+      project: signed.slug,
+      slug: body?.entry as string,
+      reaction: body?.reaction as Reaction,
+      reacted: body?.reacted as boolean,
+    });
+    return { reactions };
+  });
+}
+
+/** An operation's answer; its own refusal with its status and words (a bad `at`, say); anything unexpected stays an error. */
+async function answered(run: () => Promise<object>) {
+  try {
+    return Response.json(await run(), { headers });
   } catch (error) {
-    // The operation's own refusal, with its status and words (a bad `at`, say); anything unexpected stays an error.
     if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
       return Response.json({ error: error.message }, { status: getHTTPStatusCodeFromError(error), headers });
     }
@@ -74,7 +94,7 @@ export function OPTIONS() {
     status: 204,
     headers: {
       "access-control-allow-origin": "*",
-      "access-control-allow-methods": "GET, POST",
+      "access-control-allow-methods": "GET, POST, PUT",
       "access-control-allow-headers": "authorization, content-type",
       "access-control-max-age": "86400",
     },
