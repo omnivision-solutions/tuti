@@ -1681,7 +1681,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "Their id in your app, when they came through SSO or the API; null otherwise",
+          "description": "Their id in your app, when they came through SSO or the API, or wrote from a verified address one of your users has (the oldest such user); null otherwise",
           "examples": [
             "user-42"
           ],
@@ -1921,7 +1921,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "What your app tells Tuti about them, in the order it's stored; empty without SSO"
+          "description": "What your app tells Tuti about them (or about your user with their verified address, as `id`), in the order it's stored; empty for anyone else"
         },
         "companies": {
           "type": "array",

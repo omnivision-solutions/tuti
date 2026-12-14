@@ -211,7 +211,7 @@ export const getConversationPerson = defineOperation({
   input: z.object({ number: conversationNumber }),
   output: z
     .object({
-      id: z.string().nullable().describe("Their id in your app, when they came through SSO or the API; null otherwise").meta({ examples: ["user-42"] }),
+      id: z.string().nullable().describe("Their id in your app, when they came through SSO or the API, or wrote from a verified address one of your users has (the oldest such user); null otherwise").meta({ examples: ["user-42"] }),
       name: z
         .string()
         .nullable()
@@ -239,7 +239,7 @@ export const getConversationPerson = defineOperation({
         .describe("Someone writing without an account: one of your users with this address, who they may be (not signed in, so never theirs to see)"),
       properties: z
         .array(propertyOutput)
-        .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
+        .describe("What your app tells Tuti about them (or about your user with their verified address, as `id`), in the order it's stored; empty for anyone else"),
       companies: z
         .array(
           z.object({
