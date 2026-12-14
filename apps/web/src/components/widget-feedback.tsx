@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { type ComponentProps, type Ref, startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, type Ref, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PostStatus } from "@tuti/db";
@@ -331,8 +331,8 @@ const watchMine = (changed: () => void) => {
 
 /**
  * Whether Feedback's filters (FeedbackFilters, atop the list) are open though none be set: opened by the header's Filter,
- * or shown for a filter the address had, until Filter closes them (so they don't go as the last one is taken off, or
- * while a post is read). `focus`: opened by Filter just now, so the first of them takes the focus as it shows, once.
+ * until one is set (from there they show while any is, and go as the last one is taken off) or Filter closes them; a
+ * post read meanwhile leaves them open. `focus`: opened by Filter just now, so the first of them takes the focus as it shows, once.
  */
 let filtersOpened = false;
 let focusFilters = false;
@@ -354,6 +354,13 @@ const watchFilters = (changed: () => void) => {
   return () => void filtersWatchers.delete(changed);
 };
 const useFiltersOpened = () => useSyncExternalStore(watchFilters, () => filtersOpened, () => false);
+/**
+ * The focus was the filters' row's just now: a pill's menu changed a filter, or the row went with the focus on a pill
+ * (Back past its last filter). Was that the last filter, Filter takes that focus as the row goes (WidgetFeedbackTools).
+ * Not when the filters go with the focus elsewhere or on nothing (a sign-out under Mine, the reader on the host's page):
+ * it's someone else's then.
+ */
+let filtersHadFocus = false;
 
 /** The search field's id: the header's Search opens it and gives it the focus. */
 const SEARCH_ID = "widget-feedback-search";
@@ -362,7 +369,7 @@ const FILTERS_ID = "widget-feedback-filters";
 
 /**
  * Feedback's header controls, beside Close: Filter (the filters' row atop the list: FeedbackFilters; again, it closes the
- * row and takes every filter off, as Search does its words) and Search (a field atop the list, its words in the address's
+ * row and takes every filter off, as Search does its words; a dot on it while any is set) and Search (a field atop the list, its words in the address's
  * `q`). None while a new post is written.
  */
 export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: { boards: Pick<WidgetBoard, "slug">[]; portalSignedIn: boolean; address: GivenAddress }) {
@@ -372,11 +379,27 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const mine = useSyncExternalStore(watchMine, () => mineOffered ?? portalSignedIn, () => portalSignedIn);
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
   const opened = useFiltersOpened();
+  const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
+  const filters = set || opened;
+  const filter = useRef<HTMLButtonElement>(null);
+  const here = useRef(false);
+  // With each render: the row's focus is this one's (what changed its filters renders this), and no later one's.
+  useEffect(() => {
+    // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
+    if (set) {
+      openFilters(false);
+    }
+    // Gone with its last filter: the focus its pill had comes to Filter. Not as these show (`here`): a focus the row
+    // had before then was an earlier visit's.
+    if (here.current && filtersHadFocus && !filters) {
+      filter.current?.focus();
+    }
+    here.current = true;
+    filtersHadFocus = false;
+  });
   if (posting !== null) {
     return null;
   }
-  const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
-  const filters = set || opened;
   return (
     <>
       <Button
@@ -387,6 +410,8 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
         title={t("filter")}
         aria-expanded={filters}
         aria-controls={filters ? FILTERS_ID : undefined}
+        ref={filter}
+        className="relative"
         onClick={() => {
           openFilters(!filters, !filters);
           if (set) {
@@ -395,6 +420,8 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
         }}
       >
         <FunnelIcon aria-hidden />
+        {/* A filter set: a dot in the accent, so the header says so with the row scrolled away (the row itself says which). */}
+        {set && <span data-filters-set aria-hidden className="absolute top-0.75 right-0.75 size-2 rounded-full bg-primary ring-2 ring-card" />}
       </Button>
       <Button
         variant="ghost"
@@ -588,7 +615,7 @@ const statusParam = (status: PostStatus) => Object.keys(STATUS_PARAMS).find((par
 
 /**
  * Feedback's filters, atop the list once the header's Filter opens them, and whenever one is set (so a list that's
- * filtered says how): the board (of several), the status and the order, each a pill with its own menu, the ones set in
+ * filtered says how; gone as the last one is taken off): the board (of several), the status and the order, each a pill with its own menu, the ones set in
  * the accent. Each goes in the panel's address (`board`, `status`, `sort`). The counts are the reader's ideas on the
  * board shown in each status, and each board's in the status shown. Mine lists every status, so the status is off with it.
  * With too little room the board's name is cut short first (its menu has it whole); then they wrap.
@@ -598,13 +625,24 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
   const feedback = useTranslations("feedback");
   const locale = useLocale();
   const row = useRef<HTMLDivElement>(null);
+  const pick = (changes: Record<string, string | null>) => {
+    filtersHadFocus = true;
+    moveAddress(changes);
+  };
+  // As the row goes: whether a pill has the focus, asked before the pill is taken out (a layout effect's cleanup is).
+  // Only with the focus in this frame: a browser that keeps a frame's focused element while the reader is on the host's
+  // page (Firefox; Chromium forgets it) would have Filter take the focus from that page.
+  useLayoutEffect(() => {
+    const pills = row.current;
+    return () => {
+      filtersHadFocus ||= document.hasFocus() && !!pills?.contains(document.activeElement);
+    };
+  }, []);
   useEffect(() => {
     // Opened by Filter just now: its first pill takes the focus (not as a filtered list is read, or the tab comes back).
     if (takeFiltersFocus()) {
       row.current?.querySelector("button")?.focus();
     }
-    // Shown, they stay until Filter closes them.
-    openFilters(true);
   }, []);
   // Toasts appear top-center, where the row is: while it shows they start below it (globals.css), wherever it ends
   // (under the search's field, wrapped onto two lines, scrolled away). Placed again with each render, as what's above it changes.
@@ -643,7 +681,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
             {chevron}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-auto min-w-52">
-            <DropdownMenuRadioGroup value={board?.slug ?? ""} onValueChange={(value: string) => value !== (board?.slug ?? "") && moveAddress({ board: value || null })}>
+            <DropdownMenuRadioGroup value={board?.slug ?? ""} onValueChange={(value: string) => value !== (board?.slug ?? "") && pick({ board: value || null })}>
               {[{ slug: "", name: feedback("allBoards"), lang: undefined, n: countIn(boards, status) }, ...boards.map((one) => ({ ...one, n: countIn([one], status) }))].map((one) => (
                 <DropdownMenuRadioItem key={one.slug} value={one.slug} closeOnClick>
                   <span lang={one.lang}>{one.name}</span>
@@ -662,7 +700,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
           {chevron}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-52">
-          <DropdownMenuRadioGroup value={status ? statusParam(status) : ""} onValueChange={(value: string) => statusNamed(value) !== status && moveAddress({ status: value || null })}>
+          <DropdownMenuRadioGroup value={status ? statusParam(status) : ""} onValueChange={(value: string) => statusNamed(value) !== status && pick({ status: value || null })}>
             <DropdownMenuRadioItem value="" closeOnClick>
               <ListFilterIcon aria-hidden className="text-muted-foreground" />
               {feedback("notDoneYet")}
@@ -691,7 +729,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-40">
           {/* Mine lists every status: picking it takes the status off, for good (it isn't back with another order). */}
-          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value, ...(value === "mine" && { status: null }) })}>
+          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && pick({ sort: value === "trending" ? null : value, ...(value === "mine" && { status: null }) })}>
             {SORTS.map(([key, name]) => (
               <DropdownMenuRadioItem key={key} value={key} closeOnClick>
                 {feedback(name)}

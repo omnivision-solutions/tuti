@@ -591,6 +591,9 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(filter).toHaveAttribute("aria-expanded", "true");
   await expect(pills).toHaveText(["Board: All boards", "Status Not done yet", "Sort Trending"]);
   await expect(pills.first()).toBeFocused();
+  // None set: no dot on Filter.
+  const dot = filter.locator("[data-filters-set]");
+  await expect(dot).toHaveCount(0);
   await checkpoint(rita, "widget-feedback-filters");
   // Each pill's menu: the boards with their counts; each status with ideas, with its count; the orders, Mine included.
   const choices = async (pill: RegExp, all: string[], checked: string) => {
@@ -611,6 +614,8 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(titles).toHaveText(["Crash on save"]);
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
   await expect(filters.getByRole("button", { name: /^Status/ })).toHaveCSS("font-weight", "600");
+  // One set: the dot on Filter.
+  await expect(dot).toBeVisible();
   await choices(/^Board/, ["All boards1", "Feature requests0", "Bugs1"], "All boards1");
   await rita.keyboard.press("Escape");
   await checkpoint(rita, "widget-feedback-status");
@@ -628,10 +633,30 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   // Mine lists every status, so picking it takes the status off for good: back on Trending the list isn't on Planned again.
   await pickFilter(rita, "Sort", "Mine");
   await expect(rita).not.toHaveURL(/[?&]status=/);
+  // The last filter taken off: the row goes, the focus its pill had to Filter.
   await pickFilter(rita, "Sort", "Trending");
-  await expect(pills).toHaveText(["Board: All boards", "Status Not done yet", "Sort Trending"]);
+  await expect(filters).toBeHidden();
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await expect(filter).toBeFocused();
+  await expect(dot).toHaveCount(0);
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   await pickFilter(rita, "Status", /^Planned/);
+  await expect(titles).toHaveText(["Crash on save"]);
+  // Gone another way, Back past its one filter: the focus a pill had comes to Filter too.
+  await expect(filters.getByRole("button", { name: /^Status/ })).toBeFocused();
+  await rita.goBack();
+  await expect(filters).toBeHidden();
+  await expect(filter).toBeFocused();
+  await rita.goForward();
+  await expect(titles).toHaveText(["Crash on save"]);
+  // With the focus on nothing, Filter doesn't take it.
+  await rita.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await rita.goBack();
+  await expect(filters).toBeHidden();
+  await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
+  await expect(filter).not.toBeFocused();
+  await rita.goForward();
+  await expect(titles).toHaveText(["Crash on save"]);
   // Kept by a reload, the row open as the page is read. A status without ideas (by its address) says so, and is in the menu.
   await rita.reload();
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
@@ -738,7 +763,8 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(crashRow).toBeVisible();
   await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]status=/);
-  await expect(pills).toHaveText(["Board: All boards", "Status Not done yet", "Sort Trending"]);
+  // Its one filter off with that: the row gone too.
+  await expect(filters).toBeHidden();
   // Its board from the database: the rows don't show it.
   expect(
     await query(
@@ -751,6 +777,7 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(share).toBeFocused();
 
   // One board: its ideas alone; its own words straight to its form.
+  await filter.click();
   await choices(/^Board/, ["All boards4", "Feature requests2", "Bugs2"], "All boards4");
   await rita.getByRole("menuitemradio", { name: /^Bugs/ }).click();
   await expect(rita).toHaveURL(/[?&]board=bugs/);
@@ -5372,8 +5399,8 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await pickFilter(visitor, "Status", /^Not done yet/);
   await expect(visitor).not.toHaveURL(/[?&]status=/);
   await expect(listed).toHaveCount(5);
-  // The row stays, none set, until Filter closes it.
-  await expect(filters.getByRole("button")).toHaveText(["Status Not done yet", "Sort Trending"]);
+  // The one it was opened for taken off: the row goes.
+  await expect(filters).toBeHidden();
 
   // Rita, signed in on the portal, has one waiting for approval at the top: her Home lists it, saying so, and it opens in
   // the panel; the visitor's Home doesn't list it.
