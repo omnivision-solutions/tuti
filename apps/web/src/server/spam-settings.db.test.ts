@@ -202,12 +202,6 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, second.id))).toMatchObject({ spam: true, reason: "rule", phrase: "User in group is abusers" });
   await mail("e2e-abe@example.com"); // #3
   expect(await filed()).toEqual(["rule", "inbox", "rule"]);
-  // But only the oldest of the project's users with the address, as the card beside it shows: a newer one in the group doesn't file a Tuti account.
-  await upsertProjectUser(projectId, "user-3", { email: "e2e-fan@example.com", properties: { plan: "abuse" } });
-  await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "user-3" }, data: { createdAt: new Date(Date.now() + 60_000) } });
-  const fanAccount = await signUp("Fan again", "e2e-fan@example.com");
-  actAs(null);
-  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fanAccount.id))).toMatchObject({ spam: false });
   // Unproven, whoever Tuti took them for: no group.
   expect(await spamVerdict(prisma, { projectId, address: null, userId: abuser, proven: false })).toMatchObject({ spam: false });
   // In the group since: filed now.

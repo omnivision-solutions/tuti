@@ -1681,7 +1681,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "Their id in your app, when they came through SSO or the API, or wrote from a verified address one of your users has (the oldest such user); null otherwise",
+          "description": "Their id in your app, when they came through SSO or the API, or wrote from the verified address of a Tuti account that one of your users also has (the oldest such user); null otherwise",
           "examples": [
             "user-42"
           ],

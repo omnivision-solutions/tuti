@@ -210,12 +210,10 @@ test("a Tuti account with a verified address is in the groups of the project's u
     return runWorkflows(projectId, conversation.id, message.id, "conversation_started");
   };
   expect(await started()).toEqual({ priority: true });
-  // The oldest with the address is them, as on the card: one since doesn't count.
+  // Any of the users with the address counts, as on the portal (docs/users.md).
   await upsertProjectUser(projectId, "user-2", { properties: { plan: "free" } });
   await upsertProjectUser(projectId, "user-3", { email: reader.email, properties: { plan: "vip" } });
-  await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "user-3" }, data: { createdAt: new Date(Date.now() + 60_000) } });
-  expect(await started()).toEqual({ priority: false });
-  await upsertProjectUser(projectId, "user-2", { properties: { plan: "vip" } });
+  expect(await started()).toEqual({ priority: true });
   // Not an unverified address: anyone can type one.
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: false } });
   expect(await started()).toEqual({ priority: false });
