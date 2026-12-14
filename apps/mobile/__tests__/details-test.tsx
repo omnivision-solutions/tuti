@@ -168,6 +168,10 @@ describe("the details sheet", () => {
     // Copied with a long press, its value reached on its own by a screen reader.
     expect(screen.getByText("ID")).toBeTruthy();
     expect(screen.getByText("user-42")).toHaveProp("selectable", true);
+    expect(screen.queryByLabelText("ID, user-42")).toBeNull();
+    for (let node = screen.getByText("user-42").parent; node; node = node.parent) {
+      expect(node.props.accessible).not.toBe(true);
+    }
     expect(screen.getByText("Enterprise")).toBeTruthy();
     expect(screen.getByLabelText("MRR, $1,200")).toBeTruthy();
     expect(screen.getByText("Posts · 3")).toBeTruthy();
