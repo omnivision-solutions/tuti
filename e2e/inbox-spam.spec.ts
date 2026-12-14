@@ -12,7 +12,7 @@ import { nextDecision } from "./model";
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("Report spam, and block the sender or the domain, files their next emails, with the reason on the conversation; a member is offered Report spam alone, nobody a free-mail domain; Not spam says what stays", async ({ browser }, testInfo) => {
+test("Report spam, and block the sender or the domain in its dialog, files their next emails, with the reason on the conversation; a member is offered Report spam alone, nobody a free-mail domain; Not spam says what stays", async ({ browser }, testInfo) => {
   // Eleven emails, two people and as many page loads.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
@@ -31,6 +31,15 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   };
   const notice = owner.locator(".inbox-spam-notice");
   const more = owner.getByRole("button", { name: "More actions" });
+  const report = owner.getByRole("dialog", { name: "Report spam" });
+  const blockSender = report.getByRole("checkbox", { name: "Block sender" });
+  const blockDomain = report.getByRole("checkbox", { name: "Block domain" });
+  /** More actions' "Report spam…": its dialog, asking what to block with it. */
+  const openReport = async () => {
+    await more.click();
+    await owner.getByRole("menuitem", { name: "Report spam…" }).click();
+    await expect(report).toBeVisible();
+  };
 
   // Two strangers write: one from a company's subdomain, one from a free-mail address.
   await receive(address, rawEmail("Kim Lee <e2e-kim@mail.spam-corp.example>", "Cheap followers", "Buy 10,000 followers today."));
@@ -38,13 +47,16 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   await owner.goto(`/app/${slug}/inbox`);
   await expectMoreView(owner, "Needs reply 2");
 
-  // A free-mail domain is never offered for blocking; its address is, shown under the item.
+  // The menu has one Report spam, asking in a dialog what to block with it. A free-mail domain is never offered; its
+  // address is, ticked, shown under it. Cancelled, the focus goes back to More actions.
   await open("More followers");
-  await more.click();
-  await expect(owner.getByRole("menuitem", { name: "Report spam", exact: true })).toBeVisible();
-  await expect(owner.getByRole("menuitem", { name: /^Report spam and block sender/ })).toContainText("e2e-pat@gmail.com");
-  await expect(owner.getByRole("menuitem", { name: /block domain/ })).toHaveCount(0);
-  await owner.keyboard.press("Escape");
+  await openReport();
+  await expect(blockSender).toBeChecked();
+  await expect(blockSender).toHaveAccessibleDescription("e2e-pat@gmail.com");
+  await expect(blockDomain).toHaveCount(0);
+  await report.getByRole("button", { name: "Cancel" }).click();
+  await expect(report).toHaveCount(0);
+  await expect(more).toBeFocused();
 
   // A member is offered Report spam alone: block rules are the owners' and admins'.
   const member = await signUp(browser, APP_URL, "Mo Member");
@@ -57,23 +69,26 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   await expect(member.getByRole("menuitem", { name: /^Report spam/ })).toHaveText(["Report spam"]);
   await member.close();
 
-  // The company's: the owner sees all three, the organisational domain under the last, and blocking it asks nothing.
+  // The company's: the owner is offered the address and the organisational domain. Both ticked, the domain is blocked
+  // (it covers the address): one rule.
   await open("Cheap followers");
   await more.click();
-  const items = owner.getByRole("menuitem", { name: /^Report spam/ });
-  await expect(items).toHaveCount(3);
-  await expect(items.nth(0)).toHaveText("Report spam");
-  await expect(items.nth(1)).toContainText("e2e-kim@mail.spam-corp.example");
-  await expect(items.nth(2)).toContainText("spam-corp.example");
+  await expect(owner.getByRole("menuitem", { name: /^Report spam/ })).toHaveText(["Report spam…"]);
   await checkpoint(owner, "report-spam-menu", { fullPage: false });
-  await owner.getByRole("menuitem", { name: /^Report spam and block domain/ }).click();
+  await owner.getByRole("menuitem", { name: "Report spam…" }).click();
+  await expect(blockSender).toHaveAccessibleDescription("e2e-kim@mail.spam-corp.example");
+  await expect(blockDomain).toHaveAccessibleDescription("spam-corp.example");
+  await expect(blockDomain).not.toBeChecked();
+  await blockDomain.check();
+  await checkpoint(owner, "report-spam-dialog", { fullPage: false });
+  await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam, and blocked spam-corp.example")).toBeVisible();
   await expectMoreView(owner, "Spam 1");
 
-  // Report spam and block sender, on the free-mail one: the address as a rule from a report.
+  // Block sender, on the free-mail one: the address as a rule from a report.
   await owner.goto(`/app/${slug}/inbox/2`);
-  await more.click();
-  await owner.getByRole("menuitem", { name: /^Report spam and block sender/ }).click();
+  await openReport();
+  await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam, and blocked e2e-pat@gmail.com")).toBeVisible();
   await owner.goto(`/app/${slug}/settings/spam`);
   await expect(owner.getByRole("list", { name: "Block rules" }).getByRole("listitem")).toHaveText([
@@ -131,11 +146,12 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   await expectMoreView(owner, "Needs reply 2");
   await expectMoreView(owner, "Spam 5");
 
-  // Report spam alone: no rule, and the sender's next email is filed by the report.
+  // Report spam with nothing ticked: no rule, and the sender's next email is filed by the report.
   await receive(address, rawEmail("Ana Lu <e2e-ana@other.example>", "Guest post", "Can I write for your blog?"));
   await owner.goto(`/app/${slug}/inbox/8`);
-  await more.click();
-  await owner.getByRole("menuitem", { name: "Report spam", exact: true }).click();
+  await openReport();
+  await blockSender.uncheck();
+  await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam", { exact: true })).toBeVisible();
   await receive(address, rawEmail("Ana Lu <e2e-ana@other.example>", "Guest post, again", "Still keen."));
   await owner.goto(`/app/${slug}/inbox`);

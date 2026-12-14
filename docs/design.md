@@ -271,10 +271,11 @@ grey would cover.
   phrase “facebook admin”"), "a teammate marked it" for a mark.
   Not spam's toast says what stays in the way (a blocked address or domain and who can change it, the hourly limit);
   where an owner's or admin's takes a blocked address off the list, the button says so first ("Not spam, and unblock
-  <address>"). More actions has "Report spam"; for owners and admins, "Report spam and block sender" (the address
-  under it, muted) and "Report spam and block domain" (the organisational domain under it), where the sender's address is
-  proven and, for the domain, it isn't free mail. None asks first: for an owner or admin, Not spam undoes each ("Not spam,
-  and unblock <address>", "Not spam, and remove the rule").
+  <address>"). More actions has one Report spam, red, under a line. For owners and admins with something to block (the
+  sender's address proven; for the domain, it isn't free mail) it's "Report spam…", opening a dialog with "Block sender"
+  (ticked, the address under it, muted) and "Block domain" (the organisational domain under it); both ticked blocks the
+  domain alone. Otherwise it reports at once. For an owner or admin, Not spam undoes the block ("Not spam, and unblock
+  <address>", "Not spam, and remove the rule"). The menu's rows each have an icon.
   Close, More actions and the details toggle share the conversation's title row at every width. Status, Assign and
   Snooze (Waiting until while snoozed) live in details. The details card collapses, with that choice
   kept for the browser; without room for it (38rem beside a 480px conversation) its toggle folds an open app sidebar when that
