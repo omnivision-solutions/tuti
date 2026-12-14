@@ -165,7 +165,9 @@ describe("the details sheet", () => {
 
     expect(await screen.findByText("Sam Lee")).toBeTruthy();
     expect(screen.getByText("e2e-sam@example.com")).toBeTruthy();
-    expect(screen.getByLabelText("ID, user-42")).toBeTruthy();
+    // Copied with a long press, its value reached on its own by a screen reader.
+    expect(screen.getByText("ID")).toBeTruthy();
+    expect(screen.getByText("user-42")).toHaveProp("selectable", true);
     expect(screen.getByText("Enterprise")).toBeTruthy();
     expect(screen.getByLabelText("MRR, $1,200")).toBeTruthy();
     expect(screen.getByText("Posts · 3")).toBeTruthy();
@@ -189,7 +191,9 @@ describe("the details sheet", () => {
     expect(await screen.findByRole("header", { name: "Sam Lee" })).toBeTruthy();
     expect(screen.getByText("Not signed in")).toBeTruthy();
     expect(screen.getByText("e2e-visitor@example.com")).toBeTruthy();
-    expect(screen.getByLabelText("ID, user-42")).toBeTruthy();
+    // Copied with a long press, its value reached on its own by a screen reader.
+    expect(screen.getByText("ID")).toBeTruthy();
+    expect(screen.getByText("user-42")).toHaveProp("selectable", true);
     expect(screen.getByText("Enterprise")).toBeTruthy();
     expect(screen.getByLabelText("Plan, Business")).toBeTruthy();
     expect(screen.queryByText(/not verified|Known only|Maybe/i)).toBeNull();
@@ -197,6 +201,16 @@ describe("the details sheet", () => {
     expect(screen.queryByText(/^Posts/)).toBeNull();
     expect(screen.queryByText(/^Votes/)).toBeNull();
     expect(screen.getByText("None.")).toBeTruthy();
+  });
+
+  it("shows who someone may be from a server before the user's properties came with them (no `maybe.properties` or `maybe.groups`)", async () => {
+    // As a self-hosted server from before them answers.
+    serve({ ...EMAIL_ONLY, maybe: { name: "Sam Lee", id: "user-42" } } as unknown as Person);
+    await render(<Details />);
+
+    expect(await screen.findByRole("header", { name: "Sam Lee" })).toBeTruthy();
+    expect(screen.getByText("Not signed in")).toBeTruthy();
+    expect(screen.getByText("user-42")).toBeTruthy();
   });
 
   it("names someone with only an address nobody verified by it, said not verified", async () => {

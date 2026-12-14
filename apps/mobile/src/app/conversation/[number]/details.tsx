@@ -726,7 +726,8 @@ function Row({
       {content}
     </Pressable>
   ) : (
-    <View ref={ref} style={style} accessible accessibilityLabel={value ? `${label}, ${value}` : label}>
+    // One element for a screen reader, but not a value to copy: grouped, the reader never reaches it to copy.
+    <View ref={ref} style={style} accessible={!selectable} accessibilityLabel={selectable ? undefined : value ? `${label}, ${value}` : label}>
       {content}
     </View>
   );
