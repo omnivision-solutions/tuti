@@ -23,7 +23,7 @@ import type { DocsAnswer } from "@/server/operations/docs-ask";
 /** One turn of the conversation: what they asked, and the answer once it's come (or why it didn't). */
 type Turn = { key: string; question: string; answer?: DocsAnswer; error?: string; rated?: boolean; /** Passed to the team (Ask a person): once. */ escalated?: boolean; /** Asked on its own, following up on nothing (a new message in Messages). */ fresh?: boolean };
 
-/** The longest post title (MAX_POST_TITLE): "Post this as feedback" starts a post with the question as its title. */
+/** The longest post title (MAX_POST_TITLE): "Post feedback" starts a post with the question as its title. */
 const MAX_TITLE = 120;
 
 /**

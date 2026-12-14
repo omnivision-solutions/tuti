@@ -77,7 +77,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
   const { project: projectSlug, board: boardSlug } = await props.params;
   const searchParams = await props.searchParams;
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
-  // "Post this as feedback" from the docs starts the post with the question.
+  // "Post feedback" from the docs starts the post with the question.
   const title = typeof searchParams.title === "string" ? searchParams.title : undefined;
   // Everything the page shows, as the reader sees it (feedback.portalBoard). A Team only board, or one turned off, is the
   // team's: not on the portal for anyone else (post-visibility.ts); one that moved, at its new address.

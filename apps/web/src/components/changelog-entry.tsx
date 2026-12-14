@@ -50,6 +50,9 @@ export type PublishedEntry = {
 /** A published entry as readers get it: by its slug, never its number (which would say the order entries were written in). */
 export type ReaderEntry = Omit<PublishedEntry, "id" | "number">;
 
+/** An entry's title's id (its article is named by it). With an underscore, which no heading's id has (docHeadings): a section of its text never shares it. */
+export const entryTitleId = (slug: string) => `entry_${slug}`;
+
 /** A published changelog entry on the portal: date, tags, title (linking to its page), text and what it completes. */
 export function ChangelogEntryView({
   entry,
@@ -112,7 +115,7 @@ export function ChangelogEntryView({
     </span>
   );
   return (
-    <article className="flex gap-6" aria-labelledby={`entry-${entry.slug}`}>
+    <article className="flex gap-6" aria-labelledby={entryTitleId(entry.slug)}>
       {/* On the list's timeline (wide screens): the date in a margin, a dot by it on the line down the list. A long one (Portuguese's "26 de nov. de 2026") wraps in it. */}
       {dateMargin && (
         <p className="relative hidden w-[6.875rem] shrink-0 pt-[2.375rem] pl-4 text-sm font-medium text-muted-foreground tabular-nums lg:block">
@@ -122,13 +125,13 @@ export function ChangelogEntryView({
       )}
       <div className={cn("flex min-w-0 flex-1 flex-col gap-3", excerpt && "relative")}>
         {back ? (
-          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={`entry-${entry.slug}`} description={meta} className="mb-4" />
+          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={entryTitleId(entry.slug)} description={meta} className="mb-4" />
         ) : (
           <>
             {meta}
             <Title
               lang={textLang}
-              id={`entry-${entry.slug}`}
+              id={entryTitleId(entry.slug)}
               className={cn(
                 "font-heading font-semibold tracking-tight break-words",
                 onPage ? "-mt-1 text-2xl leading-tight font-[650] tracking-[-0.022em] sm:text-[1.75rem]" : "text-xl",
@@ -163,7 +166,8 @@ export function ChangelogEntryView({
           </div>
         ) : (
           // Its own page: the reading style, as a help article's (docs/design.md, Rich text); the widget's panel keeps the base.
-          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} className={cn("rich-text break-words", onPage && "article-text gap-4 text-reading")} />
+          // On the portal's page (`back`) its headings have ids, for "On this page" beside it.
+          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} headingIds={!!back} className={cn("rich-text break-words", onPage && "article-text gap-4 text-reading")} />
         )}
         {onPage && entry.posts.length > 0 ? (
           // The ideas it shipped, with how many asked: a pill each. One idea: the entry's title says which (its title is read

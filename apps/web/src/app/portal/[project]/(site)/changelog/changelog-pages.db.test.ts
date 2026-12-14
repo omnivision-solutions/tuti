@@ -3,9 +3,12 @@ import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { ChangelogEntryView, entryTitleId } from "@/components/changelog-entry";
 import { changelogMetadata } from "@/components/changelog-pages";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
+import { OnThisPage } from "@/components/on-this-page";
+import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 import { actAs, asTheApp, createProject, onPortalHost, signUp } from "@/test/helpers";
@@ -258,7 +261,7 @@ async function emailBox(entry?: number) {
   return box;
 }
 
-test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand", async () => {
+test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand on an entry's page and nothing on the list", async () => {
   onPortalHost(project.slug);
   expect(await emailBox()).toBe("form");
   // An entry's own page ends with the same box.
@@ -272,19 +275,21 @@ test("the email box agrees with the reader's Account: the form signed out or not
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email } });
   expect(await emailBox()).toBe("form");
   await prisma.changelogSubscriber.update({ where: { projectId_email: { projectId: project.id, email } }, data: { confirmedAt: new Date() } });
-  expect(await emailBox()).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
+  // The list has no Subscribe for them then, and no line either (their Account has the switch).
+  expect(await emailBox()).toBeUndefined();
   expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
   // The project's email paused (where projects are paused at all): it goes once they're resumed, as Account's switch stays on.
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
-  expect(await emailBox()).toBe(
+  expect(await emailBox(1)).toBe(
     `The changelog entries ${project.name} emails to subscribers go to ${email} once ${project.name}'s emails, paused for now, are resumed. [Manage](/account)`,
   );
   vi.unstubAllEnvs();
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
   // All of the project's emails turned off: that wins, said as the subscription pages say it.
   await prisma.emailOptOut.create({ data: { projectId: project.id, userId: reader.id } });
-  expect(await emailBox()).toBe(`You've turned off all of ${project.name}'s emails, so its changelog isn't emailed to ${email} either. [Manage](/account)`);
+  expect(await emailBox()).toBeUndefined();
+  expect(await emailBox(1)).toBe(`You've turned off all of ${project.name}'s emails, so its changelog isn't emailed to ${email} either. [Manage](/account)`);
   // Only to whoever proved the address is theirs: unproven, the form.
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: false } });
   expect(await emailBox()).toBe("form");
@@ -310,6 +315,50 @@ test("where there's no email box (no email here, or the project can't email its 
         ((typeof node.type === "string" && /\bborder-t\b/.test(node.props.className ?? "") && node.props.children == null) || emptySection(node.props.children));
   expect(emptySection(page)).toBe(false);
   vi.unstubAllEnvs();
+});
+
+test("an entry's page has its sections beside it (On this page), as an article's, with two or more headings; with fewer, none", async () => {
+  onPortalHost(project.slug);
+  /** The entry's address (its slug), which its title's id is made from. */
+  let address = "";
+  /** What "On this page" lists on entry 1's page with these headings; undefined without it. */
+  const sections = async (...headings: string[]) => {
+    await prisma.changelogEntry.updateMany({
+      where: { projectId: project.id, number: 1 },
+      data: { content: { type: "doc", content: headings.map((text) => ({ type: "heading", attrs: { level: 2 }, ...(text && { content: [{ type: "text", text }] }) })) } },
+    });
+    let listed: unknown;
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+      } else if (isValidElement<{ children?: ReactNode; headings?: unknown; entry?: { slug: string } }>(node)) {
+        if (node.type === OnThisPage) {
+          listed = node.props.headings;
+        } else if (node.type === ChangelogEntryView) {
+          address = node.props.entry!.slug;
+        } else {
+          walk(node.props.children);
+        }
+      }
+    };
+    walk((await ChangelogEntryPage({ params: Promise.resolve({ project: project.slug, number: "1" }), searchParams: Promise.resolve({}) } as never)) as ReactNode);
+    return listed;
+  };
+  expect(await sections("Columns")).toBeUndefined();
+  // A heading left empty isn't a section: with one other, none; with two, those (their ids as the text has them).
+  expect(await sections("Columns", "")).toBeUndefined();
+  expect(await sections("", "Columns", "Filters")).toEqual([
+    { id: "columns", text: "Columns", level: 2 },
+    { id: "filters", text: "Filters", level: 2 },
+  ]);
+  expect(await sections("Columns", "Filters")).toEqual([
+    { id: "columns", text: "Columns", level: 2 },
+    { id: "filters", text: "Filters", level: 2 },
+  ]);
+  // A section named as the page's comments heading doesn't take its id (where focus goes once a comment is deleted).
+  expect(await sections("Entry comments", "Filters")).not.toContainEqual(expect.objectContaining({ id: COMMENTS_HEADING }));
+  // Nor one named as the entry's title is ("Entry", then its address's words) the title's.
+  expect(await sections(`Entry ${address.replaceAll("-", " ")}`, "Filters")).not.toContainEqual(expect.objectContaining({ id: entryTitleId(address) }));
 });
 
 test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {

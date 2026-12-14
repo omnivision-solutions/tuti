@@ -175,8 +175,8 @@ export function EmailDomainSettings({
   projectName: string;
   own: OwnDomain;
   supportAddress: string;
-  /** Where the first domain's DNS provider can add its records itself, while they're needed. */
-  oneClick?: Promise<OneClickDns | null> | null;
+  /** By domain: where its DNS provider can add its records itself, while they're needed. */
+  oneClick?: Record<string, Promise<OneClickDns | null>>;
   /** Where the project's plan doesn't include it: what "Add domain" says instead (docs/design.md, Interaction). */
   upgrade?: UpgradePrompt | null;
 }) {
@@ -193,7 +193,7 @@ export function EmailDomainSettings({
             domain={domain}
             first={i === 0}
             included={own.included}
-            oneClick={i === 0 ? oneClick : null}
+            oneClick={oneClick?.[domain.domain]}
             note={removedNote(own, domain.domain, supportAddress)}
           />
         ))}

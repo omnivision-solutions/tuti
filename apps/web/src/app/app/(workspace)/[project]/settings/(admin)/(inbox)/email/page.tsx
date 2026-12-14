@@ -5,6 +5,7 @@ import { CopyValue } from "@/components/dns-setup";
 import { EmailDomainSettings, ForwardingRow } from "@/components/inbox/email-domain";
 import { GetSupportAddressButton } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
+import { waitingEmailDomains } from "@/lib/email-domains";
 import { timeAgo } from "@/lib/format";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
 import { serverCaller } from "@/server/trpc/server";
@@ -24,10 +25,12 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
   if (!email) {
     notFound();
   }
-  // While the first domain waits: its records added by its DNS provider in one click, and who receives its address's
+  // While a domain waits: its records added by its DNS provider in one click; and who receives the first's address's
   // email (for how to forward it). Not awaited: each shows once its lookup is in.
   const own = email.ownDomain;
-  const oneClick = own?.included && !own.verified && own.records.length === 3 ? trpc.settings.emailDomainConnect({ project: slug }).then((found) => found.oneClick, () => null) : null;
+  const oneClick = Object.fromEntries(
+    waitingEmailDomains(own).map((domain) => [domain, trpc.settings.emailDomainConnect({ project: slug, domain }).then((found) => found.oneClick, () => null)]),
+  );
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   return (
     <SettingsPane title="Email" description="Where people email your team, and the address your replies come from.">

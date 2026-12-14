@@ -1,3 +1,4 @@
+import { docHeadings } from "@tuti/content";
 import { MESSAGES } from "@tuti/shared/messages";
 import { mediaStorage } from "@tuti/shared/storage";
 import { LanguagesIcon, MessageCircleIcon } from "lucide-react";
@@ -9,6 +10,7 @@ import { cache } from "react";
 import { BackLink } from "@/components/back-link";
 import { ChangelogComment } from "@/components/changelog-comment";
 import { ChangelogEntryView } from "@/components/changelog-entry";
+import { OnThisPage } from "@/components/on-this-page";
 import { CommentForm } from "@/components/comment-form";
 import { CommentList } from "@/components/comments";
 import { PortalAvatar } from "@/components/portal-avatar";
@@ -99,8 +101,11 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   // page not yet translated", as an article's).
   const notTranslated = entry.untranslated ? createTranslator({ locale: language, messages: MESSAGES[language], namespace: "docs" })("notTranslated") : null;
   const byEmail = await changelogByEmail({ slug });
+  // Its sections, as an article's: with two or more, "On this page" beside it. A heading left empty isn't one (it has an
+  // id all the same, so the others' match the text's).
+  const headings = docHeadings(entry.doc).filter((heading) => heading.text.trim());
   return (
-    <div className="flex flex-col gap-6">
+    <div className="relative flex flex-col gap-6">
       {jsonLd}
       <ChangelogMenu slug={slug} current={entry.slug} />
       {notTranslated && (
@@ -171,6 +176,15 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
       </section>
       {/* After reading: the way to hear about the next one, where there is one. */}
       {byEmail && <div className="mt-4 border-t pt-8">{byEmail}</div>}
+      {/* Where the window has room past the text's column: its sections in the margin, staying in view under the header
+          as the page scrolls. After the page here, as an article's: the keyboard reads the entry first. */}
+      {headings.length >= 2 && (
+        <aside className="absolute top-0 left-full ml-14 hidden h-full w-52 min-[1360px]:block">
+          <div className="sticky top-[calc(var(--portal-header-height,0px)+2rem)] max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)] overflow-y-auto">
+            <OnThisPage headings={headings} lang={entry.lang ?? lang} />
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

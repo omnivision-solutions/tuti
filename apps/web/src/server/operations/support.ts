@@ -496,27 +496,30 @@ export const testEmailDomain = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox › Email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
+ * Internal: Settings → Inbox › Email's one-click DNS: while one of the team's domains waits for its records, its DNS
  * provider's link that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own,
  * so the page doesn't wait for its lookups.
  */
 export const getEmailDomainConnect = defineOperation({
   name: "settings.emailDomainConnect",
-  title: "Get the email domain's one-click DNS link",
-  summary: "Settings → Inbox › Email: the own address's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
+  title: "Get an email domain's one-click DNS link",
+  summary: "Settings → Inbox › Email: a domain's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
-  input: z.object({}),
+  input: z.object({ domain: ownDomainInput }),
   output: z.object({ oneClick: z.object({ provider: z.string(), url: z.string() }).nullable() }),
-  run: async ({ projectId }) => {
-    const [own, row, { slug }] = await Promise.all([
+  run: async ({ projectId }, input) => {
+    const [own, first, { slug }] = await Promise.all([
       supportSettings(projectId).then((settings) => settings.email?.ownDomain),
       prisma.emailDomain.findUnique({ where: { projectId }, select: { domain: true, token: true } }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
     ]);
-    if (!own?.included || own.verified || !row) {
+    const name = input.domain ?? first?.domain;
+    const shown = own?.domains.find((domain) => domain.domain === name);
+    const row = !shown ? null : name === first?.domain ? first : await prisma.projectEmailDomain.findFirst({ where: { projectId, domain: shown.domain }, select: { domain: true, token: true } });
+    if (!own?.included || !shown || shown.verified || !row) {
       return { oneClick: null };
     }
     const returnTo = new URL(`/app/${slug}/settings/email`, appUrl()).href;
@@ -525,7 +528,7 @@ export const getEmailDomainConnect = defineOperation({
     if (row.token && host) {
       return { oneClick: await oneClickDns(row.domain, "email-records", { token: row.token, mailhost: host }, returnTo) };
     }
-    const dkim = own.records.map((record) => record.name.split("._domainkey."));
+    const dkim = shown.records.map((record) => record.name.split("._domainkey."));
     return dkim.length === 3 ? { oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, returnTo) } : { oneClick: null };
   },
 });

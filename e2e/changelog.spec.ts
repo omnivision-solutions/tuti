@@ -439,6 +439,23 @@ test("people see a published entry on the portal: they react, follow its feed an
   await expect(ada.getByText(/changelog entry #\d/)).toHaveCount(0);
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await expect(heart).toHaveAttribute("aria-pressed", "false");
+
+  // An entry with sections has them beside it where the window has room ("On this page", as an article's): picking one
+  // goes there, and marks it. A narrower window has no room for them.
+  const long = "Faster boards and fewer clicks. ".repeat(120);
+  await api("/changelog", { title: "A new roadmap", markdown: `## Columns\n\n${long}\n\n## Filters\n\n${long}` });
+  await api("/changelog/2/publish", {});
+  await ada.setViewportSize({ width: 1440, height: 900 });
+  await ada.goto("/changelog/a-new-roadmap");
+  const onThisPage = ada.getByRole("navigation", { name: "On this page" });
+  await expect(onThisPage.getByRole("link")).toHaveText(["Columns", "Filters"]);
+  await expect(ada.getByRole("heading", { name: "Filters", level: 2 })).not.toBeInViewport();
+  await checkpoint(ada, "portal-changelog-entry-sections", { fullPage: false });
+  await onThisPage.getByRole("link", { name: "Filters" }).click();
+  await expect(ada.getByRole("heading", { name: "Filters", level: 2 })).toBeInViewport();
+  await expect(onThisPage.getByRole("link", { name: "Filters" })).toHaveAttribute("aria-current", "location");
+  await ada.setViewportSize({ width: 1280, height: 800 });
+  await expect(onThisPage).toBeHidden();
 });
 
 test("the changelog's AI settings shape the next draft; the list groups, filters and searches its entries", async ({ browser }, testInfo) => {
@@ -896,14 +913,14 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   expect(await style(september, "color")).not.toBe(accent);
   await dotEndsAt(october);
   expect((await months.boundingBox())!.x).toBeGreaterThan(title.x + title.width);
-  // The keyboard reaches it right after the tags' row (its RSS and Subscribe), before the entries.
+  // After the tags' row (its RSS and Subscribe) the keyboard reaches the entries, not a link for every month first.
   await tags.getByRole("link", { name: "Fixed" }).focus();
   await reader.keyboard.press("Tab");
   await expect(main.getByRole("link", { name: "RSS feed" })).toBeFocused();
   await reader.keyboard.press("Tab");
   await expect(main.getByRole("button", { name: "Subscribe" })).toBeFocused();
   await reader.keyboard.press("Tab");
-  await expect(months.getByRole("link", { name: "October 2026, 10 entries" })).toBeFocused();
+  await expect(main.getByRole("article", { name: "Release 21" }).getByRole("link")).toBeFocused();
   await checkpoint(reader, "portal-changelog");
   await reader.emulateMedia({ colorScheme: "dark" });
   await checkpoint(reader, "portal-changelog-dark");
@@ -1022,44 +1039,20 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await expect(reader).toHaveURL(/\/changelog\/release-20$/);
   await expect(reader.getByRole("dialog", { name: "Menu" })).toBeHidden();
 
-  // Over more than six months, the index shows the latest six; the rest open under "Earlier months".
+  // Over many months the index lists them all, and being longer than the window scrolls itself (never the window) to
+  // the months on screen: the page's last (March 2025), then back at the top its first.
   await publishedOn(slug, `DATE '2025-01-15' + number * interval '1 month'`);
   await reader.setViewportSize({ width: 1280, height: 720 });
   await reader.goto("/changelog");
-  await expect(months.getByRole("link")).toHaveCount(6);
+  await expect(months.getByRole("link")).toHaveCount(21);
   await expect(months.getByRole("link").first()).toHaveAccessibleName("October 2026, 1 entry");
-  // They open once one of their months is on screen (the seventh entry's, April), and stay open back at the top.
-  const april = months.getByRole("link", { name: "April 2026, 1 entry" });
-  await main.getByRole("heading", { name: "Release 15" }).scrollIntoViewIfNeeded();
-  await expect(april).toBeVisible();
-  await expect(april).toHaveAttribute("data-on-screen", "");
-  // Closed by hand, they stay closed as the reader goes on through them (January, further down).
-  await months.getByText("Earlier months").click();
-  await expect(months.getByRole("link")).toHaveCount(6);
-  // The line's stretch then stops at the last month shown that's on screen (May), its dot there.
-  const may = months.getByRole("link", { name: "May 2026, 1 entry" });
-  await expect(may).toHaveAttribute("data-on-screen", "");
-  await expect
-    .poll(async () => {
-      const dot = await months.locator("[data-toc-dot]").boundingBox();
-      const link = (await may.boundingBox())!;
-      return dot ? Math.abs(dot.y + dot.height / 2 - (link.y + link.height - 4)) : Infinity;
-    })
-    .toBeLessThan(1);
-  await main.getByRole("heading", { name: "Release 12" }).scrollIntoViewIfNeeded();
-  await expect(months.locator('a[aria-label="January 2026, 1 entry"]')).toHaveAttribute("data-on-screen", "");
-  await expect(months.getByRole("link")).toHaveCount(6);
-  await months.getByText("Earlier months").click();
-  // Open, the index is longer than the window: it scrolls itself to the months on screen (the page's last, March 2025).
   await main.getByRole("heading", { name: "Release 2", exact: true }).scrollIntoViewIfNeeded();
   await expect(months.getByRole("link", { name: "March 2025, 1 entry" })).toBeInViewport();
   await reader.evaluate(() => window.scrollTo(0, 0));
-  await expect(april).not.toHaveAttribute("data-on-screen", "");
-  await expect(months.getByRole("link")).toHaveCount(21);
   await expect(months.getByRole("link", { name: "October 2026, 1 entry" })).toBeInViewport();
-  // An older page whose month is folded away opens "Earlier months", so its month shows.
+  // An older page opens on its month.
   await reader.goto("/changelog/page/2");
-  await expect(months.getByRole("link", { name: "February 2025, 1 entry" })).toBeVisible();
+  await expect(months.getByRole("link", { name: "February 2025, 1 entry" })).toHaveAttribute("data-on-screen", "");
 });
 
 test("the next release waits to be written; its entry gets a featured image readers see, and says how many people it told", async ({ browser }, testInfo) => {
