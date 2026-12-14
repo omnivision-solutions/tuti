@@ -226,7 +226,7 @@ with `identify` who may read it hear of an announcement; nobody else's button sh
 groups only works the same way on a public portal: users you sign in with `identify` who are in one of its groups get
 the dot for it, and everyone else's button shows only the announcements for everyone.
 
-With **Announcement popup** on (Settings → Changelog; on for new projects), a new announcement also shows as a small card
+With **Announcement popup** on (Settings → Changelog; on unless a project turns it off), a new announcement also shows as a small card
 above Tuti's button: its cover, title, two lines, its reactions (👍 ❤️ 🎉, with everyone's counts) and Read more, which
 opens it in the panel and marks it seen. Users you sign in with `identify` can react from the card (it stays, and isn't
 marked seen); everyone else sees the counts. On the portal's own pages the card has no reactions: readers react on the

@@ -1,14 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { AlarmClockIcon, CheckIcon, ChevronDownIcon, ShieldAlertIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore, useTransition } from "react";
+import { AlarmClockIcon, BotIcon, CheckIcon, ChevronDownIcon, CircleAlertIcon, CircleDotIcon, FlagIcon, FlagOffIcon, HourglassIcon, InboxIcon, ShieldAlertIcon, ShieldOffIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { actOn, refreshAfterAction } from "@/components/inbox/list-keys";
 import { cn } from "@/lib/utils";
@@ -93,7 +94,7 @@ export function MarkStatusButton({ projectSlug, number, status }: Props & { stat
         })
       }
     >
-      Mark as {label}
+      {status === "waiting" ? <HourglassIcon /> : <CircleDotIcon />} Mark as {label}
     </DropdownMenuItem>
   );
 }
@@ -303,21 +304,90 @@ const notSpamLabel = (unblocks: string | null) => (unblocks ? `Not spam, and unb
 /** Not spam that also removes the block rule that filed it (`removesRule`, its words): owners and admins. */
 const REMOVE_RULE = "Not spam, and remove the rule";
 
-/** A Report spam item that blocks too: its label, and what it blocks under it, muted (a long address wraps). */
-function ReportItem({ label, blocks, disabled, onClick }: { label: string; blocks: string; disabled: boolean; onClick: () => void }) {
+/** A block Report spam offers: a tick, its name, and what it blocks under it, muted (a long address wraps), read as its description. */
+function BlockOption({ label, blocks, checked, onChange }: { label: string; blocks: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId();
   return (
-    <DropdownMenuItem disabled={disabled} onClick={onClick} className="flex-col items-start gap-0">
-      {/* The label on one line, setting the menu's width; a long address wraps under it. */}
-      <span className="whitespace-nowrap">{label}</span>
-      <span className="max-w-full text-xs text-muted-foreground wrap-anywhere">{blocks}</span>
-    </DropdownMenuItem>
+    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border bg-background px-3 py-2.5 transition-colors hover:border-primary has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+      <input type="checkbox" aria-label={label} aria-describedby={id} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 size-4 flex-none accent-primary outline-none" />
+      <span className="grid min-w-0">
+        <span aria-hidden className="font-medium">{label}</span>
+        <span id={id} className="text-xs text-muted-foreground wrap-anywhere">{blocks}</span>
+      </span>
+    </label>
   );
 }
 
 /**
- * More actions' Report spam (or Not spam). Report spam and block sender, where the sender's address is proven
- * (`blockSender`); Report spam and block domain, for an owner or admin where the domain can be blocked (`blockDomain`):
- * each a block rule from a report, at once. On one a rule filed, Not spam's second choice removes the rule too.
+ * "Report spam…", for an owner or admin with something to block: a dialog with Block sender (ticked) and Block domain,
+ * each a block rule from the report. Report spam closes it as it saves, as the menu's own item does: the focus goes back
+ * to More actions (this item is hidden in its closed menu), and the list moves on from there once it's saved. The ticks
+ * go back to their defaults once it's saved or cancelled; a report that failed keeps them for the next try.
+ */
+function ReportSpamDialog({
+  pending,
+  mark,
+  blockSender,
+  blockDomain,
+}: {
+  pending: boolean;
+  mark: ReturnType<typeof useSpamMark>["mark"];
+  blockSender: string | null;
+  blockDomain: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sender, setSender] = useState(true);
+  const [domain, setDomain] = useState(false);
+  // The domain's rule covers its addresses: with both ticked, only the domain is blocked (the one rule Not spam removes).
+  const blocks = domain && blockDomain ? { blockDomain } : sender && blockSender ? { blockSender } : {};
+  const reset = () => {
+    setSender(true);
+    setDomain(false);
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        // Cancelled (Report spam closes it itself, and resets them once it's saved).
+        if (!next) reset();
+      }}
+    >
+      <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => setOpen(true)}>
+        <CircleAlertIcon /> Report spam…
+      </DropdownMenuItem>
+      <DialogContent finalFocus={() => moreActions() ?? true}>
+        <DialogHeader>
+          <DialogTitle>Report spam</DialogTitle>
+          <DialogDescription>Move this conversation to spam. Optionally block future messages:</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2.5">
+          {blockSender && <BlockOption label="Block sender" blocks={blockSender} checked={sender} onChange={setSender} />}
+          {blockDomain && <BlockOption label="Block domain" blocks={blockDomain} checked={domain} onChange={setDomain} />}
+        </div>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <Button
+            variant="destructive"
+            // Not twice while it closes.
+            disabled={pending}
+            onClick={() => {
+              setOpen(false);
+              mark(true, blocks, reset);
+            }}
+          >
+            Report spam
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * More actions' Report spam (or Not spam), under a line. For an owner or admin with a proven sender (`blockSender`) or a
+ * blockable domain (`blockDomain`), "Report spam…" asks what to block with it; otherwise it reports at once. On one a
+ * rule filed, Not spam's second choice removes the rule too.
  */
 export function SpamButton({
   projectSlug,
@@ -332,13 +402,15 @@ export function SpamButton({
   if (spam) {
     return (
       <>
+        <DropdownMenuSeparator />
         <DropdownMenuItem disabled={pending} onClick={() => mark(false)}>
+          <InboxIcon />
           {/* A long address to unblock wraps. */}
           <span className="min-w-0 wrap-anywhere">{notSpamLabel(unblocks)}</span>
         </DropdownMenuItem>
         {removesRule && (
           <DropdownMenuItem disabled={pending} onClick={() => mark(false, { removeRule: true })}>
-            {REMOVE_RULE}
+            <ShieldOffIcon /> {REMOVE_RULE}
           </DropdownMenuItem>
         )}
       </>
@@ -346,11 +418,14 @@ export function SpamButton({
   }
   return (
     <>
-      <DropdownMenuItem disabled={pending} onClick={() => mark(true)}>
-        Report spam
-      </DropdownMenuItem>
-      {blockSender && <ReportItem label="Report spam and block sender" blocks={blockSender} disabled={pending} onClick={() => mark(true, { blockSender })} />}
-      {blockDomain && <ReportItem label="Report spam and block domain" blocks={blockDomain} disabled={pending} onClick={() => mark(true, { blockDomain })} />}
+      <DropdownMenuSeparator />
+      {blockSender || blockDomain ? (
+        <ReportSpamDialog pending={pending} mark={mark} blockSender={blockSender} blockDomain={blockDomain} />
+      ) : (
+        <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => mark(true)}>
+          <CircleAlertIcon /> Report spam
+        </DropdownMenuItem>
+      )}
     </>
   );
 }
@@ -412,7 +487,7 @@ export function PriorityButton({ projectSlug, number, priority }: Props & { prio
         })
       }
     >
-      {priority ? "Remove priority" : "Mark priority"}
+      {priority ? <FlagOffIcon /> : <FlagIcon />} {priority ? "Remove priority" : "Mark priority"}
     </DropdownMenuItem>
   );
 }
@@ -435,7 +510,7 @@ export function HandBackButton({ projectSlug, number }: Props) {
         })
       }
     >
-      Hand back to the AI
+      <BotIcon /> Hand back to the AI
     </DropdownMenuItem>
   );
 }
@@ -517,7 +592,7 @@ export function SummarizeButton({ projectSlug, number, paused }: Props & { pause
           })
         }
       >
-        {pending ? "Summarizing…" : "Summarize with AI"}
+        <SparklesIcon /> {pending ? "Summarizing…" : "Summarize with AI"}
       </DropdownMenuItem>
       {/* Beside it, not in it: inside, it would be part of its name. */}
       {paused && (
