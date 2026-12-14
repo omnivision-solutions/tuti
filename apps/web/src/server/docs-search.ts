@@ -355,6 +355,8 @@ export type AnswerSection = {
    * (one citation a page), `slug` the page's address or the file's name.
    */
   knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
+  /** The open article's section below the cutoff (answerSections' `reading`): there only because the reader has it open. */
+  far?: boolean;
 };
 
 /**
@@ -372,6 +374,8 @@ export async function answerSections(
   timeoutMs: number,
   /** The reader's language, where it isn't the default one: articles translated there answer from their translation. */
   language?: string | null,
+  /** The article the reader has open as they ask (its id): its sections closest to the question count however far they are, after those close enough. */
+  reading?: string | null,
 ): Promise<AnswerSection[] | null> {
   let vector: string;
   try {
@@ -391,16 +395,18 @@ export async function answerSections(
   // embedded there yet, or whose translation's sections aren't close enough) from the default language's. Those answering
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
+  // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
   const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
-    SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
+    SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
+      c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY} AS far
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
     WHERE c."projectId" = ${projectId} AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
       AND a.id <> ALL(${[...there]}::text[])
-      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+      AND (c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} OR a.id = ${reading ?? null}::text)
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
   const [articles, operations, knowledge] = await Promise.all([
@@ -410,15 +416,17 @@ export async function answerSections(
   ]);
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
-  const docs = [
+  const ranked = [
     ...articles.map(({ distance, ...section }) => ({ distance, section })),
     ...translated.map(({ distance, ...section }) => ({ distance, section })),
     ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
   ]
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length))
     .map(({ section }) => section);
-  return [...docs, ...knowledge.slice(0, limit - docs.length)];
+  const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length));
+  const close = [...docs, ...knowledge.slice(0, limit - docs.length)];
+  // The open article's sections that aren't close enough: in what's left, never in the place of a close one.
+  return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)];
 }
 
 /** How many of an answer's sections are kept for the team's websites and files, when theirs pass the threshold. */

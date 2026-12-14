@@ -2541,7 +2541,10 @@ test("the portal shows the project's own widget, until the team turns it off in 
     (window as unknown as { asked: unknown[] }).asked = [];
   });
   await late.goto(`/help/${article.slug}`, { waitUntil: "domcontentloaded" });
-  for (const question of ["How do I install it?", "Does it work offline?"]) {
+  // Asked beside the article, the latest reaches the model with it (this project's question, so the reply is this journey's).
+  const offline = `Does it work offline? (${slug})`;
+  await nextModelReply(JSON.stringify({ answer: "", sources: [] }), offline);
+  for (const question of ["How do I install it?", offline]) {
     await late.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
     await late.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).fill(question);
     await late.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).press("Enter");
@@ -2553,7 +2556,9 @@ test("the portal shows the project's own widget, until the team turns it off in 
       await late.clock.runFor(200);
       return late.evaluate(() => (window as unknown as { asked: unknown[] }).asked);
     })
-    .toEqual(["Does it work offline?"]);
+    .toEqual([offline]);
+  // Answered before the page goes, so its reply is used.
+  await expect(late.frameLocator('iframe[title="Feedback"]').getByRole("log", { name: "Conversation" }).getByText("I don't know")).toBeVisible();
   await late.context().close();
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");

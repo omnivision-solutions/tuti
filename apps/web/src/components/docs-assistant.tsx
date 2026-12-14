@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AnswerSources, AnswerText, AskAPerson } from "@/components/docs-answer";
-import { askedFrom, type DocsAssistant, DocsAssistantContext, useDocsAssistant } from "@/components/docs-assistant-context";
+import { askedFrom, type DocsAssistant, DocsAssistantContext, readingArticle, useDocsAssistant } from "@/components/docs-assistant-context";
 import { usePortalHref, usePortalSlug } from "@/components/portal-base";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -145,10 +145,11 @@ export function DocsAssistantProvider({
       try {
         const followUpTo = lastAsked(before);
         const from = askedFrom();
-        const result = await askDocs(slug, question, from, followUpTo);
+        const article = readingArticle();
+        const result = await askDocs(slug, question, from, followUpTo, article);
         // The conversation isn't theirs any more (a new reader cookie): asked afresh, as a new one.
         if (followUpTo && "code" in result && result.code === "not_found") {
-          const fresh = await askDocs(slug, question, from);
+          const fresh = await askDocs(slug, question, from, undefined, article);
           // Only into the conversation it was asked in: not someone else's, signed in meanwhile.
           setTurns((all) => (all.some((each) => each.key === turn) ? [{ key: turn, question, ...("error" in fresh ? { error: fresh.error } : { answer: fresh }) }] : all));
           return;

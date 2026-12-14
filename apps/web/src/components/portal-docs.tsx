@@ -463,7 +463,8 @@ export async function DocsArticle({
       {jsonLd}
       {/* The team's words (its title, text and headings, its collection's name, the articles around it) carry the default
           language's `lang` under another's address (teamLanguage); the portal's own text around them doesn't. */}
-      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={summary ? ARTICLE_SUMMARY_ID : undefined}>
+      {/* data-article: the assistant asks about the article open here (readingArticle). */}
+      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={summary ? ARTICLE_SUMMARY_ID : undefined} data-article={readable ? slug : undefined}>
         <div className="flex flex-col gap-3">
           {/* The way up, over the title in the accent: its collection, when it has a page for this reader (an unlisted
               article may be all it has), or its tab's. */}

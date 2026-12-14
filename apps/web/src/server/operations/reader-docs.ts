@@ -63,9 +63,12 @@ export const askReaderDocs = defineOperation({
   scope: "read",
   access: "reader",
   errors: [404, 429, 503],
-  input: askFields.extend({ from }),
+  input: askFields.extend({
+    from,
+    article: z.string().trim().min(1).max(200).optional().describe("The slug of the article the reader has open as they ask: a question that doesn't say what it's about is about it"),
+  }),
   output: answerOutput,
-  run: async (context, { q, followUpTo, from }) => {
+  run: async (context, { q, followUpTo, from, article }) => {
     peopleOnly(context);
     return answerQuestion(
       context.projectId,
@@ -74,7 +77,7 @@ export const askReaderDocs = defineOperation({
       from === "widget" ? "WIDGET" : "PORTAL",
       await currentReader(context.projectId),
       // In the page's language (docs/plan.md L10): at another language's address, its translations, its pages.
-      { followUpTo, language: pageLanguageOf(context) },
+      { followUpTo, language: pageLanguageOf(context), article },
     );
   },
 });
