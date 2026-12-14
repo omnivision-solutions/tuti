@@ -67,29 +67,22 @@ export type UserActivity = { posts: number; votes: number; conversations: number
 export const USER_SORTS = ["name", "posts", "votes", "conversations", "lastSeen"] as const;
 
 /**
- * Who a user (`s`, their identity) is on the portal and in the widget, as `who.ids`: the account their app signs them
- * in as, and the accounts with their address once it's verified (as Who's asking and groups count them, voterIdentities
- * in server/post-lists.ts), never the team's.
+ * Every account a user (`s`, their identity) is in the project's views, as `who.ids`: the account their app signs them
+ * in as, and the accounts with their address once it's verified, a teammate's own too (one person, whichever account
+ * they used). Who's asking and groups count the team's votes apart (voterIdentities in server/post-lists.ts).
  */
 export const accountsOf = Prisma.sql`CROSS JOIN LATERAL (
   SELECT array_agg(o.id) AS ids FROM "user" o
-  WHERE o.id = s."userId"
-    OR (s.email IS NOT NULL AND o."emailVerified" AND lower(o.email) = s.email
-      AND NOT EXISTS (SELECT 1 FROM team_member t WHERE t."projectId" = s."projectId" AND t."userId" = o.id))
+  WHERE o.id = s."userId" OR (s.email IS NOT NULL AND o."emailVerified" AND lower(o.email) = s.email)
 ) who`;
 
-/** A user's accounts (their identity's user, and those with its address verified, not the team's), as accountsOf has them. */
-export async function userAccounts(projectId: string, identity: { userId: string; email: string | null }): Promise<string[]> {
+/** A user's accounts (their identity's user, and those with its address verified, a teammate's too), as accountsOf has them. */
+export async function userAccounts(identity: { userId: string; email: string | null }): Promise<string[]> {
+  // By lower(email), whatever the capitals, on its index (never Prisma's insensitive equals: ILIKE reads every row, and an
+  // address's "_" or "%" matches anything).
   const others = identity.email
-    ? await prisma.user.findMany({
-        where: {
-          id: { not: identity.userId },
-          emailVerified: true,
-          email: { equals: identity.email, mode: "insensitive" },
-          teamMemberships: { none: { projectId } },
-        },
-        select: { id: true },
-      })
+    ? await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "user" WHERE lower(email) = ${identity.email.toLowerCase()} AND "emailVerified" AND id <> ${identity.userId}`
     : [];
   return [identity.userId, ...others.map((user) => user.id)];
 }
@@ -105,8 +98,8 @@ const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" I
 const activitySql = (shown: Prisma.Sql) => ({
   // Held posts (heldAt) aren't counted.
   posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  // On others' posts: everyone votes for their own (as a user's page lists them).
-  votes: Prisma.sql`(SELECT count(*) FROM vote v JOIN post p ON p.id = v."postId"
+  // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
+  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM vote v JOIN post p ON p.id = v."postId"
     WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
   conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = s."projectId" AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
   lastSeen: Prisma.sql`GREATEST(
@@ -639,14 +632,15 @@ export const listCompanies = defineOperation({
       : Prisma.sql`NULL::numeric`;
     // Each person at each company once (companyMembers), with their properties and accounts.
     const person = Prisma.sql`person AS (
-        SELECT m.name, m.domain, s.attributes, who.ids FROM (${companyMembers(projectId, textCompaniesMovedAt !== null)}) m
+        SELECT m.name, m.domain, s.attributes, who.ids, coalesce(s.email, s.id) AS who FROM (${companyMembers(projectId, textCompaniesMovedAt !== null)}) m
           JOIN sso_identity s ON s.id = m.identity ${accountsOf}
       ),
       company AS (SELECT name, domain, count(*)::int AS users, ${total} AS total FROM person GROUP BY name, domain)`;
-    // A company's votes: each once, though two of its users share an account (the same address, verified), on posts none
-    // of their accounts wrote, as a user's are counted; of the companies in `scope`.
+    // A company's votes: each person's once per post, by their address (which links their accounts: accountsOf), though
+    // two of its users share it or they voted from two of their accounts; on posts none of their accounts wrote, as a
+    // user's are counted; of the companies in `scope`.
     const votes = (scope: Prisma.Sql) => Prisma.sql`votes AS (
-        SELECT q.name, count(DISTINCT (v."postId", v."userId"))::int AS votes
+        SELECT q.name, count(DISTINCT (v."postId", q.who))::int AS votes
         FROM person q JOIN ${scope} USING (name) CROSS JOIN unnest(q.ids) AS a(id)
           JOIN vote v ON v."userId" = a.id JOIN post p ON p.id = v."postId"
         WHERE v."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL AND p."authorId" <> ALL(q.ids)

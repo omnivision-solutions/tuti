@@ -278,9 +278,13 @@ test("someone who signs in to the portal another way, with a user's address veri
     },
   });
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
-  // Once they're on the team, what they do is the team's.
+  // On the team too: one person, whichever account they used.
   await prisma.teamMember.create({ data: { projectId, userId: portal.id, role: "MEMBER" } });
-  expect((await list()).users[0]!.activity).toEqual({ posts: 0, votes: 0, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  // Both their accounts voting for one post: one vote.
+  const { userId: appUserId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId, externalId: "user-42" }, select: { userId: true } });
+  await prisma.vote.create({ data: { postId: others.id, userId: appUserId, projectId, createdAt: new Date("2026-10-06") } });
+  expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {
@@ -489,9 +493,17 @@ test.each(paths)("from $from, a company's votes count each once, though two of i
   await moveCompanies(moved);
   // Sam on the portal, with the address verified: both users' account.
   const portal = await prisma.user.create({ data: { id: randomUUID(), name: "Sam", email, emailVerified: true } });
+  const posts = [];
   for (const number of [1, 2, 3]) {
     const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Idea ${number}` } });
     await prisma.vote.create({ data: { postId: post.id, userId: portal.id, projectId: project.id } });
+    posts.push(post);
+  }
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 3, total: null }]);
+  // Each of their app users voting for one of those too: still that one vote of theirs.
+  for (const externalId of ["sam", "sam-legacy"]) {
+    const { userId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId }, select: { userId: true } });
+    await prisma.vote.create({ data: { postId: posts[0]!.id, userId, projectId: project.id } });
   }
   expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 3, total: null }]);
 });

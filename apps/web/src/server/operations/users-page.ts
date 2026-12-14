@@ -92,7 +92,7 @@ export const getUserPage = defineOperation({
       return { user: null };
     }
     // Their app's address, as it asserted it; what they did with every account that is them, as Users counts it.
-    const accounts = await userAccounts(projectId, identity);
+    const accounts = await userAccounts(identity);
     const panel = await personPanel(projectId, { userId: identity.userId, email: identity.email, emailVerified: true, accounts }, { all: true });
     return { user: { name: identity.user.name, image: identity.user.image, email: identity.email, panel } };
   },

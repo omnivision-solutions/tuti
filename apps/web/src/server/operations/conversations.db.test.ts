@@ -348,7 +348,7 @@ test("a search finds conversations by number, subject, person and what their mes
   await expect(call(listConversations, context, { q: "x".repeat(201) })).rejects.toThrow(OperationError);
 });
 
-test("a search finds who a conversation is with as the Inbox shows them: an account by its name and address, never by a placeholder address nor a teammate's company", async () => {
+test("a search finds who a conversation is with as the Inbox shows them: an account by its name, address and company (a teammate's too), never by a placeholder address", async () => {
   const { context, project, owner } = await setup();
   const projectId = project.id;
   const numbers = async (q: string) => (await call(listConversations, context, { q })).conversations.map((c) => c.number);
@@ -375,10 +375,10 @@ test("a search finds who a conversation is with as the Inbox shows them: an acco
   await prisma.user.update({ where: { id: pat.id }, data: { deletedAt: new Date() } });
   expect(await numbers("e2e-cy")).toEqual([]);
 
-  // #3: a teammate's own, whose address someone from the app at Hooli has: the Inbox shows no company for the team.
+  // #3: a teammate's own, whose address someone from the app at Hooli has: that user's company, as the Inbox shows it.
   await upsertProjectUser(projectId, "twin", { name: "Twin", email: owner.email, properties: { company: "Hooli" } });
   await conversation(3, owner.id);
-  expect(await numbers("hooli")).toEqual([]);
+  expect(await numbers("hooli")).toEqual([3]);
   expect(await numbers(owner.email)).toEqual([3]);
 
   // Once the project's text companies are records: by the companies the Inbox shows, not a text written alone since.

@@ -28,10 +28,10 @@ test("an Inbox row's company: a user's own; one with their address verified (the
     row("shared", { email: "e2e-shared@example.com", emailVerified: true }),
     // The same, unverified: none.
     row("unverified", { email: "e2e-cy@example.com", emailVerified: false }),
-    // The team's own account, whose address a user also has: none.
+    // The team's own account, whose address a user also has: that user's, as for anyone.
     row("team", { userId: owner.id, user: { email: owner.email, emailVerified: true, ssoIdentity: null } }),
   ]);
-  expect(Object.fromEntries(companies)).toEqual({ own: "Acme", shared: "Acme" });
+  expect(Object.fromEntries(companies)).toEqual({ own: "Acme", shared: "Acme", team: "Hooli" });
 });
 
 test("once the project's text companies are moved, an Inbox row's companies come from the records: each once, in the order they joined", async () => {
@@ -45,7 +45,7 @@ test("once the project's text companies are moved, an Inbox row's companies come
   await prisma.companyMember.createMany({ data: [{ companyId: globex.id, userId: ada, source: "API", createdAt: new Date(Date.now() - 60_000) }, { companyId: acme2.id, userId: ada, source: "API" }] });
   // Their text says otherwise now (written alone, as a release before CO1 did): the records win.
   await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "ada" }, data: { properties: { company: "Initech" } } });
-  // One a release before CO1 deleted, keeping their membership; one with the team owner's address.
+  // One a release before CO1 deleted, keeping their membership; one with the team owner's address (the owner's, as for anyone).
   const gone = await upsertProjectUser(projectId, "gone", { name: "Gone", email: "e2e-gone@example.com", properties: { company: "Acme" } });
   await prisma.user.update({ where: { id: gone }, data: { deletedAt: new Date() } });
   await upsertProjectUser(projectId, "team-twin", { name: "Twin", email: owner.email, properties: { company: "Hooli" } });
@@ -60,15 +60,15 @@ test("once the project's text companies are moved, an Inbox row's companies come
     row("team", { userId: owner.id, user: { email: owner.email, emailVerified: true, ssoIdentity: null } }),
   ];
   // Not moved yet: the text.
-  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Initech", address: "Initech", deleted: "Acme" });
+  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Initech", address: "Initech", deleted: "Acme", team: "Hooli" });
 
   await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
   const theirs = [
     { name: "Globex", domain: "globex.com" },
     { name: "Acme", domain: null },
   ];
-  expect(Object.fromEntries(await conversationCompanyRecords(projectId, rows))).toEqual({ own: theirs, address: theirs });
-  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Globex, Acme", address: "Globex, Acme" });
+  expect(Object.fromEntries(await conversationCompanyRecords(projectId, rows))).toEqual({ own: theirs, address: theirs, team: [{ name: "Hooli", domain: null }] });
+  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Globex, Acme", address: "Globex, Acme", team: "Hooli" });
 });
 
 test("a company's domain is the project's oldest record of its name that has one, as companies.list gives it, though not the person's own record", async () => {

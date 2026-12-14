@@ -20,7 +20,7 @@ import { groupsOf } from "../groups-of";
 import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
-import { viewsOf } from "./users";
+import { userAccounts, viewsOf } from "./users";
 
 /** Of each, for conversations.person; beside a conversation in the Inbox, 20 (in lists that scroll); their own page lists them all (up to 500). */
 const SHOWN = 5;
@@ -59,10 +59,9 @@ async function maybeUser(projectId: string, email: string) {
 /**
  * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
  * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
- * id, properties, companies and activity, as the Inbox list's companies match them (conversationCompanyRecords). The
- * team's accounts too, though that list and Users' counts (accountsOf) leave those out: on the card it's only who they
- * are. Never for an unverified address, which anyone can type. Its groups on the card are every such user's, as
- * workflows, spam rules and the portal count them (groupsOf).
+ * id, properties, companies and activity, as the Inbox list's companies and Users count them (conversationCompanyRecords,
+ * accountsOf), a teammate's own account too. Never for an unverified address, which anyone can type. Its groups on the
+ * card are every such user's, as workflows, spam rules and the portal count them (groupsOf).
  */
 async function appUserOf(projectId: string, userId: string) {
   const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
@@ -96,7 +95,12 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const take = all ? 500 : shown;
   const { userId, email } = person;
   const appUser = userId && !person.accounts ? await appUserOf(projectId, userId) : null;
-  const accounts = userId ? (person.accounts ?? (appUser ? [userId, appUser.userId] : [userId])) : [];
+  // Their app user (the account's own identity, else the one appUserOf matched), whose accounts are all them, as Users
+  // counts them (userAccounts): whichever account they used here, it's their activity.
+  const identity = appUser ?? (userId && !person.accounts ? await prisma.ssoIdentity.findUnique({ where: { userId }, select: { userId: true, email: true } }) : null);
+  const accounts = userId ? (person.accounts ?? [...new Set([userId, ...(identity ? await userAccounts(identity) : [])])]) : [];
+  // Their verified addresses: the one this came from, and their app user's.
+  const addresses = [...new Set([...(email && person.emailVerified ? [email] : []), ...(identity?.email ? [identity.email.toLowerCase()] : [])])];
   // Theirs: with one of their accounts, or (known or not) started by email from their address, verified. Not spam, nor
   // past the plan's history. Nobody's with neither (an anonymous contact an import brought in): none is theirs.
   const theirs = {
@@ -106,7 +110,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     ...(besides !== undefined && { number: { not: besides } }),
     OR: [
       ...(accounts.length > 0 ? [{ userId: { in: accounts } }] : email ? [{ userId: null, email }] : []),
-      ...(accounts.length > 0 && email && person.emailVerified ? [{ userId: null, emailVerified: true, email }] : []),
+      ...(accounts.length > 0 && addresses.length > 0 ? [{ userId: null, emailVerified: true, email: { in: addresses } }] : []),
     ],
   };
   const [user, groups, others, otherCount, { propertyFormats }] = await Promise.all([
@@ -155,14 +159,15 @@ async function personDetails(projectId: string, person: Person, { besides, all =
           select: { number: true, title: true, status: true, voteCount: true },
         }),
         prisma.post.count({ where: { projectId, authorId: { in: accounts }, duplicateOfId: null } }),
-        // Votes on others' posts: everyone votes for their own.
+        // Votes on others' posts: everyone votes for their own. Each post once (latest vote first), whichever of their accounts voted.
         prisma.vote.findMany({
           where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } },
           orderBy: { createdAt: "desc" },
+          distinct: ["postId"],
           take,
           select: { post: { select: { number: true, title: true, status: true, voteCount: true } } },
         }),
-        prisma.vote.count({ where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } } }),
+        prisma.post.count({ where: { projectId, authorId: { notIn: accounts }, duplicateOfId: null, votes: { some: { userId: { in: accounts } } } } }),
       ])
     : [[], 0, [], 0];
   const groupNames = new Map(groups.map((g) => [g.key, g.name]));
