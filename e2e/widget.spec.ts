@@ -3695,7 +3695,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
-  await ai.getByRole("link", { name: "Post this as feedback" }).click();
+  await ai.getByRole("link", { name: "Post feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
   await expect(assistant).toBeHidden();
@@ -3735,7 +3735,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await openAssistant();
   await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
   // With Feedback turned off in the widget (Customize → Widget), the assistant doesn't offer to post as feedback.
-  const postAsFeedback = ai.getByRole("link", { name: "Post this as feedback" });
+  const postAsFeedback = ai.getByRole("link", { name: "Post feedback" });
   await expect(postAsFeedback).toHaveCount(1);
   const showFeedback = async (shown: boolean) => {
     const response = await fetch(`${APP_URL}/api/v1/widget`, {
