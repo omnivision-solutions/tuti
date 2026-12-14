@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * A line down the left of a list of links (its parent, which is `relative`), and over it the same line in the accent
  * beside the links `shown` spans (indexes among the list's links), a dot at that stretch's end, sliding as it changes.
  * The line runs 3px in; a link's `data-line-x` puts it elsewhere beside that link. Links folded away (a closed
- * `<details>`) are left out.
+ * `<details>`) are left out: the stretch stops at the last link shown.
  */
 export function SectionLine({ shown }: { shown: { from: number; to: number } | null }) {
   const lines = useRef<SVGSVGElement>(null);
@@ -44,9 +44,11 @@ export function SectionLine({ shown }: { shown: { from: number; to: number } | n
       });
       track.setAttribute("d", d);
       accent.setAttribute("d", d);
-      const start = spans[shown.from]?.start;
-      const end = spans[shown.to]?.end;
-      // A link that isn't there (the list changed under the page, or it's folded away): nothing until it's worked out again.
+      // Of the links it spans, those that are there: folded away past its end, the stretch stops at the last one shown.
+      const there = spans.slice(shown.from, shown.to + 1).filter((span) => span !== undefined);
+      const start = there[0]?.start;
+      const end = there.at(-1)?.end;
+      // None (the list changed under the page, or they're all folded away): nothing until it's worked out again.
       if (start === undefined || end === undefined) {
         accent.style.display = dot.current.style.display = "none";
         return;

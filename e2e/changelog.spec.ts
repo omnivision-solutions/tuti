@@ -1033,9 +1033,30 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await main.getByRole("heading", { name: "Release 15" }).scrollIntoViewIfNeeded();
   await expect(april).toBeVisible();
   await expect(april).toHaveAttribute("data-on-screen", "");
+  // Closed by hand, they stay closed as the reader goes on through them (January, further down).
+  await months.getByText("Earlier months").click();
+  await expect(months.getByRole("link")).toHaveCount(6);
+  // The line's stretch then stops at the last month shown that's on screen (May), its dot there.
+  const may = months.getByRole("link", { name: "May 2026, 1 entry" });
+  await expect(may).toHaveAttribute("data-on-screen", "");
+  await expect
+    .poll(async () => {
+      const dot = await months.locator("[data-toc-dot]").boundingBox();
+      const link = (await may.boundingBox())!;
+      return dot ? Math.abs(dot.y + dot.height / 2 - (link.y + link.height - 4)) : Infinity;
+    })
+    .toBeLessThan(1);
+  await main.getByRole("heading", { name: "Release 12" }).scrollIntoViewIfNeeded();
+  await expect(months.locator('a[aria-label="January 2026, 1 entry"]')).toHaveAttribute("data-on-screen", "");
+  await expect(months.getByRole("link")).toHaveCount(6);
+  await months.getByText("Earlier months").click();
+  // Open, the index is longer than the window: it scrolls itself to the months on screen (the page's last, March 2025).
+  await main.getByRole("heading", { name: "Release 2", exact: true }).scrollIntoViewIfNeeded();
+  await expect(months.getByRole("link", { name: "March 2025, 1 entry" })).toBeInViewport();
   await reader.evaluate(() => window.scrollTo(0, 0));
   await expect(april).not.toHaveAttribute("data-on-screen", "");
   await expect(months.getByRole("link")).toHaveCount(21);
+  await expect(months.getByRole("link", { name: "October 2026, 1 entry" })).toBeInViewport();
   // An older page whose month is folded away opens "Earlier months", so its month shows.
   await reader.goto("/changelog/page/2");
   await expect(months.getByRole("link", { name: "February 2025, 1 entry" })).toBeVisible();

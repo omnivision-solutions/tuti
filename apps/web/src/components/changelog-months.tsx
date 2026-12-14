@@ -23,6 +23,18 @@ export function ChangelogMonths({ months, current, recent, earlier }: { months: 
   useEffect(() => {
     if (reached && fold.current) fold.current.open = true;
   }, [reached]);
+  // The months in the accent kept in view in the index's own scroll (a long history in a short window), never the window's.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const nav = list.current?.closest("nav");
+    const marked = [...(list.current?.querySelectorAll("a[data-on-screen]") ?? [])].filter((link) => !link.closest("details:not([open])"));
+    if (!nav || !marked.length) return;
+    const view = nav.getBoundingClientRect();
+    const bottom = marked.at(-1)!.getBoundingClientRect().bottom;
+    const top = marked[0]!.getBoundingClientRect().top;
+    if (bottom > view.bottom) nav.scrollTop += bottom - view.bottom;
+    else if (top < view.top) nav.scrollTop -= view.top - top;
+  }, [shown]);
   useEffect(() => {
     const update = () => {
       // On screen, below the header. Entries are newest first, as the months are.
@@ -58,7 +70,7 @@ export function ChangelogMonths({ months, current, recent, earlier }: { months: 
     </Link>
   );
   return (
-    <div className="relative flex flex-col">
+    <div ref={list} className="relative flex flex-col">
       <SectionLine shown={shown} />
       {months.slice(0, recent).map(link)}
       {/* The rest folded away, so the index stays short. */}
