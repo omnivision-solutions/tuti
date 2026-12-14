@@ -231,6 +231,12 @@ test("Report spam and block domain offers the organisational domain to owners an
   expect(await senders()).toEqual(["e2e-kim@m2.spam.example blocked by an admin's mark", "spam.example blocked by an admin, listed"]);
   // Blocked now: not offered again, and Not spam offers to remove the rule the report added.
   expect(await choices(2, true)).toEqual({ blockSender: "e2e-kim@m2.spam.example", blockDomain: null, unblocks: null, removesRule: "Sender domain is spam.example" });
+  // conversations.get: in Spam now, nothing more to block there, and Not spam can remove the rule (for owners and admins).
+  expect(await call(getConversation, admin, { number: 2 })).toMatchObject({
+    reportSpam: { blockSender: null, blockDomain: null },
+    notSpam: { unblocks: null, removesRule: "Sender domain is spam.example" },
+  });
+  expect((await call(getConversation, asMember, { number: 2 })).notSpam).toEqual({ unblocks: null, removesRule: null });
   await mail("e2e-lee@m2.spam.example"); // #3
   await mail("e2e-lee@spam.example"); // #4
   await mail("e2e-lee@notspam.example"); // #5

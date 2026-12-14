@@ -64,6 +64,8 @@ export default function Details() {
   const [busy, setBusy] = useState(false);
   // Why the latest change didn't happen, in the server's words.
   const [failed, setFailed] = useState<string | null>(null);
+  // What the latest change left in place, in the server's words (Not spam's: a domain that stays blocked, say).
+  const [notice, setNotice] = useState<string | null>(null);
   // Report spam's ticks: back to these each time it opens; a report that failed leaves them as they were, to try again.
   const [blockSender, setBlockSender] = useState(true);
   const [blockDomain, setBlockDomain] = useState(false);
@@ -149,6 +151,7 @@ export default function Details() {
     }
     setBusy(true);
     setFailed(null);
+    setNotice(null);
     // Marked before it's sent, as Take over does: a fetch may show the AI has it before the update answers.
     handedBack.current = "handledBy" in body && body.handledBy === "ai";
     try {
@@ -157,7 +160,16 @@ export default function Details() {
       // changed (never offered in Spam; the server's to say again after either).
       showTriage(key, "handledBy" in body || "spam" in body ? answered : { ...answered, handBack: getTriage(key)?.handBack });
       setPane("details");
-      AccessibilityInfo.announceForAccessibility(done);
+      setNotice(answered.notice ?? null);
+      AccessibilityInfo.announceForAccessibility(answered.notice ? `${done}. ${answered.notice}` : done);
+      // Marked or unmarked, what Report spam can block and Not spam undo has changed: read again (the answer doesn't say).
+      if ("spam" in body) {
+        const since = triageChanges(key);
+        getConversation(client, number).then(
+          (loaded) => showTriage(key, loaded, since),
+          () => {},
+        );
+      }
     } catch (e) {
       handedBack.current = false;
       setFailed(e instanceof Error ? e.message : String(e));
@@ -342,7 +354,7 @@ export default function Details() {
           {triage && (
             <Row
               ref={spamRow}
-              label={triage.spam ? "Not spam" : asks ? "Report spam…" : "Report spam"}
+              label={triage.spam ? (triage.notSpam?.unblocks ? `Not spam, and unblock ${triage.notSpam.unblocks}` : "Not spam") : asks ? "Report spam…" : "Report spam"}
               busy={busy}
               action
               danger={!triage.spam}
@@ -361,8 +373,13 @@ export default function Details() {
               }}
             />
           )}
+          {/* An owner's or admin's, on one a block rule filed: Not spam that removes the rule too. */}
+          {triage?.spam && triage.notSpam?.removesRule && (
+            <Row label="Not spam, and remove the rule" busy={busy} action colors={colors} onPress={() => void change({ spam: false, removeRule: true }, "Moved back to the inbox")} />
+          )}
         </Group>
         {busy && <ActivityIndicator style={styles.busy} color={colors.muted} />}
+        {notice && <Text style={[styles.detail, styles.pad, { color: colors.muted }]}>{notice}</Text>}
         {failed && (
           <Text style={[styles.detail, styles.pad, { color: colors.error }]} accessibilityLiveRegion="polite">
             {failed}

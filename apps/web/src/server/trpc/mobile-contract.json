@@ -607,11 +607,42 @@
             "blockDomain"
           ],
           "additionalProperties": false,
-          "description": "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else",
+          "description": "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else, and on one in Spam already (a block is made in Settings then)",
           "examples": [
             {
               "blockSender": "kim@acme.example",
               "blockDomain": "acme.example"
+            }
+          ]
+        },
+        "notSpam": {
+          "type": "object",
+          "properties": {
+            "unblocks": {
+              "description": "The blocked address that filed it, which Not spam takes off the blocked list; null otherwise",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "removesRule": {
+              "description": "Another block rule that filed it, in words, which Not spam removes too when sent with `removeRule: true`; null otherwise",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "unblocks",
+            "removesRule"
+          ],
+          "additionalProperties": false,
+          "description": "What Not spam does beyond it, for you, on one in Spam: owners and admins only. Both null for anyone else, and on one not in Spam",
+          "examples": [
+            {
+              "unblocks": null,
+              "removesRule": "Sender domain is acme.example"
             }
           ]
         },
@@ -863,6 +894,7 @@
         "onlineUntil",
         "handBack",
         "reportSpam",
+        "notSpam",
         "canRetryTranslation",
         "posts",
         "messages"

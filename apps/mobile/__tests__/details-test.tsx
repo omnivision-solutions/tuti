@@ -106,8 +106,10 @@ function serve(person: Person, triage: Triage = OPEN) {
       const body = init.body as Record<string, unknown>;
       const assignee = "assignee" in body ? (TEAM.find((a) => a.email === body.assignee) ?? null) : now.assignee;
       now = { ...now, ...body, assignee: assignee && { name: assignee.name, email: assignee.email } } as Triage;
-      // As conversations.update answers: without conversations.get's `handBack` and `reportSpam`.
-      const { handBack: _handBack, reportSpam: _reportSpam, ...answer } = now;
+      // Never offered in Spam (conversations.get's `handBack`).
+      if (now.spam) now = { ...now, handBack: false };
+      // As conversations.update answers: without conversations.get's `handBack`, `reportSpam` and `notSpam`.
+      const { handBack: _handBack, reportSpam: _reportSpam, notSpam: _notSpam, ...answer } = now;
       return Promise.resolve(answer);
     }
     return new Promise(() => {});
@@ -327,6 +329,55 @@ describe("the details sheet", () => {
     expect(patches().at(-1)).toEqual({ spam: true });
     expect(await screen.findByRole("button", { name: "Not spam" })).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith("Marked as spam");
+  });
+
+  it("on one a reported block filed, offers Not spam that removes the rule, and says what Not spam left in place", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const filed: Triage = { ...OPEN, spam: true, reportSpam: { blockSender: null, blockDomain: null }, notSpam: { unblocks: null, removesRule: "Sender domain is spam.example" } };
+    serve(SAM, filed);
+    const answer = mockApi.getMockImplementation()!;
+    // Not spam alone leaves the domain blocked, and says so; with the rule removed, nothing stays.
+    mockApi.mockImplementation((path, init) =>
+      init?.method === "PATCH"
+        ? answer(path, init).then((answered) => ({ ...(answered as object), notice: (init.body as { removeRule?: true }).removeRule ? undefined : "spam.example stays blocked. e2e-kim@mail.spam.example is let through from now on." }))
+        : answer(path, init),
+    );
+    await render(<Details />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Not spam" }));
+    expect(patches()).toEqual([{ spam: false }]);
+    expect(await screen.findByText("spam.example stays blocked. e2e-kim@mail.spam.example is let through from now on.")).toBeTruthy();
+    expect(announce).toHaveBeenLastCalledWith("Moved back to the inbox. spam.example stays blocked. e2e-kim@mail.spam.example is let through from now on.");
+
+    // Filed by the rule again: this time the rule goes too.
+    await act(async () => showTriage(KEY, filed));
+    await fireEvent.press(await screen.findByRole("button", { name: "Not spam, and remove the rule" }));
+    expect(patches().at(-1)).toEqual({ spam: false, removeRule: true });
+    expect(await screen.findByRole("button", { name: "Report spam" })).toBeTruthy();
+    expect(screen.queryByText(/stays blocked/)).toBeNull();
+    expect(announce).toHaveBeenLastCalledWith("Moved back to the inbox");
+  });
+
+  it("reads again after a report: Not spam then offers to remove the rule the report added", async () => {
+    serve(SAM, { ...OPEN, reportSpam: BLOCKS, notSpam: { unblocks: null, removesRule: null } });
+    const answer = mockApi.getMockImplementation()!;
+    let reported = false;
+    mockApi.mockImplementation((path, init) => {
+      if (init?.method === "PATCH") {
+        reported = (init.body as { spam?: boolean }).spam === true;
+        return answer(path, init);
+      }
+      // The server's read after the report: the rule it added, for Not spam to remove.
+      return path === "/conversations/12" && reported
+        ? answer(path, init).then((read) => ({ ...(read as object), reportSpam: { blockSender: null, blockDomain: null }, notSpam: { unblocks: null, removesRule: "Sender domain is spam.example" } }))
+        : answer(path, init);
+    });
+    await render(<Details />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Report spam…" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: /^Block domain/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Report spam" }));
+    expect(await screen.findByRole("button", { name: "Not spam, and remove the rule" })).toBeTruthy();
   });
 
   it("marks it priority and back, and says so to screen readers", async () => {

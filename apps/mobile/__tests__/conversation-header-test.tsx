@@ -56,6 +56,7 @@ const CONVERSATION: Conversation = {
   lastMessageAt: "2026-11-25T09:00:00.000Z",
   handBack: false,
   reportSpam: { blockSender: null, blockDomain: null },
+  notSpam: { unblocks: null, removesRule: null },
   canRetryTranslation: false,
   posts: [],
   messages: [],

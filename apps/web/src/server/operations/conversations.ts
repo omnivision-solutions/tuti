@@ -785,9 +785,19 @@ export const getConversation = defineOperation({
           blockDomain: z.string().nullable().describe("The sender's organisation's domain, where Report spam can block it too (`blockDomain: true`); null otherwise"),
         })
         .describe(
-          "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else",
+          "What Report spam can block with it, for you: only owners and admins block, and only a proven sender's address, or a domain that isn't free mail, the filter having room for the rule. Both null for anyone else, and on one in Spam already (a block is made in Settings then)",
         )
         .meta({ examples: [{ blockSender: "kim@acme.example", blockDomain: "acme.example" }] }),
+      notSpam: z
+        .object({
+          unblocks: z.string().nullable().describe("The blocked address that filed it, which Not spam takes off the blocked list; null otherwise"),
+          removesRule: z
+            .string()
+            .nullable()
+            .describe("Another block rule that filed it, in words, which Not spam removes too when sent with `removeRule: true`; null otherwise"),
+        })
+        .describe("What Not spam does beyond it, for you, on one in Spam: owners and admins only. Both null for anyone else, and on one not in Spam")
+        .meta({ examples: [{ unblocks: null, removesRule: "Sender domain is acme.example" }] }),
       canRetryTranslation: z
         .boolean()
         .describe("Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI")
@@ -842,14 +852,18 @@ export const getConversation = defineOperation({
     const online = conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey(conversation)) : null;
     const me = teamMemberId(actor);
     const member = await prisma.teamMember.findFirst({ where: { projectId, userId: me }, select: { role: true } });
-    const { blockSender, blockDomain } = await spamChoices(prisma, { ...conversation, projectId }, !!member && isAdminRole(member.role));
+    const marks = await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id }, select: { spamPhrase: true, reportedRuleId: true, spamMarkedAt: true } });
+    const choices = await spamChoices(prisma, { ...conversation, ...marks, projectId }, !!member && isAdminRole(member.role));
+    // In Spam (not one the filter still holds, which a report decides): conversations.update refuses a block on it.
+    const filed = conversation.spam && !(conversation.spamHeldAt && !marks.spamMarkedAt);
     return {
       ...view(conversation, await projectSlug(projectId)),
       subject: (await teamSubjects([conversation])).get(conversation.id) ?? conversation.subject,
       ...(await inboxDetails(projectId, me, [conversation.id])).get(conversation.id)!,
       onlineUntil: online,
       handBack: await handBackOffered(projectId, conversation),
-      reportSpam: { blockSender, blockDomain },
+      reportSpam: filed ? { blockSender: null, blockDomain: null } : { blockSender: choices.blockSender, blockDomain: choices.blockDomain },
+      notSpam: conversation.spam ? { unblocks: choices.unblocks, removesRule: choices.removesRule } : { unblocks: null, removesRule: null },
       canRetryTranslation: (await translationSettings(projectId)).translate && aiEnabled(),
       posts: await linkedPosts(conversation.id),
       messages: messages.map((message) => {
