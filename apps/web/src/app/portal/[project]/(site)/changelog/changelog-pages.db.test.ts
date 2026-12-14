@@ -3,6 +3,7 @@ import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { ChangelogEntryView, entryTitleId } from "@/components/changelog-entry";
 import { changelogMetadata } from "@/components/changelog-pages";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
@@ -318,6 +319,8 @@ test("where there's no email box (no email here, or the project can't email its 
 
 test("an entry's page has its sections beside it (On this page), as an article's, with two or more headings; with fewer, none", async () => {
   onPortalHost(project.slug);
+  /** The entry's address (its slug), which its title's id is made from. */
+  let address = "";
   /** What "On this page" lists on entry 1's page with these headings; undefined without it. */
   const sections = async (...headings: string[]) => {
     await prisma.changelogEntry.updateMany({
@@ -328,9 +331,11 @@ test("an entry's page has its sections beside it (On this page), as an article's
     const walk = (node: ReactNode): void => {
       if (Array.isArray(node)) {
         node.forEach(walk);
-      } else if (isValidElement<{ children?: ReactNode; headings?: unknown }>(node)) {
+      } else if (isValidElement<{ children?: ReactNode; headings?: unknown; entry?: { slug: string } }>(node)) {
         if (node.type === OnThisPage) {
           listed = node.props.headings;
+        } else if (node.type === ChangelogEntryView) {
+          address = node.props.entry!.slug;
         } else {
           walk(node.props.children);
         }
@@ -346,6 +351,8 @@ test("an entry's page has its sections beside it (On this page), as an article's
   ]);
   // A section named as the page's comments heading doesn't take its id (where focus goes once a comment is deleted).
   expect(await sections("Entry comments", "Filters")).not.toContainEqual(expect.objectContaining({ id: COMMENTS_HEADING }));
+  // Nor one named as the entry's title is ("Entry", then its address's words) the title's.
+  expect(await sections(`Entry ${address.replaceAll("-", " ")}`, "Filters")).not.toContainEqual(expect.objectContaining({ id: entryTitleId(address) }));
 });
 
 test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {
