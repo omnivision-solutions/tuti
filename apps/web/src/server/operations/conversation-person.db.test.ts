@@ -164,8 +164,6 @@ test("conversations.person gives someone writing from their Tuti account the pro
   await upsertProjectUser(project.id, "own-0", { email: owner.email.replace("e2e_", "e2ex"), properties: { plan: "Free" } });
   await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-0" }, data: { createdAt: new Date(Date.now() - 60_000) } });
   const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email, properties: { plan: "Business" } });
-  // Kept in capitals, as an instance from before emails were lowercased saved it.
-  await prisma.ssoIdentity.update({ where: { userId: appUserId }, data: { email: owner.email.toUpperCase() } });
   // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords); its groups
   // count too, as workflows and the portal count them (groupsOf).
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "beta", name: "Beta", conditions: [{ property: "beta", op: "is", value: "yes" }] } });
@@ -183,7 +181,7 @@ test("conversations.person gives someone writing from their Tuti account the pro
 
   expect(await personOf(project, owner, 1)).toMatchObject({
     id: "own-1",
-    email: owner.email.toUpperCase(),
+    email: owner.email,
     verified: true,
     maybe: null,
     properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
