@@ -138,8 +138,10 @@ test("a domain added by name alone (Settings' Add domain): its address is suppor
   // Pasted as a link: the domain it names.
   const settings = await call(setEmailDomain, team, { domain: `https://${domain.toUpperCase()}/`, adding: true, first: true });
   expect(settings.email!.ownDomain).toMatchObject({ address: `support@${domain}`, domains: [{ domain, address: `support@${domain}` }] });
-  // A second, beside the first, the same way.
+  // A second, beside the first, the same way; a link with a query or a fragment names its domain too.
   await call(setEmailDomain, team, { domain: `news.${domain}`, adding: true });
+  await call(setEmailDomain, team, { domain: `https://help.${domain}?source=email#contact`, adding: true });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.domain)).toContain(`help.${domain}`);
   expect((await rowOf(`news.${domain}`)).address).toBe(`support@news.${domain}`);
   // One it has: refused when adding, and its address unchanged otherwise.
   await call(setEmailDomain, team, { address: `help@${domain}` });
@@ -159,6 +161,8 @@ test("replies' sender (or the default one, while replies have none) becomes its 
     await verify(domain, team);
   }
   const addresses = async () => (await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => [own.address, own.receivedAt]);
+  // The part before the @ is 64 characters at most, as mail allows.
+  await expect(call(setEmailSender, team, { kind: "changelog", address: `${"e".repeat(65)}@${a}` })).rejects.toMatchObject({ status: 400 });
   await call(setEmailSender, team, { kind: "changelog", address: `e2e-news@${a}` });
   expect(await addresses()).toEqual([[`support@${a}`, null], [`support@${b}`, null]]);
   // The default one: its domain's address, not yet forwarded.

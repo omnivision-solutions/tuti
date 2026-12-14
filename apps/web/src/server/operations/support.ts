@@ -243,6 +243,7 @@ export const setEmailSender = defineOperation({
     address: z
       .email()
       .max(254)
+      .refine((address) => address.lastIndexOf("@") <= 64, "The part before the @ is 64 characters at most")
       .nullable()
       .describe(
         "The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender. Replies' sender (or the default one, while replies have none) becomes its domain's address, the one to forward to the support address, unless that one was typed (`support.setEmailDomain`'s `address`) or is already forwarded",
@@ -383,7 +384,7 @@ export const setEmailDomain = defineOperation({
     await requirePlan(projectId, "emailDomain");
     // The domain alone (Settings' "Add domain"): pasted as a link or not.
     const address = given?.toLowerCase() ?? null;
-    const domain = address ? address.slice(address.lastIndexOf("@") + 1) : (named ?? "").replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
+    const domain = address ? address.slice(address.lastIndexOf("@") + 1) : (named ?? "").replace(/^https?:\/\//, "").replace(/[/:?#].*$/, "");
     if (!address && !HOSTNAME.test(domain)) {
       throw new OperationError(400, "invalid_domain", "Enter a domain like yourcompany.com");
     }

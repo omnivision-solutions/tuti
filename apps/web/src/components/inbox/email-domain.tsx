@@ -752,7 +752,8 @@ function SenderEditor({
                 required
                 pattern="[^@\s]+"
                 title="The part before the @"
-                maxLength={64}
+                // Room for a whole address pasted (split above); the part before the @ is checked on saving.
+                maxLength={320}
                 placeholder="support"
                 autoComplete="off"
                 autoCapitalize="none"
