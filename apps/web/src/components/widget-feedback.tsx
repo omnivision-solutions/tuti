@@ -354,6 +354,11 @@ const watchFilters = (changed: () => void) => {
   return () => void filtersWatchers.delete(changed);
 };
 const useFiltersOpened = () => useSyncExternalStore(watchFilters, () => filtersOpened, () => false);
+/**
+ * A pill's menu changed a filter just now: was it the last one, Filter takes the focus that pill had as the row goes
+ * (WidgetFeedbackTools). Not when the filters go another way (Back, a sign-out under Mine): the focus is someone else's then.
+ */
+let filterPicked = false;
 
 /** The search field's id: the header's Search opens it and gives it the focus. */
 const SEARCH_ID = "widget-feedback-search";
@@ -375,19 +380,18 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
   const filters = set || opened;
   const filter = useRef<HTMLButtonElement>(null);
-  const shown = useRef(filters);
+  // With each render: a pill's pick is this one's (the address it changed renders this), and no later one's.
   useEffect(() => {
     // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
     if (set) {
       openFilters(false);
     }
-    // Gone with its last filter, taken off in a pill's menu: the focus that pill had comes to Filter. (Not as a new
-    // post's form closes on a list it took off its status: that focus is the form's to hand back.)
-    if (shown.current && !filters && document.activeElement === document.body) {
+    // Gone with its last filter, taken off in a pill's menu: the focus that pill had comes to Filter.
+    if (filterPicked && !filters) {
       filter.current?.focus();
     }
-    shown.current = filters && posting === null;
-  }, [set, filters, posting]);
+    filterPicked = false;
+  });
   if (posting !== null) {
     return null;
   }
@@ -616,6 +620,10 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
   const feedback = useTranslations("feedback");
   const locale = useLocale();
   const row = useRef<HTMLDivElement>(null);
+  const pick = (changes: Record<string, string | null>) => {
+    filterPicked = true;
+    moveAddress(changes);
+  };
   useEffect(() => {
     // Opened by Filter just now: its first pill takes the focus (not as a filtered list is read, or the tab comes back).
     if (takeFiltersFocus()) {
@@ -659,7 +667,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
             {chevron}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-auto min-w-52">
-            <DropdownMenuRadioGroup value={board?.slug ?? ""} onValueChange={(value: string) => value !== (board?.slug ?? "") && moveAddress({ board: value || null })}>
+            <DropdownMenuRadioGroup value={board?.slug ?? ""} onValueChange={(value: string) => value !== (board?.slug ?? "") && pick({ board: value || null })}>
               {[{ slug: "", name: feedback("allBoards"), lang: undefined, n: countIn(boards, status) }, ...boards.map((one) => ({ ...one, n: countIn([one], status) }))].map((one) => (
                 <DropdownMenuRadioItem key={one.slug} value={one.slug} closeOnClick>
                   <span lang={one.lang}>{one.name}</span>
@@ -678,7 +686,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
           {chevron}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-52">
-          <DropdownMenuRadioGroup value={status ? statusParam(status) : ""} onValueChange={(value: string) => statusNamed(value) !== status && moveAddress({ status: value || null })}>
+          <DropdownMenuRadioGroup value={status ? statusParam(status) : ""} onValueChange={(value: string) => statusNamed(value) !== status && pick({ status: value || null })}>
             <DropdownMenuRadioItem value="" closeOnClick>
               <ListFilterIcon aria-hidden className="text-muted-foreground" />
               {feedback("notDoneYet")}
@@ -707,7 +715,7 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-40">
           {/* Mine lists every status: picking it takes the status off, for good (it isn't back with another order). */}
-          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value, ...(value === "mine" && { status: null }) })}>
+          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && pick({ sort: value === "trending" ? null : value, ...(value === "mine" && { status: null }) })}>
             {SORTS.map(([key, name]) => (
               <DropdownMenuRadioItem key={key} value={key} closeOnClick>
                 {feedback(name)}

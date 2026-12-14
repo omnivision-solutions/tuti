@@ -640,6 +640,15 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(dot).toHaveCount(0);
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   await pickFilter(rita, "Status", /^Planned/);
+  await expect(titles).toHaveText(["Crash on save"]);
+  // Gone another way (Back past its one filter, the focus on nothing): Filter doesn't take the focus.
+  await rita.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await rita.goBack();
+  await expect(filters).toBeHidden();
+  await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
+  await expect(filter).not.toBeFocused();
+  await rita.goForward();
+  await expect(titles).toHaveText(["Crash on save"]);
   // Kept by a reload, the row open as the page is read. A status without ideas (by its address) says so, and is in the menu.
   await rita.reload();
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
