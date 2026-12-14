@@ -34,34 +34,34 @@ test("the hint finds the project's user whatever the capitals in their saved add
   expect(await maybe(other.id)).toBeNull();
 });
 
-test("beside a conversation, who someone writing without an account may be: in one line with their id, then their properties, said as theirs", async () => {
+test("beside a conversation, someone writing without an account shows as the user with their address, with that user's id, groups and properties, and a pill that they aren't signed in", async () => {
   const project = await createProject(await signUp());
   await upsertProjectUser(project.id, "kim-1", { name: "Kim Lee", email: "e2e-kim@example.com", properties: { plan: "Business", company: "Acme" } });
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
   const card = async (person: Person) =>
     renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person, besides: 1 })).match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
-  // A visitor who typed the address: named by it, and not verified.
+  const text = (html: string) => html.replace(/<[^>]+>/g, "|");
+  // A visitor who typed the address: named as the user, with the pill, the address to copy and the user's id to copy.
   const typed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: false });
-  expect(typed).toContain("Not verified · maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
-  expect(typed).not.toContain("(not verified)");
+  expect(text(typed)).toMatch(/\|Kim Lee\|+Not signed in\|/);
+  expect(typed).toMatch(/<button[^>]*title="e2e-kim@example.com"[^>]*>e2e-kim@example.com<\/button>/);
+  expect(typed).toMatch(/<button[^>]*title="kim-1"[^>]*>kim-1<\/button>/);
+  expect(typed).not.toContain("Not verified");
   expect(typed).toMatch(/<dl aria-label="Kim Lee&#x27;s properties"[^>]*>.*Business/);
   expect(typed).toContain(">Business plan<");
-  // An email from the address, named: the address under the name, then the hint.
+  // The address isn't verified, so the company isn't on a line of its own: it stays a property.
+  expect(typed).toContain(">Company</dt>");
+  // An email from the address: still not signed in; its company on the company line, not again as a property.
   const emailed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: true, name: "Kim" });
-  expect(emailed).toContain("e2e-kim@example.com");
-  expect(emailed).toContain(">Maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
-  expect(emailed).not.toContain("Not verified");
-  // Their company on the companies line (the address is verified), not again as a property.
+  expect(emailed).toContain("Not signed in");
   expect(emailed).toContain("/users/companies/Acme\"");
   expect(emailed).not.toContain(">Company</dt>");
-  expect(typed).toContain(">Company</dt>");
-  // Named, but not verified: the address under the name, said not verified after it (never broken inside the words).
-  const named = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: false, name: "Kim" });
-  expect(named).toContain("e2e-kim@example.com</span> (not verified)");
-  expect(named).not.toContain("Not verified ·");
-  expect(named).toContain(">Maybe Kim Lee<span");
-  // Neither an address nor a name (an imported contact): nothing to say isn't verified.
-  expect(await card({ userId: null, email: null, emailVerified: false })).not.toContain("Not verified");
+  // An address nobody verified, and no user with it: named by the address, said not verified.
+  const stranger = await card({ userId: null, email: "e2e-nobody@example.com", emailVerified: false });
+  expect(text(stranger)).toMatch(/\|e2e-nobody@example.com\|+Not verified\|/);
+  expect(stranger).not.toContain("<button");
+  // Neither an address nor a name (an imported contact): no pill.
+  expect(await card({ userId: null, email: null, emailVerified: false })).not.toMatch(/Not verified|Not signed in/);
 });
 
 test("a user's page lists what they did with every account that is them, as Users counts it; not spam", async () => {

@@ -4907,8 +4907,13 @@ test("signed out, a visitor leaves their email to message the team, and their br
   // A row opens by its link (who it's with), found by its subject.
   await owner.getByRole("main").getByRole("listitem").filter({ hasText: "Is there a nonprofit discount?" }).getByRole("link").click();
   const about = owner.getByRole("complementary", { name: "About them" });
-  await expect(about).toContainText(kim);
-  await expect(about).toContainText("Not verified · maybe Kim Lee, id kim-1");
+  // Named as the user with their address, said not signed in, with their address and id to copy.
+  await expect(about).toContainText("Kim LeeNot signed in");
+  await expect(about.getByRole("button", { name: kim })).toBeVisible();
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await about.getByRole("button", { name: "kim-1" }).click();
+  await expect(owner.getByText("Copied the id")).toBeVisible();
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe("kim-1");
   // Their properties, said as theirs, so the team can tell whether it's them.
   await expect(about.getByRole("definition")).toHaveText(["Business"]);
   await expect(about.getByLabel("Kim Lee's properties")).toBeVisible();

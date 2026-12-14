@@ -31,6 +31,15 @@ export function CopyButton({ value, label, wide = false }: { value: string; labe
   );
 }
 
+/** A value shown as itself that copies on a click (an address, an id); `label` names it in the toast. */
+export function CopyValue({ value, label, className }: { value: string; label: string; className?: string }) {
+  return (
+    <button type="button" title={value} onClick={() => copyText(value, { copied: `Copied the ${label}`, failed: "Couldn't copy it. Your browser may not allow it here." })} className={className}>
+      {value}
+    </button>
+  );
+}
+
 /** A value to copy, labelled, in a muted box: a DNS record's host, a rule's target. */
 export function CopyField({ label, value, name }: { label: string; value: string; name: string }) {
   return (

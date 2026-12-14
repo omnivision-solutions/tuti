@@ -158,7 +158,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   const about = owner.getByRole("complementary", { name: "About them" });
   await expect(about).toContainText("Sam Smith");
   await expect(about).toContainText("e2e-sam@example.com");
-  await expect(about).toContainText("id user-42");
+  await expect(about.getByRole("button", { name: "user-42" })).toBeVisible();
   await expect(about).toContainText("Enterprise");
   // Their company on its own line, opening its page, rather than again among the properties.
   await expect(about.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Initech"]);
@@ -503,10 +503,10 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.goto(`/app/${slug}/inbox/2`);
   // Someone known only by their address.
   await expect(meta(owner)).toContainText("(not verified)");
-  // Named by the address, then that it isn't verified: said once, not again beside the address.
+  // The project's user with that address, said not signed in once (never "(not verified)" again beside the address).
   const asker = owner.getByRole("complementary", { name: "About them" });
-  await expect(asker).toContainText("e2e-asker@example.com");
-  await expect(asker).toContainText("Not verified");
+  await expect(asker).toContainText("Someone elseNot signed in");
+  await expect(asker.getByRole("button", { name: "e2e-asker@example.com" })).toBeVisible();
   await expect(asker).not.toContainText("(not verified)");
   // Linked to the post as well (through the API): the post lists it until it's spam.
   await api("/conversations/2/posts", { post: 1 });

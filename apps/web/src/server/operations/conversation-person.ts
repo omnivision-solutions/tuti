@@ -301,6 +301,9 @@ export const getConversationPerson = defineOperation({
   },
 });
 
+/** Properties as the panel shows them: their text, without the value your app sent. */
+const shown = (properties: { key: string; label: string; text: string }[]) => properties.map(({ key, label, text }) => ({ key, label, text }));
+
 /**
  * What the person panel shows (PersonPanel), as plain data: personDetails with its properties formatted, its groups
  * named and each other conversation's latest line. `inbox`: beside a conversation in the Inbox, which of their other
@@ -323,8 +326,8 @@ export async function personPanel(
     verified: details.verified,
     blocked: details.blocked,
     bounced: details.bounced,
-    maybe: details.lookalike,
-    properties: details.properties,
+    maybe: details.lookalike && { ...details.lookalike, properties: shown(details.lookalike.properties) },
+    properties: shown(details.properties),
     groups: details.groups,
     companies: details.companies,
     posts: details.posts,

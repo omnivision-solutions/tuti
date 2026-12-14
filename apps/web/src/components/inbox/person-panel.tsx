@@ -1,6 +1,6 @@
 import type { PostStatus } from "@tuti/db";
 import Link from "next/link";
-import { Building2Icon, LightbulbIcon, MessagesSquareIcon } from "lucide-react";
+import { InfoIcon, LightbulbIcon, MessagesSquareIcon } from "lucide-react";
 import { DetailSection, SCROLL_LIST } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";
 
@@ -15,6 +15,10 @@ import { initial } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PersonPanelData } from "@/server/operations/conversation-person";
 import { ViewerDate } from "@/components/inbox/viewer-date";
+import { CopyValue } from "@/components/copy-button";
+
+/** A row of the customer card beside a conversation: its name, then its value. */
+const ROW = "grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-2";
 
 /** A part of what they did. `card`: on their own page (a pane), a part of its own with a heading. */
 export function Section({ title, count, card = false, big = false, children }: { title: string; count?: number; card?: boolean; big?: boolean; children: ReactNode }) {
@@ -125,37 +129,19 @@ export function PersonPanel({
     );
   };
 
-  const addressOnly = !!shownEmail && !verified && !name;
+  // On their own page (always one of the project's users), whose header has their face, name, address and id.
+  const blockedNote = blocked && (
+    <p className="text-xs text-muted-foreground">
+      {bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
+    </p>
+  );
   const profile = (
     <>
       <section className="flex flex-col gap-1 empty:hidden" aria-label="Who">
-        {page && user ? null : ( // On their own page the header has their face, name, address and id.
-          <p className="font-medium break-words">{name ?? shownEmail ?? "Unknown"}</p>
-        )}
-        {shownEmail && name && !(page && user) && (
-          // A long address breaks anywhere; "(not verified)" only between its words.
-          <p className="text-sm break-words text-muted-foreground">
-            <span className="break-all">{shownEmail}</span>
-            {!verified && " (not verified)"}
-          </p>
-        )}
-        {blocked && (
-          <p className="text-xs text-muted-foreground">
-            {bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
-          </p>
-        )}
-        {/* Named by their address alone: it says it isn't verified here. Who they may be, whose properties follow. */}
-        {(addressOnly || lookalike) && (
-          <p className="text-xs break-words text-muted-foreground">
-            {addressOnly && "Not verified"}
-            {lookalike && `${addressOnly ? " · maybe" : "Maybe"} ${lookalike.name}`}
-            {lookalike?.id && <span className="break-all">, id {lookalike.id}</span>}
-          </p>
-        )}
-        {page && groupBadges(groups)}
+        {blockedNote}
+        {groupBadges(groups)}
       </section>
-
-      {page ? properties(allProperties, "Properties") : null}
+      {properties(allProperties, "Properties")}
     </>
   );
   const activity = (
@@ -202,7 +188,13 @@ export function PersonPanel({
   // name trimmed and lowercase); one naming another company stays a property.
   const companyKeys = new Set(details.companies.map((company) => company.name.trim().toLowerCase()));
   const cardProperties = (lookalike ? lookalike.properties : allProperties).filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
-  const hasProfile = !user || !!blocked || !!lookalike || (id !== null && (groups.length > 0 || allProperties.length > 0));
+  // Writing without an account: named as who they may be, else by their address. The pill says when the writer isn't
+  // known to be them: not signed in as that user, or an address nobody verified.
+  const heading = lookalike?.name ?? name ?? shownEmail ?? "Unknown";
+  const pill = lookalike ? "Not signed in" : !verified && shownEmail ? "Not verified" : null;
+  const cardId = user ? id : (lookalike?.id ?? null);
+  const cardGroups = lookalike ? lookalike.groups : groups;
+  const hasProfile = !!blocked || groups.length > 0 || allProperties.length > 0;
   return page ? (
     <div className="flex flex-col gap-6">
       <div className={cn("grid gap-6 lg:items-start", hasProfile && "lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]")}>
@@ -215,44 +207,77 @@ export function PersonPanel({
     </div>
   ) : (
     // Beside a conversation: who they are in a card; their conversations and feedback are sections (PersonSections).
+    // Writing without an account, the user with their address: their name, id, groups and properties, and a pill saying
+    // the writer isn't signed in as them.
     <aside aria-label="About them" className="inbox-customer flex flex-col gap-3 rounded-xl border bg-muted/30 p-3">
-      <div className="flex min-w-0 items-start gap-2.5">
-        <Avatar className="size-9 flex-none" aria-hidden>
-          <AvatarFallback>{initial(name ?? shownEmail ?? "?")}</AvatarFallback>
+      <div className="flex min-w-0 items-start gap-3">
+        <Avatar className={cn("size-9 flex-none", !user && "border border-dashed border-highlight-foreground/40")} aria-hidden>
+          <AvatarFallback className={cn(!user && "bg-transparent text-muted-foreground")}>{initial(heading)}</AvatarFallback>
         </Avatar>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {profile}
-          {id !== null && <p className="text-xs break-all text-muted-foreground">id {id}</p>}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <p className="min-w-0 text-[0.9375rem] leading-5 font-semibold break-all">{heading}</p>
+            {pill && (
+              <span className="inline-flex flex-none items-center gap-1 rounded-full border border-highlight-foreground/25 bg-highlight px-2 text-[0.6875rem] leading-4.5 font-medium whitespace-nowrap text-highlight-foreground">
+                <InfoIcon aria-hidden className="size-3" />
+                {pill}
+              </span>
+            )}
+          </div>
+          {shownEmail && shownEmail !== heading && (
+            <CopyValue value={shownEmail} label="email address" className="max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground" />
+          )}
+          {blockedNote}
         </div>
       </div>
-      {details.companies.length > 0 && (
-        // The companies they're at, each opening its page in Users.
-        <div role="group" aria-label="Company" className="flex min-w-0 items-baseline gap-1.5 text-sm">
-          <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
-          <span className="min-w-0 break-words">
-            {details.companies.map((company, i) => (
-              <span key={company.name}>
-                {i > 0 && ", "}
-                <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
-                  {company.name}
-                </Link>
-              </span>
-            ))}
-          </span>
-        </div>
-      )}
-      {/* Writing without an account: those of who they may be, said as theirs. */}
-      {groupBadges(lookalike ? lookalike.groups : groups)}
-      {cardProperties.length > 0 && (
-        // Two to a row, each its name over its value.
-        <dl aria-label={lookalike ? `${lookalike.name}'s properties` : "Properties"} className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
-          {cardProperties.map((property) => (
-            <div key={property.key} className="flex min-w-0 flex-col">
-              <dt className="text-xs break-all text-muted-foreground">{property.label}</dt>
-              <dd className="min-w-0 text-[0.8125rem] break-words">{property.text}</dd>
+      {(cardId || details.companies.length > 0 || cardGroups.length > 0 || cardProperties.length > 0) && (
+        // Each a row, its name then its value: who they are (id, company, groups), then their properties.
+        <div className="flex flex-col gap-2.5 border-t pt-3 text-[0.8125rem]">
+          {cardId && (
+            <div className={ROW}>
+              <span className="text-xs text-muted-foreground">ID</span>
+              <CopyValue value={cardId} label="id" className="max-w-40 justify-self-start truncate rounded-md bg-muted px-1.5 font-mono text-[0.6875rem] leading-5 text-muted-foreground hover:text-foreground" />
             </div>
-          ))}
-        </dl>
+          )}
+          {details.companies.length > 0 && (
+            <div className={ROW}>
+              <span className="text-xs text-muted-foreground">Company</span>
+              {/* The companies they're at, each opening its page in Users. */}
+              <span role="group" aria-label="Company" className="min-w-0 break-words">
+                {details.companies.map((company, i) => (
+                  <span key={company.name}>
+                    {i > 0 && ", "}
+                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
+                      {company.name}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
+          {cardGroups.length > 0 && (
+            <div className={ROW}>
+              <span className="text-xs text-muted-foreground">Groups</span>
+              <span className="flex min-w-0 flex-wrap gap-1">
+                {cardGroups.map((group) => (
+                  <Badge key={group.key} variant="secondary" className="h-auto max-w-full shrink whitespace-normal break-words">
+                    {group.name}
+                  </Badge>
+                ))}
+              </span>
+            </div>
+          )}
+          {cardProperties.length > 0 && (
+            <dl aria-label={lookalike ? `${lookalike.name}'s properties` : "Properties"} className="contents">
+              {cardProperties.map((property) => (
+                <div key={property.key} className={ROW}>
+                  <dt className="text-xs wrap-anywhere text-muted-foreground">{property.label}</dt>
+                  <dd className="min-w-0 font-mono break-words">{property.text}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
       )}
     </aside>
   );

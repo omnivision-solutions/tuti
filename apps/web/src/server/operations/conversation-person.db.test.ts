@@ -70,7 +70,7 @@ test("conversations.person gives one of the project's users as the panel shows t
   const html = renderToStaticMarkup(
     await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 }),
   );
-  for (const text of ["Sam Lee", "id sam-1", "MRR", "$1,200", "Business plan", "Dark mode", "Export to CSV", "Conversation 2"]) {
+  for (const text of ["Sam Lee", ">sam-1<", "MRR", "$1,200", "Business plan", "Dark mode", "Export to CSV", "Conversation 2"]) {
     expect(html).toContain(text);
   }
 });
