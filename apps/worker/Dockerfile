@@ -2,7 +2,9 @@
 # repo root:
 #   docker build -f apps/worker/Dockerfile -t tuti-worker .
 # Not needed with JOBS_DRIVER=inline (jobs then run inside the web app).
-FROM mirror.gcr.io/library/node:22-alpine AS base
+# Use the multi-platform image indexes so each build gets its own architecture.
+FROM infisical/cli:0.45.3@sha256:9624fb475ae8a6d45ef815c7a16331c7b902fc429cfac67c70e94db0c8c3a975 AS infisical
+FROM mirror.gcr.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
 RUN apk add --no-cache libc6-compat openssl && apk upgrade --no-cache
 RUN corepack enable
 
@@ -29,17 +31,16 @@ RUN --mount=type=cache,id=tuti-pnpm-store,target=/pnpm-store \
     && chmod +x /prod/worker/start.sh
 
 FROM base AS runner
-ARG INFISICAL_CLI_VERSION=0.45.3
-# BusyBox's wget fetches the setup script. npm comes with the Node image but
-# nothing here runs it, and its bundled packages carry known vulnerabilities.
-RUN apk add --no-cache bash \
-    && wget -qO- 'https://artifacts-cli.infisical.com/setup.apk.sh' | sh \
-    && apk add --no-cache infisical=${INFISICAL_CLI_VERSION} \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# The optional secrets loader is a static binary. No installer or extra APK repository.
+COPY --from=infisical /bin/infisical /usr/local/bin/infisical
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 worker
 COPY --from=builder --chown=worker:nodejs /prod/worker ./
 USER worker
 # No HTTP port: it connects out to Hatchet.
+# Coolify must expose SOURCE_COMMIT during the build (docs/operations.md). CI passes it explicitly.
+ARG SOURCE_COMMIT
+LABEL org.opencontainers.image.revision="${SOURCE_COMMIT}"
 CMD ["/app/start.sh"]

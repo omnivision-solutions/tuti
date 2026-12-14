@@ -169,6 +169,7 @@ Test layers (set up in Phase 4):
 - [x] Migrations keep working with the previous release, which runs beside the new schema during a deploy: the rule in AGENTS.md, checked by `packages/db/src/migrations.test.ts` (no drops, renames, retypes or new required columns without a `-- Previous release:` note) and by both review bots
 - [x] CI safety for forks: tests need no secrets; never run fork code with secrets (no `pull_request_target` checkouts)
 - [x] Security checks on every PR: CodeQL (default setup: JS/TS and Actions), zizmor on the workflows (actions pinned by SHA, kept current by Dependabot), gitleaks on the PR's commits; agents run Claude Code's `/security-review` before opening one (pr-watch)
+- [x] Require Secret scan and Workflow audit on main. Pin the Node and Infisical images, record the source revision, inventory and scan result for web and worker builds, and document [release verification and recovery](operations.md) and [credential rotation](secrets.md#credential-rotation).
 - [ ] Dogfood: Tuti's own feedback portal for Tuti
 
 ## Customize: settings beside a live preview (asked 2026-10-21)

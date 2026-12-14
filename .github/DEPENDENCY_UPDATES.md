@@ -25,13 +25,28 @@ and paste it at the prompt (it isn't echoed or saved in your shell history). The
 - `TS_REVIEW_CLIENT_ID` and `TS_REVIEW_AUDIENCE`, and `TS_WEEKLY_CLIENT_ID` and `TS_WEEKLY_AUDIENCE`: the two trust credentials' client ID and audience. These aren't sensitive, but as secrets they keep the network's details out of the public logs.
 - `CLIPROXY_URL`: the hub's address on the tailnet, or several hubs' addresses separated by spaces, tried in that order (`scripts/claude-hub.sh pick`), so one hub's machine being down doesn't send the jobs to the single account. The tailnet policy lets `tag:ci` reach each one's port. `CLIPROXY_API_KEY`: an API key the hub gives CI alone, so it can be revoked without touching other clients.
 
-**`GH_DEPENDENCY_UPDATES_PAT`**: a fine-grained personal access token that opens the pull request (one opened with the workflow's own `GITHUB_TOKEN` wouldn't start CI). Create it at GitHub → Settings → Developer settings → Fine-grained tokens: resource owner the organization, only this repository, permissions **Contents: Read and write** and **Pull requests: Read and write**, and the longest expiry you're comfortable with. Then:
+The weekly update uses a fine-grained personal access token (`GH_DEPENDENCY_UPDATES_PAT`)
+to open its pull request so CI starts. In GitHub's **Settings → Developer settings →
+Fine-grained tokens**, select the organization as resource owner and only this repository.
+Grant **Contents** and **Pull requests** read and write access. Set an expiry with a reminder
+to renew. Record the owner and expiry in the [private credential register](../docs/secrets.md#credential-rotation).
+The Actions secret's update date doesn't tell you when the underlying token expires.
+Save the token at the prompt.
 
 ```sh
 gh secret set GH_DEPENDENCY_UPDATES_PAT --repo omnivision-solutions/tuti
 ```
 
-The first run can be a manual one: Actions → Weekly dependency updates → Run workflow.
+For a planned replacement, verify that the new token can push a branch and open a pull
+request that starts CI. A manual run of **Weekly dependency updates** can do this, but
+skips publishing if a weekly PR is open or there are no changes. A skipped publish proves
+nothing about the replacement.
+
+If nothing was published, use the same replacement token for both Git and the GitHub CLI
+in an isolated session. Push a temporary branch with a harmless Markdown change, open
+a draft PR and check that a new pull request CI run starts on that commit. Close the PR
+without merging and delete the temporary branch. Keep the token out of URLs and logs.
+Revoke the previous token at its issuer only after confirming CI started with the replacement.
 
 ## Security
 

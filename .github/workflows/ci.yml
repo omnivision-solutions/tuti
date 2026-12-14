@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NODE_MAJOR: "22"
+
 concurrency:
   # Keyed on the event too, so a nightly run and a push to main never queue behind
   # (or replace) each other.
@@ -32,8 +35,8 @@ jobs:
   # ignore files (.dockerignore, Dockerfile.dockerignore, .gitignore, which turbo prune reads) and
   # the .env files they leave out, turbo prune's and pnpm's inputs (package.json files, the
   # lockfile, workspace, .npmrc, patches, turbo.json), the Prisma schema and config, the worker's
-  # bundle config, the start scripts and this workflow. ponytail: code reaching outside its app's
-  # pruned workspace (a relative import from another app, a build reading docs/ or e2e/) shows up
+  # bundle config, the start scripts, image-evidence.sh and this workflow. Code reaching outside
+  # the pruned workspace (a relative import from another app, a build reading docs/ or e2e/) shows up
   # only on main; build each app from turbo prune's output on pull requests if that starts
   # happening.
   changes:
@@ -53,7 +56,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          DOCKER: '(^|/)(Dockerfile(\.dockerignore)?|package\.json|start\.sh|\.gitignore)$|(^|/)\.env|^(\.dockerignore|\.npmrc|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|patches/|packages/db/prisma/schema\.prisma|packages/db/prisma\.config\.ts|apps/worker/tsup\.config\.ts|\.github/workflows/ci\.yml)'
+          DOCKER: '(^|/)(Dockerfile(\.dockerignore)?|package\.json|start\.sh|\.gitignore)$|(^|/)\.env|^(\.dockerignore|\.npmrc|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|patches/|packages/db/prisma/schema\.prisma|packages/db/prisma\.config\.ts|apps/worker/tsup\.config\.ts|scripts/image-evidence\.sh|\.github/workflows/ci\.yml)'
         run: |
           code=true docker=true
           if [[ "$EVENT" == pull_request ]] && files=$(git diff --name-only --no-renames "$BASE...$HEAD"); then
@@ -76,7 +79,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -94,7 +97,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -110,7 +113,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
@@ -135,7 +138,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
@@ -184,7 +187,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Without --with-deps: the runner already has Chromium's libraries (apt would only add fonts),
@@ -262,25 +265,35 @@ jobs:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
           push: false
+          build-args: SOURCE_COMMIT=${{ github.sha }}
           # Nightly: rebuild every layer, so package and download drift shows up.
           no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
-          load: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          load: true
           tags: tuti-${{ matrix.app }}:scan
-      # Nightly: what ships in the image (Alpine packages, npm's, Go binaries such as the
-      # Infisical CLI) against known vulnerabilities, failing on high or critical ones that
-      # have a fix. Not on pull requests: a newly published CVE would fail unrelated ones.
-      # A finding that is safe, or can't be fixed from here yet, goes in an `ignore:` list
-      # in .grype.yaml with the reason; Grype reads it from the checkout.
-      - name: Vulnerability scan
-        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo:ro" -w /repo \
-            anchore/grype:v0.121.2@sha256:6a36234da13f9faa327306ac0b3dab3405cfa2b4eb20c8f904125a8707863913 \
-            "tuti-$APP:scan" --only-fixed --fail-on high
+      - name: Verify runtime and record image inventory
         env:
           APP: ${{ matrix.app }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          image="tuti-$APP:scan"
+          docker run --rm --network none -e NODE_MAJOR --entrypoint sh "$image" -ec '
+            node --version | grep "^v${NODE_MAJOR}[.]"
+            test "$(id -u)" != 0
+            infisical --version
+          '
+          # Scan each main build, nightly and on demand. New advisories should not fail unrelated PRs.
+          flags=()
+          if [[ "$EVENT" != pull_request ]]; then flags+=(--scan); fi
+          scripts/image-evidence.sh "$image" "$GITHUB_SHA" "$RUNNER_TEMP/evidence" "${flags[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        with:
+          name: image-${{ matrix.app }}-${{ github.sha }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 30
+          if-no-files-found: error
 
   build:
     name: Production build
@@ -295,7 +308,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Each app with the settings its Dockerfile builds with, so a pull request that skips the
