@@ -37,6 +37,7 @@ test("the hint finds the project's user whatever the capitals in their saved add
 test("beside a conversation, who someone writing without an account may be: in one line with their id, then their properties, said as theirs", async () => {
   const project = await createProject(await signUp());
   await upsertProjectUser(project.id, "kim-1", { name: "Kim Lee", email: "e2e-kim@example.com", properties: { plan: "Business" } });
+  await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
   const card = async (person: Person) =>
     renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person, besides: 1 })).match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
   // A visitor who typed the address: named by it, and not verified.
@@ -44,6 +45,7 @@ test("beside a conversation, who someone writing without an account may be: in o
   expect(typed).toContain("Not verified · maybe Kim Lee<span class=\"break-all\">, id kim-1</span>");
   expect(typed).not.toContain("(not verified)");
   expect(typed).toMatch(/<dl aria-label="Kim Lee&#x27;s properties"[^>]*>.*Business/);
+  expect(typed).toContain(">Business plan<");
   // An email from the address, named: the address under the name, then the hint.
   const emailed = await card({ userId: null, email: "e2e-kim@example.com", emailVerified: true, name: "Kim" });
   expect(emailed).toContain("e2e-kim@example.com");

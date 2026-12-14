@@ -85,6 +85,7 @@ test("conversations.person gives someone known only by email: their name once ve
   await conversation(project, 3, { ...person, email: "e2e-other@example.com" });
   await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-ann@example.com" } });
   // Their properties and groups as the hint's, so the team can tell; never as the writer's own.
+  await prisma.readerGroup.create({ data: { projectId: project.id, key: "business", name: "Business plan", conditions: [{ property: "plan", op: "is", value: "Business" }] } });
   await upsertProjectUser(project.id, "ann-9", { name: "Ann from Acme", email: "e2e-ann@example.com", properties: { plan: "Business" } });
 
   const result = await personOf(project, owner, 1);
@@ -96,7 +97,7 @@ test("conversations.person gives someone known only by email: their name once ve
     account: false,
     blocked: true,
     bounced: false,
-    maybe: { name: "Ann from Acme", id: "ann-9", properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }], groups: [] },
+    maybe: { name: "Ann from Acme", id: "ann-9", properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }], groups: [{ key: "business", name: "Business plan" }] },
     properties: [],
     groups: [],
     posts: [],
