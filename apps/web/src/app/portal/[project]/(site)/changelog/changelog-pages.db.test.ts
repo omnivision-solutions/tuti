@@ -260,7 +260,7 @@ async function emailBox(entry?: number) {
   return box;
 }
 
-test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand", async () => {
+test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand on an entry's page and nothing on the list", async () => {
   onPortalHost(project.slug);
   expect(await emailBox()).toBe("form");
   // An entry's own page ends with the same box.
@@ -274,19 +274,21 @@ test("the email box agrees with the reader's Account: the form signed out or not
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email } });
   expect(await emailBox()).toBe("form");
   await prisma.changelogSubscriber.update({ where: { projectId_email: { projectId: project.id, email } }, data: { confirmedAt: new Date() } });
-  expect(await emailBox()).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
+  // The list has no Subscribe for them then, and no line either (their Account has the switch).
+  expect(await emailBox()).toBeUndefined();
   expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
   // The project's email paused (where projects are paused at all): it goes once they're resumed, as Account's switch stays on.
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
-  expect(await emailBox()).toBe(
+  expect(await emailBox(1)).toBe(
     `The changelog entries ${project.name} emails to subscribers go to ${email} once ${project.name}'s emails, paused for now, are resumed. [Manage](/account)`,
   );
   vi.unstubAllEnvs();
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
   // All of the project's emails turned off: that wins, said as the subscription pages say it.
   await prisma.emailOptOut.create({ data: { projectId: project.id, userId: reader.id } });
-  expect(await emailBox()).toBe(`You've turned off all of ${project.name}'s emails, so its changelog isn't emailed to ${email} either. [Manage](/account)`);
+  expect(await emailBox()).toBeUndefined();
+  expect(await emailBox(1)).toBe(`You've turned off all of ${project.name}'s emails, so its changelog isn't emailed to ${email} either. [Manage](/account)`);
   // Only to whoever proved the address is theirs: unproven, the form.
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: false } });
   expect(await emailBox()).toBe("form");
