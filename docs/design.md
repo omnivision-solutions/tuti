@@ -543,7 +543,7 @@ grey would cover.
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
     sparingly: the accent is only the letter mark, the page's one filled primary, links, numbered lists' numbers in any rich text (semibold; bullets stay muted), a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" sections whose headings are on screen (their names and their stretch of its line), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined) and a filter that is set in the widget's Feedback filters' row (the same),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" sections whose headings are on screen (their names and their stretch of its line), the changelog's month index's months whose entries are on screen (the same), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined) and a filter that is set in the widget's Feedback filters' row (the same),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
@@ -659,8 +659,9 @@ grey would cover.
     card, the first loading at once and the rest lazily, then up to three lines, fading out where they're cut. Then "Built from an idea · N votes →" (a grey pill; with more than one idea, each pill shows its title; with one,
     the title is read out after the pill's words) it shipped, and its reactions as grey pills, the emoji grey until
     picked (your own the accent's tint and ring); a line between entries. A "Jump to month" index beside the list past
-    eight entries, plain rows (the page's month in the neutral fill): the latest six months, older ones under "Earlier
-    months" (open when the page's month is among them). An entry's page: the page header (← Changelog, the 36px
+    eight entries, a line down its left as the docs' "On this page" (the months whose entries are on screen in the accent,
+    their stretch of the line too, a dot at its end, sliding as the reader moves on): the latest six months, older ones
+    under "Earlier months" (opening once one of them is in the accent). An entry's page: the page header (← Changelog, the 36px
     title, its tags and date under it), its text in the reading style (Type scale), the reactions, its comments under a line, then "Get updates by email" as a plain
     section under a line (no card), its Subscribe the page's one filled button. The comments: "N comments", the box (the
     face, the box, a grey Comment button), or signed out a fill with "Sign in to comment." and Sign in, then the thread
