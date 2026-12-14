@@ -7,6 +7,7 @@ import { GetSupportAddressButton } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
+import { waitingEmailDomains } from "@/server/domain-connect";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Email · Inbox · Settings" };
@@ -28,11 +29,7 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
   // email (for how to forward it). Not awaited: each shows once its lookup is in.
   const own = email.ownDomain;
   const oneClick = Object.fromEntries(
-    own?.included
-      ? own.domains
-          .filter((domain) => !domain.verified)
-          .map((domain) => [domain.domain, trpc.settings.emailDomainConnect({ project: slug, domain: domain.domain }).then((found) => found.oneClick, () => null)])
-      : [],
+    waitingEmailDomains(own).map((domain) => [domain, trpc.settings.emailDomainConnect({ project: slug, domain }).then((found) => found.oneClick, () => null)]),
   );
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   return (

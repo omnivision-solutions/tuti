@@ -2,7 +2,7 @@ import { generateKeyPairSync, verify } from "node:crypto";
 
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { oneClickDns } from "./domain-connect";
+import { oneClickDns, waitingEmailDomains } from "./domain-connect";
 
 // The team's DNS and its provider's API, as Cloudflare answers them.
 const dns = new Map<string, string[]>();
@@ -76,4 +76,15 @@ test("no link without the key, Domain Connect, the template, or an https provide
 test("no link on a server without the key", async () => {
   vi.stubEnv("DOMAIN_CONNECT_KEY", "");
   expect(await oneClickDns("help.acme.co.uk", "custom-domain", variables, returnTo)).toBeNull();
+});
+
+test("Inbox › Email looks up each domain still waiting for its records, first or not, while the plan has them", () => {
+  const domains = [
+    { domain: "acme.com", verified: false },
+    { domain: "news.acme.com", verified: true },
+    { domain: "help.acme.com", verified: false },
+  ];
+  expect(waitingEmailDomains({ included: true, domains })).toEqual(["acme.com", "help.acme.com"]);
+  expect(waitingEmailDomains({ included: false, domains })).toEqual([]);
+  expect(waitingEmailDomains(null)).toEqual([]);
 });
