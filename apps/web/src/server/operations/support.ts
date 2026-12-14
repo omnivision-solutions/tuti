@@ -413,9 +413,17 @@ export const setEmailDomain = defineOperation({
         // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it.
         // The domain alone: the stored replies sender's address where it's on this domain (one kept when the domain was
         // removed, the domain now added back), else support@ it, as Settings asked for before; either follows replies' sender.
+        // Replies' own sender is used only while its domain sends (ownSender): on another that does, it's replies' and not
+        // this domain's; on none, replies come from the default one.
         const senders = address ? [] : await tx.projectEmailSender.findMany({ where: { projectId, kind: { in: ["CONVERSATIONS", "DEFAULT"] } }, select: { kind: true, address: true } });
-        const replies = (senders.find((one) => one.kind === "CONVERSATIONS") ?? senders.find((one) => one.kind === "DEFAULT"))?.address;
-        const chosen = replies?.toLowerCase().endsWith(`@${domain}`) ? replies : `support@${domain}`;
+        const on = (sender: string | undefined) => !!sender && sender.toLowerCase().endsWith(`@${domain}`);
+        const [conversations, fallback] = [senders.find((one) => one.kind === "CONVERSATIONS")?.address, senders.find((one) => one.kind === "DEFAULT")?.address];
+        const sending = async (sender: string) => {
+          const where = { projectId, domain: sender.slice(sender.lastIndexOf("@") + 1).toLowerCase(), verifiedAt: { not: null } };
+          return !!((await tx.emailDomain.findFirst({ where })) ?? (await tx.projectEmailDomain.findFirst({ where })));
+        };
+        const replies = on(conversations) ? conversations : conversations && (await sending(conversations)) ? null : fallback;
+        const chosen = replies && on(replies) ? replies : `support@${domain}`;
         const data = { projectId, domain, address: address ?? chosen, addressFollows: !address, token: randomBytes(10).toString("hex") };
         await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
       } else if (address) {

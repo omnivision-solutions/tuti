@@ -188,6 +188,15 @@ test("a domain added back by name takes the address replies' stored sender has o
   await call(setEmailDomain, team, { domain: a });
   await verify(a, team);
   expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-hello@${a}`]);
+  // Replies' own sender on a domain that's gone: replies come from the default one, so that's the address it takes.
+  const b = `${project.slug}.example.org`;
+  await call(setEmailDomain, team, { domain: b });
+  await verify(b, team);
+  await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
+  await call(removeEmailDomain, team, { domain: b });
+  await call(removeEmailDomain, team, { domain: a });
+  await call(setEmailDomain, team, { domain: a });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-hello@${a}`]);
 });
 
 test("a domain's address the team typed (support@ it too), or one already forwarded, stays as senders change", async () => {
