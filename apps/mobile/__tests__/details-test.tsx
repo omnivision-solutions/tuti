@@ -358,6 +358,15 @@ describe("the details sheet", () => {
     expect(announce).toHaveBeenLastCalledWith("Moved back to the inbox");
   });
 
+  it("says Not spam unblocks the address that filed it, for an owner or admin", async () => {
+    serve(SAM, { ...OPEN, spam: true, notSpam: { unblocks: "e2e-kim@mail.spam.example", removesRule: null } });
+    await render(<Details />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Not spam, and unblock e2e-kim@mail.spam.example" }));
+    expect(patches()).toEqual([{ spam: false }]);
+    expect(screen.queryByRole("button", { name: "Not spam, and remove the rule" })).toBeNull();
+  });
+
   it("reads again after a report: Not spam then offers to remove the rule the report added", async () => {
     serve(SAM, { ...OPEN, reportSpam: BLOCKS, notSpam: { unblocks: null, removesRule: null } });
     const answer = mockApi.getMockImplementation()!;

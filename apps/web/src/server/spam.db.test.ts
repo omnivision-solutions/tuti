@@ -241,6 +241,13 @@ test("Report spam and block domain offers the organisational domain to owners an
   await mail("e2e-lee@spam.example"); // #4
   await mail("e2e-lee@notspam.example"); // #5
   expect((await filed()).slice(2)).toEqual(["blocked_domain", "blocked_domain", "inbox"]);
+
+  // One the filter is still holding is the report's to decide: its blocks are offered, as conversations.update takes them;
+  // once it's marked, they're made in Settings.
+  await prisma.conversation.update({ where: { projectId_number: { projectId, number: 5 } }, data: { spam: true, spamHeldAt: new Date() } });
+  expect((await call(getConversation, admin, { number: 5 })).reportSpam).toEqual({ blockSender: "e2e-lee@notspam.example", blockDomain: "notspam.example" });
+  await call(updateConversation, admin, { number: 5, spam: true });
+  expect((await call(getConversation, admin, { number: 5 })).reportSpam).toEqual({ blockSender: null, blockDomain: null });
 });
 
 test("Report spam and block sender: an owner's or admin's, an Everyone rule from a report on the proven address, never for an address a visitor typed", async () => {
