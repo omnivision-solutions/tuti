@@ -56,6 +56,23 @@ async function maybeUser(projectId: string, email: string) {
 }
 
 /**
+ * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
+ * project's user with its address once it's verified: the same person, their app's id, properties and activity, as the
+ * Inbox list's companies have it (conversationCompanyRecords). Never for an unverified address, which anyone can type.
+ */
+async function appUserOf(projectId: string, userId: string) {
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
+  if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
+    return null;
+  }
+  return prisma.ssoIdentity.findFirst({
+    where: { projectId, email: { equals: account.email, mode: "insensitive" } },
+    orderBy: { updatedAt: "desc" },
+    select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
+  });
+}
+
+/**
  * Someone Tuti knows (their account; with `accounts`, every account that is them, theirs first, as Users counts them),
  * or only their address (verified or not), with the name its email came from.
  */
@@ -70,7 +87,8 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   // ponytail: all of them up to 500 on their own page (the count says how many), pages of them if anyone has more.
   const take = all ? 500 : shown;
   const { userId, email } = person;
-  const accounts = userId ? (person.accounts ?? [userId]) : [];
+  const appUser = userId && !person.accounts ? await appUserOf(projectId, userId) : null;
+  const accounts = userId ? (person.accounts ?? (appUser ? [userId, appUser.userId] : [userId])) : [];
   // Theirs: with one of their accounts, or (known or not) started by email from their address, verified. Not spam, nor
   // past the plan's history. Nobody's with neither (an anonymous contact an import brought in): none is theirs.
   const theirs = {
@@ -115,7 +133,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   ]);
   const otherMessages = new Map([...latest].map(([id, m]) => [id, m.teamText ?? m.body]));
   const maybe = !userId && email ? await maybeUser(projectId, email) : null;
-  const sso = user?.ssoIdentity;
+  const sso = user?.ssoIdentity ?? appUser;
   // Theirs, and (writing without an account) those of who they may be, kept apart: never shown as theirs.
   const [view = null, maybeView = null] = await Promise.all(
     [sso && user ? { ...sso, user: { name: user.name, image: user.image } } : null, maybe?.identity].map(async (identity) => (identity ? (await viewsOf(projectId, [identity]))[0]! : null)),

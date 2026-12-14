@@ -153,3 +153,25 @@ test("conversations.person gives the companies they're at as the panel shows the
     { name: "Globex", domain: null },
   ]);
 });
+
+test("conversations.person gives someone writing from their Tuti account the project's user with its address: their app's id, properties and activity", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
+  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business" } });
+  // Emailed from that address: linked to the Tuti account (inbound.ts userWithAddress).
+  await conversation(project, 1, { userId: owner.id, origin: "EMAIL" });
+  await conversation(project, 2, { userId: appUserId });
+
+  expect(await personOf(project, owner, 1)).toMatchObject({
+    id: "own-1",
+    email: owner.email,
+    verified: true,
+    maybe: null,
+    properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
+    conversations: [{ number: 2 }],
+  });
+  // Not an unverified account's address: anyone can type one.
+  await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
+  expect(await personOf(project, owner, 1)).toMatchObject({ id: null, properties: [], conversations: [] });
+});
