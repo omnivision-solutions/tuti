@@ -2481,6 +2481,10 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await sender.getByRole("button", { name: "Save" }).click();
   await expect(senderEmail).toBeVisible();
   expect(await senderEmail.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
+  // Characters mail doesn't allow before the @: the server's refusal in words, not its issues as JSON.
+  await senderEmail.fill("news!");
+  await sender.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("Invalid email address")).toBeVisible();
   // Longer than mail allows before the @: refused in the field too, never sent.
   await senderEmail.fill("e".repeat(65));
   await sender.getByRole("button", { name: "Save" }).click();
