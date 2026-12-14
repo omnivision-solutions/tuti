@@ -3820,6 +3820,14 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(ai.getByText("I don't have an answer for that")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
+  // With Messages on, Ask the team is the first: it opens the Ask a person form in its place; Cancel brings the row back.
+  const askTeam = ai.getByRole("button", { name: "Ask the team" }).last();
+  await expect(askTeam).toHaveAccessibleDescription("They'll reply in Messages");
+  await askTeam.click();
+  const teamForm = ai.getByRole("form", { name: "Ask a person" });
+  await expect(teamForm.getByRole("button", { name: "Send to the team" })).toBeVisible();
+  await teamForm.getByRole("button", { name: "Cancel" }).click();
+  await expect(askTeam).toBeVisible();
   await ai.getByRole("link", { name: "Post as feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
