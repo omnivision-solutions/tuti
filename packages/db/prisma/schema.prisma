@@ -332,7 +332,7 @@ model Project {
   /// null: never.
   aiCloseAfterDays               Int?         @default(3)
   /// A new announcement pops up as a small card by the launcher (once per browser), on top of its dot.
-  widgetPopup                    Boolean      @default(false)
+  widgetPopup                    Boolean      @default(true)
   /// Branding for the portal and its docs (see the branding.* operations): a logo,
   /// one for dark mode and a favicon (uploads, attached while they're used), the accent
   /// colour (`#rrggbb`; null is the brand green), up to 5 links each in the header and the

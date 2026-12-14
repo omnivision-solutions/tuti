@@ -1742,7 +1742,21 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
   await expect(popupOf(ada)).toHaveCount(0);
 
-  // Off by default: an announcement published since Ada's visit is only the dot, and the script isn't told about it.
+  // On by default, in Settings → Changelog (not Widget, where it was). Turned off, saved through tRPC (widget.update):
+  // an announcement published since Ada's visit is only the dot, and the script isn't told about it.
+  await owner.goto(`/app/${slug}/settings/changelog`);
+  const setting = owner.getByRole("switch", { name: "Announcement popup" });
+  const save = async () => {
+    const saved = trpcRequest(owner, "widget.update");
+    await owner.getByRole("button", { name: "Save changes" }).click();
+    await saved;
+    await expect(owner.getByText("Announcements saved")).toBeVisible();
+  };
+  await expect(setting).toBeChecked();
+  await setting.scrollIntoViewIfNeeded();
+  await checkpoint(owner, "settings-changelog-popup", { fullPage: false });
+  await setting.click();
+  await save();
   await announce(2, "Saved filters", "Keep the views you use.");
   expect(await visit(ada)).not.toHaveProperty("announcement");
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
@@ -1751,18 +1765,10 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   // one would be, is well after the announcement.
   await ada.evaluate((slug) => localStorage.setItem(`tuti:visit:${slug}`, new Date(Date.now() + 60_000).toISOString()), slug);
 
-  // The team turns it on in Settings → Changelog (not Widget, where it was).
-  await owner.goto(`/app/${slug}/settings/changelog`);
-  const setting = owner.getByRole("switch", { name: "Announcement popup" });
-  await expect(setting).not.toBeChecked();
-  await setting.scrollIntoViewIfNeeded();
+  // The team turns it back on.
   await setting.click();
-  await checkpoint(owner, "settings-changelog-popup", { fullPage: false });
-  // Saved through tRPC (widget.update), not a server action.
-  const saved = trpcRequest(owner, "widget.update");
-  await owner.getByRole("button", { name: "Save changes" }).click();
-  await saved;
-  await expect(owner.getByText("Announcements saved")).toBeVisible();
+  await expect(setting).toBeChecked();
+  await save();
 
   // Published before Ada's last visit and still unseen: the dot, no popup.
   expect(await visit(ada)).toMatchObject({ announcement: { slug: "saved-filters", title: "Saved filters" } });
