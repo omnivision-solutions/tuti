@@ -2538,6 +2538,19 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(row("Default sender").getByRole("radio")).toHaveCount(0);
   await expect(row("Default sender").getByRole("button", { name: "Save" })).toBeDisabled();
   await row("Default sender").getByRole("button", { name: "Cancel" }).click();
+  // A kind's own sender with the project's name left as it is: no name of its own, so it follows a rename of the project.
+  await row("Changelog").getByRole("button", { name: "Edit Changelog" }).click();
+  await row("Changelog").locator("label").filter({ hasText: "Custom sender" }).click();
+  await expect(row("Changelog").getByRole("textbox", { name: "Sender name" })).toHaveValue("Acme");
+  await row("Changelog").getByRole("textbox", { name: "Sender email" }).fill("news");
+  const ownName = trpcRequest(owner, "support.setEmailSender");
+  await row("Changelog").getByRole("button", { name: "Save" }).click();
+  expect((await ownName).postData()).toContain('"name":null');
+  await expect(row("Changelog")).toContainText(`news@${domain}`);
+  await row("Changelog").getByRole("button", { name: "Edit Changelog" }).click();
+  await row("Changelog").locator("label").filter({ hasText: "Use default" }).click();
+  await row("Changelog").getByRole("button", { name: "Save" }).click();
+  await expect(row("Changelog")).toContainText("Use default");
 
   await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
   await owner.getByRole("menuitem", { name: "Remove domain" }).click();

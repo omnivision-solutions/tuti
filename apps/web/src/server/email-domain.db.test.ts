@@ -178,19 +178,21 @@ test("replies' sender (or the default one, while replies have none) becomes its 
   expect(await addresses()).toEqual([[`e2e-crew@${a}`, null], [`e2e-desk@${b}`, null]]);
 });
 
-test("a domain's address the team typed, or one already forwarded, stays as senders change", async () => {
+test("a domain's address the team typed (support@ it too), or one already forwarded, stays as senders change", async () => {
   const { project, team } = await setup();
-  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  const [a, b, c] = [`${project.slug}.example.com`, `${project.slug}.example.org`, `${project.slug}.example.net`];
   await call(setEmailDomain, team, { address: `e2e-help@${a}` });
   await call(setEmailDomain, team, { domain: b });
-  for (const domain of [a, b]) {
+  await call(setEmailDomain, team, { address: `support@${c}` });
+  for (const domain of [a, b, c]) {
     await verify(domain, team);
   }
   await prisma.projectEmailDomain.update({ where: { domain: b }, data: { receivedAt: new Date() } });
   await call(setEmailSender, team, { kind: "default", address: `e2e-news@${a}` });
   await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
+  await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${c}` });
   const domains = (await call(getSupportSettings, team, {})).email!.ownDomain!.domains;
-  expect(domains.map((own) => [own.address, own.receivedAt])).toEqual([[`e2e-help@${a}`, null], [`support@${b}`, expect.any(Date)]]);
+  expect(domains.map((own) => [own.address, own.receivedAt])).toEqual([[`e2e-help@${a}`, null], [`support@${b}`, expect.any(Date)], [`support@${c}`, null]]);
 });
 
 test("a domain is one project's alone, and none SES has for anything else (or under it) can be taken", async () => {

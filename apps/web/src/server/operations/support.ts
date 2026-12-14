@@ -278,15 +278,15 @@ export const setEmailSender = defineOperation({
 /**
  * Changes a sender under the project's domain lock (the one setEmailDomain takes), then moves the address its domain is
  * written to (forwarding, the docs' escalation) to the one replies now come from (ownSender), as a domain added by name has
- * only support@ it. Only an address Tuti chose (`addressFollows`, or support@ the domain) and not yet forwarded: one the
- * team typed, or mail already reaches, stays.
+ * only support@ it. Only an address Tuti chose (`addressFollows`) and not yet forwarded: one the team typed (support@ the
+ * domain too), or mail already reaches, stays.
  */
 async function changeSender(projectId: string, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   await withEmailDomainLocks([projectId], async (tx) => {
     await change(tx);
     const replies = ownSender(await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: ownSenderSelect() }), "CONVERSATIONS");
     if (replies) {
-      const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, OR: [{ addressFollows: true }, { address: `support@${replies.domain}` }] };
+      const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, addressFollows: true };
       const moved = { address: replies.address, addressFollows: true };
       await tx.emailDomain.updateMany({ where, data: moved });
       await tx.projectEmailDomain.updateMany({ where, data: moved });

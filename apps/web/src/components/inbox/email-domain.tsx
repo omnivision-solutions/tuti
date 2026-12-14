@@ -673,7 +673,8 @@ function SenderEditor({
   const [custom, setCustom] = useState(startCustom);
   const [name, setName] = useState(start?.name || projectName);
   const [local, setLocal] = useState(start ? start.address.slice(0, at) : "");
-  const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : (domains[0] ?? ""));
+  // A set sender's domain no longer verified: none picked, so a save never moves it to another domain unasked.
+  const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : start ? "" : (domains[0] ?? ""));
   // The default sender unset: its fields show who its emails come from, saved only once changed.
   const [touched, setTouched] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -775,7 +776,7 @@ function SenderEditor({
           <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={pending || (kind === "default" && !set && !touched)} focusableWhenDisabled>
+          <Button type="submit" disabled={pending || (kind === "default" && !set && !touched) || (custom && !domain)} focusableWhenDisabled>
             {pending ? "Saving…" : "Save"}
           </Button>
         </div>
