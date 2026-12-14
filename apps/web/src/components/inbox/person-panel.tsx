@@ -125,6 +125,7 @@ export function PersonPanel({
     );
   };
 
+  const addressOnly = !!shownEmail && !verified && !name;
   const profile = (
     <>
       <section className="flex flex-col gap-1 empty:hidden" aria-label="Who">
@@ -144,10 +145,10 @@ export function PersonPanel({
           </p>
         )}
         {/* Named by their address alone: it says it isn't verified here. Who they may be, whose properties follow. */}
-        {((!verified && !name) || lookalike) && (
+        {(addressOnly || lookalike) && (
           <p className="text-xs break-words text-muted-foreground">
-            {!verified && !name && "Not verified"}
-            {lookalike && `${!verified && !name ? " · maybe" : "Maybe"} ${lookalike.name}`}
+            {addressOnly && "Not verified"}
+            {lookalike && `${addressOnly ? " · maybe" : "Maybe"} ${lookalike.name}`}
             {lookalike?.id && <span className="break-all">, id {lookalike.id}</span>}
           </p>
         )}

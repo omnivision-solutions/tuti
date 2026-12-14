@@ -60,6 +60,8 @@ test("beside a conversation, who someone writing without an account may be: in o
   expect(named).toContain("e2e-kim@example.com</span> (not verified)");
   expect(named).not.toContain("Not verified ·");
   expect(named).toContain(">Maybe Kim Lee<span");
+  // Neither an address nor a name (an imported contact): nothing to say isn't verified.
+  expect(await card({ userId: null, email: null, emailVerified: false })).not.toContain("Not verified");
 });
 
 test("a user's page lists what they did with every account that is them, as Users counts it; not spam", async () => {
