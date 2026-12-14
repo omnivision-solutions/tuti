@@ -372,6 +372,8 @@ export async function answerSections(
   timeoutMs: number,
   /** The reader's language, where it isn't the default one: articles translated there answer from their translation. */
   language?: string | null,
+  /** The article the reader has open as they ask (its id): its sections closest to the question count however far they are, after those close enough. */
+  reading?: string | null,
 ): Promise<AnswerSection[] | null> {
   let vector: string;
   try {
@@ -391,7 +393,7 @@ export async function answerSections(
   // embedded there yet, or whose translation's sections aren't close enough) from the default language's. Those answering
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
-  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
+  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader, reading ?? null) : [];
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
@@ -400,7 +402,7 @@ export async function answerSections(
     WHERE c."projectId" = ${projectId} AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
       AND a.id <> ALL(${[...there]}::text[])
-      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+      AND (c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} OR a.id = ${reading ?? null}::text)
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
   const [articles, operations, knowledge] = await Promise.all([
@@ -458,7 +460,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
  * The sections of a language's current translations (currentVersionSql: never a version made from an older English text)
  * closest to the question's `vector`, as answerSections's: the same articles.
  */
-async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader): Promise<(AnswerSection & { distance: number })[]> {
+async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader, reading: string | null): Promise<(AnswerSection & { distance: number })[]> {
   return prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", coalesce(t.slug, a.slug) AS slug, t.title, a.listing, c.heading, c.text, ${language}::text AS language,
       c.embedding <=> ${vector}::vector AS distance
@@ -468,7 +470,7 @@ async function translatedSections(projectId: string, language: string, vector: s
     WHERE c."projectId" = ${projectId} AND c.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}
       AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
-      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+      AND (c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} OR a.id = ${reading}::text)
     ORDER BY c.embedding <=> ${vector}::vector, t.title, c.position
     LIMIT ${limit}`;
 }

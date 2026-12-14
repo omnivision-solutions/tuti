@@ -2047,20 +2047,29 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(visitor.getByRole("menu")).toBeHidden();
   await visitor.keyboard.press("Control+i");
   await expect(bar).toBeFocused();
-  await visitor.keyboard.type("Is there an API?");
+  // A question that doesn't say what it's about is about the article open beside the panel: its sections go to the model,
+  // with its title, though they're nowhere near the question.
+  const vague = `How does it work? (${slug})`;
+  await nextModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), vague);
+  await visitor.keyboard.type(vague);
   await visitor.keyboard.press("Enter");
-  await expect(conversation).toContainText("Is there an API?");
+  await expect(conversation).toContainText(vague);
   await expect(bar).toHaveValue("");
-  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await expect(conversation.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
+  const onArticle = (await modelRequests()).find((request) => request.user.includes(vague))!;
+  expect(onArticle.user).toContain('"readingArticle": "Inviting your team"');
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
   await assistant.getByRole("button", { name: "Back" }).click();
   await expect(assistant).toBeHidden();
   // Sent with its button from the keyboard, the assistant closed: focus is back in the bar, not lost to the page.
   await bar.focus();
-  await visitor.keyboard.type("Is there an API?");
+  // The article doesn't answer this one: the model says so, and it's "I don't know".
+  const uncovered = `Is there an API? (${slug})`;
+  await nextModelReply(JSON.stringify({ answer: "", sources: [] }), uncovered);
+  await visitor.keyboard.type(uncovered);
   await visitor.keyboard.press("Tab");
   await visitor.keyboard.press("Enter");
-  await expect(conversation).toContainText("Is there an API?");
+  await expect(conversation).toContainText(uncovered);
   await expect(conversation.getByText("I don't know")).toBeVisible();
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
   await assistant.getByRole("button", { name: "Back" }).click();

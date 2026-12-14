@@ -188,6 +188,22 @@ describe("answers", () => {
     expect(model.requests[0]!.user).not.toMatch(/Drafts say|other project|Unpublished/);
   });
 
+  test("asked on an article (“how does it work?”), its closest sections reach the model however far, with its title; a draft's slug is ignored", async () => {
+    const far = ANSWER_MIN_SIMILARITY - 0.2;
+    const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", far);
+    const draft = await write("Dropbox integration (draft)", "Drafts say Dropbox is coming.", far, { draft: true });
+    const onArticle = (article: string) => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article });
+
+    // Nothing close enough, and the draft isn't the reader's to have open: "I don't know", the model not asked.
+    expect(await onArticle(draft)).toMatchObject({ status: "no_answer" });
+    expect(model.requests).toEqual([]);
+
+    model.reply(reply("Open Integrations in your settings and click Set up Box.", ["s1"]));
+    expect(await onArticle(box)).toMatchObject({ status: "answered", sources: [{ slug: box, title: "Box integration" }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { readingArticle?: string; sections: { article: string }[] };
+    expect(sent).toMatchObject({ readingArticle: "Box integration", sections: [{ article: "Box integration" }] });
+    expect(model.requests[0]!.system).toContain("is about that article");
+  });
 });
 
 describe("an API reference's operation", () => {

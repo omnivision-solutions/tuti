@@ -29,5 +29,18 @@ export function askedFrom(): "portal" | "widget" {
   }
 }
 
+/**
+ * The article the reader has open beside the panel as they ask: the portal's page around it (same origin), by its
+ * `data-article` (its slug). None on a customer's site, whose page can't be read, nor in the panel's own Help center,
+ * where the assistant covers it.
+ */
+export function readingArticle(): string | undefined {
+  try {
+    return window.parent !== window ? (window.parent.document.querySelector<HTMLElement>("[data-article]")?.dataset.article ?? undefined) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The assistant, where the portal has one (AI answers on); null elsewhere (the widget). */
 export const useDocsAssistant = () => useContext(DocsAssistantContext);

@@ -9,7 +9,7 @@ import { portalLanguages } from "@/server/portal-language";
 import type { Reader } from "@/lib/read-access";
 import { MAX_QUESTION } from "@/lib/widget-docs";
 
-import { readableArticle } from "../docs-queries";
+import { answerableArticle, readableArticle } from "../docs-queries";
 import { type AnswerSection, answerSections, operationsStillThere } from "../docs-search";
 import { actorReader } from "../portal-access";
 import { ANSWER_LENGTHS, type AssistantSettings, assistantSettings, offLimitsTopic } from "./assistant";
@@ -116,6 +116,8 @@ You get JSON with the user's question and sections of the docs' articles and of 
 
 The JSON may also have \`earlierInConversation\`: the user's earlier questions and your answers, oldest first. Use them only to understand what the latest question refers to (a follow-up like "and on mobile?"). Answer the latest question, and still only from the sections; earlier answers are not a source.
 
+The JSON may also have \`readingArticle\`: the title of the article the user has open as they ask. A question that doesn't say what it's about ("how does it work?") is about that article. The title is not a source: answer only from the sections.
+
 - Answer only with what the sections say. Never add other knowledge and never guess.
 - If the sections don't answer the question, reply with an empty answer and no sources.
 - Cite every section you used, by its id.
@@ -132,13 +134,14 @@ const ASKS_FOR_A_PERSON = `
 
 If the latest question asks to talk to a person (a human, someone on the team, support staff) rather than for an answer, or accepts an earlier answer's offer to connect them with someone ("yes", "sure", "please do"), reply {"answer": "", "sources": [], "person": true} instead.`;
 
-export function answerPrompt(question: string, sections: AnswerSection[], settings: AssistantSettings, earlier: Turn[], { askPerson = false, images = 0 } = {}) {
+export function answerPrompt(question: string, sections: AnswerSection[], settings: AssistantSettings, earlier: Turn[], { askPerson = false, images = 0, reading = null as string | null } = {}) {
   const teamSettings = {
     ...(settings.instructions && { standingInstructions: settings.instructions }),
     ...(settings.offLimits.length > 0 && { offLimitsTopics: settings.offLimits }),
   };
   const data = {
     question,
+    ...(reading && { readingArticle: reading }),
     ...(earlier.length > 0 && {
       earlierInConversation: earlier.map((turn) => ({ question: turn.question, answer: turn.answer?.slice(0, EARLIER_ANSWER_LENGTH) ?? null })),
     }),
@@ -284,15 +287,15 @@ export async function answerQuestion(
   /**
    * `followUpTo`: the question this follows up on (see earlierTurns). `language`: the reader's, where it isn't the default
    * one (the page they asked on, docs/plan.md L10): articles translated there answer from their translation, and every source
-   * links to its page there (`prefix`).
+   * links to its page there (`prefix`). `article`: the slug of the article they have open as they ask (see answerTurn).
    */
-  { followUpTo, timeoutMs = ANSWER_TIMEOUT_MS, language }: { followUpTo?: string; timeoutMs?: number; language?: { code: string; prefix: string } | null } = {},
+  { followUpTo, timeoutMs = ANSWER_TIMEOUT_MS, language, article }: { followUpTo?: string; timeoutMs?: number; language?: { code: string; prefix: string } | null; article?: string } = {},
 ): Promise<DocsAnswer> {
   if (!answersEnabled()) {
     throw new OperationError(503, "ai_unavailable", "AI answers aren't set up on this server");
   }
   const earlier = followUpTo ? await earlierTurns(projectId, askerId, followUpTo) : [];
-  return answerTurn(projectId, { askerId, question, source, reader, earlier, followsId: earlier.at(-1)?.id ?? null, timeoutMs, language });
+  return answerTurn(projectId, { askerId, question, source, reader, earlier, followsId: earlier.at(-1)?.id ?? null, timeoutMs, language, article });
 }
 
 /**
@@ -303,7 +306,9 @@ export async function answerQuestion(
  * `language`: the reader's (answerQuestion's); the Inbox's turn answers in the default one. `images`: the user's images
  * (data URLs, server/ai-turn.ts), sent to the answer model with the question; the docs are searched by its text, and
  * `askedInImages` (the text alone needs no reply, the decision model's) with nothing matching it, `unsearched` says it
- * wasn't a gap in the docs (the turn hands over as the AI couldn't answer).
+ * wasn't a gap in the docs (the turn hands over as the AI couldn't answer). `article`: the slug of the article the reader has
+ * open (the portal's page, the widget's Help center), one they may read: "how does it work?" there is about it, so its closest
+ * sections go to the model however far they are, and the model is told its title. Any other slug is ignored.
  */
 export async function answerTurn(
   projectId: string,
@@ -320,6 +325,7 @@ export async function answerTurn(
     askPerson = false,
     timeoutMs = ANSWER_TIMEOUT_MS,
     language = null,
+    article,
   }: {
     askerId: string;
     question: string;
@@ -333,10 +339,19 @@ export async function answerTurn(
     askPerson?: boolean;
     timeoutMs?: number;
     language?: { code: string; prefix: string } | null;
+    article?: string;
   },
 ): Promise<DocsAnswer & { person?: boolean; unsearched?: boolean }> {
   const { id } = await logQuestion(projectId, askerId, question, source, followsId, conversationId);
-  const [settings, slug] = await Promise.all([assistantSettings(projectId), projectSlug(projectId)]);
+  const [settings, slug, reading] = await Promise.all([
+    assistantSettings(projectId),
+    projectSlug(projectId),
+    article
+      ? readableArticle(projectId, reader).then((readable) =>
+          prisma.article.findFirst({ where: { projectId, slug: article, AND: [answerableArticle, readable] }, select: { id: true, title: true } }),
+        )
+      : null,
+  ]);
   /** Saves the outcome, and why it's "I don't know" (`cause`, for no_answer). */
   const finish = async (
     status: DocsAnswer["status"],
@@ -388,7 +403,7 @@ export async function answerTurn(
   }
   // A follow-up ("and on mobile?") says little alone: the docs are searched with the latest earlier questions too.
   const searched = [...context.slice(-SEARCHED_EARLIER_QUESTIONS).map((turn) => turn.question), question].join("\n");
-  const sections = await answerSections(projectId, searched, ANSWER_SECTIONS, reader, EMBED_TIMEOUT_MS, language?.code);
+  const sections = await answerSections(projectId, searched, ANSWER_SECTIONS, reader, EMBED_TIMEOUT_MS, language?.code, reading?.id);
   if (!sections) {
     return finish("failed");
   }
@@ -413,7 +428,7 @@ export async function answerTurn(
   }
   let reply: string;
   try {
-    reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson, images: images.length }), images, timeoutMs, ...ai });
+    reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson, images: images.length, reading: reading?.title ?? null }), images, timeoutMs, ...ai });
   } catch (error) {
     log.warn("AI docs answer failed", { projectId, error });
     return finish("failed", { fallback: await stillUsable(projectId, articlesOf(sections), reader) });

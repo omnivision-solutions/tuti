@@ -22,8 +22,8 @@ export function useAskAi() {
       throw error;
     };
     return {
-      askDocs: (project: string, question: string, from: "portal" | "widget" = "portal", followUpTo?: string) =>
-        client.readerDocs.ask.mutate({ project, q: question, from, followUpTo: followUpTo ?? undefined }).catch(refused),
+      askDocs: (project: string, question: string, from: "portal" | "widget" = "portal", followUpTo?: string, article?: string) =>
+        client.readerDocs.ask.mutate({ project, q: question, from, followUpTo: followUpTo ?? undefined, article }).catch(refused),
       rateDocsAnswer: (project: string, questionId: string, helpful: boolean): Promise<{ error?: string }> =>
         client.readerDocs.rate.mutate({ project, questionId, helpful }).then(() => ({}), refused),
       escalateDocs: (project: string, questionId: string, email: string, note: string, from: "portal" | "widget" = "portal", who: WidgetAuth = {}) =>
