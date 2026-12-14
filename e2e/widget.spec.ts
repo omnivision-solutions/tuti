@@ -3990,6 +3990,10 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await owner.keyboard.press("Escape");
   // The script tag for the team's site, to copy.
   await expect(column.getByText("Paste before </body>.")).toBeVisible();
+  // Each says it copies; the name breaks only between words.
+  await expect(about.getByRole("button", { name: "kim-1" })).toHaveAccessibleDescription("Copies the id");
+  await expect(about.getByRole("button", { name: kim })).toHaveAccessibleDescription("Copies the email address");
+  await expect(about.getByText("Kim Lee", { exact: true })).toHaveCSS("word-break", "normal");
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await owner.getByRole("button", { name: "Copy the widget's script tag" }).click();
   await expect(owner.getByText("Copied")).toBeVisible();
@@ -4910,6 +4914,10 @@ test("signed out, a visitor leaves their email to message the team, and their br
   // Named as the user with their address, said not signed in, with their address and id to copy.
   await expect(about).toContainText("Kim LeeNot signed in");
   await expect(about.getByRole("button", { name: kim })).toBeVisible();
+  // Each says it copies; the name breaks only between words.
+  await expect(about.getByRole("button", { name: "kim-1" })).toHaveAccessibleDescription("Copies the id");
+  await expect(about.getByRole("button", { name: kim })).toHaveAccessibleDescription("Copies the email address");
+  await expect(about.getByText("Kim Lee", { exact: true })).toHaveCSS("word-break", "normal");
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await about.getByRole("button", { name: "kim-1" }).click();
   await expect(owner.getByText("Copied the id")).toBeVisible();

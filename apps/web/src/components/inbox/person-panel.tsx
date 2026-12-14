@@ -225,7 +225,7 @@ export function PersonPanel({
             )}
           </div>
           {shownEmail && shownEmail !== heading && (
-            <CopyValue value={shownEmail} label="email address" className="max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground" />
+            <CopyValue value={shownEmail} label="email address" className="max-w-full text-left text-xs break-all text-muted-foreground hover:text-foreground" />
           )}
           {blockedNote}
         </div>
@@ -236,7 +236,7 @@ export function PersonPanel({
           {cardId && (
             <div className={ROW}>
               <span className="text-xs text-muted-foreground">ID</span>
-              <CopyValue value={cardId} label="id" className="max-w-40 justify-self-start truncate rounded-md bg-muted px-1.5 font-mono text-[0.6875rem] leading-5 text-muted-foreground hover:text-foreground" />
+              <CopyValue value={cardId} label="id" className="max-w-40 justify-self-start rounded-md bg-muted px-1.5 text-left break-all font-mono text-[0.6875rem] leading-5 text-muted-foreground hover:text-foreground" />
             </div>
           )}
           {details.companies.length > 0 && (

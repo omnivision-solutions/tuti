@@ -284,7 +284,7 @@ grey would cover.
   until, a row each, its name at the start and its picker at the end) and Customer (their avatar and name, a
   pill at the end when the writer isn't known to be them ("Not signed in": writing without an account, shown as the user
   with their address, the avatar dashed; "Not verified": only an address nobody verified), their address under the name;
-  then a row each, its name at the start: their app's id in a small monospace chip of limited width, their companies
+  then a row each, its name at the start: their app's id in a small monospace chip of limited width (a long one wraps inside it), their companies
   (comma-separated, each opening its page in Users), their groups and their properties, leaving out `company` when it
   names one of those companies. The address and the id copy on a click). Then one
   card of sections, a line between each, each heading an icon, its name, a count pill and a chevron: Other conversations,
