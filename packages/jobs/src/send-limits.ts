@@ -46,7 +46,7 @@ async function providerWindows(now: number): Promise<{ windows: SendWindow[] | n
     const current = reading;
     current.pending = Promise.all([
       limits().catch((error: unknown) => {
-        log.warn(`couldn't read ${provider}'s sending limits, ${current.windows ? "keeping its last reading" : "using the config file's"}: ${(error as Error).message}`);
+        log.warn(`couldn't read ${provider}'s sending limits, ${current.windows ? "keeping its last reading" : "using the defaults"}: ${(error as Error).message}`);
         return null;
       }),
       account?.().catch((error: unknown) => {
@@ -75,27 +75,25 @@ async function providerWindows(now: number): Promise<{ windows: SendWindow[] | n
 
 /**
  * The windows changelog emails keep within now (`now` in milliseconds): the provider's own (read from its API) or, before
- * any reading or for one that can't say (plain SMTP), its config section's or else today's defaults (10 a second, 40,000
- * in rolling 24 hours); then the section's own limits, which can only lower them (every window is kept). Each less the
- * share left for other mail. Where the sender's section isn't set, `email.changelogPerSecond` and `changelogPerDay` are
- * changelog emails' limits as they were, in place of the default of their length (`changelogPerDay: 0`: no daily one).
+ * any reading, today's defaults (10 a second, 40,000 in rolling 24 hours); plain SMTP, which says nothing, its config
+ * section's (the defaults unless set). Each less the share left for other mail. Where the sender's section isn't set,
+ * `email.changelogPerSecond` and `changelogPerDay` are changelog emails' limits as they were, in place of the default of
+ * their length (`changelogPerDay: 0`: no daily one).
  */
 export async function changelogWindows(now: number): Promise<LimitWindow[]> {
   const email = config().email;
   const section = email[projectEmailSender() ?? "smtp"];
-  const own = [
-    ...(section?.perSecond === undefined ? [] : [perSecond(section.perSecond)]),
-    ...(section?.perHour === undefined ? [] : [{ max: section.perHour, ms: HOUR_MS, rolling: true }]),
-    ...(section?.perDay === undefined ? [] : [{ max: section.perDay, ms: DAY_MS, rolling: true }]),
-  ];
-  const defaults = [
-    ...(section?.perSecond === undefined && (section || email.changelogPerSecond === undefined) ? [perSecond(DEFAULT_PER_SECOND)] : []),
-    ...(section?.perDay === undefined && (section || email.changelogPerDay === undefined) ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
-  ];
+  const fallback =
+    section && "perDay" in section
+      ? [perSecond(section.perSecond), ...(section.perHour === undefined ? [] : [{ max: section.perHour, ms: HOUR_MS, rolling: true }]), { max: section.perDay, ms: DAY_MS, rolling: true }]
+      : [
+          ...(section || email.changelogPerSecond === undefined ? [perSecond(DEFAULT_PER_SECOND)] : []),
+          ...(section || email.changelogPerDay === undefined ? [{ max: DEFAULT_PER_DAY, ms: DAY_MS, rolling: true }] : []),
+        ];
   const share = section?.otherMailShare ?? 0.1;
   const provider = await providerWindows(now);
   // The server's own windows count by the provider's account and its own count (`dayCount`); the old keys' don't.
-  const server = [...(provider.windows ?? defaults), ...own].map((window) => ({ ...lessShare(window, share), ...(provider.account && { account: provider.account }) }));
+  const server = (provider.windows ?? fallback).map((window) => ({ ...lessShare(window, share), ...(provider.account && { account: provider.account }) }));
   const old = section
     ? []
     : [

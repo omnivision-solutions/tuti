@@ -284,8 +284,8 @@ waits for a window of a second; when a longer one is full, it stops and goes on 
   so keys of another account don't count the old one's sends.
 - **`SMTP_*`** (no provider listed): `email.smtp`'s limits, 10 a second and 40,000 in 24 hours unless set.
 
-`email.ses`, `email.postshiba` and `email.smtp` in the config file (`docs/self-hosting.md`) can only set the limits lower than the
-provider's, and say the share left for other mail (`otherMailShare`, a tenth unless set). Size it for the mail the
+`email.ses`, `email.postshiba` and `email.smtp` in the config file (`docs/self-hosting.md`) say the share left for other
+mail (`otherMailShare`, a tenth unless set); `email.smtp` also holds plain SMTP's limits, which no API reports. Size it for the mail the
 count can't see: everything but changelog emails. Add those sections only once no release before this one runs: those
 refuse keys they don't know. Until the sending provider's section is set, the older `email.changelogPerSecond` and
 `email.changelogPerDay` are still changelog emails' limits, in place of the defaults (now across every worker, not
