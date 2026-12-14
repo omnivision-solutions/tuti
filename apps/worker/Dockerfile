@@ -40,7 +40,7 @@ RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 worker
 COPY --from=builder --chown=worker:nodejs /prod/worker ./
 USER worker
 # No HTTP port: it connects out to Hatchet.
-# Coolify supplies SOURCE_COMMIT. CI passes the checked-out revision explicitly.
+# Coolify must expose SOURCE_COMMIT during the build (docs/operations.md). CI passes it explicitly.
 ARG SOURCE_COMMIT
 LABEL org.opencontainers.image.revision="${SOURCE_COMMIT}"
 CMD ["/app/start.sh"]

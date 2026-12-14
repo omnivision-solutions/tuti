@@ -20,8 +20,9 @@ archive=$(mktemp "$out/../.image-XXXXXXXXXX")
 trap 'rm -f "$archive"' EXIT
 # Share a read-only copy with both tools. Neither needs the Docker socket.
 docker image save "$id" > "$archive"
+mounts=(-v "$archive:/image.tar:ro")
 syft=anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
-docker run --rm --network none -e SYFT_CHECK_FOR_APP_UPDATE=false -v "$archive:/image.tar:ro" \
+docker run --rm --network none -e SYFT_CHECK_FOR_APP_UPDATE=false "${mounts[@]}" \
   "$syft" scan docker-archive:/image.tar -o spdx-json > "$out/sbom.spdx.json"
 # An image entry by itself is not an inventory. Both images contain Alpine, Node and Go packages.
 jq -e '
@@ -34,9 +35,8 @@ status=0
 grype=anchore/grype:v0.121.2@sha256:6a36234da13f9faa327306ac0b3dab3405cfa2b4eb20c8f904125a8707863913
 if [[ ${4:-} == --scan ]]; then
   # Retain the result even on failure. Grype also reads the checkout's .grype.yaml, if present.
-  config=()
-  if [[ -f .grype.yaml ]]; then config=(-v "$PWD/.grype.yaml:/repo/.grype.yaml:ro"); fi
-  docker run --rm -v "$archive:/image.tar:ro" "${config[@]}" -w /repo \
+  if [[ -f .grype.yaml ]]; then mounts+=(-v "$PWD/.grype.yaml:/repo/.grype.yaml:ro"); fi
+  docker run --rm "${mounts[@]}" -w /repo \
     "$grype" docker-archive:/image.tar --only-fixed --fail-on high || status=$?
   if ((status == 0)); then result=passed; else result=failed; fi
 fi

@@ -49,7 +49,7 @@ USER tuti
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 EXPOSE 3000
-# Coolify supplies SOURCE_COMMIT. CI passes the checked-out revision explicitly.
+# Coolify must expose SOURCE_COMMIT during the build (docs/operations.md). CI passes it explicitly.
 ARG SOURCE_COMMIT
 LABEL org.opencontainers.image.revision="${SOURCE_COMMIT}"
 CMD ["/app/apps/web/start.sh"]

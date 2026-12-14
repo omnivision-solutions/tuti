@@ -16,8 +16,13 @@ owner and review date. The `image-<app>-<commit>` artifacts on these runs retain
 inventory and its record for 30 days. A scan on main runs independently of deployment.
 
 For a separate deployment build, have the builder pass the reviewed revision as
-`SOURCE_COMMIT`. Check the deployed image on its Docker host. Run from the reviewed
-checkout with Bash, Docker, jq and sha256sum. Use a new directory outside the checkout
+`SOURCE_COMMIT`. In Coolify, open **Advanced** for both the web and worker applications.
+Set **Source commit availability** to **Available during build** (in older versions,
+enable **Include Source Commit in Build**). Rebuild both images. A runtime-only value
+leaves the revision label empty and the verification below will stop.
+
+Check the deployed image on its Docker host. Run from the reviewed checkout with Bash,
+Docker, jq and sha256sum. Use a new directory outside the checkout
 on a filesystem with room for a temporary image archive. Set `CONTAINER` to the running
 container name and `RECORD` to the new private directory for this service and release.
 
