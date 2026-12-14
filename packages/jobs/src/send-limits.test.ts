@@ -20,19 +20,19 @@ afterEach(() => {
   ses.failing.clear();
 });
 
-test("SES's limits are read from its API again every few minutes: before any reading the config section's, else the defaults, and a failed read keeps the last good one", async () => {
+test("SES's limits are read from its API again every few minutes: before any reading the defaults, and a failed read keeps the last good one", async () => {
   Object.entries(ses.env).forEach(([name, value]) => vi.stubEnv(name, value));
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { perDay: 1000, otherMailShare: 0 } } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { ses: { otherMailShare: 0 } } }));
   const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
   let clock = 0;
   ses.failing.add("/v2/email/account");
-  // No reading yet: the section's day, and the default rate where it sets none. Paced, and mail still goes.
-  expect(await changelogWindows(clock)).toEqual([{ max: 10, ...second }, { max: 1000, ...day }]);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("couldn't read ses's sending limits, using the config file's"));
+  // No reading yet: the defaults. Paced, and mail still goes.
+  expect(await changelogWindows(clock)).toEqual([{ max: 10, ...second }, { max: 40000, ...day }]);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("couldn't read ses's sending limits, using the defaults"));
   ses.failing.clear();
-  // Read: SES's own, and the section's lower day beside them.
+  // Read: SES's own.
   clock += 5 * 60_000;
-  expect(await changelogWindows(clock)).toEqual([{ max: 14, ...second }, { max: 50000, ...day }, { max: 1000, ...day }]);
+  expect(await changelogWindows(clock)).toEqual([{ max: 14, ...second }, { max: 50000, ...day }]);
   // Not again within the few minutes.
   ses.quota = { MaxSendRate: 20, Max24HourSend: 80000 };
   clock += 60_000;
@@ -44,7 +44,7 @@ test("SES's limits are read from its API again every few minutes: before any rea
   expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("keeping its last reading"));
   ses.failing.clear();
   clock += 5 * 60_000;
-  expect(await changelogWindows(clock)).toEqual([{ max: 20, ...second }, { max: 80000, ...day }, { max: 1000, ...day }]);
+  expect(await changelogWindows(clock)).toEqual([{ max: 20, ...second }, { max: 80000, ...day }]);
   // Less the share left for other mail; a rate under one a second, one email in as many seconds, and less the share
   // one in as many more.
   ses.quota = { MaxSendRate: 0.5, Max24HourSend: 200 };
@@ -62,12 +62,12 @@ test("SES's limits are read from its API again every few minutes: before any rea
   expect((await changelogWindows(clock)).find((w) => w.ms === day.ms)).toEqual({ max: 0, ...day });
 });
 
-test("PostShiba's limits are its cluster's (the clock's hour and rolling 24 hours) and its API's sends a minute, its config section only lowering them", async () => {
+test("PostShiba's limits are its cluster's (the clock's hour and rolling 24 hours) and its API's sends a minute", async () => {
   Object.entries(postShiba.env).forEach(([name, value]) => vi.stubEnv(name, value));
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { perDay: 20000, otherMailShare: 0 } } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0 } } }));
   postShiba.cluster = { emails_per_hour: 4000, emails_per_day: 24000 };
   const hour = { ms: 60 * 60_000, rolling: false };
-  expect(await changelogWindows(0)).toEqual([{ max: 300, ms: 60_000, rolling: true, requests: true }, { max: 4000, ...hour }, { max: 24000, ...day }, { max: 20000, ...day }]);
+  expect(await changelogWindows(0)).toEqual([{ max: 300, ms: 60_000, rolling: true, requests: true }, { max: 4000, ...hour }, { max: 24000, ...day }]);
   // A boost raises the cluster's: read again after a few minutes, less the share left for other mail.
   postShiba.cluster = { emails_per_hour: 8000, emails_per_day: 48000 };
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.5 } } }));

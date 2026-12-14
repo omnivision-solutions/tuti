@@ -578,9 +578,11 @@ test("drops' refunds against a licensed project's charges, its license's month g
 });
 
 test("a run held longer than a claim's age before its next call renews its claims meanwhile: another run takes none of them, and each subscriber is emailed once", async () => {
-  // One a second... every 2 seconds: the second call waits for the window.
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { perSecond: 0.5, otherMailShare: 0 } } }));
+  // 29 requests a minute (as below), all of this minute's just made by other entries: the call waits for the next.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { postshiba: { otherMailShare: 0.9 } } }));
+  fake.cluster = { emails_per_hour: 400_000, emails_per_day: 2_400_000 };
   const { entryId, got, run } = await due(2);
+  await prisma.changelogEmailCall.createMany({ data: Array.from({ length: 29 }, () => ({ at: new Date(clock) })) });
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   let other: Awaited<ReturnType<typeof changelogEmailed>> | null = null;
   Object.assign(CHANGELOG_RUN, {
