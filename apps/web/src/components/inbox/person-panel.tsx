@@ -216,7 +216,7 @@ export function PersonPanel({
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-start justify-between gap-2">
-            <p className="min-w-0 text-[0.9375rem] leading-5 font-semibold break-all">{heading}</p>
+            <p className={cn("min-w-0 text-[0.9375rem] leading-5 font-semibold", heading === shownEmail ? "break-all" : "break-words")}>{heading}</p>
             {pill && (
               <span className="inline-flex flex-none items-center gap-1 rounded-full border border-highlight-foreground/25 bg-highlight px-2 text-[0.6875rem] leading-4.5 font-medium whitespace-nowrap text-highlight-foreground">
                 <InfoIcon aria-hidden className="size-3" />
