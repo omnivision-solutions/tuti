@@ -2467,7 +2467,9 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(sender.getByRole("textbox", { name: "Sender email" })).toHaveValue("updates");
   await expect(sender.getByRole("combobox", { name: "Domain" })).toContainText(domain);
   await sender.getByRole("textbox", { name: "Sender name" }).fill("Acme Team");
-  await sender.getByRole("textbox", { name: "Sender email" }).fill("hello");
+  // A whole address pasted: the part before the @ stays in the field, its domain in Domain.
+  await sender.getByRole("textbox", { name: "Sender email" }).fill(`hello@${domain}`);
+  await expect(sender.getByRole("textbox", { name: "Sender email" })).toHaveValue("hello");
   await expect(sender).toContainText(`From: Acme Team <hello@${domain}>`);
   // Escape in the open Domain list closes only the list: the row stays open, its edits kept.
   await sender.getByRole("combobox", { name: "Domain" }).click();

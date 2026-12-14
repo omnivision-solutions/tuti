@@ -674,7 +674,7 @@ function SenderEditor({
   const [name, setName] = useState(start?.name || projectName);
   const [local, setLocal] = useState(start ? start.address.slice(0, at) : "");
   // A set sender's domain no longer verified: none picked, so a save never moves it to another domain unasked.
-  const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : start ? "" : (domains[0] ?? ""));
+  const [domain, setDomain] = useState(startDomain && domains.includes(startDomain) ? startDomain : set ? "" : (domains[0] ?? ""));
   // The default sender unset: its fields show who its emails come from, saved only once changed.
   const [touched, setTouched] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -731,7 +731,16 @@ function SenderEditor({
               <input
                 id={`${id}-email`}
                 value={local}
-                onChange={(event) => setLocal(event.target.value)}
+                onChange={(event) => {
+                  // A whole address typed or pasted: the part before the @ here, its domain picked where it's verified.
+                  const value = event.target.value;
+                  const at = value.indexOf("@");
+                  setLocal(at < 0 ? value : value.slice(0, at));
+                  const typed = at < 0 ? "" : value.slice(at + 1).trim().toLowerCase();
+                  if (typed && domains.includes(typed)) {
+                    setDomain(typed);
+                  }
+                }}
                 required
                 pattern="[^@\s]+"
                 maxLength={64}
