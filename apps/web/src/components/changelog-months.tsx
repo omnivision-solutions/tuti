@@ -5,9 +5,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { SectionLine } from "@/components/section-line";
 
-/** How far an edge of the index fades (1.75rem). */
-const FADE = 28;
-
 type Month = { key: string; href: string; label: string; count: string; /** "October 2026, 3 entries". */ name: string };
 
 /**
@@ -26,11 +23,13 @@ export function ChangelogMonths({ months, current }: { months: Month[]; current?
     const view = scroller.current;
     const marked = [...(view?.querySelectorAll("a[data-on-screen]") ?? [])];
     if (!view || !marked.length) return;
+    // How far an edge fades: its scroll padding (in rem, as the fade is).
+    const fade = parseFloat(getComputedStyle(view).scrollPaddingBottom) || 0;
     const { top, bottom } = view.getBoundingClientRect();
     const last = marked.at(-1)!.getBoundingClientRect().bottom;
     const first = marked[0]!.getBoundingClientRect().top;
-    if (last > bottom - FADE) view.scrollTop += last - (bottom - FADE);
-    else if (first < top + FADE) view.scrollTop -= top + FADE - first;
+    if (last > bottom - fade) view.scrollTop += last - (bottom - fade);
+    else if (first < top + fade) view.scrollTop -= top + fade - first;
   }, [shown]);
   // It has no scrollbar (it follows the reader, and one would sit over the counts): an edge fades where months are cut off past it.
   const [cut, setCut] = useState({ above: false, below: false });
