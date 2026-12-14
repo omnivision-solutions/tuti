@@ -421,7 +421,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       pill.el.disabled = !reactor;
       pill.el.title = reactor ? "" : say("signInToReact");
       pill.el.setAttribute("aria-pressed", on ? "true" : "false");
-      pill.el.setAttribute("aria-busy", saving[pill.key] ? "true" : "false");
+      pill.el.setAttribute("aria-busy", busy(pill.key) ? "true" : "false");
       pill.el.setAttribute("aria-label", (n > 0 ? say("reactWithCount").replace("{count, number}", shown) : say("reactWith")).replace("{emoji}", pill.emoji));
       var hover = reactor && pill.hover;
       css(pill.el, {
@@ -440,18 +440,25 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   // Saves the state wanted (not a toggle, so a repeat can't undo it), shown at once; refused or failed, it goes back. A PUT,
   // which a release from before reactions refuses: never taken for "seen" (POST) there.
+  // A save of this person's under way (one the last person left waiting on their token holds nobody up).
+  function busy(key) {
+    return !!saving[key] && saving[key].who === person;
+  }
   function react(key) {
-    if (!reactor || !getToken || !window.fetch || !announcement || saving[key]) return;
-    saving[key] = true;
-    var on = mine.indexOf(key) < 0;
+    if (!reactor || !getToken || !window.fetch || !announcement || busy(key)) return;
     var who = person;
+    var op = { who: who };
+    saving[key] = op;
+    var on = mine.indexOf(key) < 0;
+    // What it showed before the click: put back as it was if this one isn't saved (not a +1 or -1 undone on a cached 0).
+    var before = countOf(key);
     // The click's person's token, asked of the function that signed them in: a switch before it's in sends nothing.
     var tokenFor = getToken;
     var entry = announcement.slug;
     // The count is everyone's; which are theirs only while they're still who's here (a save that ends after the page switched
     // people changes nobody's).
     var settle = function (count, theirs) {
-      saving[key] = false;
+      if (saving[key] === op) delete saving[key];
       counts[key] = Math.max(0, count);
       if (theirs && who === person) mine = theirs;
       paintPills();
@@ -478,7 +485,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         settle(data.reactions[key], null);
       })
       .catch(function () {
-        settle(countOf(key) + (on ? -1 : 1), on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
+        settle(before, on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
       });
   }
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.

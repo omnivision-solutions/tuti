@@ -2336,6 +2336,48 @@ test("a click's save goes as its person: the page switching people while their t
   expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍", pressed: false, enabled: true });
 });
 
+test("a reaction that isn't saved puts back the count shown before the click, even one under a minute's cache of 0", async () => {
+  let answer: (counts: object | null) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    // Everyone's (cached) says no 👍 yet, though theirs is in.
+    latest: REACTED,
+    mine: () => ["thumbs_up"],
+    react: () => new Promise((resolve) => (answer = resolve)),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍", pressed: false, enabled: true });
+  answer(null);
+  await settled();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍", pressed: true, enabled: true });
+});
+
+test("a save the last person left waiting on their token holds nobody up: the next person's click on that pill saves", async () => {
+  const saves: object[] = [];
+  let tokens = 0;
+  const page = loadWidget({
+    // The first person's token for their click never comes.
+    settings: { identify: () => (++tokens === 1 ? Promise.resolve("sso-token") : new Promise<string>(() => {})) },
+    latest: REACTED,
+    mine: () => [],
+    react: (body) => (saves.push(body), Promise.resolve({ reactions: { thumbs_up: 1, heart: 1234, tada: 2 } })),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("someone-else"));
+  await settled();
+  expect(popupParts(page.popup!).pill("👍").getAttribute("aria-busy")).toBe("false");
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  expect(saves).toEqual([{ entry: "dark-mode", reaction: "thumbs_up", reacted: true }]);
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (1)", pressed: true, enabled: true });
+});
+
 test("on the portal's own pages the card has no reactions: its readers sign in there by its cookie, and react on the entry's page", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },
