@@ -27,14 +27,20 @@ export async function appUserOf(tx: Prisma.TransactionClient, projectId: string,
  * each group's conditions, as the panel beside the conversation works them out (operations/users.ts, viewsOf). Only one
  * of the project's users has properties: a signed-out visitor, an address that isn't a user's and a portal account are
  * in no group. `address`: a proven address of theirs, whose user (by its email, as portal access goes) counts too, so a
- * second account with the same address is in that user's groups. Without one, a Tuti account is in the groups of its
- * app user (appUserOf), as the panel shows them. For workflows' conditions (server/inbox-path.ts) and spam rules' "User
- * in group" (server/spam.ts).
+ * second account with the same address is in that user's groups. A Tuti account writing from its own verified address
+ * (or with none given) is in the groups of its app user only (appUserOf), as the panel shows them. For workflows'
+ * conditions (server/inbox-path.ts) and spam rules' "User in group" (server/spam.ts).
  */
 export async function groupsOf(tx: Prisma.TransactionClient, projectId: string, userId: string | null, address?: string | null) {
-  const appUser = userId && !address ? await appUserOf(tx, projectId, userId) : null;
+  const appUser = userId ? await appUserOf(tx, projectId, userId) : null;
   const or = [...(userId ? [{ userId }] : []), ...(address ? [{ email: address }] : [])];
-  const identities = appUser ? [appUser] : or.length ? await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { properties: true } }) : [];
+  // Identities' addresses are kept lowercase, as spam.ts gives `address`.
+  const identities =
+    appUser && (!address || address === appUser.email)
+      ? [appUser]
+      : or.length
+        ? await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { properties: true } })
+        : [];
   const properties = identities.map((identity) => storedProperties(identity.properties));
   const groups = await tx.readerGroup.findMany({ where: { projectId }, select: { key: true, name: true, conditions: true, match: true } });
   return new Map(groups.map((group) => [group.key, { name: group.name, in: properties.some((stored) => inGroup(storedRule(group), stored)) }]));
