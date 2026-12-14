@@ -320,8 +320,8 @@ function BlockOption({ label, blocks, checked, onChange }: { label: string; bloc
 
 /**
  * "Report spam…", for an owner or admin with something to block: a dialog with Block sender (ticked) and Block domain,
- * each a block rule from the report. Reported, the focus is left to the list moving on; cancelled, it goes back to More
- * actions (this item is hidden in its closed menu).
+ * each a block rule from the report. Report spam closes it as it saves, as the menu's own item does: the focus goes back
+ * to More actions (this item is hidden in its closed menu), and the list moves on from there once it's saved.
  */
 function ReportSpamDialog({
   pending,
@@ -337,7 +337,6 @@ function ReportSpamDialog({
   const [open, setOpen] = useState(false);
   const [sender, setSender] = useState(true);
   const [domain, setDomain] = useState(false);
-  const reported = useRef(false);
   // The domain's rule covers its addresses: with both ticked, only the domain is blocked (the one rule Not spam removes).
   const blocks = domain && blockDomain ? { blockDomain } : sender && blockSender ? { blockSender } : {};
   return (
@@ -346,7 +345,6 @@ function ReportSpamDialog({
         variant="destructive"
         disabled={pending}
         onClick={() => {
-          reported.current = false;
           setSender(true);
           setDomain(false);
           setOpen(true);
@@ -354,7 +352,7 @@ function ReportSpamDialog({
       >
         <CircleAlertIcon /> Report spam…
       </DropdownMenuItem>
-      <DialogContent finalFocus={() => (reported.current ? false : (moreActions() ?? true))}>
+      <DialogContent finalFocus={() => moreActions() ?? true}>
         <DialogHeader>
           <DialogTitle>Report spam</DialogTitle>
           <DialogDescription>Move this conversation to spam. Optionally block future messages:</DialogDescription>
@@ -367,14 +365,10 @@ function ReportSpamDialog({
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button
             variant="destructive"
-            disabled={pending}
-            focusableWhenDisabled
-            onClick={() =>
-              mark(true, blocks, () => {
-                reported.current = true;
-                setOpen(false);
-              })
-            }
+            onClick={() => {
+              setOpen(false);
+              mark(true, blocks);
+            }}
           >
             Report spam
           </Button>

@@ -90,6 +90,8 @@ test("Report spam, and block the sender or the domain in its dialog, files their
   await openReport();
   await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam, and blocked e2e-pat@gmail.com")).toBeVisible();
+  // The last one needing a reply: the list moves on to none open (before Settings opens, or that load is cut short).
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
   await owner.goto(`/app/${slug}/settings/spam`);
   await expect(owner.getByRole("list", { name: "Block rules" }).getByRole("listitem")).toHaveText([
     "Sender address · is · e2e-pat@gmail.com · from a report",
