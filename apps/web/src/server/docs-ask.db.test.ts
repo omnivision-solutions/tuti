@@ -185,7 +185,7 @@ describe("answers", () => {
     model.reply(reply("Owners and admins invite people.", ["s1"]));
     expect((await ask()).sources.map((source) => source.slug)).toEqual([published]);
     expect(model.requests).toHaveLength(1);
-    expect(model.requests[0]!.user).not.toMatch(/Drafts say|other project|Unpublished/);
+    expect(JSON.stringify(model.requests)).not.toMatch(/Drafts say|other project|Unpublished/);
   });
 
   test("asked on an article (“how does it work?”), its closest sections reach the model however far, with its title; a draft's slug is ignored", async () => {

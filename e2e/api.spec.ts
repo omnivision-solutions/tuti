@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, holdActions, postFeedback, signUp, trpcRequest } from "./helpers";
+import { createApiKey, createProject, holdActions, postFeedback, signUp, trpcRequest } from "./helpers";
 
 test("an admin creates an API key, reads posts with it and revokes it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -84,10 +84,17 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
     mcpServers: { tuti: { url: `${APP_URL}/api/mcp`, headers: { Authorization: "Bearer YOUR_API_KEY" } } },
   });
 
-  const posts = () => fetch(`${APP_URL}/api/v1/posts`, { headers: { authorization: `Bearer ${key}` } });
+  const posts = (token = key) => fetch(`${APP_URL}/api/v1/posts`, { headers: { authorization: `Bearer ${token}` } });
   const response = await posts();
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ posts: [{ number: 1, title: "Dark mode", status: "open", votes: 1 }] });
+  // Check the complete wire response from the production build, including the author's public fields.
+  expect(await response.json()).toEqual({
+    posts: [{
+      number: 1, title: "Dark mode", status: "open", votes: 1, comments: 0, board: "feature-requests",
+      author: { name: "Ada" }, visibility: "public", createdAt: expect.any(String), url: expect.stringContaining(portalUrl(slug)),
+    }],
+    nextCursor: null,
+  });
 
   // Revoked (after confirming), it stops working at once.
   await owner.reload();
@@ -133,4 +140,12 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   // The API is how a team takes its data out: there's no separate export.
   await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Export", exact: true })).toHaveCount(0);
   expect((await owner.request.get(`/app/${slug}/settings/export/zip`)).status()).toBe(404);
+
+  // The same URL, now with the same owner's key for an empty project, must return only that project's data.
+  const other = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(owner, "Other", other);
+  const otherKey = await createApiKey(owner, other, "Other project", { write: false });
+  const empty = await posts(otherKey);
+  expect(empty.status).toBe(200);
+  expect(await empty.json()).toEqual({ posts: [], nextCursor: null });
 });

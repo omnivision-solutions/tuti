@@ -129,6 +129,11 @@ test("only finished uploads of their own, within the limits, can be sent, each o
   actAs(owner);
   expect(await replyInConversation(project.slug, 1, "Here", false, [theirs])).toEqual({ error: "An attachment isn't there any more: add it again" });
 
+  // The same teammate's file in another project isn't available here either.
+  const other = await createProject(owner);
+  const elsewhere = await upload(other.slug, "elsewhere.pdf", Buffer.from("another invoice"));
+  expect(await replyInConversation(project.slug, 1, "Here", false, [elsewhere])).toEqual({ error: "An attachment isn't there any more: add it again" });
+
   // Too large: one over 10 MB isn't even started, and two that are over 25 MB together aren't sent.
   expect(await uploadReplyAttachment(project.slug, { filename: "big.zip", contentType: "application/zip", size: 10 * MB + 1 })).toEqual({
     error: "Attachments can be up to 10 MB each",

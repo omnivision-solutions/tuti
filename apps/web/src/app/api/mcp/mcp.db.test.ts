@@ -9,17 +9,18 @@ import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { DELETE, GET, POST } from "./route";
 
+let owner: Awaited<ReturnType<typeof signUp>>;
 let project: Awaited<ReturnType<typeof createProject>>;
 
 beforeEach(async () => {
-  const owner = await signUp("Olive Owner");
+  owner = await signUp("Olive Owner");
   project = await createProject(owner);
   actAs(owner);
 });
 
 /** The SDK's own MCP client, talking to the route handlers. */
-async function connect(scope: "READ" | "WRITE" | null) {
-  const key = scope && (await createApiKey(project.slug, `MCP ${scope}`, scope)).key!;
+async function connect(scope: "READ" | "WRITE" | null, slug = project.slug) {
+  const key = scope && (await createApiKey(slug, `MCP ${scope}`, scope)).key!;
   const handlers: Record<string, (request: Request) => Response | Promise<Response>> = { GET, POST, DELETE };
   const transport = new StreamableHTTPClientTransport(new URL("http://tuti.localhost:3100/api/mcp"), {
     requestInit: key ? { headers: { authorization: `Bearer ${key}` } } : {},
@@ -75,7 +76,13 @@ test("read-only keys get the read tools; tools return the same data as the API",
 
 test("with a read and write key, an assistant can post, triage and answer", async () => {
   const client = await connect("WRITE");
-  expect((await client.listTools()).tools.map((t) => t.name)).toEqual(
+  const { tools } = await client.listTools();
+  expect(tools.map((tool) => tool.name).sort()).toEqual(operations.map(toolName).sort());
+  const readOnly = new Set(operations.filter((op) => op.scope === "read").map(toolName));
+  for (const tool of tools) {
+    expect(tool.annotations?.readOnlyHint, tool.name).toBe(readOnly.has(tool.name));
+  }
+  expect(tools.map((t) => t.name)).toEqual(
     expect.arrayContaining(["posts_create", "comments_create", "posts_update", "posts_merge"]),
   );
 
@@ -87,6 +94,14 @@ test("with a read and write key, an assistant can post, triage and answer", asyn
 
   const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id }, include: { comments: true } });
   expect(post).toMatchObject({ title: "Dark mode", status: "PLANNED", commentCount: 1 });
+
+  // The same owner's other key resolves the same post number in its own project.
+  const other = await createProject(owner);
+  const second = await connect("WRITE", other.slug);
+  await second.callTool({ name: "posts_create", arguments: { board: "feature-requests", title: "Bigger text" } });
+  const firstPost = (client: Client) => client.callTool({ name: "posts_get", arguments: { number: 1 } });
+  expect((await firstPost(second)).structuredContent).toMatchObject({ title: "Bigger text", status: "open" });
+  expect((await firstPost(client)).structuredContent).toMatchObject({ title: "Dark mode", status: "planned" });
 });
 
 test("bad arguments, missing posts and a product switched off come back as tool errors, not crashes", async () => {

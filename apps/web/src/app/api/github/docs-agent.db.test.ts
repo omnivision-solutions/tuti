@@ -1562,14 +1562,24 @@ describe("the check before an edit is proposed (E5)", () => {
   });
 
   test("an edit the review accepts lands as today; the review reads the repository with the analysis's tools and is metered as Autopilot's", async () => {
+    const other = await createProject(owner);
+    await prisma.article.create({
+      data: { projectId: other.id, slug: "appearance", title: "Private palette", body: "Choose indigo for winter.", publishedAt: new Date() },
+    });
     proposeEdit(81);
-    model.toolCalls([{ name: "read_file", arguments: '{"path":"src/settings/appearance.tsx"}' }], '"article_after"');
+    model.toolCalls([
+      { name: "read_file", arguments: '{"path":"src/settings/appearance.tsx"}' },
+      { name: "read_article", arguments: '{"slug":"appearance"}' },
+    ], '"article_after"');
     model.reply(ACCEPT, undefined, '"article_after"');
     await merge(81);
     const [review, answered] = reviews();
     expect(review!.model).toBe(roleDefaultModel("code_changes_check"));
     expect(toolNames(review!)).toEqual(["list_files", "read_file", "search_code", "read_article", "search_articles"]);
-    expect(String(answered!.messages.find((message) => message.role === "tool")!.content)).toContain('options={["Light", "Dark"]}');
+    const results = answered!.messages.filter((message) => message.role === "tool").map((message) => message.content);
+    expect(results).toContainEqual(expect.stringContaining('options={["Light", "Dark"]}'));
+    expect(results).toContainEqual(expect.stringContaining("The app has a light theme."));
+    expect(JSON.stringify([model.decisions, model.requests])).not.toMatch(/Private palette|Choose indigo for winter/);
     const sent = JSON.parse(review!.user) as { article_before: string; article_after: string; edit: string; rule_checks: string[] };
     expect(sent.article_before).toBe("The app has a light theme.");
     expect(sent.article_after).toContain("a dark one");

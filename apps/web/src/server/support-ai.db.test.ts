@@ -53,6 +53,9 @@ async function write(team: Awaited<ReturnType<typeof setup>>["team"], title: str
 test("a reply drafted from the docs to what they asked since the team's last reply, with the articles' links; charged as support", async () => {
   const { project, team } = await setup();
   const slug = await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
+  // The other project's article would rank first if retrieval crossed projects.
+  const other = await setup();
+  await write(other.team, "Other tenant", "Use the violet invitation code.", 1);
   await call(createConversation, team, { email: "e2e-sam@example.com", body: "Hello there" });
   await call(replyToConversation, team, { number: 1, body: "Hi! How can we help?" });
   await prisma.conversationMessage.create({
@@ -67,6 +70,7 @@ test("a reply drafted from the docs to what they asked since the team's last rep
   // Asked with what's still open (not "Hello there", which the team answered), and only from the docs.
   const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { question: string };
   expect(sent.question).toBe(QUESTION);
+  expect(JSON.stringify(model.requests)).not.toMatch(/violet invitation code|e2e-sam@example\.com/);
   expect(model.requests[0]!.system).toContain("Answer only with what the sections say");
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }]);
   // Nothing was sent or added: it's a draft.
@@ -128,7 +132,8 @@ test("a summary is added as the AI's note: only the team sees it, and the status
   const conversation = await call(getConversation, team, { number: 1 });
   expect(conversation.status).toBe("waiting");
   expect(conversation.messages.at(-1)).toMatchObject({ author: "ai", note: true, body: expect.stringContaining("Summary:") });
-  // The model got the whole conversation, the team's note included.
+  // The model got the whole conversation, the team's note included, without contact details.
+  expect(JSON.stringify(model.requests)).not.toContain("e2e-sam@example.com");
   const sent = JSON.parse(model.requests[0]!.user) as { messages: { from: string; teamNote?: true; text: string }[] };
   expect(sent.messages).toEqual([
     { from: "user", text: "My October invoice is missing." },

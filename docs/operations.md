@@ -76,8 +76,14 @@ them on failed jobs, stale backups and failed restore drills.
    sampled file checksums against the backup record. With `JOBS_DRIVER=inline`, set
    `AUTOPILOT_TIMER=off` before starting the matching web image to disable scheduled jobs
    during validation. Startup still applies migrations and can run backfills. Check
-   `/api/health`, sign in with test accounts and verify a private attachment is readable only
-   by the intended project. Enable jobs only for a controlled check with isolated test services.
+   `/api/health` and sign in with test accounts. Verify only authorized readers can obtain a
+   private attachment link from its conversation. Check that the bucket refuses unsigned reads.
+   Treat signed links as credentials. Separately, test a lasting `/api/media` link from
+   an email or export. Anyone who has that link can use it while the file is ready and
+   attached, even after leaving the project. Remove the last reference to the test file
+   and verify a fresh request to the link returns 404 once the file is detached. Cached
+   redirects and previously issued storage URLs can still work until they expire.
+   Enable jobs only for a controlled check with isolated test services.
 4. Record the recovered timestamp, measured data loss, elapsed time, validation results and
    owner privately. Compare with both targets. Track discrepancies through a successful repeat.
    Destroy the isolated copies after the drill. A drill never changes live routing.

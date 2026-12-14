@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 
 import { GET } from "@/app/api/v1/[...path]/route";
 import { POST } from "@/app/api/mcp/route";
+import { operations, toolName } from "@/server/operations";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createApiKey } from "@/test/developers";
@@ -74,17 +75,21 @@ test("MCP follows the same rule: a demoted admin's key loses admin tools, a remo
     );
   const tools = async () => ((await (await listTools()).json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
 
-  expect(await tools()).toContain("aiModels_get");
+  const adminTools = await tools();
+  expect(adminTools.sort()).toEqual(operations.filter((op) => op.access !== "owner").map(toolName).sort());
+  expect(adminTools).toContain("aiModels_get");
   // Owners' tools are for owners' keys only.
-  expect(await tools()).not.toContain("codeChangesTuning_update");
+  expect(adminTools).not.toContain("codeChangesTuning_update");
   const admins = key;
   key = (await createApiKey(project.slug, "Owner's key", "WRITE")).key!;
   expect(await tools()).toContain("codeChangesTuning_update");
   key = admins;
 
   expect(await changeTeamRole(project.slug, admin.memberId, "MEMBER")).toEqual({});
-  expect(await tools()).not.toContain("aiModels_get");
-  expect(await tools()).toContain("users_list");
+  const memberTools = await tools();
+  expect(memberTools.sort()).toEqual(operations.filter((op) => op.access !== "owner" && op.access !== "admin").map(toolName).sort());
+  expect(memberTools).not.toContain("aiModels_get");
+  expect(memberTools).toContain("users_list");
 
   expect(await removeMember(project.slug, admin.memberId)).toEqual({});
   expect((await listTools()).status).toBe(401);

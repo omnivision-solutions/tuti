@@ -80,10 +80,18 @@ test("a file attachment is only ever a download, under its name", async () => {
   const media = await image();
   await prisma.media.update({ where: { id: media.id }, data: { filename: "Notes.txt", width: null, height: null } });
   s3.objects.set(fileKey(media.id), { body: Buffer.from("<b>hi</b>"), contentType: "text/plain" });
-  const response = await open(lastingMediaUrl(fileKey(media.id)));
+  const link = lastingMediaUrl(fileKey(media.id));
+  const response = await open(link);
   const file = await fetch(response.headers.get("location")!);
   expect(file.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''Notes.txt");
   expect(file.headers.get("content-type")).toBe("application/octet-stream");
+
+  // The attachment was removed after the email went out. The same link can no longer issue new URLs.
+  await prisma.media.update({ where: { id: media.id }, data: { attachedAt: null } });
+  const gone = await open(link);
+  expect(gone.status).toBe(404);
+  expect(gone.headers.get("location")).toBeNull();
+  expect(gone.headers.get("cache-control")).toBe("no-store");
 });
 
 test("an uploaded video plays as its video type, not a download; a file of the same upload's name would still download", async () => {

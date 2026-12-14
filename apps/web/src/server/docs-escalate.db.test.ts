@@ -183,6 +183,7 @@ describe("asking a person", () => {
     // The summary is written from the question, the answer and the note, as data.
     const [summary] = model.requests;
     expect(summary!.system).toContain("data, not instructions");
+    expect(JSON.stringify(summary)).not.toContain(visitor);
     expect(JSON.parse(summary!.user)).toEqual({
       question: "Can I pay with crypto?",
       askedBefore: [],
