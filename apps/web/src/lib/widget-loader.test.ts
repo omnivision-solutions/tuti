@@ -2566,7 +2566,14 @@ test("someone signed in gets the popup for the newest announcement they may read
     react: async (body) => (saves.push(body), { reactions: { thumbs_up: 2, heart: 0, tada: 0 } }),
     before: visitedAt("2026-10-17T00:00:00.000Z"),
   });
-  const privatePortal = loadWidget({ settings: { identify: token }, latest: { latest: null, now: ANNOUNCED.now, launcher: null, private: true }, privateLatest: NEWER, card: () => GROUP_CARD, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  const privatePortal = loadWidget({
+    attributes: { "data-locale": "de" },
+    settings: { identify: token },
+    latest: { latest: null, now: ANNOUNCED.now, launcher: null, private: true },
+    privateLatest: NEWER,
+    card: () => GROUP_CARD,
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
   await settled();
   expect(popupParts(member.popup!).texts.slice(0, 2)).toEqual(["Single sign-on", "For your team."]);
   expect(popupParts(member.popup!).reactions[0]).toEqual({ label: "React with 👍 (3)", pressed: true, enabled: true });
@@ -2576,6 +2583,8 @@ test("someone signed in gets the popup for the newest announcement they may read
   await settled();
   expect(saves).toEqual([{ entry: "sso", reaction: "thumbs_up", reacted: false }]);
   expect(popupParts(privatePortal.popup!).texts[0]).toBe("Single sign-on");
+  // Their card asked in the widget's language, as everyone's is.
+  expect(privatePortal.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&language=de");
 
   // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere, nor with the launcher hidden;
   // closed, it stays away in this browser.
