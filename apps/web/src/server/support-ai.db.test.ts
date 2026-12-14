@@ -70,7 +70,7 @@ test("a reply drafted from the docs to what they asked since the team's last rep
   // Asked with what's still open (not "Hello there", which the team answered), and only from the docs.
   const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { question: string };
   expect(sent.question).toBe(QUESTION);
-  expect(JSON.stringify(model.requests)).not.toMatch(/violet invitation code|e2e-sam@example\.com/);
+  expect(JSON.stringify(model.requests)).not.toMatch(/violet invitation code|e2e-sam@example\.com/i);
   expect(model.requests[0]!.system).toContain("Answer only with what the sections say");
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }]);
   // Nothing was sent or added: it's a draft.
@@ -133,7 +133,7 @@ test("a summary is added as the AI's note: only the team sees it, and the status
   expect(conversation.status).toBe("waiting");
   expect(conversation.messages.at(-1)).toMatchObject({ author: "ai", note: true, body: expect.stringContaining("Summary:") });
   // The model got the whole conversation, the team's note included, without contact details.
-  expect(JSON.stringify(model.requests)).not.toContain("e2e-sam@example.com");
+  expect(JSON.stringify(model.requests).toLowerCase()).not.toContain("e2e-sam@example.com");
   const sent = JSON.parse(model.requests[0]!.user) as { messages: { from: string; teamNote?: true; text: string }[] };
   expect(sent.messages).toEqual([
     { from: "user", text: "My October invoice is missing." },
