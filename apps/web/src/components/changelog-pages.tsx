@@ -27,9 +27,6 @@ import { shellPageMetadata } from "@/lib/portal-shell-metadata";
 /** More entries than a screen shows: the list gets a month index beside it to jump through them. */
 const MONTH_INDEX_FROM = 9;
 
-/** The month index's months shown at first; older ones under "Earlier months". */
-const RECENT_MONTHS = 6;
-
 /** A changelog page's path: /changelog, then /changelog/page/2 and on; `?tag=new` with a tag's chip picked. */
 export const changelogPath = (page: number, tag?: ChangelogTag) =>
   `${page === 1 ? "/changelog" : `/changelog/page/${page}`}${tag ? `?tag=${tag.toLowerCase()}` : ""}`;
@@ -175,7 +172,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   });
   // The anchors: each month's first entry on this page.
   const subscribe = await changelogByEmail({ slug }, false, true);
-  // Its form (not where a reader who gets it stands): in a popover from the header's Subscribe.
+  // Its form, in a popover from the header's Subscribe; a reader who gets it already has neither (their Account has the switch).
   const subscribable = !!subscribe && subscribe.type === ChangelogSubscribe;
   // Beside the title on a phone, both are the size of Feedback's round buttons there.
   const rss = (phone: boolean) => (
@@ -246,32 +243,25 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
         </noscript>
       )}
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:items-start lg:gap-x-16">
-        {/* Beside the list on wide screens, staying in view: the month index; and where a reader who gets it stands. */}
-        {(listed.length >= MONTH_INDEX_FROM || (subscribe && !subscribable)) && (
-          <aside
-            aria-label={t("follow")}
-            className="hidden flex-col gap-6 lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
+        {/* Beside the list on wide screens, staying in view: the month index. */}
+        {listed.length >= MONTH_INDEX_FROM && (
+          <nav
+            aria-label={t("months")}
+            className="hidden flex-col overflow-y-auto lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
           >
-            {listed.length >= MONTH_INDEX_FROM && (
-              <nav aria-label={t("months")} className="flex min-h-0 flex-col overflow-y-auto">
-                <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
-                <ChangelogMonths
-                  months={[...months].map(([key, month]) => ({
-                    key,
-                    href: `${at(changelogPath(month.page, tag))}#${key}`,
-                    label: month.label,
-                    count: month.count.toLocaleString(language),
-                    name: t("monthEntries", { month: month.label, count: month.count }),
-                  }))}
-                  // The month this page opens on (its first entry's).
-                  current={entries[0] && monthOf(entries[0].publishedAt).key}
-                  recent={RECENT_MONTHS}
-                  earlier={t("earlierMonths")}
-                />
-              </nav>
-            )}
-            {subscribe && !subscribable && subscribe}
-          </aside>
+            <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
+            <ChangelogMonths
+              months={[...months].map(([key, month]) => ({
+                key,
+                href: `${at(changelogPath(month.page, tag))}#${key}`,
+                label: month.label,
+                count: month.count.toLocaleString(language),
+                name: t("monthEntries", { month: month.label, count: month.count }),
+              }))}
+              // The month this page opens on (its first entry's).
+              current={entries[0] && monthOf(entries[0].publishedAt).key}
+            />
+          </nav>
         )}
         <div className="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-start-1">
           {entries.length === 0 ? (
@@ -335,8 +325,6 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
               )}
             </nav>
           )}
-          {/* Below wide screens, where a reader who gets it stands (the form is in Subscribe's popover). */}
-          {subscribe && !subscribable && <div className="lg:hidden">{subscribe}</div>}
         </div>
       </div>
     </div>
