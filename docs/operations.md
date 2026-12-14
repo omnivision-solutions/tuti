@@ -80,11 +80,17 @@ them on failed jobs, stale backups and failed restore drills.
    private attachment link from its conversation. Check that the bucket refuses unsigned reads.
    Treat signed links as credentials. Separately, test a lasting `/api/media` link from
    an email or export. Anyone who has that link can use it while the file is ready and
-   attached, even after leaving the project. Remove the last reference to the test file
-   and verify a fresh request to the link returns 404 once the file is detached. Cached
-   redirects and previously issued storage URLs can still work until they expire.
-   Enable jobs only for a controlled check with isolated test services.
-4. Record the recovered timestamp, measured data loss, elapsed time, validation results and
+   attached, even after leaving the project. Verify a fresh request returns a 302 redirect.
+4. Test detachment with scheduled jobs still off. Remove all references to the test file,
+   including any retained revisions. The daily `releaseMedia` sweep detaches unused files
+   only when `attachedAt` is more than 24 hours old. Each save referencing the file resets
+   that timestamp. To avoid waiting, backdate only the synthetic file's `attachedAt` by
+   two days on the isolated copy. From the matching checkout, confirm `DATABASE_URL`
+   points to the isolated database and run `pnpm --filter @tuti/worker release:media`
+   once. This sweeps every project in that database. Verify `attachedAt` is now null and
+   a fresh, uncached request to the lasting link returns 404. Previously issued storage
+   URLs and cached redirects can still work until they expire.
+5. Record the recovered timestamp, measured data loss, elapsed time, validation results and
    owner privately. Compare with both targets. Track discrepancies through a successful repeat.
    Destroy the isolated copies after the drill. A drill never changes live routing.
 

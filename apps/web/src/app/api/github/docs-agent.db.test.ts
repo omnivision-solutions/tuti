@@ -1566,10 +1566,15 @@ describe("the check before an edit is proposed (E5)", () => {
     await prisma.article.create({
       data: { projectId: other.id, slug: "appearance", title: "Private palette", body: "Choose indigo for winter.", publishedAt: new Date() },
     });
+    // Only the other project has this slug, so the result cannot depend on which matching row is read first.
+    await prisma.article.create({
+      data: { projectId: other.id, slug: "winter-colours", title: "Winter colours", body: "Select violet for snow.", publishedAt: new Date() },
+    });
     proposeEdit(81);
     model.toolCalls([
       { name: "read_file", arguments: '{"path":"src/settings/appearance.tsx"}' },
       { name: "read_article", arguments: '{"slug":"appearance"}' },
+      { name: "read_article", arguments: '{"slug":"winter-colours"}' },
     ], '"article_after"');
     model.reply(ACCEPT, undefined, '"article_after"');
     await merge(81);
@@ -1579,7 +1584,8 @@ describe("the check before an edit is proposed (E5)", () => {
     const results = answered!.messages.filter((message) => message.role === "tool").map((message) => message.content);
     expect(results).toContainEqual(expect.stringContaining('options={["Light", "Dark"]}'));
     expect(results).toContainEqual(expect.stringContaining("The app has a light theme."));
-    expect(JSON.stringify([model.decisions, model.requests])).not.toMatch(/Private palette|Choose indigo for winter/);
+    expect(results).toContain("There's no article or draft with the slug winter-colours.");
+    expect(JSON.stringify([model.decisions, model.requests])).not.toMatch(/Private palette|Choose indigo for winter|Winter colours|Select violet for snow/);
     const sent = JSON.parse(review!.user) as { article_before: string; article_after: string; edit: string; rule_checks: string[] };
     expect(sent.article_before).toBe("The app has a light theme.");
     expect(sent.article_after).toContain("a dark one");
