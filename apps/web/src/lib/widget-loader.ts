@@ -444,10 +444,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var on = mine.indexOf(key) < 0;
     var who = person;
     var entry = announcement.slug;
-    // Only while they're still who's here: a save that ends after the page switched people changes nobody's.
-    var settle = function (fn) {
+    // The count is everyone's; which are theirs only while they're still who's here (a save that ends after the page switched
+    // people changes nobody's).
+    var settle = function (count, theirs) {
       saving[key] = false;
-      if (who === person) fn();
+      counts[key] = Math.max(0, count);
+      if (theirs && who === person) mine = theirs;
       paintPills();
     };
     mine = on ? mine.concat([key]) : mine.filter(function (r) { return r !== key; });
@@ -468,13 +470,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       })
       .then(function (data) {
         if (!data || !data.reactions || typeof data.reactions[key] !== "number") throw new Error("not saved");
-        settle(function () { counts[key] = data.reactions[key]; });
+        settle(data.reactions[key], null);
       })
       .catch(function () {
-        settle(function () {
-          mine = on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]);
-          counts[key] = Math.max(0, countOf(key) + (on ? -1 : 1));
-        });
+        settle(countOf(key) + (on ? -1 : 1), on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
       });
   }
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.

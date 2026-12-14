@@ -280,7 +280,7 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
         if (latest === "hang") return new Promise(() => {});
         await latestAfter;
         if (!latest) throw new TypeError("Failed to fetch");
-        return { ok: true, json: async () => latest };
+        return { ok: true, json: async () => structuredClone(latest) };
       }),
     } as Record<string, unknown>,
     get body() {
@@ -2299,14 +2299,16 @@ test("a reaction that isn't saved goes back: refused, or answered without counts
     expect(popupParts(page.popup!).reactions[1]).toEqual({ label: "React with ❤️ (1,234)", pressed: false, enabled: true });
   }
 
-  popupParts(page.popup!).pill("❤️").click();
+  // Taking 🎉 back, then the page switches people before the save fails: the count goes back (it's everyone's), but 🎉
+  // isn't the new person's.
+  popupParts(page.popup!).pill("🎉").click();
   await settled();
+  expect(popupParts(page.popup!).reactions[2]).toEqual({ label: "React with 🎉 (1)", pressed: false, enabled: true });
   page.Tuti.identify(() => Promise.resolve("someone-else"));
   await settled();
-  answer({ reactions: { thumbs_up: 0, heart: 1235, tada: 2 } });
+  answer(null);
   await settled();
-  // The new person's own: none of the last one's.
-  expect(popupParts(page.popup!).reactions.map((reaction) => reaction.pressed)).toEqual([false, false, false]);
+  expect(popupParts(page.popup!).reactions[2]).toEqual({ label: "React with 🎉 (2)", pressed: false, enabled: true });
 });
 
 test("on the portal's own pages the card has no reactions: its readers sign in there by its cookie, and react on the entry's page", async () => {
