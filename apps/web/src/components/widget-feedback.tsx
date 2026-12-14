@@ -331,8 +331,8 @@ const watchMine = (changed: () => void) => {
 
 /**
  * Whether Feedback's filters (FeedbackFilters, atop the list) are open though none be set: opened by the header's Filter,
- * or shown for a filter the address had, until Filter closes them (so they don't go as the last one is taken off, or
- * while a post is read). `focus`: opened by Filter just now, so the first of them takes the focus as it shows, once.
+ * until one is set (from there they show while any is, and go as the last one is taken off) or Filter closes them; a
+ * post read meanwhile leaves them open. `focus`: opened by Filter just now, so the first of them takes the focus as it shows, once.
  */
 let filtersOpened = false;
 let focusFilters = false;
@@ -362,7 +362,7 @@ const FILTERS_ID = "widget-feedback-filters";
 
 /**
  * Feedback's header controls, beside Close: Filter (the filters' row atop the list: FeedbackFilters; again, it closes the
- * row and takes every filter off, as Search does its words) and Search (a field atop the list, its words in the address's
+ * row and takes every filter off, as Search does its words; a dot on it while any is set) and Search (a field atop the list, its words in the address's
  * `q`). None while a new post is written.
  */
 export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: { boards: Pick<WidgetBoard, "slug">[]; portalSignedIn: boolean; address: GivenAddress }) {
@@ -372,11 +372,25 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const mine = useSyncExternalStore(watchMine, () => mineOffered ?? portalSignedIn, () => portalSignedIn);
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
   const opened = useFiltersOpened();
+  const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
+  const filters = set || opened;
+  const filter = useRef<HTMLButtonElement>(null);
+  const shown = useRef(filters);
+  useEffect(() => {
+    // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
+    if (set) {
+      openFilters(false);
+    }
+    // Gone with its last filter, taken off in a pill's menu: the focus that pill had comes to Filter. (Not as a new
+    // post's form closes on a list it took off its status: that focus is the form's to hand back.)
+    if (shown.current && !filters && document.activeElement === document.body) {
+      filter.current?.focus();
+    }
+    shown.current = filters && posting === null;
+  }, [set, filters, posting]);
   if (posting !== null) {
     return null;
   }
-  const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
-  const filters = set || opened;
   return (
     <>
       <Button
@@ -387,6 +401,8 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
         title={t("filter")}
         aria-expanded={filters}
         aria-controls={filters ? FILTERS_ID : undefined}
+        ref={filter}
+        className="relative"
         onClick={() => {
           openFilters(!filters, !filters);
           if (set) {
@@ -395,6 +411,8 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
         }}
       >
         <FunnelIcon aria-hidden />
+        {/* A filter set: a dot in the accent, so the header says so with the row scrolled away (the row itself says which). */}
+        {set && <span data-filters-set aria-hidden className="absolute top-0.75 right-0.75 size-2 rounded-full bg-primary ring-2 ring-card" />}
       </Button>
       <Button
         variant="ghost"
@@ -588,7 +606,7 @@ const statusParam = (status: PostStatus) => Object.keys(STATUS_PARAMS).find((par
 
 /**
  * Feedback's filters, atop the list once the header's Filter opens them, and whenever one is set (so a list that's
- * filtered says how): the board (of several), the status and the order, each a pill with its own menu, the ones set in
+ * filtered says how; gone as the last one is taken off): the board (of several), the status and the order, each a pill with its own menu, the ones set in
  * the accent. Each goes in the panel's address (`board`, `status`, `sort`). The counts are the reader's ideas on the
  * board shown in each status, and each board's in the status shown. Mine lists every status, so the status is off with it.
  * With too little room the board's name is cut short first (its menu has it whole); then they wrap.
@@ -603,8 +621,6 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
     if (takeFiltersFocus()) {
       row.current?.querySelector("button")?.focus();
     }
-    // Shown, they stay until Filter closes them.
-    openFilters(true);
   }, []);
   // Toasts appear top-center, where the row is: while it shows they start below it (globals.css), wherever it ends
   // (under the search's field, wrapped onto two lines, scrolled away). Placed again with each render, as what's above it changes.
