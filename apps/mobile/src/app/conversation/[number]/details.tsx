@@ -222,7 +222,8 @@ export default function Details() {
             </View>
             <View style={styles.whoText}>
               <View style={styles.nameLine}>
-                <Text style={[styles.name, styles.nameText, { color: colors.text }]} accessibilityRole="header">
+                {/* Named by their address: it's the one to copy (a long press), as the line under a name is. */}
+                <Text style={[styles.name, styles.nameText, { color: colors.text }]} accessibilityRole="header" selectable={name === person.email}>
                   {name}
                 </Text>
                 {pill && (

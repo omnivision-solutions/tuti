@@ -203,7 +203,8 @@ describe("the details sheet", () => {
     serve({ ...EMAIL_ONLY, maybe: null });
     await render(<Details />);
 
-    expect(await screen.findByRole("header", { name: "e2e-visitor@example.com" })).toBeTruthy();
+    // A long press copies it, as it would the line under a name.
+    expect(await screen.findByRole("header", { name: "e2e-visitor@example.com" })).toHaveProp("selectable", true);
     expect(screen.getByText("Not verified")).toBeTruthy();
     // Not again under the name.
     expect(screen.getAllByText("e2e-visitor@example.com")).toHaveLength(1);
