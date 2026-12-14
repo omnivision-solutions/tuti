@@ -395,7 +395,8 @@ export async function answerSections(
   // embedded there yet, or whose translation's sections aren't close enough) from the default language's. Those answering
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
-  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader, reading ?? null) : [];
+  // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
+  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
@@ -415,15 +416,17 @@ export async function answerSections(
   ]);
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
-  const docs = [
+  const ranked = [
     ...articles.map(({ distance, ...section }) => ({ distance, section })),
     ...translated.map(({ distance, ...section }) => ({ distance, section })),
     ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
   ]
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length))
     .map(({ section }) => section);
-  return [...docs, ...knowledge.slice(0, limit - docs.length)];
+  const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length));
+  const close = [...docs, ...knowledge.slice(0, limit - docs.length)];
+  // The open article's sections that aren't close enough: in what's left, never in the place of a close one.
+  return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)];
 }
 
 /** How many of an answer's sections are kept for the team's websites and files, when theirs pass the threshold. */
@@ -463,17 +466,17 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
  * The sections of a language's current translations (currentVersionSql: never a version made from an older English text)
  * closest to the question's `vector`, as answerSections's: the same articles.
  */
-async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader, reading: string | null): Promise<(AnswerSection & { distance: number })[]> {
+async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader): Promise<(AnswerSection & { distance: number })[]> {
   return prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", coalesce(t.slug, a.slug) AS slug, t.title, a.listing, c.heading, c.text, ${language}::text AS language,
-      c.embedding <=> ${vector}::vector AS distance, c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY} AS far
+      c.embedding <=> ${vector}::vector AS distance
     FROM article_translation_chunk c
     JOIN article_translation t ON t.id = c."translationId"
     JOIN article a ON a.id = t."articleId"
     WHERE c."projectId" = ${projectId} AND c.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}
       AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
-      AND (c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} OR a.id = ${reading}::text)
+      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
     ORDER BY c.embedding <=> ${vector}::vector, t.title, c.position
     LIMIT ${limit}`;
 }

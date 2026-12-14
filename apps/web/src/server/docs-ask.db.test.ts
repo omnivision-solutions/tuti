@@ -205,6 +205,23 @@ describe("answers", () => {
     expect(model.requests[0]!.system).toContain("is about that article");
   });
 
+  test("asked on an article, its sections that aren't close enough take only the slots the close ones leave: the team's close pages keep theirs", async () => {
+    // Four sections, none like the question (the fake gives unscripted text a vector of its own).
+    const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const box = await call(createArticle, as(), {
+      title: "Box integration",
+      content: { type: "doc", content: ["One", "Two", "Three", "Four"].flatMap((name) => [heading(name), paragraph(`Step ${name}.`)]) },
+    });
+    await call(publishArticle, as(), { slug: box.slug });
+    await addSource("WEBSITE", ["a", "b", "c", "d"].map((page) => ({ page: `https://example.com/${page}`, title: page, text: `Page ${page}.`, similarity: 0.9 })));
+    model.reply(reply("Page a.", ["s1"]));
+
+    await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box.slug });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: Record<string, string>[] };
+    expect(sent.sections.map((section) => section.webPage ?? section.article)).toEqual(["a", "b", "c", "d", "Box integration", "Box integration"]);
+  });
+
   test("asked on an article, with nothing else close, it's a gap in the docs as before when the model has no answer, fails, or credits are out", async () => {
     const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", ANSWER_MIN_SIMILARITY - 0.2);
     const onArticle = () => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box });
