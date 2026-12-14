@@ -382,16 +382,19 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
   const filters = set || opened;
   const filter = useRef<HTMLButtonElement>(null);
+  const here = useRef(false);
   // With each render: the row's focus is this one's (what changed its filters renders this), and no later one's.
   useEffect(() => {
     // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
     if (set) {
       openFilters(false);
     }
-    // Gone with its last filter: the focus its pill had comes to Filter.
-    if (filtersHadFocus && !filters) {
+    // Gone with its last filter: the focus its pill had comes to Filter. Not as these show (`here`): a focus the row
+    // had before then was an earlier visit's.
+    if (here.current && filtersHadFocus && !filters) {
       filter.current?.focus();
     }
+    here.current = true;
     filtersHadFocus = false;
   });
   if (posting !== null) {
