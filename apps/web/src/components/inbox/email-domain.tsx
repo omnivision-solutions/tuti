@@ -30,6 +30,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
+import { splitSenderAddress } from "./sender-address";
 import { keepingFields } from "@/lib/forms";
 import { EMAIL_FORWARDING_DOCS, type MailProvider } from "@/lib/mail-providers";
 import type { OneClickDns } from "@/server/domain-connect";
@@ -731,18 +732,21 @@ function SenderEditor({
               <input
                 id={`${id}-email`}
                 value={local}
+                // A whole address typed or pasted: its part before the @ kept here and its domain picked, once that's a
+                // verified one (splitSenderAddress). Until then the text stays as typed, so the field's check refuses it
+                // rather than a different address being saved.
                 onChange={(event) => {
-                  // A whole address typed or pasted: split once what follows the @ is a verified domain, the part before
-                  // it kept here and the domain picked. Until then (half typed, or a domain not verified) the text stays
-                  // as it is, so the field's format check refuses it rather than a different address being saved.
-                  const value = event.target.value;
-                  const at = value.lastIndexOf("@");
-                  const typed = at < 0 ? "" : value.slice(at + 1).trim().toLowerCase();
-                  if (typed && domains.includes(typed)) {
-                    setLocal(value.slice(0, at));
-                    setDomain(typed);
-                  } else {
-                    setLocal(value);
+                  const split = splitSenderAddress(event.target.value, domains, false);
+                  setLocal(split ? split.local : event.target.value);
+                  if (split) {
+                    setDomain(split.domain);
+                  }
+                }}
+                onBlur={(event) => {
+                  const split = splitSenderAddress(event.target.value, domains, true);
+                  if (split) {
+                    setLocal(split.local);
+                    setDomain(split.domain);
                   }
                 }}
                 required
