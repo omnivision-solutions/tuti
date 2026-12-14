@@ -157,7 +157,9 @@ async function pictureOf(image: Image | null, filling = false): Promise<Picture>
 /** The link card's sizes (a 1200 canvas) on the cover's. */
 const SCALE = COVER_SIZE.width / 1200;
 
-const root = { width: "100%", height: "100%", display: "flex", position: "relative", overflow: "hidden", fontFamily: "Figtree" } as const;
+// No `overflow: hidden`: the canvas's edge already clips what runs off it (the discs, the rings), and with it the renderer
+// masks every element by the canvas, which made drawing a cover about three times slower for the same picture.
+const root = { width: "100%", height: "100%", display: "flex", position: "relative", fontFamily: "Figtree" } as const;
 /**
  * The text's side: the logo at its top, the title at its foot. A width of its own, in a row: the renderer measures a
  * wrapped title's height by it (as the canvas's own column, a title's second line ran off the bottom edge). The width

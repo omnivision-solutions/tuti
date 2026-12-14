@@ -74,7 +74,9 @@ test("a cover is composed, kept as the member's finished upload and set on the e
   const stored = await sharp(Buffer.from(await mediaStorage()!.get(imageKey(media!.id, 1600)))).metadata();
   expect([stored.width, stored.height, stored.format]).toEqual([1600, 840, "webp"]);
 
-  // Another design, with a headline of its own: a new upload is the cover now (release-media frees the old one).
+  // Published, and made again in another design with a headline of its own (a published entry can take an uploaded
+  // cover): a new upload is the cover now (release-media frees the old one).
+  await call(publishChangelogEntry, team(), { number });
   const again = await compose({ number, design: "sections", headline: "  Now in the dark " });
   expect(again.cover?.id).not.toBe(media!.id);
   // Each drawn as asked: the entry's own title, tag and headings in its own design first, then Sections with the headline.
@@ -83,11 +85,8 @@ test("a cover is composed, kept as the member's finished upload and set on the e
     { project: project.name, title: "Now in the dark", tag: "New", headings: ["Themes", "Search"], design: "sections" },
   ]);
   expect(await covers()).toHaveLength(2);
-  // The entry's own title and text are as they were.
-  expect(again).toMatchObject({ title: "Dark mode", body: entry.body });
-  // A published entry gets one too, as it can take an uploaded cover.
-  await call(publishChangelogEntry, team(), { number });
-  expect((await compose({ number, design: "pattern" })).status).toBe("published");
+  // The entry's own title and text are as they were, and it's still out.
+  expect(again).toMatchObject({ title: "Dark mode", body: entry.body, status: "published" });
 });
 
 test("with no design picked, the entry's image where it has one big enough, else its title; a design with nothing to show is refused, and nothing kept", async () => {
