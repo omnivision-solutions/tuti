@@ -896,14 +896,14 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   expect(await style(september, "color")).not.toBe(accent);
   await dotEndsAt(october);
   expect((await months.boundingBox())!.x).toBeGreaterThan(title.x + title.width);
-  // The keyboard reaches it right after the tags' row (its RSS and Subscribe), before the entries.
+  // After the tags' row (its RSS and Subscribe) the keyboard reaches the entries, not a link for every month first.
   await tags.getByRole("link", { name: "Fixed" }).focus();
   await reader.keyboard.press("Tab");
   await expect(main.getByRole("link", { name: "RSS feed" })).toBeFocused();
   await reader.keyboard.press("Tab");
   await expect(main.getByRole("button", { name: "Subscribe" })).toBeFocused();
   await reader.keyboard.press("Tab");
-  await expect(months.getByRole("link", { name: "October 2026, 10 entries" })).toBeFocused();
+  await expect(main.getByRole("article", { name: "Release 21" }).getByRole("link")).toBeFocused();
   await checkpoint(reader, "portal-changelog");
   await reader.emulateMedia({ colorScheme: "dark" });
   await checkpoint(reader, "portal-changelog-dark");

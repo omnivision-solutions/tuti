@@ -243,26 +243,6 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
         </noscript>
       )}
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:items-start lg:gap-x-16">
-        {/* Beside the list on wide screens, staying in view: the month index. */}
-        {listed.length >= MONTH_INDEX_FROM && (
-          <nav
-            aria-label={t("months")}
-            className="hidden flex-col overflow-y-auto lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
-          >
-            <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
-            <ChangelogMonths
-              months={[...months].map(([key, month]) => ({
-                key,
-                href: `${at(changelogPath(month.page, tag))}#${key}`,
-                label: month.label,
-                count: month.count.toLocaleString(language),
-                name: t("monthEntries", { month: month.label, count: month.count }),
-              }))}
-              // The month this page opens on (its first entry's).
-              current={entries[0] && monthOf(entries[0].publishedAt).key}
-            />
-          </nav>
-        )}
         <div className="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-start-1">
           {entries.length === 0 ? (
             tag ? (
@@ -326,6 +306,27 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
             </nav>
           )}
         </div>
+        {/* Beside the list on wide screens, staying in view: the month index. After the list here, so the keyboard reaches
+            the entries before its months (one link each, however many). */}
+        {listed.length >= MONTH_INDEX_FROM && (
+          <nav
+            aria-label={t("months")}
+            className="hidden flex-col overflow-y-auto lg:sticky lg:top-[calc(var(--portal-header-height,0px)+2rem)] lg:col-start-2 lg:row-start-1 lg:flex lg:max-h-[calc(100dvh-var(--portal-header-height,0px)-4rem)]"
+          >
+            <h2 className="mb-2 text-[0.8125rem] font-medium text-muted-foreground">{t("jumpToMonth")}</h2>
+            <ChangelogMonths
+              months={[...months].map(([key, month]) => ({
+                key,
+                href: `${at(changelogPath(month.page, tag))}#${key}`,
+                label: month.label,
+                count: month.count.toLocaleString(language),
+                name: t("monthEntries", { month: month.label, count: month.count }),
+              }))}
+              // The month this page opens on (its first entry's).
+              current={entries[0] && monthOf(entries[0].publishedAt).key}
+            />
+          </nav>
+        )}
       </div>
     </div>
   );
