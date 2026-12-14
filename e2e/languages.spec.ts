@@ -457,7 +457,7 @@ test("the Roadmap in German: its columns, their meanings, ETAs, votes and the ch
   await expect(reader).toHaveTitle(/^Feuille de route · /);
 });
 
-test("the changelog in German: its list, tags, months, pages, an entry's page, the email box, a subscriber, the menu and the RSS feed", async ({ browser }, testInfo) => {
+test("the changelog in German: its list, tags, months, pages, an entry's page, the email box, a reader's comment, the menu and the RSS feed", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -560,13 +560,10 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   await expect(reader.getByRole("link", { name: "Entrées plus récentes" })).toBeVisible();
   expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  // A signed-in subscriber: where they stand instead of the form, and their own comment deleted, in German.
+  // A signed-in reader: their own comment deleted, in German.
   const member = await signUp(browser, portalUrl(slug), "Mia Member");
-  await api("/changelog-subscribers", { emails: [member.email] });
   await member.setViewportSize({ width: 1280, height: 800 });
   await member.goto("/de/changelog/dark-mode-is-here");
-  await expect(member.getByText(`Die Neuigkeiten, die Acme an Abonnenten mailt, gehen an ${member.email}.`)).toBeVisible();
-  await expect(member.getByRole("main").getByRole("link", { name: "Verwalten" })).toBeVisible();
   const thread = member.getByRole("region", { name: "Kommentare" });
   await thread.getByRole("textbox", { name: "Kommentieren" }).fill("Endlich!");
   await thread.getByRole("button", { name: "Kommentieren" }).click();

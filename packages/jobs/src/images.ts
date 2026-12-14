@@ -38,23 +38,23 @@ export async function imageUploaded(input: JobInput<"imageUploaded">, log: JobLo
 
     // Upright (EXIF orientation applied), at most MAX_IMAGE_SIZE on its longest side.
     // ponytail: animated GIFs keep their first frame only; keep animation if people ask.
-    const base = sharp(file, { limitInputPixels: MAX_INPUT_PIXELS })
+    // Decoded once, then every size encoded from those pixels at the same time (each encode is one thread of sharp's
+    // pool): decoding the original again for each size, one after another, took over twice as long.
+    const { data: pixels, info } = await sharp(file, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
-      .resize({ width: MAX_IMAGE_SIZE, height: MAX_IMAGE_SIZE, fit: "inside", withoutEnlargement: true });
-    const { data: largest, info } = await base.clone().webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
+      .resize({ width: MAX_IMAGE_SIZE, height: MAX_IMAGE_SIZE, fit: "inside", withoutEnlargement: true })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const sized = (width: number) => sharp(pixels, { raw: { width: info.width, height: info.height, channels: info.channels } }).resize({ width });
 
-    const files: { key: string; body: Uint8Array; type: string }[] = [];
-    for (const width of imageWidths(info.width)) {
-      const body = width === info.width ? largest : await base.clone().resize({ width }).webp({ quality: 82 }).toBuffer();
-      files.push({ key: imageKey(media.id, width), body, type: "image/webp" });
-    }
-    const email = await base
-      .clone()
-      .resize({ width: Math.min(info.width, EMAIL_IMAGE_WIDTH) })
-      .flatten({ background: "#ffffff" })
-      .jpeg({ quality: 82, mozjpeg: true })
-      .toBuffer();
-    files.push({ key: emailImageKey(media.id), body: email, type: "image/jpeg" });
+    const files: { key: string; body: Uint8Array; type: string }[] = await Promise.all([
+      ...imageWidths(info.width).map(async (width) => ({ key: imageKey(media.id, width), body: await sized(width).webp({ quality: 82 }).toBuffer(), type: "image/webp" })),
+      sized(Math.min(info.width, EMAIL_IMAGE_WIDTH))
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 82, mozjpeg: true })
+        .toBuffer()
+        .then((body) => ({ key: emailImageKey(media.id), body, type: "image/jpeg" })),
+    ]);
 
     for (const f of files) {
       await storage.put(f.key, f.body, f.type);

@@ -261,7 +261,7 @@ async function emailBox(entry?: number) {
   return box;
 }
 
-test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand on an entry's page and nothing on the list", async () => {
+test("the email box agrees with the reader's Account: the form signed out or not getting it; nothing once they do; turned emails off, that said on an entry's page and nothing on the list", async () => {
   onPortalHost(project.slug);
   expect(await emailBox()).toBe("form");
   // An entry's own page ends with the same box.
@@ -275,15 +275,13 @@ test("the email box agrees with the reader's Account: the form signed out or not
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email } });
   expect(await emailBox()).toBe("form");
   await prisma.changelogSubscriber.update({ where: { projectId_email: { projectId: project.id, email } }, data: { confirmedAt: new Date() } });
-  // The list has no Subscribe for them then, and no line either (their Account has the switch).
+  // Subscribed: no Subscribe for them then, and no line about it either (their Account has the switch), on the list or an entry's page.
   expect(await emailBox()).toBeUndefined();
-  expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
+  expect(await emailBox(1)).toBeUndefined();
   // The project's email paused (where projects are paused at all): it goes once they're resumed, as Account's switch stays on.
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
-  expect(await emailBox(1)).toBe(
-    `The changelog entries ${project.name} emails to subscribers go to ${email} once ${project.name}'s emails, paused for now, are resumed. [Manage](/account)`,
-  );
+  expect(await emailBox(1)).toBeUndefined();
   vi.unstubAllEnvs();
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
   // All of the project's emails turned off: that wins, said as the subscription pages say it.

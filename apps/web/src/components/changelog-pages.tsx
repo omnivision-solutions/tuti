@@ -105,10 +105,12 @@ const changelogDescription = (t: Awaited<ReturnType<typeof pageTranslator<"chang
   name ? t("description", { name }) : t("descriptionBare");
 
 /**
- * The changelog by email (changelogSubscribers.request; a private portal's pages are its readers' only), where email is set up: a signed-in reader's
- * standing as their Account has it (changelog.portalByEmail), so the pages agree; otherwise the form to subscribe. `inCard`: in a
- * card that has its own heading (a board's Get updates). A function the pages await, not a component, so they render
- * in one pass.
+ * The changelog by email (changelogSubscribers.request; a private portal's pages are its readers' only), where email is set up: the form to
+ * subscribe, by a signed-in reader's standing as their Account has it (changelog.portalByEmail), so the pages agree.
+ * Subscribed already (getting it, or once the project's paused emails resume): nothing, as there's nothing to offer
+ * (their Account has the switch). Their own opt-out, or their address on the project's block list: a line saying so
+ * in the form's place, as the form would send them nothing. `inCard`: in a card that has its own heading (a board's
+ * Get updates). A function the pages await, not a component, so they render in one pass.
  */
 export async function changelogByEmail(project: { slug: string }, inCard = false, bare = false) {
   const [byEmail, { t, language }] = await Promise.all([(await serverCaller()).changelog.portalByEmail({ project: project.slug }), pageTranslator("changelog")]);
@@ -116,6 +118,9 @@ export async function changelogByEmail(project: { slug: string }, inCard = false
     return null;
   }
   const { standing } = byEmail;
+  if (standing && standing.reach !== "opted-out" && standing.reach !== "blocked") {
+    return null;
+  }
   if (standing) {
     return (
       <p className="text-sm break-words text-muted-foreground">
@@ -172,7 +177,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   });
   // The anchors: each month's first entry on this page.
   const subscribe = await changelogByEmail({ slug }, false, true);
-  // Its form, in a popover from the header's Subscribe; a reader who gets it already has neither (their Account has the switch).
+  // Its form, in a popover from the header's Subscribe; a reader with a standing has neither here (their Account has the switch).
   const subscribable = !!subscribe && subscribe.type === ChangelogSubscribe;
   // Beside the title on a phone, both are the size of Feedback's round buttons there.
   const rss = (phone: boolean) => (
