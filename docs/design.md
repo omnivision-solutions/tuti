@@ -281,9 +281,12 @@ grey would cover.
   makes room, and otherwise opens the same controls and context in a sheet. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
   Details are cards on the panel, each under a small muted caption: Triage (Status, Assignee, then Snooze or Waiting
-  until, a row each, its name at the start and its picker at the end) and Customer (their avatar, name and address, their
-  app's id at the end; their companies under it, comma-separated, each opening its page in Users; their groups; their
-  properties two to a row, each name over its value, leaving out `company` when it names one of those companies). Then one
+  until, a row each, its name at the start and its picker at the end) and Customer (their avatar and name, a
+  pill at the end when the writer isn't known to be them ("Not signed in": writing without an account, shown as the user
+  with their address, the avatar dashed; "Not verified": only an address nobody verified), their address under the name;
+  then a row each, its name at the start: their app's id in a small monospace chip of limited width (a long one wraps inside it), their companies
+  (comma-separated, each opening its page in Users), their groups and their properties, leaving out `company` when it
+  names one of those companies. The address and the id copy on a click). Then one
   card of sections, a line between each, each heading an icon, its name, a count pill and a chevron: Other conversations,
   Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
   up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one

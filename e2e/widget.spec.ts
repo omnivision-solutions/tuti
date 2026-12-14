@@ -4814,7 +4814,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   // Someone the team's app already told Tuti about.
   const kim = `e2e-kim-${slug}@example.com`;
   const api = await apiFor(owner, slug);
-  await api("/users", { users: [{ id: "kim-1", name: "Kim Lee", email: kim }] });
+  await api("/users", { users: [{ id: "kim-1", name: "Kim Lee", email: kim, properties: { plan: "Business" } }] });
 
   // A visitor of the customer's site (it signs nobody in) writes, giving their email.
   const visitor = await (await browser.newContext()).newPage();
@@ -4909,8 +4909,21 @@ test("signed out, a visitor leaves their email to message the team, and their br
   // A row opens by its link (who it's with), found by its subject.
   await owner.getByRole("main").getByRole("listitem").filter({ hasText: "Is there a nonprofit discount?" }).getByRole("link").click();
   const about = owner.getByRole("complementary", { name: "About them" });
-  await expect(about).toContainText(`${kim} (not verified)`);
-  await expect(about).toContainText("Maybe Kim Lee (not signed in), id kim-1");
+  // Named as the user with their address, said not signed in, with their address and id to copy.
+  await expect(about).toContainText("Kim LeeNot signed in");
+  await expect(about.getByRole("button", { name: kim })).toBeVisible();
+  // Each says it copies; the name breaks only between words.
+  await expect(about.getByRole("button", { name: "kim-1" })).toHaveAccessibleDescription("Copies the id");
+  await expect(about.getByRole("button", { name: kim })).toHaveAccessibleDescription("Copies the email address");
+  await expect(about.getByText("Kim Lee", { exact: true })).toHaveCSS("word-break", "normal");
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await about.getByRole("button", { name: "kim-1" }).click();
+  await expect(owner.getByText("Copied the id")).toBeVisible();
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe("kim-1");
+  // Their properties, said as theirs, so the team can tell whether it's them.
+  await expect(about.getByRole("definition")).toHaveText(["Business"]);
+  await expect(about.getByLabel("Kim Lee's properties")).toBeVisible();
+  await checkpoint(owner, "inbox-maybe-user");
   await owner.getByRole("textbox", { name: "Reply" }).fill("Yes: 50% off for registered charities.");
   await owner.getByRole("button", { name: "Send", exact: true }).click();
 

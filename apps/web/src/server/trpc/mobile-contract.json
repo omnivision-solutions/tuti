@@ -1695,11 +1695,101 @@
                     "string",
                     "null"
                   ]
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The property's name, as your app sends it",
+                        "examples": [
+                          "mrr"
+                        ]
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "Its name as the team calls it (project.update's `propertyFormats`), else its key in words",
+                        "examples": [
+                          "MRR"
+                        ]
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "Its value, as your app sent it",
+                        "examples": [
+                          1200
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Its value as the team formats it: numbers, money and dates, as Tuti's app shows it",
+                        "examples": [
+                          "$1,200"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "label",
+                      "value",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Their properties, as `properties` gives them; empty for a portal account"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "The reader group's key",
+                        "examples": [
+                          "enterprise"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "Its name",
+                        "examples": [
+                          "Enterprise"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "The reader groups they're in now"
                 }
               },
               "required": [
                 "name",
-                "id"
+                "id",
+                "properties",
+                "groups"
               ],
               "additionalProperties": false
             },

@@ -71,7 +71,7 @@ const EMAIL_ONLY: Person = {
   verified: false,
   account: false,
   blocked: true,
-  maybe: { name: "Sam Lee", id: "user-42" },
+  maybe: { name: "Sam Lee", id: "user-42", properties: [], groups: [] },
   properties: [],
   groups: [],
   posts: [],
