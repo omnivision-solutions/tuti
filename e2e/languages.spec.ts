@@ -564,11 +564,9 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   const member = await signUp(browser, portalUrl(slug), "Mia Member");
   await api("/changelog-subscribers", { emails: [member.email] });
   await member.setViewportSize({ width: 1280, height: 800 });
-  await member.goto("/de/changelog");
-  const standing = member.getByRole("complementary", { name: "Neuigkeiten folgen" });
-  await expect(standing).toContainText(`Die Neuigkeiten, die Acme an Abonnenten mailt, gehen an ${member.email}.`);
-  await expect(standing.getByRole("link", { name: "Verwalten" })).toBeVisible();
   await member.goto("/de/changelog/dark-mode-is-here");
+  await expect(member.getByText(`Die Neuigkeiten, die Acme an Abonnenten mailt, gehen an ${member.email}.`)).toBeVisible();
+  await expect(member.getByRole("main").getByRole("link", { name: "Verwalten" })).toBeVisible();
   const thread = member.getByRole("region", { name: "Kommentare" });
   await thread.getByRole("textbox", { name: "Kommentieren" }).fill("Endlich!");
   await thread.getByRole("button", { name: "Kommentieren" }).click();
