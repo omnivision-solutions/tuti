@@ -583,7 +583,8 @@ export async function conversationsMatching(projectId: string, q: string): Promi
       ...(addresses.length > 0
         ? [
             { userId: null, emailVerified: true, email: { in: addresses } },
-            { user: { ssoIdentity: null, emailVerified: true, email: { in: addresses }, teamMemberships: { none: { projectId } } } },
+            // A teammate's own account too: one person, whichever account they used (conversationCompanies).
+            { user: { ssoIdentity: null, emailVerified: true, email: { in: addresses } } },
           ]
         : []),
       // With its project, so the search reads this project's messages only.
