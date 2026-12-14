@@ -42,7 +42,7 @@ async function ask(token: string | null, { at, slug = project.slug }: { at?: str
   };
   const request = new Request(`http://tuti.localhost:3100/api/widget/seen?project=${slug}`, init);
   const response = await (at === undefined ? GET : POST)(request);
-  return { status: response.status, headers: response.headers, body: (await response.json()) as { seen?: string | null; latest?: string | null; error?: string } };
+  return { status: response.status, headers: response.headers, body: (await response.json()) as { seen?: string | null; latest?: string | null; error?: string; announcement?: object; reactions?: string[]; cardReactions?: string[] } };
 }
 
 const rows = () => prisma.changelogSeen.findMany({ orderBy: [{ projectId: "asc" }, { userId: "asc" }] });
@@ -199,14 +199,14 @@ test("it says when the latest announcement they may read was; on a private porta
   const publishedAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
   await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", publishedAt, announced: true } });
   // Public: anyone may read it (their groups' entries too, see changelog-groups.db.test.ts).
-  expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: publishedAt.toISOString() });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ seen: null, messages: 0, latest: publishedAt.toISOString() });
   // The changelog switched off (operations/products.ts): no announcement to light the launcher.
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });
   expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: null });
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
   // Private on a plan with private portals: people signed in by its SSO may read it.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } });
-  expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: publishedAt.toISOString() });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ seen: null, messages: 0, latest: publishedAt.toISOString() });
   // Without one, only the team may: someone signed in by SSO may not act there (the router's rule for anyone), so they're
   // told nothing, as the panel shows them its locked view.
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
@@ -242,8 +242,13 @@ test("with the popup's entry, it says which reactions this person left on it, an
   expect(await mine("app-user-1")).toEqual([]);
   // A PUT: a POST is "seen", as before (a release from before reactions refuses a PUT, so a reaction is never taken for it).
   expect(OPTIONS().headers.get("access-control-allow-methods")).toContain("PUT");
-  // Without the entry, the answer is as before.
+  // Without the entry, theirs on the card the answer carries (the popup's for them, changelog-groups.db.test.ts), this one;
+  // with it, the same on both.
+  await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "heart", reacted: true });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ announcement: { slug: "dark-mode" }, cardReactions: ["heart"] });
   expect((await ask(await ssoToken("app-user-1"))).body).not.toHaveProperty("reactions");
+  expect(await mine("app-user-1")).toEqual(["heart"]);
+  await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "heart", reacted: false });
 
   // Signed out, or a reaction that isn't one, or an entry that isn't published: refused, and nothing changes.
   const before = await prisma.changelogReaction.findMany({ where: { entryId: entry.id }, orderBy: { userId: "asc" } });

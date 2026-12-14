@@ -119,8 +119,10 @@ type FakePage = ReturnType<typeof loadWidget>;
  * Runs the loader on a fake page whose script tag has `attributes`, with /api/widget/latest answering
  * `latest`, /api/widget/seen answering `seen` and this browser having seen announcements up to `seenHere`.
  */
-function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter, mine, react }: {
-  /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about. */
+function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter, mine, react, card }: {
+  /** The popup's card /api/widget/seen gives the bearer of each token (the newest announcement they may read); none by default. */
+  card?: (token: string) => object | undefined;
+  /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about, and on its card. */
   mine?: (token: string) => string[];
   /** Its answer to a reaction saved (PUT { entry, reaction, reacted }): `{ reactions }`, the entry's counts; null, a refusal. */
   react?: (body: { entry: string; reaction: string; reacted: boolean }) => Promise<object | null>;
@@ -274,8 +276,11 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
           if (seen === "fail") throw new TypeError("Failed to fetch");
           await seenAfter;
           const told = typeof privateLatest === "function" ? await privateLatest(init!.headers!.authorization!.slice("Bearer ".length)) : privateLatest;
-          const reactions = mine && url.includes("&entry=") ? mine(init!.headers!.authorization!.slice("Bearer ".length)) : undefined;
-          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }), ...(reactions && { reactions }) }) };
+          const bearer = init!.headers!.authorization!.slice("Bearer ".length);
+          const announcement = card?.(bearer);
+          const reactions = mine && url.includes("&entry=") ? mine(bearer) : undefined;
+          const cardReactions = mine && announcement ? mine(bearer) : undefined;
+          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }), ...(announcement && { announcement, cardReactions }), ...(reactions && { reactions }) }) };
         }
         if (latest === "hang") return new Promise(() => {});
         await latestAfter;
@@ -2544,6 +2549,129 @@ test("with no announcement for everyone, a member's own newer one for their grou
   await settled();
   expect(member.Tuti.unseen()).toBe(true);
   expect(outside.Tuti.unseen()).toBe(false);
+});
+
+/** A newer announcement for the enterprise group, and its card as /api/widget/seen gives it to someone in it. */
+const NEWER = "2026-10-20T10:00:00.000Z";
+const GROUP_CARD = { slug: "sso", title: "Single sign-on", excerpt: "For your team.", image: null, reactions: { thumbs_up: 3, heart: 0, tada: 0 } };
+
+test("someone signed in gets the popup for the newest announcement they may read: one for their groups, or a private portal's; their reactions go on it", async () => {
+  const saves: object[] = [];
+  const member = loadWidget({
+    settings: { identify: token },
+    latest: { ...ANNOUNCED, groups: true },
+    privateLatest: NEWER,
+    card: () => GROUP_CARD,
+    mine: () => ["thumbs_up"],
+    react: async (body) => (saves.push(body), { reactions: { thumbs_up: 2, heart: 0, tada: 0 } }),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  const privatePortal = loadWidget({
+    attributes: { "data-locale": "de" },
+    settings: { identify: token },
+    latest: { latest: null, now: ANNOUNCED.now, launcher: null, private: true },
+    privateLatest: NEWER,
+    card: () => GROUP_CARD,
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  expect(popupParts(member.popup!).texts.slice(0, 2)).toEqual(["Single sign-on", "For your team."]);
+  expect(popupParts(member.popup!).reactions[0]).toEqual({ label: "React with 👍 (3)", pressed: true, enabled: true });
+  // Asked naming everyone's card (theirs, the answer brought, is the one their reactions are on).
+  expect(member.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&entry=dark-mode");
+  popupParts(member.popup!).pill("👍").click();
+  await settled();
+  expect(saves).toEqual([{ entry: "sso", reaction: "thumbs_up", reacted: false }]);
+  expect(popupParts(privatePortal.popup!).texts[0]).toBe("Single sign-on");
+  // Their card asked in the widget's language, as everyone's is.
+  expect(privatePortal.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&language=de");
+
+  // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere, nor with the launcher hidden;
+  // closed, it stays away in this browser.
+  const first = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD });
+  const seenElsewhere = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, seen: NEWER, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  const hiddenLauncher = loadWidget({ settings: { identify: token, hideLauncher: true }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  expect([first.popup, seenElsewhere.popup, hiddenLauncher.popup]).toEqual([undefined, undefined, undefined]);
+  expect(first.Tuti.unseen()).toBe(true);
+  popupParts(member.popup!).close.click();
+  expect(member.popup).toBeUndefined();
+  expect(member.stored.get("tuti:popup:acme")).toBe("sso");
+});
+
+test("Tuti.identify again while the first lookup's out: the new person's answer is read, so their card's reactions can be pressed", async () => {
+  let answer = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    latest: REACTED,
+    mine: (bearer) => (bearer === "second-token" ? ["heart"] : ["tada"]),
+    seenAfter: new Promise<void>((resolve) => (answer = resolve)),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("second-token"));
+  await settled();
+  answer();
+  await settled();
+  await settled();
+  expect(popupParts(page.popup!).reactions).toEqual([
+    { label: "React with 👍", pressed: false, enabled: true },
+    { label: "React with ❤️ (1,234)", pressed: true, enabled: true },
+    { label: "React with 🎉 (2)", pressed: false, enabled: true },
+  ]);
+});
+
+test("Tuti.identify with someone else drops the last person's card at once; theirs, or everyone's, shows once their answer's in", async () => {
+  let answer = () => {};
+  const bobAnswers = new Promise<void>((resolve) => (answer = resolve));
+  const page = loadWidget({
+    settings: { identify: (() => Promise.resolve("ada")) as never },
+    latest: { ...ANNOUNCED, groups: true },
+    privateLatest: async (who) => (who === "ada" ? NEWER : (await bobAnswers, ANNOUNCED.latest)),
+    card: (who) => (who === "ada" ? GROUP_CARD : ANNOUNCED.announcement),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  expect(popupParts(page.popup!).texts[0]).toBe("Single sign-on");
+  page.Tuti.identify(() => Promise.resolve("bob"));
+  expect(page.popup).toBeUndefined();
+  await settled();
+  expect(page.popup).toBeUndefined();
+  answer();
+  await settled();
+  await settled();
+  // Bob's newest is everyone's: its card.
+  expect(popupParts(page.popup!).texts[0]).toBe("Dark mode");
+});
+
+test("a reaction whose save fails after the page switched people is undone on its own card, which shows its count rightly when it's back", async () => {
+  let hold: (token: string) => void = () => {};
+  let holding = false;
+  const bob = () => (holding ? new Promise<string>((resolve) => (hold = resolve)) : Promise.resolve("bob"));
+  const page = loadWidget({
+    settings: { identify: bob },
+    latest: { ...ANNOUNCED, groups: true, announcement: { ...ANNOUNCED.announcement, reactions: { thumbs_up: 0, heart: 0, tada: 0 } } },
+    privateLatest: async (who) => (who === "ada" ? NEWER : ANNOUNCED.latest),
+    card: (who) => (who === "ada" ? GROUP_CARD : undefined),
+    react: async () => ({ reactions: { thumbs_up: 1, heart: 0, tada: 0 } }),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  holding = true;
+  popupParts(page.popup!).pill("👍").click();
+  expect(popupParts(page.popup!).reactions[0]!.label).toBe("React with 👍 (1)");
+  page.Tuti.identify(() => Promise.resolve("ada"));
+  await settled();
+  expect(popupParts(page.popup!).texts[0]).toBe("Single sign-on");
+  // Bob's token comes after the switch: nothing's sent, and everyone's card loses the 👍 it showed.
+  hold("bob");
+  await settled();
+  holding = false;
+  page.Tuti.identify(bob);
+  await settled();
+  await settled();
+  expect(popupParts(page.popup!).texts[0]).toBe("Dark mode");
+  expect(popupParts(page.popup!).reactions[0]!.label).toBe("React with 👍");
 });
 
 /** The portal serves English (its default), German and Brazilian Portuguese. */

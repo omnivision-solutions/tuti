@@ -234,8 +234,9 @@ entry's page. It shows only for an
 announcement published since this browser last loaded a page with the widget (`tuti:visit:<project>`), still unseen
 by the rule above, so a first visit or an announcement someone has ignored for a while gets just the dot. Closing it
 keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves the dot until Updates is opened.
-It isn't shown with `hideLauncher`, the sidebar or inline display, nor while the panel is open, nor on a private portal, nor while the newest announcement someone signed in may read is
-one for their reader groups (the card shows the newest one for everyone).
+It isn't shown with `hideLauncher`, the sidebar or inline display, nor while the panel is open. For users you sign in
+with `identify`, the card is the newest announcement they may read: on a private portal, or for their reader groups,
+everyone else gets no card for it. When `identify` switches to someone else, the card waits for theirs.
 
 Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`, `display`, `theme` and `locale`.
 
