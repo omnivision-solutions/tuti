@@ -902,6 +902,13 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await expect(titles).toHaveText(["Dark mode"]);
   await rita.goto("/widget?tab=feedback");
 
+  // On a page just read (its header hears of the address before its list does), Back past the one filter with the
+  // focus on its pill: Filter takes the focus there too.
+  await pickFilter(rita, "Sort", "New");
+  await expect(filters.getByRole("button", { name: /^Sort/ })).toBeFocused();
+  await rita.goBack();
+  await expect(filters).toBeHidden();
+  await expect(filter).toBeFocused();
   // A board picked in the panel, then Home and Back (the panel brought back from the router's cache, read at All boards):
   // that board's ideas, not the page's first read.
   await pickFilter(rita, "Board", /^Bugs/);
