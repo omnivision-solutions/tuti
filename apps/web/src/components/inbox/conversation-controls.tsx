@@ -321,7 +321,8 @@ function BlockOption({ label, blocks, checked, onChange }: { label: string; bloc
 /**
  * "Report spam…", for an owner or admin with something to block: a dialog with Block sender (ticked) and Block domain,
  * each a block rule from the report. Report spam closes it as it saves, as the menu's own item does: the focus goes back
- * to More actions (this item is hidden in its closed menu), and the list moves on from there once it's saved.
+ * to More actions (this item is hidden in its closed menu), and the list moves on from there once it's saved. The ticks
+ * go back to their defaults once it's saved or cancelled; a report that failed keeps them for the next try.
  */
 function ReportSpamDialog({
   pending,
@@ -339,17 +340,20 @@ function ReportSpamDialog({
   const [domain, setDomain] = useState(false);
   // The domain's rule covers its addresses: with both ticked, only the domain is blocked (the one rule Not spam removes).
   const blocks = domain && blockDomain ? { blockDomain } : sender && blockSender ? { blockSender } : {};
+  const reset = () => {
+    setSender(true);
+    setDomain(false);
+  };
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DropdownMenuItem
-        variant="destructive"
-        disabled={pending}
-        onClick={() => {
-          setSender(true);
-          setDomain(false);
-          setOpen(true);
-        }}
-      >
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        // Cancelled (Report spam closes it itself, and resets them once it's saved).
+        if (!next) reset();
+      }}
+    >
+      <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => setOpen(true)}>
         <CircleAlertIcon /> Report spam…
       </DropdownMenuItem>
       <DialogContent finalFocus={() => moreActions() ?? true}>
@@ -369,7 +373,7 @@ function ReportSpamDialog({
             disabled={pending}
             onClick={() => {
               setOpen(false);
-              mark(true, blocks);
+              mark(true, blocks, reset);
             }}
           >
             Report spam

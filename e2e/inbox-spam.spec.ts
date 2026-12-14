@@ -31,6 +31,7 @@ test("Report spam, and block the sender or the domain in its dialog, files their
   };
   const notice = owner.locator(".inbox-spam-notice");
   const more = owner.getByRole("button", { name: "More actions" });
+  const api = await apiFor(owner, slug);
   const report = owner.getByRole("dialog", { name: "Report spam" });
   const blockSender = report.getByRole("checkbox", { name: "Block sender" });
   const blockDomain = report.getByRole("checkbox", { name: "Block domain" });
@@ -81,8 +82,18 @@ test("Report spam, and block the sender or the domain in its dialog, files their
   await expect(blockDomain).not.toBeChecked();
   await blockDomain.check();
   await checkpoint(owner, "report-spam-dialog", { fullPage: false });
+  // A report that fails (the domain allowed meanwhile) keeps the ticks for the next try.
+  await api("/spam", { allow: ["spam-corp.example"] }, "PATCH");
+  await report.getByRole("button", { name: "Report spam" }).click();
+  await expect(owner.getByText("This domain is on the allowed list: change it in Settings → Spam filter")).toBeVisible();
+  await api("/spam", { remove: ["spam-corp.example"] }, "PATCH");
+  await openReport();
+  await expect(blockSender).toBeChecked();
+  await expect(blockDomain).toBeChecked();
   await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam, and blocked spam-corp.example")).toBeVisible();
+  // Reported, the list moves on, the keyboard's focus with it.
+  await expect(rows.filter({ hasText: "More followers" }).getByRole("link")).toBeFocused();
   await expectMoreView(owner, "Spam 1");
 
   // Block sender, on the free-mail one: the address as a rule from a report.
@@ -148,20 +159,21 @@ test("Report spam, and block the sender or the domain in its dialog, files their
   await expectMoreView(owner, "Needs reply 2");
   await expectMoreView(owner, "Spam 5");
 
-  // Report spam with nothing ticked: no rule, and the sender's next email is filed by the report.
+  // Report spam with nothing ticked: no rule, and the sender's next email is filed by the report. Opened from a view it
+  // isn't in, there's no list to move on in: the keyboard's focus goes back to More actions.
   await receive(address, rawEmail("Ana Lu <e2e-ana@other.example>", "Guest post", "Can I write for your blog?"));
-  await owner.goto(`/app/${slug}/inbox/8`);
+  await owner.goto(`/app/${slug}/inbox/8?view=waiting`);
   await openReport();
   await blockSender.uncheck();
   await report.getByRole("button", { name: "Report spam" }).click();
   await expect(owner.getByText("Marked as spam", { exact: true })).toBeVisible();
+  await expect(more).toBeFocused();
   await receive(address, rawEmail("Ana Lu <e2e-ana@other.example>", "Guest post, again", "Still keen."));
   await owner.goto(`/app/${slug}/inbox`);
   await expectMoreView(owner, "Needs reply 2");
   await expectMoreView(owner, "Spam 7");
 
   // An allowed address is never offered for blocking: the allowed list is changed in Settings.
-  const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-lee@spam-corp.example"] }, "PATCH");
   await owner.goto(`/app/${slug}/inbox/6`);
   await more.click();
