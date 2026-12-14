@@ -158,7 +158,10 @@ test("conversations.person gives someone writing from their Tuti account the pro
   const owner = await signUp();
   const project = await createProject(owner);
   // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
-  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business" } });
+  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business", company: "Acme" } });
+  // Another with the address since, as Users counts them the oldest's is theirs (conversationCompanyRecords).
+  await upsertProjectUser(project.id, "own-2", { email: owner.email, properties: { company: "Globex" } });
+  await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-2" }, data: { createdAt: new Date(Date.now() + 60_000) } });
   // Emailed from that address: linked to the Tuti account (inbound.ts userWithAddress).
   await conversation(project, 1, { userId: owner.id, origin: "EMAIL" });
   await conversation(project, 2, { userId: appUserId });
@@ -168,7 +171,11 @@ test("conversations.person gives someone writing from their Tuti account the pro
     email: owner.email,
     verified: true,
     maybe: null,
-    properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
+    properties: [
+      { key: "plan", label: "Plan", value: "Business", text: "Business" },
+      { key: "company", label: "Company", value: "Acme", text: "Acme" },
+    ],
+    companies: [{ name: "Acme", domain: null }],
     conversations: [{ number: 2 }],
   });
   // Not an unverified account's address: anyone can type one.
