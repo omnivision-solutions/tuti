@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 
 import { diffBlocks } from "./diff";
-import { docHeadings, excerpt, fromPlainText, imageKeysIn, isEmptyDoc, MAX_CHUNK_LENGTH, mediaIdsIn, parseDoc, toChunks, toPlainText, updateImages } from "./document";
+import { docHeadings, docSections, excerpt, fromPlainText, imageKeysIn, isEmptyDoc, MAX_CHUNK_LENGTH, mediaIdsIn, parseDoc, toChunks, toPlainText, updateImages } from "./document";
 import { isSafeLink, parseVideoUrl, videoEmbedUrl } from "./links";
 import { schemaFor } from "./profiles";
 import { RichText } from "./react";
@@ -340,6 +340,15 @@ describe("headings", () => {
       { id: "section-8-2", text: "Цены", level: 2 },
     ]);
     expect(docHeadings(doc(p(text("No headings"))))).toEqual([]);
+  });
+
+  test("a text's sections are its headings with text: one left empty isn't listed, and the others keep the ids the text has", () => {
+    const gaps = doc(h(2, text("Cards")), h(2), h(2, text("   ")), h(2, text("お支払い")));
+    expect(docHeadings(gaps).map((heading) => heading.id)).toEqual(["cards", "section-2", "section-3", "section-4"]);
+    expect(docSections(gaps)).toEqual([
+      { id: "cards", text: "Cards", level: 2 },
+      { id: "section-4", text: "お支払い", level: 2 },
+    ]);
   });
 
   test("a heading never takes the id of the page's title, and keeps its own beside the summary's", () => {

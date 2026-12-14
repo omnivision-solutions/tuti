@@ -1,4 +1,4 @@
-import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
+import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, docSections, type Heading } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import type { ApiOperation } from "@tuti/shared/api-reference";
 import { answersEnabled } from "@tuti/shared";
@@ -419,7 +419,7 @@ export async function DocsArticle({
   const collection = article.collection && everyCollection(docs.collections).find((c) => c.slug === article.collection!.slug);
   // The tree: its tab's (the first tab's has the articles in none), its collection's branch open.
   const tree = docsTree(docs, article.tab ?? docs.home, article.collection?.slug ?? null);
-  const headings = readable ? docHeadings(readable.article.doc) : [];
+  const headings = readable ? docSections(readable.article.doc) : [];
   const up = collection ? { href: `/help/${collection.slug}`, label: collection.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
   // The way up's own words, in the page's language.
   const crumbs = { docs: (await pageTranslator("header")).t("docs"), label: (await pageTranslator("helpCenter")).t("breadcrumb") };

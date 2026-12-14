@@ -296,6 +296,12 @@ export function docHeadings(doc: JSONContent): Heading[] {
     });
 }
 
+/**
+ * A text's sections, as "On this page" lists them and counts them (two or more: it has an outline): its headings that
+ * have text. One left empty isn't a section; it has its id all the same, so the others' are the text's own.
+ */
+export const docSections = (doc: JSONContent): Heading[] => docHeadings(doc).filter((heading) => heading.text.trim());
+
 export type TocEntry = Heading & { children: Heading[] };
 
 /** What a table of contents lists: the headings with text, each h3 under the h2 before it (one before any h2 at the top). */

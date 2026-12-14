@@ -1,4 +1,4 @@
-import { docHeadings } from "@tuti/content";
+import { docSections } from "@tuti/content";
 import { MESSAGES } from "@tuti/shared/messages";
 import { mediaStorage } from "@tuti/shared/storage";
 import { LanguagesIcon, MessageCircleIcon } from "lucide-react";
@@ -103,7 +103,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   const byEmail = await changelogByEmail({ slug });
   // Its sections, as an article's: with two or more, "On this page" beside it. A heading left empty isn't one (it has an
   // id all the same, so the others' match the text's).
-  const headings = docHeadings(entry.doc).filter((heading) => heading.text.trim());
+  const headings = docSections(entry.doc);
   return (
     <div className="relative flex flex-col gap-6">
       {jsonLd}
