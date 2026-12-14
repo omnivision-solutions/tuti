@@ -750,7 +750,7 @@ export function WidgetFeedback({
   ideas: WidgetIdea[];
   /** More match than those (the list's first page). */
   more?: boolean;
-  /** A title to start a post with (Docs' "Post this as feedback"): the form opens with it, on the address's board or the first. */
+  /** A title to start a post with (Docs' "Post feedback"): the form opens with it, on the address's board or the first. */
   defaultTitle?: string;
   /**
    * Where the project takes guests, as whoever's here on the portal's own site (or nobody): `ask`, they haven't been one

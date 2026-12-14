@@ -85,7 +85,7 @@ export function NewPostForm({
   mediaUrls: MediaUrls | null;
   /** "_blank" in the widget: suggested posts open on the portal, not in the panel, and so does signing in (coming back to the board). */
   linkTarget?: "_blank";
-  /** A title to start the first post with (the question from the docs' "Post this as feedback"). */
+  /** A title to start the first post with (the question from the docs' "Post feedback"). */
   defaultTitle?: string;
   /** The submit button's words (the board's own). */
   postButton?: string;

@@ -152,7 +152,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
     ? {
         projectName: frame.name,
         viewer: frame.assistant.viewer,
-        // "Post this as feedback" opens the Feedback tab, with the question as the title (unless the team turned Feedback off).
+        // "Post feedback" opens the Feedback tab, with the question as the title (unless the team turned Feedback off).
         feedbackPath: frame.board && !settings.hidden.includes("feedback") ? "/widget?tab=feedback" : null,
         askAPerson: frame.assistant.askAPerson,
       }
@@ -181,7 +181,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const inCollection = tab === "docs" && typeof collection === "string" && collection !== "" && !docsSearchQuery(q) && !(typeof article === "string" && article !== "");
   // A post, an update, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
   const ownHeader = post !== null || update !== null || composing || inCollection || (tab === "docs" && typeof article === "string" && article !== "");
-  // Feedback's new post (`new`, or a title from Docs' "Post this as feedback"): its own header too, and no tabs, as the
+  // Feedback's new post (`new`, or a title from Docs' "Post feedback"): its own header too, and no tabs, as the
   // panel's address says (WidgetTabHeader, WidgetFooter): its form opens and closes in the panel, without the server.
   const feedbackForm = tab === "feedback" && frame.boards.length > 0;
   const posting = feedbackForm && (typeof newParam === "string" || (typeof title === "string" && title !== ""));
@@ -598,7 +598,7 @@ function TeamFaces({ faces, size }: { faces: Team["faces"]; size?: "sm" }) {
 
 /**
  * The ideas on every board or one (`board`), in `sort`'s order or Mine, and posting one (starting with `title`, a question
- * from Docs' "Post this as feedback"), for anyone; voting and posting once they're signed in, or as a guest (see
+ * from Docs' "Post feedback"), for anyone; voting and posting once they're signed in, or as a guest (see
  * WidgetFeedback).
  */
 async function Feedback({

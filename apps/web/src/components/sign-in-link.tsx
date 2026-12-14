@@ -8,7 +8,7 @@ import { withLanguage } from "@/lib/language-addresses";
 
 /**
  * The portal's sign-in page, coming back to this page afterwards with its query
- * (e.g. a post title prefilled from "Post this as feedback").
+ * (e.g. a post title prefilled from "Post feedback").
  */
 export function useSignInHref() {
   const path = usePortalPath();

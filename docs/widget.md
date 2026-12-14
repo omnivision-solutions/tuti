@@ -55,7 +55,7 @@ And the **Panel**, what its Home shows:
   Turned off, a part's card leaves Home and its tab leaves the bar, and
   it no longer lights the launcher's "new" dot. Your own code can still open it (`Tuti.open`), and
   it still counts in `Tuti.unseen()`, for a dot of your own. With Feedback off, the
-  docs' assistant doesn't offer "Post this as feedback".
+  docs' assistant doesn't offer "Post feedback".
 - **Messages** (in Tabs): the one switch for chat with your team, off for a new project. Off, there's
   no Messages anywhere: not on Home, in the bar, by `Tuti.open`, nor "Ask a person" after a Tuti AI
   answer (here or on the portal).

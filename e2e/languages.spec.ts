@@ -1101,13 +1101,13 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   await expect(answer.getByText("Danke für dein Feedback.")).toBeFocused();
   await checkpoint(reader, "ai-answer-in-german", { fullPage: false });
 
-  // One it can't give: Post this as feedback, and Ask a person, sent.
+  // One it can't give: Post feedback, and Ask a person, sent.
   const unanswered = "Gibt es einen Dunkelmodus?";
   await reader.goto(`/de/help?${new URLSearchParams({ q: unanswered })}`);
   await answer.getByRole("button", { name: "KI fragen" }).click();
   await expect(answer.getByText("Das weiß ich nicht")).toBeVisible();
   await expect(answer).toContainText("Dazu steht noch nichts im Hilfe-Center. Poste es als Feedback, damit das Team es sieht.");
-  await expect(answer.getByRole("link", { name: "Als Feedback posten" })).toBeVisible();
+  await expect(answer.getByRole("link", { name: "Feedback posten" })).toBeVisible();
   await answer.getByRole("button", { name: "Eine Person fragen" }).click();
   const form = answer.getByRole("form", { name: "Eine Person fragen" });
   await expect(form).toContainText("Wir geben deine Frage und die Antwort der KI ans Team weiter. Die Antwort kommt in Nachrichten.");
