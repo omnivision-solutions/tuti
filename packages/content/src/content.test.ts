@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 
 import { diffBlocks } from "./diff";
-import { docHeadings, docSections, excerpt, fromPlainText, imageKeysIn, isEmptyDoc, MAX_CHUNK_LENGTH, mediaIdsIn, parseDoc, toChunks, toPlainText, updateImages } from "./document";
+import { docHeadings, docSections, excerpt, fromPlainText, hasOutline, imageKeysIn, isEmptyDoc, MAX_CHUNK_LENGTH, mediaIdsIn, parseDoc, toChunks, toPlainText, updateImages } from "./document";
 import { isSafeLink, parseVideoUrl, videoEmbedUrl } from "./links";
 import { schemaFor } from "./profiles";
 import { RichText } from "./react";
@@ -349,6 +349,9 @@ describe("headings", () => {
       { id: "cards", text: "Cards", level: 2 },
       { id: "section-4", text: "お支払い", level: 2 },
     ]);
+    // An outline takes two of them: an empty heading beside one section isn't the second.
+    expect(hasOutline(gaps)).toBe(true);
+    expect(hasOutline(doc(h(2, text("Cards")), h(2)))).toBe(false);
   });
 
   test("a heading never takes the id of the page's title, and keeps its own beside the summary's", () => {
