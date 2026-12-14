@@ -29,8 +29,19 @@ export function useTRPCClient(): TRPCClient<AppRouter> {
   return useContext(ClientContext) ?? missing;
 }
 
-/** A failed call's message, as the server said it (an OperationError's), for the form's error line; else (offline, a proxy's page) `otherwise`. */
-export const errorMessage = (error: unknown, otherwise = "Something went wrong. Try again.") => (error instanceof TRPCClientError && error.shape ? error.message : otherwise);
+/** An input refused before the operation ran: tRPC's message is the schema's issues as JSON, so its first one's words. */
+function said(message: string) {
+  try {
+    const issues: unknown = JSON.parse(message);
+    const first: unknown = Array.isArray(issues) ? issues[0] : null;
+    return first && typeof first === "object" && "message" in first && typeof first.message === "string" ? first.message : message;
+  } catch {
+    return message;
+  }
+}
+
+/** A failed call's message, as the server said it (an OperationError's, or an input's first issue), for the form's error line; else (offline, a proxy's page) `otherwise`. */
+export const errorMessage = (error: unknown, otherwise = "Something went wrong. Try again.") => (error instanceof TRPCClientError && error.shape ? said(error.message) : otherwise);
 
 /**
  * As errorMessage, for a button with its own words for failing: a refusal says why (a 4xx, or a 502/503 the operation

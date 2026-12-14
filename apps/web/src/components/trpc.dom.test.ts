@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
+import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { alone, TrpcProvider, useTRPCClient } from "@/components/trpc";
+import { alone, errorMessage, TrpcProvider, useTRPCClient } from "@/components/trpc";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { PREVIEW, WIDGET_PANEL } from "@/lib/portal-base";
 
@@ -91,4 +92,12 @@ test("a call sent `alone` (the widget's sign-in) goes in a request of its own, n
   const signIn = urls.find((url) => url.pathname.includes("widgetSession.signIn"))!;
   expect([signIn.pathname, signIn.searchParams.has("batch")]).toEqual(["/api/trpc/widgetSession.signIn", false]);
   expect(urls.map((url) => url.pathname)).toContain("/api/trpc/widgetIdeas.list");
+});
+
+test("a refused input's message is its first issue's words, not the issues as JSON; an operation's own stays as it is", () => {
+  const refused = (message: string) => TRPCClientError.from({ error: { message, code: -32600, data: { code: "BAD_REQUEST", httpStatus: 400 } } });
+  const issues = JSON.stringify([{ origin: "string", code: "invalid_format", format: "email", path: ["address"], message: "Invalid email address" }]);
+  expect(errorMessage(refused(issues))).toBe("Invalid email address");
+  expect(errorMessage(refused("This address isn't on a verified domain"))).toBe("This address isn't on a verified domain");
+  expect(errorMessage(new Error("offline"))).toBe("Something went wrong. Try again.");
 });

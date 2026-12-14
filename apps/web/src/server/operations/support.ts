@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 
-import { prisma } from "@tuti/db";
+import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, emailProvider, fixBy, followReplies, languageCode, type OwnDomain, ownSender, ownSenderSelect, projectAddress, projectDomains, repliesFrom, sendsFrom, stepsAtSender, withEmailDomainLocks } from "@tuti/jobs";
 import { aiEnabled, log, ownDomainRecords, planIncludes, plansEnabled, projectEmailDkimKey } from "@tuti/shared";
 import { z } from "zod";
 
@@ -243,8 +243,11 @@ export const setEmailSender = defineOperation({
     address: z
       .email()
       .max(254)
+      .refine((address) => address.lastIndexOf("@") <= 64, "The part before the @ is 64 characters at most")
       .nullable()
-      .describe("The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender")
+      .describe(
+        "The address it comes from, on one of your verified domains (`email.ownDomain.domains`; 409 otherwise); null removes the kind's sender. Replies' sender (or the default one, while replies have none) becomes its domain's address, the one to forward to the support address, unless that one was typed (`support.setEmailDomain`'s `address`) or is already forwarded",
+      )
       .meta({ examples: ["news@example.com"] }),
     name: z.string().trim().max(100).nullish().describe("The name it comes from; unset or empty: the project's name").meta({ examples: ["Acme News"] }),
   }),
@@ -253,7 +256,7 @@ export const setEmailSender = defineOperation({
   run: async ({ projectId }, { kind: given, address: wanted, name }) => {
     const kind = SENDER_KIND[given];
     if (!wanted) {
-      await prisma.projectEmailSender.deleteMany({ where: { projectId, kind } });
+      await changeSender(projectId, (tx) => tx.projectEmailSender.deleteMany({ where: { projectId, kind } }));
       return supportSettings(projectId);
     }
     if (!emailProvider().domains) {
@@ -261,14 +264,34 @@ export const setEmailSender = defineOperation({
     }
     const address = wanted.toLowerCase();
     const domain = address.slice(address.lastIndexOf("@") + 1);
-    if (!(await projectDomains(projectId)).some((own) => own.domain === domain && own.verifiedAt)) {
-      throw new OperationError(409, "not_verified", "Use an address on one of your verified domains");
-    }
     const data = { address, name: name || null };
-    await prisma.projectEmailSender.upsert({ where: { projectId_kind: { projectId, kind } }, create: { projectId, kind, ...data }, update: data });
+    await changeSender(projectId, async (tx) => {
+      const verified = { projectId, domain, verifiedAt: { not: null } };
+      if (!(await tx.emailDomain.findFirst({ where: verified })) && !(await tx.projectEmailDomain.findFirst({ where: verified }))) {
+        throw new OperationError(409, "not_verified", "Use an address on one of your verified domains");
+      }
+      await tx.projectEmailSender.upsert({ where: { projectId_kind: { projectId, kind } }, create: { projectId, kind, ...data }, update: data });
+    });
     return supportSettings(projectId);
   },
 });
+
+/**
+ * Changes a sender under the project's domain lock (the one setEmailDomain takes), then moves the address its domain is
+ * written to (forwarding, the docs' escalation) to the one replies come from (repliesFrom), as a domain added by name has
+ * only support@ it. Only an address Tuti chose (`addressFollows`) and not yet forwarded: one the team typed (support@ the
+ * domain too), or mail already reaches, stays.
+ */
+async function changeSender(projectId: string, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  await withEmailDomainLocks([projectId], async (tx) => {
+    await change(tx);
+    await followReplies(tx, projectId);
+  });
+}
+
+
+/** A domain name: dot-separated labels of letters, digits and inner hyphens. */
+const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Own domains a project can have (EP3). */
 export const MAX_EMAIL_DOMAINS = 10;
@@ -297,10 +320,19 @@ export const setEmailDomain = defineOperation({
     address: z
       .email()
       .max(254)
+      .optional()
       .describe(
-        "The address to send from (`support@yourcompany.com`). One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
+        "The address to send from (`support@yourcompany.com`), or `domain` alone. One on another domain adds that domain beside the first (`email.ownDomain.domains`), which replies still come from; 10 domains at most (409). A domain is one project's alone. Where plans are sold, it takes a plan with email from your own domain (402)",
       )
       .meta({ examples: ["support@example.com"] }),
+    domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(253)
+      .optional()
+      .describe("Instead of `address`: the domain alone (`yourcompany.com`). A new one's address is `support@` it; one the project has keeps its own")
+      .meta({ examples: ["example.com"] }),
     first: z
       .boolean()
       .optional()
@@ -312,17 +344,21 @@ export const setEmailDomain = defineOperation({
   }),
   example: { address: "support@example.com" },
   output: settingsOutput,
-  run: async ({ projectId }, { address: given, first: onlyFirst, adding }) => {
+  run: async ({ projectId }, { address: given, domain: named, first: onlyFirst, adding }) => {
     const api = emailProvider().domains;
     const support = supportDomain();
     if (!api || !support) {
       throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
     }
     await requirePlan(projectId, "emailDomain");
-    const address = given.toLowerCase();
-    const domain = address.slice(address.lastIndexOf("@") + 1);
+    // The domain alone (Settings' "Add domain"): pasted as a link or not.
+    const address = given?.toLowerCase() ?? null;
+    const domain = address ? address.slice(address.lastIndexOf("@") + 1) : (named ?? "").replace(/^https?:\/\//, "").replace(/[/:?#].*$/, "");
+    if (!address && !HOSTNAME.test(domain)) {
+      throw new OperationError(400, "invalid_domain", "Enter a domain like yourcompany.com");
+    }
     if (!domain.includes(".") || domain === support || domain.endsWith(`.${support}`)) {
-      throw new OperationError(400, "invalid_domain", "Use an address on your own domain");
+      throw new OperationError(400, "invalid_domain", address ? "Use an address on your own domain" : "Use your own domain");
     }
     // One change at a time to the project's domains, and to this domain and those above it.
     await projectDomains(projectId);
@@ -371,11 +407,15 @@ export const setEmailDomain = defineOperation({
         }
         // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them
         // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it.
-        const data = { projectId, domain, address, token: randomBytes(10).toString("hex") };
+        // The domain alone: the stored replies sender's address where it's on this domain (one kept when the domain was
+        // removed, the domain now added back), else support@ it, as Settings asked for before; either follows replies' sender.
+        const replies = address ? null : await repliesFrom(tx, projectId, domain);
+        const chosen = replies?.domain === domain ? replies.address : `support@${domain}`;
+        const data = { projectId, domain, address: address ?? chosen, addressFollows: !address, token: randomBytes(10).toString("hex") };
         await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
-      } else {
-        // Another address on the domain hasn't been forwarded yet.
-        const data = { address, ...(address !== current.address && { receivedAt: null }) };
+      } else if (address) {
+        // Another address on the domain hasn't been forwarded yet; the team's own stays put (changeSender).
+        const data = { address, addressFollows: false, ...(address !== current.address && { receivedAt: null }) };
         await (current === first ? tx.emailDomain.update({ where: { projectId }, data }) : tx.projectEmailDomain.update({ where: { domain }, data }));
       }
     });

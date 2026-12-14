@@ -928,6 +928,38 @@ export async function forgetDeletedProjectDomains(projectId: string, domains: st
 }
 
 /**
+ * Who replies come from once their domain sends, from the stored senders: Conversations' own while its domain is verified
+ * (or is `also`, a domain being added), else the Default one's. ownSender's choice without what holds a domain back for a
+ * while (a key step, the plan), so an address follows the sender it will send from, not only the one sending right now.
+ */
+export async function repliesFrom(tx: Prisma.TransactionClient, projectId: string, also?: string): Promise<{ domain: string; address: string } | null> {
+  const senders = await tx.projectEmailSender.findMany({ where: { projectId, kind: { in: ["CONVERSATIONS", "DEFAULT"] } }, select: { kind: true, address: true } });
+  for (const kind of ["CONVERSATIONS", "DEFAULT"] as const) {
+    const address = senders.find((one) => one.kind === kind)?.address;
+    if (!address) {
+      continue;
+    }
+    const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+    const where = { projectId, domain, verifiedAt: { not: null } };
+    if (domain === also || (await tx.emailDomain.findFirst({ where })) || (await tx.projectEmailDomain.findFirst({ where }))) {
+      return { domain, address };
+    }
+  }
+  return null;
+}
+
+/** The domain replies come from takes their sender's address, where Tuti chose it and nothing's forwarded yet (a sender changed, a domain removed). */
+export async function followReplies(tx: Prisma.TransactionClient, projectId: string) {
+  const replies = await repliesFrom(tx, projectId);
+  if (replies) {
+    const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, addressFollows: true };
+    const moved = { address: replies.address, addressFollows: true };
+    await tx.emailDomain.updateMany({ where, data: moved });
+    await tx.projectEmailDomain.updateMany({ where, data: moved });
+  }
+}
+
+/**
  * Removes one of a project's own domains (`name`; none: its first): the provider forgets it (if it's still the project's).
  * Its first removed, the project's oldest other domain moves in (`moveFirstIn`), and its tenant is set up again before its
  * next email, so the domain it sends from (or the same one added back) is associated anew.
@@ -960,6 +992,8 @@ export async function dropEmailDomain(projectId: string, only: (setup: OwnDomain
     // Its tenant set up again before the next email: the removed domain, which a sender of the project may have sent from
     // (EP9), is off it now, and so is one added back.
     await tx.project.update({ where: { id: projectId }, data: { sesTenant: null } });
+    // Replies' own sender on it: they come from the default one now, whose domain's address follows it.
+    await followReplies(tx, projectId);
   }).catch(async (error: unknown) => {
     // Failed once the provider was asked to forget it (the forgetting, or the transaction after it): the domain is kept,
     // but may be off a tenant its setup says it's on, so the setup is forgotten and the next email sets its tenant up again.
