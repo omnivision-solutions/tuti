@@ -78,15 +78,11 @@ export const accountsOf = Prisma.sql`CROSS JOIN LATERAL (
 
 /** A user's accounts (their identity's user, and those with its address verified, a teammate's too), as accountsOf has them. */
 export async function userAccounts(identity: { userId: string; email: string | null }): Promise<string[]> {
-  const address = identity.email?.toLowerCase();
-  // Whatever the capitals, but not by Prisma's insensitive equals alone: that's ILIKE, where an address's "_" or "%" matches anything.
-  const others = address
-    ? (
-        await prisma.user.findMany({
-          where: { id: { not: identity.userId }, emailVerified: true, email: { equals: address, mode: "insensitive" } },
-          select: { id: true, email: true },
-        })
-      ).filter((user) => user.email.toLowerCase() === address)
+  // By lower(email), whatever the capitals, on its index (never Prisma's insensitive equals: ILIKE reads every row, and an
+  // address's "_" or "%" matches anything).
+  const others = identity.email
+    ? await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "user" WHERE lower(email) = ${identity.email.toLowerCase()} AND "emailVerified" AND id <> ${identity.userId}`
     : [];
   return [identity.userId, ...others.map((user) => user.id)];
 }
