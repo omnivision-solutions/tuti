@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -150,6 +152,15 @@ test("a new announcement pops up by the launcher, on for a new project, until th
   expect(await update({ popup: false })).toMatchObject({ popup: false });
   expect(await update({ label: "Help" })).toMatchObject({ popup: false });
   expect(await update({ popup: true })).toMatchObject({ popup: true });
+});
+
+test("the migration turns the popup on for every project that had it off, as new ones start", async () => {
+  const other = await createProject(await signUp());
+  await prisma.project.updateMany({ where: { id: { in: [project.id, other.id] } }, data: { widgetPopup: false } });
+  const sql = readFileSync(new URL("../../../../../packages/db/prisma/migrations/20261214090600_widget_popup_on_for_all/migration.sql", import.meta.url), "utf8");
+  await prisma.$executeRawUnsafe(sql);
+  const after = await prisma.project.findMany({ where: { id: { in: [project.id, other.id] } }, select: { widgetPopup: true } });
+  expect(after).toEqual([{ widgetPopup: true }, { widgetPopup: true }]);
 });
 
 test("Messages is chat's one switch: on only where the support inbox is on and its tab shown; on turns both on, off hides the tab", async () => {
