@@ -58,8 +58,9 @@ async function maybeUser(projectId: string, email: string) {
 /**
  * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
  * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
- * id, properties, companies and activity, as the Inbox list's companies have it (conversationCompanyRecords), the team's
- * accounts too (Users' counts leave those out: accountsOf). Never for an unverified address, which anyone can type.
+ * id, properties, companies and activity, as the Inbox list's companies match them (conversationCompanyRecords). The
+ * team's accounts too, though that list and Users' counts (accountsOf) leave those out: on the card it's only who they
+ * are. Never for an unverified address, which anyone can type.
  */
 async function appUserOf(projectId: string, userId: string) {
   const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
@@ -172,7 +173,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const [blocked, companies] = await Promise.all([
     shownEmail ? emailBlocks(projectId, [shownEmail]).then((blocks) => blocks.get(shownEmail.toLowerCase()) ?? null) : null,
     // The companies they're at, as the Inbox list says (conversationCompanyRecords).
-    conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user: user && { ...user, ssoIdentity: sso ?? null } }]),
+    conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user }]),
   ]);
   return {
     user,

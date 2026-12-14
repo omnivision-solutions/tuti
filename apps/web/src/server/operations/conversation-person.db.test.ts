@@ -158,10 +158,16 @@ test("conversations.person gives someone writing from their Tuti account the pro
   const owner = await signUp();
   const project = await createProject(owner);
   // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
-  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business", company: "Acme" } });
-  // Another with the address since, as Users counts them the oldest's is theirs (conversationCompanyRecords).
-  await upsertProjectUser(project.id, "own-2", { email: owner.email, properties: { company: "Globex" } });
+  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business" } });
+  // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords).
+  const laterId = await upsertProjectUser(project.id, "own-2", { email: owner.email });
   await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-2" }, data: { createdAt: new Date(Date.now() + 60_000) } });
+  // Each at a company, as records.
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  for (const [userId, name] of [[appUserId, "Acme"], [laterId, "Globex"]] as const) {
+    const company = await prisma.company.create({ data: { projectId: project.id, externalId: name, name } });
+    await prisma.companyMember.create({ data: { companyId: company.id, userId, source: "API" } });
+  }
   // Emailed from that address: linked to the Tuti account (inbound.ts userWithAddress).
   await conversation(project, 1, { userId: owner.id, origin: "EMAIL" });
   await conversation(project, 2, { userId: appUserId });
@@ -171,10 +177,7 @@ test("conversations.person gives someone writing from their Tuti account the pro
     email: owner.email,
     verified: true,
     maybe: null,
-    properties: [
-      { key: "plan", label: "Plan", value: "Business", text: "Business" },
-      { key: "company", label: "Company", value: "Acme", text: "Acme" },
-    ],
+    properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
     companies: [{ name: "Acme", domain: null }],
     conversations: [{ number: 2 }],
   });
