@@ -171,7 +171,7 @@ test("without uploads set up it's a 503, and past the member's hourly uploads a 
   expect(await prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { coverId: true } })).toEqual({ coverId: first.cover!.id });
 });
 
-test("in the app: Publish with a design picked adds that cover first, and publishes nothing if it can't; Make a cover sets one with its headline", async () => {
+test("in the app: Publish with a design picked adds that cover first, and publishes nothing if it can't, nor over a cover or publishing that came first", async () => {
   actAs(owner);
   const { number } = await call(createChangelogEntry, team(), { title: "Dark mode" });
   const entry = () => prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { coverId: true, publishedAt: true } });
@@ -183,10 +183,9 @@ test("in the app: Publish with a design picked adds that cover first, and publis
   expect(await publishAction(project.slug, number, true, false, "poster" as "title")).toEqual({ error: expect.stringContaining("expected one of") });
   expect(await entry()).toEqual({ coverId: null, publishedAt: null });
 
-  await compose({ number, design: "pattern", headline: " Now in the dark " });
-  const made = (await entry()).coverId;
-  expect(made).not.toBeNull();
-  expect(drawn()).toEqual([expect.objectContaining({ design: "pattern", title: "Now in the dark" })]);
+  // A cover of its own (a teammate's: Make a cover is the first test's).
+  const made = (await storedImage(1200, 630)).id;
+  await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number } }, data: { coverId: made } });
 
   // Published with the design picked in its dialog: that cover, then out.
   const fresh = await call(createChangelogEntry, team(), { title: "Search" });
@@ -195,7 +194,7 @@ test("in the app: Publish with a design picked adds that cover first, and publis
   expect(await saved(fresh.number)).toEqual({ coverId: expect.any(String), publishedAt: expect.any(Date) });
   expect(drawn().at(-1)).toMatchObject({ design: "title", title: "Search" });
 
-  // A dialog opened before the entry had its cover (a teammate's, or the one made above): that cover stays, nothing is
+  // A dialog opened before the entry had its cover (the teammate's above): that cover stays, nothing is
   // drawn over it. Nor over one published meanwhile.
   const before = drawn().length;
   expect(await publishAction(project.slug, number, true, false, "title")).toEqual({});
@@ -207,12 +206,13 @@ test("in the app: Publish with a design picked adds that cover first, and publis
   expect(drawn()).toHaveLength(before);
 
   // A cover a teammate sets, or the entry they publish, while the picked one is drawn: theirs stays, and the drawing isn't kept on it.
-  const real = await vi.importActual<typeof import("@/server/cover-card")>("@/server/cover-card");
+  // Drawn small: what's drawn doesn't matter here, only what was saved meanwhile (a full-size cover is the slow part).
+  const small = await sharp({ create: { width: 16, height: 8, channels: 3, background: "#3366cc" } }).png().toBuffer();
   for (const meanwhile of [{ coverId: made }, { publishedAt: new Date("2026-11-24T12:00:00Z") }]) {
     const raced = await call(createChangelogEntry, team(), { title: "Raced" });
-    vi.mocked(coverCard.drawCover).mockImplementationOnce(async (...args) => {
+    vi.mocked(coverCard.drawCover).mockImplementationOnce(async () => {
       await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: raced.number } }, data: meanwhile });
-      return real.drawCover(...args);
+      return small;
     });
     expect(await publishAction(project.slug, raced.number, true, false, "title")).toEqual({});
     expect(await saved(raced.number)).toEqual({ coverId: meanwhile.coverId ?? null, publishedAt: expect.any(Date) });
