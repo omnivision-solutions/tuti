@@ -169,6 +169,14 @@ test("replies' sender (or the default one, while replies have none) becomes its 
   await call(setEmailSender, team, { kind: "conversations", address: `e2e-help@${b}` });
   await call(setEmailSender, team, { kind: "default", address: `e2e-team@${a}` });
   expect(await addresses()).toEqual([[`e2e-hello@${a}`, null], [`e2e-help@${b}`, null]]);
+  // Replies' own cleared: they come from the default one, so its domain's address moves to it.
+  await call(setEmailSender, team, { kind: "conversations", address: null });
+  expect(await addresses()).toEqual([[`e2e-team@${a}`, null], [`e2e-help@${b}`, null]]);
+  // Replies' own on a domain no longer verified isn't used: setting the default one moves its domain's address.
+  await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
+  await prisma.projectEmailDomain.update({ where: { domain: b }, data: { verifiedAt: null } });
+  await call(setEmailSender, team, { kind: "default", address: `e2e-crew@${a}` });
+  expect(await addresses()).toEqual([[`e2e-crew@${a}`, null], [`e2e-desk@${b}`, null]]);
 });
 
 test("a domain is one project's alone, and none SES has for anything else (or under it) can be taken", async () => {

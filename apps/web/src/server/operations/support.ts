@@ -256,6 +256,7 @@ export const setEmailSender = defineOperation({
     const kind = SENDER_KIND[given];
     if (!wanted) {
       await prisma.projectEmailSender.deleteMany({ where: { projectId, kind } });
+      await followReplies(projectId);
       return supportSettings(projectId);
     }
     if (!emailProvider().domains) {
@@ -268,17 +269,23 @@ export const setEmailSender = defineOperation({
     }
     const data = { address, name: name || null };
     await prisma.projectEmailSender.upsert({ where: { projectId_kind: { projectId, kind } }, create: { projectId, kind, ...data }, update: data });
-    // The address replies come from is the one people write to: its domain's (forwarding, the docs' escalation) follows
-    // it, as a domain added by name has only support@ it. Another address hasn't been forwarded yet.
-    const replies = kind === "CONVERSATIONS" || (kind === "DEFAULT" && !(await prisma.projectEmailSender.findUnique({ where: { projectId_kind: { projectId, kind: "CONVERSATIONS" } } })));
-    if (replies) {
-      const where = { projectId, domain, address: { not: address } };
-      const moved = { address, receivedAt: null };
-      await Promise.all([prisma.emailDomain.updateMany({ where, data: moved }), prisma.projectEmailDomain.updateMany({ where, data: moved })]);
-    }
+    await followReplies(projectId);
     return supportSettings(projectId);
   },
 });
+
+/**
+ * The address replies come from (ownSender) is the one people write to: its domain's (forwarding, the docs' escalation)
+ * follows it, as a domain added by name has only support@ it. Another address hasn't been forwarded yet.
+ */
+async function followReplies(projectId: string) {
+  const replies = ownSender(await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: ownSenderSelect() }), "CONVERSATIONS");
+  if (replies) {
+    const where = { projectId, domain: replies.domain, address: { not: replies.address } };
+    const moved = { address: replies.address, receivedAt: null };
+    await Promise.all([prisma.emailDomain.updateMany({ where, data: moved }), prisma.projectEmailDomain.updateMany({ where, data: moved })]);
+  }
+}
 
 /** A domain name: dot-separated labels of letters, digits and inner hyphens. */
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
