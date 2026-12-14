@@ -457,8 +457,6 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return "nothing";
   }
   const { question, asked, images, earlier } = turnsOf(messages);
-  // Waited for beside the decisions below, so a translation on its way takes no longer than it has to.
-  const translation = translationOf(projectId, asked);
   const handTo = async (reason: HandoverReason, summary = true): Promise<TurnOutcome> => {
     const note = summary
       ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null })
@@ -480,6 +478,9 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   if (reader === false || !(await aiAvailable(projectId))) {
     return handTo("ai_off");
   }
+  // Waited for beside the decisions below, so a translation on its way takes no longer than it has to; started only once the
+  // turn may search the docs, not for one the checks above hand over.
+  const translation = translationOf(projectId, asked);
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
   /** The text alone needs no reply, with images: what's asked is in them ("Thanks, see attached" with an error's screenshot). */
