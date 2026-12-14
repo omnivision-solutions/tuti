@@ -119,7 +119,11 @@ type FakePage = ReturnType<typeof loadWidget>;
  * Runs the loader on a fake page whose script tag has `attributes`, with /api/widget/latest answering
  * `latest`, /api/widget/seen answering `seen` and this browser having seen announcements up to `seenHere`.
  */
-function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter }: {
+function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter, mine, react }: {
+  /** The reactions /api/widget/seen says the bearer of each token left on the entry it's asked about. */
+  mine?: (token: string) => string[];
+  /** Its answer to a reaction saved (POST { entry, reaction, reacted }): the entry's counts, or null for a refusal. */
+  react?: (body: { entry: string; reaction: string; reacted: boolean }) => Promise<object | null>;
   /** /api/widget/latest answers once this settles (a slow server). */
   latestAfter?: Promise<void>;
   attributes?: Record<string, string>;
@@ -260,12 +264,18 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
         removeItem: (key: string) => stored.delete(key),
       },
       addEventListener: (type: string, listener: (event: object) => void) => (windowListeners[type] ??= []).push(listener),
-      fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
+      fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string>; body?: string }) => {
+        const body = init?.body ? (JSON.parse(init.body) as { reaction?: string }) : null;
+        if (react && body?.reaction) {
+          const counts = await react(body as { entry: string; reaction: string; reacted: boolean });
+          return counts ? { ok: true, json: async () => ({ reactions: counts }) } : { ok: false, json: async () => ({ error: "No" }) };
+        }
         if (url.startsWith("https://app.tuti.example/api/widget/seen?")) {
           if (seen === "fail") throw new TypeError("Failed to fetch");
           await seenAfter;
           const told = typeof privateLatest === "function" ? await privateLatest(init!.headers!.authorization!.slice("Bearer ".length)) : privateLatest;
-          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }) }) };
+          const reactions = mine && url.includes("&entry=") ? mine(init!.headers!.authorization!.slice("Bearer ".length)) : undefined;
+          return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }), ...(reactions && { reactions }) }) };
         }
         if (latest === "hang") return new Promise(() => {});
         await latestAfter;
@@ -2033,7 +2043,13 @@ test("on a phone, a native dialog of the page's opened over everything once the 
 function popupParts(popup: FakeElement) {
   const all = (element: FakeElement): FakeElement[] => element.children.flatMap((child) => (child instanceof FakeElement ? [child, ...all(child)] : []));
   const parts = all(popup);
+  const pills = parts.filter((part) => part.tagName === "button" && part.hasAttribute("aria-pressed"));
   return {
+    /** Its reactions: each one's name for screen readers, whether it's theirs, and whether it can be pressed. */
+    get reactions() {
+      return pills.map((pill) => ({ label: pill.getAttribute("aria-label"), pressed: pill.getAttribute("aria-pressed") === "true", enabled: !pill.disabled }));
+    },
+    pill: (emoji: string) => pills.find((pill) => (pill.children[0] as FakeElement).textContent === emoji)!,
     texts: parts.map((part) => part.textContent).filter(Boolean),
     cover: parts.find((part) => part.tagName === "img"),
     readMore: parts.find((part) => part.tagName === "button" && part.textContent === "Read more")!,
@@ -2057,7 +2073,8 @@ test("an announcement published since this browser's last visit pops up by the l
   const popup = page.popup!;
   expect(popup.getAttribute("aria-label")).toBe("What's new");
   const parts = popupParts(popup);
-  expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "Read more"]);
+  // Its reactions between the excerpt and Read more: bare emoji while nobody has reacted.
+  expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "👍", "❤️", "🎉", "Read more"]);
   expect(parts.cover!.src).toBe("https://app.tuti.example/api/media/m1/480.webp");
   // On the launcher's side, above it; after the launcher, so Tab reaches it next.
   expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto" });
@@ -2185,6 +2202,85 @@ test("Read more from someone the page signs in is recorded for them, so their ot
   popupParts(page.popup!).readMore.click();
   await settled();
   expect(page.seenRequests.at(-1)![1]).toMatchObject({ method: "POST", body: JSON.stringify({ at: "2026-10-18T10:00:00.000Z" }) });
+});
+
+const REACTED = { ...ANNOUNCED, announcement: { ...ANNOUNCED.announcement, reactions: { thumbs_up: 0, heart: 1234, tada: 2 } } };
+
+test("the card's reactions show everyone's counts above zero; signed out, they can't be pressed and say to sign in", async () => {
+  const page = loadWidget({ latest: REACTED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const parts = popupParts(page.popup!);
+  expect(parts.reactions).toEqual([
+    { label: "React with 👍", pressed: false, enabled: false },
+    { label: "React with ❤️ (1,234)", pressed: false, enabled: false },
+    { label: "React with 🎉 (2)", pressed: false, enabled: false },
+  ]);
+  expect(parts.pill("🎉").title).toBe("Sign in to react");
+  parts.pill("🎉").click();
+  await settled();
+  expect(page.seenRequests).toEqual([]);
+});
+
+test("someone the page signs in sees which are theirs, and a reaction shows at once and saves the state wanted; the card stays, unseen", async () => {
+  const saves: object[] = [];
+  let answer: (counts: object | null) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    latest: REACTED,
+    mine: () => ["tada"],
+    react: (body) => (saves.push(body), new Promise((resolve) => (answer = resolve))),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  // Theirs are asked about with what they've seen, for the card's entry.
+  expect(page.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&entry=dark-mode");
+  expect(popupParts(page.popup!).reactions).toEqual([
+    { label: "React with 👍", pressed: false, enabled: true },
+    { label: "React with ❤️ (1,234)", pressed: false, enabled: true },
+    { label: "React with 🎉 (2)", pressed: true, enabled: true },
+  ]);
+  popupParts(page.popup!).pill("👍").click();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (1)", pressed: true, enabled: true });
+  await settled();
+  expect(saves).toEqual([{ entry: "dark-mode", reaction: "thumbs_up", reacted: true }]);
+  // The server's count once it's saved (someone else reacted meanwhile).
+  answer({ thumbs_up: 2, heart: 1234, tada: 2 });
+  await settled();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (2)", pressed: true, enabled: true });
+  // Taking one back says so (not a toggle).
+  popupParts(page.popup!).pill("🎉").click();
+  await settled();
+  expect(saves.at(-1)).toEqual({ entry: "dark-mode", reaction: "tada", reacted: false });
+  expect(page.popup).toBeDefined();
+  expect(page.frame).toBeUndefined();
+  expect(page.Tuti.unseen()).toBe(true);
+  expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
+});
+
+test("a reaction that isn't saved goes back; one saved after the page switched people changes nobody's", async () => {
+  let answer: (counts: object | null) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: token },
+    latest: REACTED,
+    mine: (bearer) => (bearer === "sso-token" ? ["tada"] : []),
+    react: () => new Promise((resolve) => (answer = resolve)),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("❤️").click();
+  await settled();
+  answer(null);
+  await settled();
+  expect(popupParts(page.popup!).reactions[1]).toEqual({ label: "React with ❤️ (1,234)", pressed: false, enabled: true });
+
+  popupParts(page.popup!).pill("❤️").click();
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("someone-else"));
+  await settled();
+  answer({ thumbs_up: 0, heart: 1235, tada: 2 });
+  await settled();
+  // The new person's own: none of the last one's.
+  expect(popupParts(page.popup!).reactions.map((reaction) => reaction.pressed)).toEqual([false, false, false]);
 });
 
 test("a cover that doesn't load goes, and the title makes room for Close", async () => {
@@ -2404,10 +2500,10 @@ test("the script's own words are in the widget's language: the popup's, the laun
   await settled();
   expect(page.popup!.getAttribute("aria-label")).toBe("Neuigkeiten");
   const parts = popupParts(page.popup!);
-  expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "Weiterlesen"]);
+  expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "👍", "❤️", "🎉", "Weiterlesen"]);
   const all = (element: FakeElement): FakeElement[] => element.children.flatMap((child) => (child instanceof FakeElement ? [child, ...all(child)] : []));
   const buttons = all(page.popup!).filter((part) => part.tagName === "button");
-  expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
+  expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Mit 👍 reagieren", "Mit ❤️ reagieren", "Mit 🎉 reagieren", "Weiterlesen", "Schließen"]);
   expect(page.button!.getAttribute("aria-label")).toBe("Feedback, Neuigkeiten");
   // Marked as German for screen readers on a site in another language; the card's text in its own (here the default's).
   expect(page.popup!.lang).toBe("de");
@@ -2641,7 +2737,7 @@ test("a popup showing when the token's language arrives is reworded in it", asyn
   const popup = page.popup!;
   expect(popup.getAttribute("aria-label")).toBe("Neuigkeiten");
   const all = (element: FakeElement): FakeElement[] => element.children.flatMap((child) => (child instanceof FakeElement ? [child, ...all(child)] : []));
-  expect(all(popup).filter((part) => part.tagName === "button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
+  expect(all(popup).filter((part) => part.tagName === "button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Mit 👍 reagieren", "Mit ❤️ reagieren", "Mit 🎉 reagieren", "Weiterlesen", "Schließen"]);
 });
 
 test("identify failing for a panel that another panel's token has moved meanwhile tells the page on its way out nothing; the new page asks for its own", async () => {

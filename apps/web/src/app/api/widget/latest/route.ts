@@ -9,7 +9,7 @@ import { SLUG_PATTERN } from "@/lib/project-slugs";
 import { displayDoc } from "@/lib/display-doc";
 import { changelogKey } from "@/lib/post-urls";
 import { lastingImage } from "@/server/media-urls";
-import { inLanguage } from "@/server/changelog-queries";
+import { inLanguage, reactionCounts } from "@/server/changelog-queries";
 import { preferredLanguage } from "@/lib/language-addresses";
 import { DEFAULT_LANGUAGE, isLanguage, languageLimit, liveLanguages } from "@tuti/shared";
 import { changelogOn, latestAnnounced, latestAnnouncement } from "@/server/operations/changelog-seen";
@@ -30,7 +30,8 @@ const PUBLISH_MARGIN_MS = 10_000;
  * portal says nothing about its changelog here (no latest), since anyone may ask, only that
  * it's private (`private`): /api/widget/seen tells someone the page signs in who may read it.
  * With the popup on (Settings → Changelog), the latest announcement itself too (`announcement`: its slug, title,
- * a short excerpt and cover), for the card the script shows by the launcher.
+ * a short excerpt, cover and reaction counts, public on the portal too), for the card the script shows by the launcher;
+ * whose reactions are whose is /api/widget/seen's.
  */
 export async function GET(request: Request) {
   const slug = new URL(request.url).searchParams.get("project") ?? "";
@@ -111,7 +112,7 @@ export async function GET(request: Request) {
   const asked = languages && new URL(request.url).searchParams.get("language");
   const wanted = asked ? preferredLanguage(asked, languages) : null;
   const language = wanted && wanted !== languages?.[0] ? wanted : null;
-  const [shown] = card ? await inLanguage([card], language) : [];
+  const [[shown], counts] = card ? await Promise.all([inLanguage([card], language), reactionCounts([card.id])]) : [[], null];
   // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), with that language
   // (`lang`, for the panels it names); else as written, saying none (the page's language applies, as before).
   const translatedLabel = launcher && project ? textIn(project.widgetTranslations, language, launcher.label) : null;
@@ -122,6 +123,7 @@ export async function GET(request: Request) {
         title: shown.title,
         excerpt: excerpt(displayDoc(shown), 200).text.replace(/\s+/g, " "),
         image: lastingImage(shown.cover)?.url ?? null,
+        reactions: counts!(shown.id),
         ...(card && asked && languages && { lang: shown.lang ?? languages[0] }),
       }
     : null;

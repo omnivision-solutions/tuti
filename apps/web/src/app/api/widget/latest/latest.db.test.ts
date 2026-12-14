@@ -161,7 +161,7 @@ test("an opaque origin (a browser extension's) is no site: the settings still co
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { widgetSeenAt: true } })).widgetSeenAt).toBeNull();
 });
 
-test("with the popup on, the widget learns the latest announcement itself: its slug, title, a short plain excerpt and cover; on by default, and never for a private portal", async () => {
+test("with the popup on, the widget learns the latest announcement itself: its slug, title, a short plain excerpt, cover and reaction counts; on by default, and never for a private portal", async () => {
   const s3 = await startS3Fake();
   try {
     for (const [name, value] of Object.entries(s3.env)) {
@@ -171,7 +171,7 @@ test("with the popup on, the widget learns the latest announcement itself: its s
     const project = await createProject(owner);
     const cover = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 10, status: "READY", width: 1200, height: 600 } });
     await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Older", body: "Old news", publishedAt: days(3), announced: true } });
-    await prisma.changelogEntry.create({
+    const entry = await prisma.changelogEntry.create({
       data: {
         projectId: project.id,
         number: 2,
@@ -193,11 +193,19 @@ test("with the popup on, the widget learns the latest announcement itself: its s
       },
     });
     const ask = async () => (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as Record<string, unknown>;
+    // Its reaction counts, public on the portal too (whose they are is /api/widget/seen's, per person).
+    await prisma.changelogReaction.create({ data: { entryId: entry.id, userId: owner.id, kind: "HEART" } });
 
     // On by default (a new project's): the card, and when this answer was made (the script's record of the visit).
     const before = Date.now();
-    const { announcement, now } = (await ask()) as { announcement: { slug: string; title: string; excerpt: string; image: string | null }; now: string };
-    expect(announcement).toEqual({ slug: "dark-mode", title: "Dark mode", excerpt: "Dark mode is here.", image: lastingImage(cover)!.url });
+    const { announcement, now } = (await ask()) as { announcement: Record<string, unknown>; now: string };
+    expect(announcement).toEqual({
+      slug: "dark-mode",
+      title: "Dark mode",
+      excerpt: "Dark mode is here.",
+      image: lastingImage(cover)!.url,
+      reactions: { thumbs_up: 0, heart: 1, tada: 0 },
+    });
     // Ten seconds early, so a publish still committing when this answer was made counts as after this visit.
     expect(new Date(now).getTime()).toBeGreaterThanOrEqual(before - 11_000);
     expect(new Date(now).getTime()).toBeLessThanOrEqual(Date.now() - 10_000);

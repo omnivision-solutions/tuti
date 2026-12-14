@@ -136,7 +136,8 @@ test.beforeAll(async () => {
       response.end(ssoToken(ssoSecrets.get(project)!, { sub: "app-user-7", name: "Sam from Acme", email: samEmail(project) }));
       return;
     }
-    const identify = ssoSecrets.has(path)
+    // `?signed-out`: a page of the site's that signs nobody in.
+    const identify = ssoSecrets.has(path) && !url.searchParams.has("signed-out")
       ? `<script>window.TutiSettings = { identify: () => fetch("/token/${path}").then((r) => r.text()) };</script>`
       : "";
     response.setHeader("content-type", "text/html");
@@ -1722,9 +1723,9 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
 
   // Visitors on the customer's site. Routing turns off the browser's cache, so every page load reads /api/widget/latest
   // afresh (it's cached for a minute), as a visitor coming back later would.
-  const visit = async (page: Page) => {
+  const visit = async (page: Page, query = "") => {
     const latest = page.waitForResponse((response) => response.url().includes("/api/widget/latest"));
-    await page.goto(sitePage("customer.localhost", slug));
+    await page.goto(sitePage("customer.localhost", slug) + query);
     return (await (await latest).json()) as Record<string, unknown>;
   };
   const visitorOn = async (options: Parameters<typeof browser.newContext>[0] = {}) => {
@@ -1859,13 +1860,45 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(ada).toHaveURL(/\/changelog/);
   await expect(portalPopup).toHaveCount(0);
 
+  // Reactions on the card. The site signs its users in now: Ada is Sam there. Someone reacted ❤️ already.
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+  await announce(5, "Bulk edit", "Change many posts at once.");
+  await api("/changelog/5/reactions", { reaction: "heart", reacted: true, author: { id: "e2e-someone-else" } });
+  await visit(ada);
+  const reactable = popupOf(ada);
+  await expect(reactable.getByText("Bulk edit")).toBeVisible();
+  const heart = reactable.getByRole("button", { name: /^React with ❤️/ });
+  await expect(heart).toHaveAccessibleName("React with ❤️ (1)");
+  await expect(heart).toBeEnabled();
+  // Sam reacts: shown at once, and saved; the card stays, not marked seen.
+  const saved = ada.waitForResponse((response) => response.url().includes("/api/widget/seen") && response.request().method() === "POST");
+  await heart.click();
+  await expect(heart).toHaveAccessibleName("React with ❤️ (2)");
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  expect(await (await saved).json()).toEqual({ reactions: { thumbs_up: 0, heart: 2, tada: 0 } });
+  await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
+  await ada.mouse.move(0, 0);
+  await checkpoint(ada, "popup-reacted");
+  // Theirs on the next page too (read for them, never from this browser).
+  await ada.evaluate((slug) => (localStorage.removeItem(`tuti:popup:${slug}`), localStorage.setItem(`tuti:visit:${slug}`, "2000-01-01T00:00:00.000Z")), slug);
+  await visit(ada);
+  await expect(reactable.getByRole("button", { name: "React with ❤️ (2)" })).toHaveAttribute("aria-pressed", "true");
+  // Bo, on a page that signs nobody in: the counts, nothing to press.
+  await visit(bo, "?signed-out");
+  const boHeart = popupOf(bo).getByRole("button", { name: "React with ❤️ (2)" });
+  await expect(boHeart).toBeDisabled();
+  await expect(boHeart).toHaveAttribute("title", "Sign in to react");
+  await expect(boHeart).toHaveAttribute("aria-pressed", "false");
+
   // A private portal says nothing of its announcements to the script: no popup, nor a dot.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
-  await announce(5, "Audit log", "See who changed what.");
-  expect(await visit(ada)).toMatchObject({ latest: null, private: true });
+  await announce(6, "Audit log", "See who changed what.");
+  expect(await visit(ada, "?signed-out")).toMatchObject({ latest: null, private: true });
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback");
   await expect(popupOf(ada)).toHaveCount(0);
 });

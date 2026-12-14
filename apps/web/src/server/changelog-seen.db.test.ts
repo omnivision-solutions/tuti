@@ -217,3 +217,37 @@ test("it says when the latest announcement they may read was; on a private porta
   expect({ status: refused.status, said: !!refused.body.error }).toEqual({ status: 403, said: true });
   expect(await rows()).toEqual(before);
 });
+
+test("with the popup's entry, it says which reactions this person left on it, and saves one as the state wanted", async () => {
+  const entry = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, slug: "dark-mode", title: "Dark mode", publishedAt: new Date(), announced: true } });
+  const url = (query = "") => `http://tuti.localhost:3100/api/widget/seen?project=${project.slug}${query}`;
+  const mine = async (sub: string, entrySlug = "dark-mode") =>
+    ((await (await GET(new Request(url(`&entry=${entrySlug}`), { headers: { authorization: `Bearer ${await ssoToken(sub)}` } }))).json()) as { reactions?: string[] })
+      .reactions;
+  const react = async (token: string | null, body: Record<string, unknown>) => {
+    const response = await POST(new Request(url(), { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : undefined, body: JSON.stringify(body) }));
+    return { status: response.status, body: (await response.json()) as { reactions?: Record<string, number>; error?: string } };
+  };
+
+  expect(await mine("app-user-1")).toEqual([]);
+  const saved = await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "tada", reacted: true });
+  expect(saved).toEqual({ status: 200, body: { reactions: { thumbs_up: 0, heart: 0, tada: 1 } } });
+  // The state wanted, not a toggle: a repeat (a retry) changes nothing.
+  expect((await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "tada", reacted: true })).body.reactions).toEqual({ thumbs_up: 0, heart: 0, tada: 1 });
+  expect(await mine("app-user-1")).toEqual(["tada"]);
+  // Theirs only: someone else has none, until they react too.
+  expect(await mine("app-user-2")).toEqual([]);
+  expect((await react(await ssoToken("app-user-2"), { entry: "dark-mode", reaction: "tada", reacted: true })).body.reactions).toMatchObject({ tada: 2 });
+  expect((await react(await ssoToken("app-user-1"), { entry: "dark-mode", reaction: "tada", reacted: false })).body.reactions).toMatchObject({ tada: 1 });
+  expect(await mine("app-user-1")).toEqual([]);
+  // Without the entry, the answer is as before.
+  expect((await ask(await ssoToken("app-user-1"))).body).not.toHaveProperty("reactions");
+
+  // Signed out, or a reaction that isn't one, or an entry that isn't published: refused, and nothing changes.
+  const before = await prisma.changelogReaction.findMany({ where: { entryId: entry.id }, orderBy: { userId: "asc" } });
+  expect((await react(null, { entry: "dark-mode", reaction: "tada", reacted: true })).status).toBe(401);
+  expect((await react(await ssoToken("app-user-3"), { entry: "dark-mode", reaction: "rocket", reacted: true })).status).toBe(400);
+  await prisma.changelogEntry.create({ data: { projectId: project.id, number: 2, slug: "draft", title: "Draft" } });
+  expect((await react(await ssoToken("app-user-3"), { entry: "draft", reaction: "tada", reacted: true })).status).toBe(404);
+  expect(await prisma.changelogReaction.findMany({ where: { entryId: entry.id }, orderBy: { userId: "asc" } })).toEqual(before);
+});
