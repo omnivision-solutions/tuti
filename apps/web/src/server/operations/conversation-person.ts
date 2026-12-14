@@ -159,14 +159,15 @@ async function personDetails(projectId: string, person: Person, { besides, all =
           select: { number: true, title: true, status: true, voteCount: true },
         }),
         prisma.post.count({ where: { projectId, authorId: { in: accounts }, duplicateOfId: null } }),
-        // Votes on others' posts: everyone votes for their own.
+        // Votes on others' posts: everyone votes for their own. Each post once (latest vote first), whichever of their accounts voted.
         prisma.vote.findMany({
           where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } },
           orderBy: { createdAt: "desc" },
+          distinct: ["postId"],
           take,
           select: { post: { select: { number: true, title: true, status: true, voteCount: true } } },
         }),
-        prisma.vote.count({ where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } } }),
+        prisma.post.count({ where: { projectId, authorId: { notIn: accounts }, duplicateOfId: null, votes: { some: { userId: { in: accounts } } } } }),
       ])
     : [[], 0, [], 0];
   const groupNames = new Map(groups.map((g) => [g.key, g.name]));

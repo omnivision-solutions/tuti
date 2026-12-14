@@ -281,6 +281,10 @@ test("someone who signs in to the portal another way, with a user's address veri
   // On the team too: one person, whichever account they used.
   await prisma.teamMember.create({ data: { projectId, userId: portal.id, role: "MEMBER" } });
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  // Both their accounts voting for one post: one vote.
+  const { userId: appUserId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId, externalId: "user-42" }, select: { userId: true } });
+  await prisma.vote.create({ data: { postId: others.id, userId: appUserId, projectId, createdAt: new Date("2026-10-06") } });
+  expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {

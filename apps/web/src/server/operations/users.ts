@@ -102,8 +102,8 @@ const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" I
 const activitySql = (shown: Prisma.Sql) => ({
   // Held posts (heldAt) aren't counted.
   posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  // On others' posts: everyone votes for their own (as a user's page lists them).
-  votes: Prisma.sql`(SELECT count(*) FROM vote v JOIN post p ON p.id = v."postId"
+  // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
+  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM vote v JOIN post p ON p.id = v."postId"
     WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
   conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = s."projectId" AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
   lastSeen: Prisma.sql`GREATEST(

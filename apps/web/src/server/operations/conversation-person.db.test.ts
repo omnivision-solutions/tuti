@@ -206,11 +206,15 @@ test("conversations.person gives someone writing from their Tuti account the pro
   });
   // And the other way: beside the one their app user started, what they did from their Tuti account (a teammate's) is theirs too.
   await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode" } });
+  // Someone else's post both their accounts voted for: one vote of theirs.
+  const exports = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: (await signUp()).id, number: 2, title: "Exports" } });
+  await prisma.vote.createMany({ data: [owner.id, appUserId].map((userId) => ({ projectId: project.id, postId: exports.id, userId })) });
   // So is an email from their address, verified, that no account wrote; not one whose address isn't (anyone can type it).
   await conversation(project, 3, { email: owner.email, emailVerified: true, origin: "EMAIL" });
   await conversation(project, 4, { email: owner.email, emailVerified: false, origin: "EMAIL" });
   const theirs = await personOf(project, owner, 2);
-  expect(theirs).toMatchObject({ id: "own-1", posts: [{ number: 1, title: "Dark mode" }] });
+  expect(theirs).toMatchObject({ id: "own-1", posts: [{ number: 1, title: "Dark mode" }], votes: [{ number: 2, title: "Exports" }], voteCount: 1 });
+  expect(theirs.votes).toHaveLength(1);
   expect(theirs.conversations.map((c) => c.number).sort()).toEqual([1, 3]);
   // Not an unverified account's address: anyone can type one.
   await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
