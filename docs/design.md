@@ -883,8 +883,11 @@ grey would cover.
   On screens up to 640px wide the floating panel takes the whole screen, over the
   launcher, kept clear of the phone's status bar and home indicator, and slides up.
   A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
-  20px each side on a phone, never over the button): cover, title, two muted lines, Read more as a pill in the launcher's
-  colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
+  20px each side on a phone, never over the button): cover, title, two muted lines, a row of reactions, Read more as a
+  pill in the launcher's colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
+  Its reactions are Updates' pills: hairlines on the card's colour, the emoji in full colour, a count once it's above
+  zero, one of yours in the accent's tint with an edge in it. Signed out, the counts at full strength on pills that
+  can't be pressed ("Sign in to react"); on the portal's own pages, no row (its readers react on the entry's page).
   Messages has the tab's header on the panel's surface (as the Help center's) and is a list, newest first: each
   conversation a row with the face and name of who last answered (a teammate, "AI", or the project's name while nobody
   has) and when on one line, its latest line ("You:" before theirs; a new reply's in medium weight with the unread dot, read as
