@@ -1,10 +1,24 @@
 "use client";
 
-import { ArrowUpIcon, ChevronLeftIcon, SendHorizontalIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon, MessageCircleIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  LightbulbIcon,
+  type LucideIcon,
+  MessageCircleIcon,
+  PencilLineIcon,
+  SendHorizontalIcon,
+  SparklesIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  Trash2Icon,
+  UserRoundIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { AnswerSources, AnswerText, AskAPerson } from "@/components/docs-answer";
 import { askedFrom, type DocsAssistant, DocsAssistantContext, readingArticle, useDocsAssistant } from "@/components/docs-assistant-context";
@@ -285,6 +299,12 @@ function AssistantPanel({
   onLeave: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  /** "Rephrase your question": the question back in the box, to edit and ask again. */
+  const rephrase = (question: string) => {
+    setDraft(question);
+    field.current?.focus();
+  };
   const t = useTranslations("answers");
   const widget = useTranslations("widget");
   // Not in an inline panel (WidgetClose), as WidgetBar's.
@@ -342,6 +362,7 @@ function AssistantPanel({
               onRated={(helpful) => onRated(turn, helpful)}
               onEscalated={() => onEscalated(turn)}
               onLeave={onLeave}
+              onRephrase={() => rephrase(turn.question)}
             />
           </div>
         ))}
@@ -349,6 +370,7 @@ function AssistantPanel({
       </div>
       <form onSubmit={send} className="flex items-center gap-2 border-t p-3">
         <Input
+          ref={field}
           autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -374,6 +396,7 @@ function AssistantReply({
   onRated,
   onEscalated,
   onLeave,
+  onRephrase,
 }: {
   turn: Turn;
   feedbackPath: string | null;
@@ -382,6 +405,7 @@ function AssistantReply({
   onRated: (helpful: boolean) => void;
   onEscalated: () => void;
   onLeave: () => void;
+  onRephrase: () => void;
 }) {
   const { rateDocsAnswer } = useAskAi();
   const slug = usePortalSlug();
@@ -455,15 +479,42 @@ function AssistantReply({
       </div>
     );
   }
+  const feedbackHref = feedbackPath && at(`${feedbackPath}${feedbackPath.includes("?") ? "&" : "?"}${new URLSearchParams({ title: turn.question.slice(0, MAX_TITLE) })}`);
+  // Nothing in the docs answers it: what they can do instead, a row each (the team, where it takes messages; feedback, where
+  // it's on; asking again in other words).
+  if (answer.status === "no_answer") {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="font-semibold">{t("noAnswer")}</p>
+        <p className="text-sm text-muted-foreground">{t("noAnswerOptions")}</p>
+        <div className="flex flex-col gap-1.5">
+          {askAPerson && (
+            <AskAPerson
+              projectSlug={slug}
+              questionId={answer.id}
+              question={turn.question}
+              defaultEmail={askAPerson.email}
+              widget
+              sent={turn.escalated}
+              onSent={onEscalated}
+              onLeave={onLeave}
+              trigger={(open) => <OptionRow icon={UserRoundIcon} name={t("askTeam")} hint={t("askTeamHint")} onClick={open} />}
+            />
+          )}
+          {feedbackHref && <OptionRow icon={LightbulbIcon} name={t("postAsFeedbackRow")} hint={t("postAsFeedbackHint")} href={feedbackHref} onClick={onLeave} />}
+          <OptionRow icon={PencilLineIcon} name={t("rephrase")} hint={t("rephraseHint")} onClick={onRephrase} />
+        </div>
+      </div>
+    );
+  }
   if (answer.status !== "answered") {
-    const feedbackHref = feedbackPath && at(`${feedbackPath}${feedbackPath.includes("?") ? "&" : "?"}${new URLSearchParams({ title: turn.question.slice(0, MAX_TITLE) })}`);
     return (
       <div className="flex flex-col gap-2">
         <p className="font-semibold">
-          {answer.status === "no_answer" ? t("dontKnow") : answer.status === "unavailable" ? t("unavailable") : t("cantHelp")}
+          {answer.status === "unavailable" ? t("unavailable") : t("cantHelp")}
         </p>
         <p className="text-sm text-muted-foreground">
-          {answer.status === "no_answer" ? t("nothingAnswers") : answer.status === "unavailable" ? t("mayHelp") : t("postIt")}
+          {answer.status === "unavailable" ? t("mayHelp") : t("postIt")}
         </p>
         {/* The project's AI is paused (out of credits): the closest articles instead. */}
         {answer.status === "unavailable" && answer.sources.length > 0 && <AnswerSources sources={answer.sources} href={sourceHref} onOpen={onLeave} />}
@@ -526,6 +577,37 @@ function AssistantReply({
       </div>
       <AnswerSources sources={answer.sources} href={sourceHref} onOpen={onLeave} />
     </div>
+  );
+}
+
+/**
+ * One of "I don't know"'s options: its name, and a line under it on what it does. The line is the row's description to the
+ * ear, so its name stays the option's. A link with `href`, else a button.
+ */
+function OptionRow({ icon: Icon, name, hint, href, onClick }: { icon: LucideIcon; name: string; hint: string; href?: string; onClick: () => void }) {
+  const hintId = useId();
+  const className =
+    "flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50";
+  const content = (
+    <>
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-medium">{name}</span>
+        <span id={hintId} aria-hidden className="text-xs text-muted-foreground">
+          {hint}
+        </span>
+      </span>
+      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </>
+  );
+  return href ? (
+    <Link href={href} onClick={onClick} aria-describedby={hintId} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} aria-describedby={hintId} className={className}>
+      {content}
+    </button>
   );
 }
 

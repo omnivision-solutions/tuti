@@ -1945,16 +1945,31 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(conversation.getByText("Couldn't reach the assistant. Try again.")).toBeVisible();
   await visitor.unroute("**/*");
   await conversation.getByRole("button", { name: "Try again" }).click();
-  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await expect(conversation.getByText("I don't have an answer for that")).toBeVisible();
 
-  // Something the docs don't cover: "I don't know", without asking the model, and a way to post it as feedback.
+  // Something the docs don't cover: "I don't know", without asking the model, and what they can do instead, a row each.
   const unrelated = "Can I pay with crypto?";
-  await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill(unrelated);
-  await assistant.getByRole("textbox", { name: "Ask a follow-up" }).press("Enter");
-  await expect(conversation.getByText("I don't know")).toHaveCount(2);
+  await box.fill(unrelated);
+  await box.press("Enter");
+  await expect(conversation.getByText("I don't have an answer for that")).toHaveCount(2);
+  await expect(box).toHaveValue("");
   await checkpoint(visitor, "portal-docs-ai-no-answer", { fullPage: false });
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "portal-docs-ai-no-answer-dark", { fullPage: false });
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(visitor, "portal-docs-ai-no-answer-phone", { fullPage: false });
+  await visitor.setViewportSize({ width: 1280, height: 720 });
+  await visitor.emulateMedia({ colorScheme: null });
   expect((await modelRequests()).filter((request) => request.user.includes(unrelated))).toEqual([]);
-  await conversation.getByRole("link", { name: "Post feedback" }).last().click();
+  // Each row's line on what it does is its description to the ear, its name the option's alone.
+  const rephrase = conversation.getByRole("button", { name: "Rephrase your question" }).last();
+  await expect(rephrase).toHaveAccessibleDescription("Add detail and ask again");
+  // Rephrase puts the question back in the box, to edit and ask again.
+  await rephrase.click();
+  await expect(box).toHaveValue(unrelated);
+  await expect(box).toBeFocused();
+  await expect(conversation.getByRole("link", { name: "Post as feedback" }).last()).toHaveAccessibleDescription("Bug reports and feature requests");
+  await conversation.getByRole("link", { name: "Post as feedback" }).last().click();
   await expect(panel.getByLabel("Title")).toHaveValue(unrelated);
   // The post's own screen in the panel: no tabs, until it's posted and the list is back.
   const panelTabs = panel.getByRole("navigation", { name: "Widget" });
@@ -2004,13 +2019,13 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
 
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill("Is there an API?");
   await assistant.getByRole("button", { name: "Send" }).click();
-  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await expect(conversation.getByText("I don't have an answer for that")).toBeVisible();
   // A conversation that isn't theirs any more (their reader cookie is gone): the next question starts a new one.
   await visitor.context().clearCookies({ name: "tuti_reader" });
   await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill("Do you have an app?");
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(conversation).toContainText("Do you have an app?");
-  await expect(conversation.getByText("I don't know")).toHaveCount(1);
+  await expect(conversation.getByText("I don't have an answer for that")).toHaveCount(1);
   await expect(conversation).not.toContainText("Is there an API?");
 
   // The trash starts over.
@@ -2070,7 +2085,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await visitor.keyboard.press("Tab");
   await visitor.keyboard.press("Enter");
   await expect(conversation).toContainText(uncovered);
-  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await expect(conversation.getByText("I don't have an answer for that")).toBeVisible();
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
   await assistant.getByRole("button", { name: "Back" }).click();
   await expect(assistant).toBeHidden();
@@ -2090,7 +2105,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   const unstoredAssistant = unstored.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
   await unstoredAssistant.getByRole("textbox", { name: "Ask a question" }).fill("Is there an API?");
   await unstoredAssistant.getByRole("button", { name: "Send" }).click();
-  await expect(unstoredAssistant.getByText("I don't know")).toBeVisible();
+  await expect(unstoredAssistant.getByText("I don't have an answer for that")).toBeVisible();
   // A search's "Ask a follow-up" there too: its answer goes to the assistant with it, not through storage.
   await unstored.goto(`/help?${new URLSearchParams({ q: "Is there a light mode?" })}`);
   const unstoredAnswer = unstored.getByRole("region", { name: "AI answer" });
@@ -2112,7 +2127,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(ai.getByText("I don't know")).toBeVisible();
   await ai.getByRole("button", { name: "Ask a follow-up" }).click();
   await expect(conversation).toContainText(another);
-  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await expect(conversation.getByText("I don't have an answer for that")).toBeVisible();
   // Asked once, on the search page (this project's questions: the model isn't asked when nothing in the docs is close).
   expect(
     await query(`SELECT count(*)::int AS asked FROM docs_question q JOIN project p ON p.id = q."projectId" WHERE p.slug = $1 AND q.question = $2`, [slug, another]),
