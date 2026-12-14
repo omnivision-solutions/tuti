@@ -106,7 +106,7 @@ test("a board's Get updates: the email promised only to whom it reaches, confirm
 });
 
 /** Beside the shipped emails, Get updates offers the changelog by email, as the changelog does (changelogByEmail). */
-test("a board's Get updates offers the changelog by email: the form, or where a reader who gets it stands", async () => {
+test("a board's Get updates offers the changelog by email: the form; nothing to a reader who gets it; to one it can't reach, why", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const getUpdates = async () => {
@@ -123,22 +123,23 @@ test("a board's Get updates offers the changelog by email: the form, or where a 
   // Said beside the shipped emails' line, the form says what it subscribes to.
   expect(signedOut).toContain("Or get every update by email:");
 
-  // A reader who gets it: where they stand, with Manage, not the form.
+  // A reader who gets it: nothing about it (no form, no line), the changelog's link still there.
   const reader = await signUp("Reader");
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   const email = reader.email.toLowerCase();
   await prisma.changelogSubscriber.create({ data: { projectId: project.id, email, confirmedAt: new Date() } });
   actAs(reader);
   const subscribed = await getUpdates();
-  expect(subscribed).toContain(`emails to subscribers go to ${email}.`);
-  expect(subscribed).toMatch(/href="[^"]*\/account"[^>]*>Manage<\/a>/);
+  expect(subscribed).not.toContain(email);
   expect(subscribed).not.toMatch(/<input[^>]*name="email"/);
+  expect(subscribed).toContain("Read the changelog");
   expect(subscribed).not.toContain("The changelog by email:");
 
   // On the project's block list: where they stand, not a form that would send nothing.
   await prisma.emailBlock.create({ data: { projectId: project.id, email, reason: "COMPLAINT" } });
   const blocked = (await getUpdates()).replaceAll("&#x27;", "'");
   expect(blocked).toContain(`${project.name}'s changelog is no longer emailed to ${email}.`);
+  expect(blocked).toMatch(/href="[^"]*\/account"[^>]*>Manage<\/a>/);
   expect(blocked).not.toMatch(/<input[^>]*name="email"/);
 
   // A private portal emails its changelog to its readers: whoever may read its pages (here its owner) gets the form.
