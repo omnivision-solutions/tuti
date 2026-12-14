@@ -13,7 +13,7 @@ const OpenContext = createContext<(() => void) | null>(null);
 /**
  * A board's "New idea": one dialog for the page, with the board's form (signed out, its title and "Sign in to post",
  * which comes back here with the title), opened by any NewIdeaButton or NewIdeaLink in it. Open as the page loads when
- * the address brings a title (`defaultTitle`: back from signing in, or "Post this as feedback" from the docs), or asks for
+ * the address brings a title (`defaultTitle`: back from signing in, or "Post feedback" from the docs), or asks for
  * it (`opened`: `?new`, a post's "Have another idea?").
  */
 export function NewIdea({

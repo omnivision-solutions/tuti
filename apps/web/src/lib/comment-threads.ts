@@ -33,5 +33,8 @@ export function threads<T extends { id: string; createdAt: Date; parentId?: stri
   return top.map((item) => ({ item, replies: replies.get(item.id) ?? [] }));
 }
 
-/** A changelog entry's comments' heading's id: focus goes there once a comment is deleted (its Delete is gone with it). */
-export const COMMENTS_HEADING = "entry-comments";
+/**
+ * A changelog entry's comments' heading's id: focus goes there once a comment is deleted (its Delete is gone with it).
+ * With an underscore, which no heading's id has (docHeadings): a section of the entry called "Entry comments" doesn't share it.
+ */
+export const COMMENTS_HEADING = "entry_comments";

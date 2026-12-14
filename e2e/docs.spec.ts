@@ -1954,7 +1954,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(conversation.getByText("I don't know")).toHaveCount(2);
   await checkpoint(visitor, "portal-docs-ai-no-answer", { fullPage: false });
   expect((await modelRequests()).filter((request) => request.user.includes(unrelated))).toEqual([]);
-  await conversation.getByRole("link", { name: "Post this as feedback" }).last().click();
+  await conversation.getByRole("link", { name: "Post feedback" }).last().click();
   await expect(panel.getByLabel("Title")).toHaveValue(unrelated);
   // The post's own screen in the panel: no tabs, until it's posted and the list is back.
   const panelTabs = panel.getByRole("navigation", { name: "Widget" });
@@ -2124,7 +2124,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await visitor.goto(`/help?${new URLSearchParams({ q: offLimits })}`);
   await ai.getByRole("button", { name: "Ask AI" }).click();
   await expect(ai.getByText("I can't help with that here.")).toBeVisible();
-  await expect(ai.getByRole("link", { name: "Post this as feedback" })).toBeVisible();
+  await expect(ai.getByRole("link", { name: "Post feedback" })).toBeVisible();
   await checkpoint(visitor, "portal-docs-ai-off-limits");
   expect((await modelRequests()).filter((request) => request.user.includes(offLimits))).toEqual([]);
 

@@ -42,7 +42,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   const conversation = visitor.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" }).getByRole("log", { name: "Conversation" });
   await expect(conversation.getByText("AI answers aren't available right now.")).toBeVisible();
   await expect(conversation.getByRole("link", { name: "Inviting your team" })).toBeVisible();
-  await expect(conversation.getByRole("link", { name: "Post this as feedback" })).toBeVisible();
+  await expect(conversation.getByRole("link", { name: "Post feedback" })).toBeVisible();
   await checkpoint(visitor, "portal-assistant-out-of-credits", { fullPage: false });
 
   // That's when the owner hears the AI stopped (the credits ran out without a charge here).

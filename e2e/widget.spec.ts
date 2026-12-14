@@ -1746,17 +1746,19 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   // an announcement published since Ada's visit is only the dot, and the script isn't told about it.
   await owner.goto(`/app/${slug}/settings/changelog`);
   const setting = owner.getByRole("switch", { name: "Announcement popup" });
+  // Saved once nothing's left to save ("Saving…" till then), not by its toast: the first save's may still be up.
   const save = async () => {
     const saved = trpcRequest(owner, "widget.update");
     await owner.getByRole("button", { name: "Save changes" }).click();
     await saved;
-    await expect(owner.getByText("Announcements saved")).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Save changes" })).toBeDisabled();
   };
   await expect(setting).toBeChecked();
   await setting.scrollIntoViewIfNeeded();
   await checkpoint(owner, "settings-changelog-popup", { fullPage: false });
   await setting.click();
   await save();
+  await expect(owner.getByText("Announcements saved")).toBeVisible();
   await announce(2, "Saved filters", "Keep the views you use.");
   expect(await visit(ada)).not.toHaveProperty("announcement");
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
@@ -3700,7 +3702,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
-  await ai.getByRole("link", { name: "Post this as feedback" }).click();
+  await ai.getByRole("link", { name: "Post feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
   await expect(assistant).toBeHidden();
@@ -3740,7 +3742,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await openAssistant();
   await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
   // With Feedback turned off in the widget (Customize → Widget), the assistant doesn't offer to post as feedback.
-  const postAsFeedback = ai.getByRole("link", { name: "Post this as feedback" });
+  const postAsFeedback = ai.getByRole("link", { name: "Post feedback" });
   await expect(postAsFeedback).toHaveCount(1);
   const showFeedback = async (shown: boolean) => {
     const response = await fetch(`${APP_URL}/api/v1/widget`, {

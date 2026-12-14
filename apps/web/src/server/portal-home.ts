@@ -28,7 +28,7 @@ export async function portalHomePath(slug: string): Promise<string | null> {
   return ["/changelog", "/help", "/roadmap"].find((path) => portalPathOn(path, project.productsOff)) ?? null;
 }
 
-/** The portal's first board ("Post this as feedback" from the docs opens it); a Team only board isn't on the portal, nor any while Feedback is off. */
+/** The portal's first board ("Post feedback" from the docs opens it); a Team only board isn't on the portal, nor any while Feedback is off. */
 export async function firstBoardPath(slug: string): Promise<string | null> {
   const board = await prisma.board.findFirst({
     where: { project: { slug, NOT: { productsOff: { has: "FEEDBACK" } } }, ...PORTAL_BOARDS },
