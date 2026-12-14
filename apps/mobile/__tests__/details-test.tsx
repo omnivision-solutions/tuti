@@ -106,8 +106,8 @@ function serve(person: Person, triage: Triage = OPEN) {
       const body = init.body as Record<string, unknown>;
       const assignee = "assignee" in body ? (TEAM.find((a) => a.email === body.assignee) ?? null) : now.assignee;
       now = { ...now, ...body, assignee: assignee && { name: assignee.name, email: assignee.email } } as Triage;
-      // As conversations.update answers: without conversations.get's `handBack`.
-      const { handBack: _handBack, ...answer } = now;
+      // As conversations.update answers: without conversations.get's `handBack` and `reportSpam`.
+      const { handBack: _handBack, reportSpam: _reportSpam, ...answer } = now;
       return Promise.resolve(answer);
     }
     return new Promise(() => {});
@@ -283,7 +283,10 @@ describe("the details sheet", () => {
     serve(SAM, { ...OPEN, reportSpam: BLOCKS });
     await render(<Details />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Report spam…" }));
+    // Another change first: its answer doesn't say what Report spam can block, which stays as the fetch said.
+    await fireEvent.press(await screen.findByRole("button", { name: "Mark priority" }));
+    expect(await screen.findByRole("button", { name: "Not priority" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Report spam…" }));
     expect(screen.getByRole("header", { name: "Report spam" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Block sender, e2e-kim@mail.spam.example" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Block domain, spam.example" })).not.toBeChecked();
@@ -292,11 +295,11 @@ describe("the details sheet", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     await fireEvent.press(screen.getByRole("button", { name: "Report spam…" }));
     expect(screen.getByRole("checkbox", { name: /^Block sender/ })).toBeChecked();
-    expect(patches()).toEqual([]);
+    expect(patches()).toEqual([{ priority: true }]);
 
     await fireEvent.press(screen.getByRole("checkbox", { name: /^Block domain/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Report spam" }));
-    expect(patches()).toEqual([{ spam: true, blockDomain: true }]);
+    expect(patches().at(-1)).toEqual({ spam: true, blockDomain: true });
     expect(await screen.findByRole("button", { name: "Not spam" })).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith("Marked as spam, and blocked spam.example");
   });
