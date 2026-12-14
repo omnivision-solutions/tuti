@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { docHeadings, type Doc } from "@tuti/content";
+import { hasOutline, type Doc } from "@tuti/content";
 import { aiProvider } from "@tuti/shared";
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
@@ -265,7 +265,7 @@ export default async function ArticlePage(
               mediaUrls={article.mediaUrls}
               // As the portal measures it (portal-docs' `outlined`).
               findings={article.findings as Parameters<typeof ArticleForm>[0]["findings"]}
-              sections={docHeadings(content).length >= 2}
+              sections={hasOutline(content)}
               screenshots={article.screenshots as LineScreenshots}
               canTakeScreenshots={article.canTakeScreenshots}
               askAi={article.askAi}

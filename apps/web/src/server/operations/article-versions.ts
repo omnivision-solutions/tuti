@@ -1,4 +1,4 @@
-import { docHeadings, type Doc } from "@tuti/content";
+import { hasOutline, type Doc } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { aiEnabled, LANGUAGE_CODES } from "@tuti/shared";
 import { z } from "zod";
@@ -109,7 +109,7 @@ export const getArticleLanguageVersion = defineOperation({
         changes,
         mediaUrls: media,
         ai: aiEnabled(),
-        wide: docHeadings(displayDoc(edited)).length >= 2,
+        wide: hasOutline(displayDoc(edited)),
         canManageLanguages: member?.role === "OWNER" || member?.role === "ADMIN",
       },
     };

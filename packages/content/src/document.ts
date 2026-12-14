@@ -296,6 +296,15 @@ export function docHeadings(doc: JSONContent): Heading[] {
     });
 }
 
+/**
+ * A text's sections, as "On this page" lists them and counts them (two or more: it has an outline): its headings that
+ * have text. One left empty isn't a section; it has its id all the same, so the others' are the text's own.
+ */
+export const docSections = (doc: JSONContent): Heading[] => docHeadings(doc).filter((heading) => heading.text.trim());
+
+/** Whether a text has an outline ("On this page" beside it on the portal, and the editor's text column sized for it): two or more sections. */
+export const hasOutline = (doc: JSONContent) => docSections(doc).length >= 2;
+
 export type TocEntry = Heading & { children: Heading[] };
 
 /** What a table of contents lists: the headings with text, each h3 under the h2 before it (one before any h2 at the top). */

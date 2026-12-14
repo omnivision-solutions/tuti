@@ -110,7 +110,10 @@ test("an article's version's read: the way back is the article's own (its collec
   // Its text column is the default language's: wide once its English (here, unsaved changes) has two headings, though
   // this version has none.
   expect((await read()).wide).toBe(false);
-  const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+  const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, ...(text && { content: [{ type: "text", text }] }) });
+  // (A heading left empty isn't one of the two: the portal lists no section for it.)
+  await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", content: { type: "doc", content: [heading("Cards"), heading("")] } });
+  expect((await read()).wide).toBe(false);
   await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", content: { type: "doc", content: [heading("Cards"), heading("Invoices")] } });
   expect((await read()).wide).toBe(true);
 

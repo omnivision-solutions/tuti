@@ -746,7 +746,7 @@ grey would cover.
     one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. No related articles.
     The bar is not on the docs home
     (its search has Ask AI) or API pages. With two or more
-    sections, "On this page" on the right from 1280px (13rem, after a list icon; a line down its left that steps in at subheadings; the sections whose headings are on screen in the accent (none: the one being read), their stretch of the line too, a dot at its end, sliding as the reader moves on). With a tree, the docs
+    sections (headings with text: one left empty isn't listed or counted), "On this page" on the right from 1280px (13rem, after a list icon; a line down its left that steps in at subheadings; the sections whose headings are on screen in the accent (none: the one being read), their stretch of the line too, a dot at its end, sliding as the reader moves on). With a tree, the docs
     span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up
     with the logo, and the header and docs tabs' row stay in the header's container) and "On this page" at its right padding. The text is a 648px (40.5rem) column between the two, never
     wider, centred in the window from 1280px (where both side columns grow alike); below 1280px "On this page" is a compact

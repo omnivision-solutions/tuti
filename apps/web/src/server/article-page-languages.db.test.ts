@@ -280,6 +280,21 @@ test("the team's preview of a language not live yet: its Markdown's canonical is
   }
 });
 
+test("\"On this page\" lists an article's headings that have text: one left empty isn't a section, and alone with one other there's no outline to list", async () => {
+  const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, ...(text && { content: [{ type: "text", text }] }) });
+  const sections = async (title: string, ...headings: string[]) => {
+    const { slug } = await call(createArticle, as(), { title, content: { type: "doc", content: headings.map(heading) } });
+    await call(publishArticle, as(), { slug });
+    at(null);
+    return (await page(slug)).find(({ props }) => "headingsLang" in props)?.props.headings;
+  };
+  expect(await sections("Cards", "Paying", "", "Refunds")).toEqual([
+    { id: "paying", text: "Paying", level: 2 },
+    { id: "refunds", text: "Refunds", level: 2 },
+  ]);
+  expect(await sections("Invoices", "Paying", "")).toEqual([{ id: "paying", text: "Paying", level: 2 }]);
+});
+
 test("\"On this page\" beside an article on wide screens: its list of headings in the article's text's language", async () => {
   const headings = [
     { id: "einrichtung", text: "Einrichtung", level: 2 },
