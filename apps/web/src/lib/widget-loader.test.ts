@@ -2313,6 +2313,29 @@ test("a reaction that isn't saved goes back: refused, or answered without counts
   expect(popupParts(page.popup!).reactions[2]).toEqual({ label: "React with 🎉 (2)", pressed: false, enabled: true });
 });
 
+test("a click's save goes as its person: the page switching people while their token's on its way sends nothing for anyone", async () => {
+  const saves: object[] = [];
+  let tokens = 0;
+  let giveToken: (token: string) => void = () => {};
+  const page = loadWidget({
+    // The first person's tokens: at once for what they've seen, then one that takes a while (the click's).
+    settings: { identify: () => (++tokens === 1 ? Promise.resolve("sso-token") : new Promise<string>((resolve) => (giveToken = resolve))) },
+    latest: REACTED,
+    mine: (bearer) => (bearer === "sso-token" ? ["tada"] : []),
+    react: (body) => (saves.push(body), Promise.resolve({ reactions: { thumbs_up: 1, heart: 1234, tada: 2 } })),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("someone-else"));
+  await settled();
+  giveToken("sso-token");
+  await settled();
+  expect(saves).toEqual([]);
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍", pressed: false, enabled: true });
+});
+
 test("on the portal's own pages the card has no reactions: its readers sign in there by its cookie, and react on the entry's page", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },

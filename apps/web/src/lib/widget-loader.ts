@@ -445,6 +445,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     saving[key] = true;
     var on = mine.indexOf(key) < 0;
     var who = person;
+    // The click's person's token, asked of the function that signed them in: a switch before it's in sends nothing.
+    var tokenFor = getToken;
     var entry = announcement.slug;
     // The count is everyone's; which are theirs only while they're still who's here (a save that ends after the page switched
     // people changes nobody's).
@@ -458,8 +460,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     counts[key] = Math.max(0, countOf(key) + (on ? 1 : -1));
     paintPills();
     Promise.resolve()
-      .then(function () { return getToken(); })
+      .then(function () { return tokenFor(); })
       .then(function (token) {
+        if (who !== person) throw new Error("someone else");
         if (typeof token !== "string" || !token) throw new Error("signed out");
         return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug), {
           method: "PUT", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
