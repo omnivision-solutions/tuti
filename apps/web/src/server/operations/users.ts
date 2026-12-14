@@ -67,29 +67,26 @@ export type UserActivity = { posts: number; votes: number; conversations: number
 export const USER_SORTS = ["name", "posts", "votes", "conversations", "lastSeen"] as const;
 
 /**
- * Who a user (`s`, their identity) is on the portal and in the widget, as `who.ids`: the account their app signs them
- * in as, and the accounts with their address once it's verified (as Who's asking and groups count them, voterIdentities
- * in server/post-lists.ts), never the team's.
+ * Every account a user (`s`, their identity) is in the project's views, as `who.ids`: the account their app signs them
+ * in as, and the accounts with their address once it's verified, a teammate's own too (one person, whichever account
+ * they used). Who's asking and groups count the team's votes apart (voterIdentities in server/post-lists.ts).
  */
 export const accountsOf = Prisma.sql`CROSS JOIN LATERAL (
   SELECT array_agg(o.id) AS ids FROM "user" o
-  WHERE o.id = s."userId"
-    OR (s.email IS NOT NULL AND o."emailVerified" AND lower(o.email) = s.email
-      AND NOT EXISTS (SELECT 1 FROM team_member t WHERE t."projectId" = s."projectId" AND t."userId" = o.id))
+  WHERE o.id = s."userId" OR (s.email IS NOT NULL AND o."emailVerified" AND lower(o.email) = s.email)
 ) who`;
 
-/** A user's accounts (their identity's user, and those with its address verified, not the team's), as accountsOf has them. */
-export async function userAccounts(projectId: string, identity: { userId: string; email: string | null }): Promise<string[]> {
-  const others = identity.email
-    ? await prisma.user.findMany({
-        where: {
-          id: { not: identity.userId },
-          emailVerified: true,
-          email: { equals: identity.email, mode: "insensitive" },
-          teamMemberships: { none: { projectId } },
-        },
-        select: { id: true },
-      })
+/** A user's accounts (their identity's user, and those with its address verified, a teammate's too), as accountsOf has them. */
+export async function userAccounts(identity: { userId: string; email: string | null }): Promise<string[]> {
+  const address = identity.email?.toLowerCase();
+  // Whatever the capitals, but not by Prisma's insensitive equals alone: that's ILIKE, where an address's "_" or "%" matches anything.
+  const others = address
+    ? (
+        await prisma.user.findMany({
+          where: { id: { not: identity.userId }, emailVerified: true, email: { equals: address, mode: "insensitive" } },
+          select: { id: true, email: true },
+        })
+      ).filter((user) => user.email.toLowerCase() === address)
     : [];
   return [identity.userId, ...others.map((user) => user.id)];
 }

@@ -204,6 +204,9 @@ test("conversations.person gives someone writing from their Tuti account the pro
     companies: [{ name: "Acme", domain: null }],
     conversations: [{ number: 2 }],
   });
+  // And the other way: beside the one their app user started, what they did from their Tuti account (a teammate's) is theirs too.
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode" } });
+  expect(await personOf(project, owner, 2)).toMatchObject({ id: "own-1", posts: [{ number: 1, title: "Dark mode" }], conversations: [{ number: 1 }] });
   // Not an unverified account's address: anyone can type one.
   await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
   expect(await personOf(project, owner, 1)).toMatchObject({ id: null, properties: [], conversations: [] });

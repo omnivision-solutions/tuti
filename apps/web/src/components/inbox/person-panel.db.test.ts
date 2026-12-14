@@ -80,7 +80,11 @@ test("a user's page lists what they did with every account that is them, as User
       data: { projectId: project.id, number, subject: spam ? "Cheap pills" : "Invoices", origin: "EMAIL", email: "e2e-bea@example.com", emailVerified: true, spam },
     });
   }
-  const accounts = await userAccounts(project.id, { userId, email: "e2e-bea@example.com" });
+  // Not an account whose address only looks alike to SQL's ILIKE, where "_" matches anything.
+  const underscored = await upsertProjectUser(project.id, "bea-3", { email: "e2e-b_a@example.com" });
+  await prisma.user.create({ data: { id: crypto.randomUUID(), name: "Bea's twin", email: "e2e-bxa@example.com", emailVerified: true } });
+  expect(await userAccounts({ userId: underscored, email: "e2e-b_a@example.com" })).toEqual([underscored]);
+  const accounts = await userAccounts({ userId, email: "e2e-bea@example.com" });
   expect(accounts.sort()).toEqual([userId, portal.id].sort());
   const html = renderToStaticMarkup(
     await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: "e2e-bea@example.com", emailVerified: true, accounts } }),

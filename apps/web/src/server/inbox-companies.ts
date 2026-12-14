@@ -17,19 +17,15 @@ export type InboxCompany = { name: string; domain: string | null };
 /**
  * The companies each conversation's person is at, by conversation id: one of the project's users, theirs; anyone else
  * (signed in another way, or only an address) with a verified address one of them has, that user's (the oldest's, when
- * several share it), as Users counts them; never for the team's own accounts. Once the project's text companies are
+ * several share it), as Users counts them, a teammate's own account too. Once the project's text companies are
  * brought across (CO1b's `textCompaniesMovedAt`), from the records: each company once by its name trimmed and lowercase,
  * named as the oldest such company names itself, with the oldest such company's domain that has one (companies.list's companyMembers), in the order they joined, never a deleted
  * user's. Until then, Users' `company` property, when it's text. Identities' addresses are kept lowercase.
  */
 export async function conversationCompanyRecords(projectId: string, rows: Row[]): Promise<Map<string, InboxCompany[]>> {
-  const [members, project] = await Promise.all([
-    prisma.teamMember.findMany({ where: { projectId }, select: { userId: true } }),
-    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } }),
-  ]);
-  const team = new Set(members.map((m) => m.userId));
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
   const addressOf = (row: Row) =>
-    row.user?.ssoIdentity || (row.userId && team.has(row.userId))
+    row.user?.ssoIdentity
       ? undefined
       : row.user
         ? row.user.emailVerified

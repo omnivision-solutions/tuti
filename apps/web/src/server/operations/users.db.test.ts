@@ -278,9 +278,9 @@ test("someone who signs in to the portal another way, with a user's address veri
     },
   });
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
-  // Once they're on the team, what they do is the team's.
+  // On the team too: one person, whichever account they used.
   await prisma.teamMember.create({ data: { projectId, userId: portal.id, role: "MEMBER" } });
-  expect((await list()).users[0]!.activity).toEqual({ posts: 0, votes: 0, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {
