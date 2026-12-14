@@ -732,17 +732,22 @@ function SenderEditor({
                 id={`${id}-email`}
                 value={local}
                 onChange={(event) => {
-                  // A whole address typed or pasted: the part before the @ here, its domain picked where it's verified.
+                  // A whole address typed or pasted: split once what follows the @ is a verified domain, the part before
+                  // it kept here and the domain picked. Until then (half typed, or a domain not verified) the text stays
+                  // as it is, so the field's format check refuses it rather than a different address being saved.
                   const value = event.target.value;
-                  const at = value.indexOf("@");
-                  setLocal(at < 0 ? value : value.slice(0, at));
+                  const at = value.lastIndexOf("@");
                   const typed = at < 0 ? "" : value.slice(at + 1).trim().toLowerCase();
                   if (typed && domains.includes(typed)) {
+                    setLocal(value.slice(0, at));
                     setDomain(typed);
+                  } else {
+                    setLocal(value);
                   }
                 }}
                 required
                 pattern="[^@\s]+"
+                title="The part before the @"
                 maxLength={64}
                 placeholder="support"
                 autoComplete="off"

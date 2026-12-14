@@ -2467,9 +2467,21 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(sender.getByRole("textbox", { name: "Sender email" })).toHaveValue("updates");
   await expect(sender.getByRole("combobox", { name: "Domain" })).toContainText(domain);
   await sender.getByRole("textbox", { name: "Sender name" }).fill("Acme Team");
-  // A whole address pasted: the part before the @ stays in the field, its domain in Domain.
-  await sender.getByRole("textbox", { name: "Sender email" }).fill(`hello@${domain}`);
-  await expect(sender.getByRole("textbox", { name: "Sender email" })).toHaveValue("hello");
+  // A whole address pasted, or typed key by key: the part before the @ stays in the field, its domain in Domain.
+  const senderEmail = sender.getByRole("textbox", { name: "Sender email" });
+  await senderEmail.fill(`hello@${domain}`);
+  await expect(senderEmail).toHaveValue("hello");
+  await senderEmail.fill("");
+  await senderEmail.pressSequentially(`hello@${domain}`);
+  await expect(senderEmail).toHaveValue("hello");
+  await expect(sender.getByRole("combobox", { name: "Domain" })).toContainText(domain);
+  // One on a domain that isn't verified stays as typed, and Save refuses it rather than dropping its domain.
+  await senderEmail.fill("hello@e2e-elsewhere.example");
+  await expect(senderEmail).toHaveValue("hello@e2e-elsewhere.example");
+  await sender.getByRole("button", { name: "Save" }).click();
+  await expect(senderEmail).toBeVisible();
+  expect(await senderEmail.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
+  await senderEmail.fill("hello");
   await expect(sender).toContainText(`From: Acme Team <hello@${domain}>`);
   // Escape in the open Domain list closes only the list: the row stays open, its edits kept.
   await sender.getByRole("combobox", { name: "Domain" }).click();
