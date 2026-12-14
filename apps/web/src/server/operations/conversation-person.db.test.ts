@@ -159,8 +159,10 @@ test("conversations.person gives someone writing from their Tuti account the pro
   const project = await createProject(owner);
   // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
   const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business" } });
-  // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords).
-  const laterId = await upsertProjectUser(project.id, "own-2", { email: owner.email });
+  // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords); its groups
+  // count too, as workflows and the portal count them (groupsOf).
+  await prisma.readerGroup.create({ data: { projectId: project.id, key: "beta", name: "Beta", conditions: [{ property: "beta", op: "is", value: "yes" }] } });
+  const laterId = await upsertProjectUser(project.id, "own-2", { email: owner.email, properties: { beta: "yes" } });
   await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-2" }, data: { createdAt: new Date(Date.now() + 60_000) } });
   // Each at a company, as records.
   await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
@@ -178,6 +180,7 @@ test("conversations.person gives someone writing from their Tuti account the pro
     verified: true,
     maybe: null,
     properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
+    groups: [{ key: "beta", name: "Beta" }],
     companies: [{ name: "Acme", domain: null }],
     conversations: [{ number: 2 }],
   });

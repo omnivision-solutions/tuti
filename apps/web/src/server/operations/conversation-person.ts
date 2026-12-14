@@ -16,6 +16,7 @@ import {
   teamSubjects,
   toApiStatus,
 } from "./conversations";
+import { groupsOf } from "../groups-of";
 import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
@@ -60,8 +61,8 @@ async function maybeUser(projectId: string, email: string) {
  * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
  * id, properties, companies and activity, as the Inbox list's companies match them (conversationCompanyRecords). The
  * team's accounts too, though that list and Users' counts (accountsOf) leave those out: on the card it's only who they
- * are. Never for an unverified address, which anyone can type. The card shows that one user's groups; workflows and
- * spam rules count every user with the address, as the portal does (groupsOf).
+ * are. Never for an unverified address, which anyone can type. Its groups on the card are every such user's, as
+ * workflows, spam rules and the portal count them (groupsOf).
  */
 async function appUserOf(projectId: string, userId: string) {
   const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
@@ -171,16 +172,24 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
   // On the project's block list (they marked its email as spam, or the address bounced for good): replies aren't emailed to it any more.
-  const [blocked, companies] = await Promise.all([
+  const [blocked, companies, groupsByAddress] = await Promise.all([
     shownEmail ? emailBlocks(projectId, [shownEmail]).then((blocks) => blocks.get(shownEmail.toLowerCase()) ?? null) : null,
     // The companies they're at, as the Inbox list says (conversationCompanyRecords).
     conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user }]),
+    // A Tuti account's groups: every user's with its address, as workflows and the portal count them (groupsOf).
+    appUser && userId ? groupsOf(prisma, projectId, userId) : null,
   ]);
   return {
     user,
     name: user?.name ?? person.name ?? null,
     view,
     ...described(view),
+    ...(groupsByAddress && {
+      groups: [...groupsByAddress]
+        .filter(([, group]) => group.in)
+        .map(([key, group]) => ({ key, name: group.name }))
+        .sort((a, b) => (a.key < b.key ? -1 : 1)),
+    }),
     shownEmail,
     verified,
     blocked: !!blocked,
