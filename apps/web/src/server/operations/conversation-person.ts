@@ -69,11 +69,15 @@ async function appUserOf(projectId: string, userId: string) {
   if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
     return null;
   }
-  return prisma.ssoIdentity.findFirst({
-    where: { projectId, email: { equals: account.email, mode: "insensitive" } },
+  // Whatever the capitals an older instance saved, but not by Prisma's insensitive equals alone: that's ILIKE, where an
+  // address's "_" or "%" matches anything.
+  const address = account.email.toLowerCase();
+  const identities = await prisma.ssoIdentity.findMany({
+    where: { projectId, email: { equals: address, mode: "insensitive" } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
   });
+  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
 }
 
 /**
@@ -175,7 +179,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const [blocked, companies, groupsByAddress] = await Promise.all([
     shownEmail ? emailBlocks(projectId, [shownEmail]).then((blocks) => blocks.get(shownEmail.toLowerCase()) ?? null) : null,
     // The companies they're at, as the Inbox list says (conversationCompanyRecords).
-    conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user }]),
+    conversationCompanyRecords(projectId, [{ id: "", userId: appUser?.userId ?? userId, email, emailVerified: person.emailVerified, user: user && { ...user, ssoIdentity: sso ?? null } }]),
     // A Tuti account's groups: every user's with its address, as workflows and the portal count them (groupsOf).
     appUser && userId ? groupsOf(prisma, projectId, userId) : null,
   ]);

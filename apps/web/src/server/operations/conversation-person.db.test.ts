@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -155,10 +157,15 @@ test("conversations.person gives the companies they're at as the panel shows the
 });
 
 test("conversations.person gives someone writing from their Tuti account the project's user with its address: their app's id, properties and activity", async () => {
-  const owner = await signUp();
+  const owner = await signUp("Test user", `e2e_own-${randomUUID()}@example.com`);
   const project = await createProject(owner);
   // Their app signed them in with the address too (the team often uses its own app): one person, two accounts.
-  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email.toUpperCase(), properties: { plan: "Business" } });
+  // Not an older one whose address only looks alike to SQL's ILIKE, where "_" matches anything.
+  await upsertProjectUser(project.id, "own-0", { email: owner.email.replace("e2e_", "e2ex"), properties: { plan: "Free" } });
+  await prisma.ssoIdentity.updateMany({ where: { projectId: project.id, externalId: "own-0" }, data: { createdAt: new Date(Date.now() - 60_000) } });
+  const appUserId = await upsertProjectUser(project.id, "own-1", { name: "Owner in the app", email: owner.email, properties: { plan: "Business" } });
+  // Kept in capitals, as an instance from before emails were lowercased saved it.
+  await prisma.ssoIdentity.update({ where: { userId: appUserId }, data: { email: owner.email.toUpperCase() } });
   // Another with the address since: as Users counts them, the oldest is them (conversationCompanyRecords); its groups
   // count too, as workflows and the portal count them (groupsOf).
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "beta", name: "Beta", conditions: [{ property: "beta", op: "is", value: "yes" }] } });
@@ -176,7 +183,7 @@ test("conversations.person gives someone writing from their Tuti account the pro
 
   expect(await personOf(project, owner, 1)).toMatchObject({
     id: "own-1",
-    email: owner.email,
+    email: owner.email.toUpperCase(),
     verified: true,
     maybe: null,
     properties: [{ key: "plan", label: "Plan", value: "Business", text: "Business" }],
