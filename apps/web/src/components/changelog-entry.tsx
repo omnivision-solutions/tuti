@@ -163,7 +163,8 @@ export function ChangelogEntryView({
           </div>
         ) : (
           // Its own page: the reading style, as a help article's (docs/design.md, Rich text); the widget's panel keeps the base.
-          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} className={cn("rich-text break-words", onPage && "article-text gap-4 text-reading")} />
+          // On the portal's page (`back`) its headings have ids, for "On this page" beside it.
+          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} headingIds={!!back} className={cn("rich-text break-words", onPage && "article-text gap-4 text-reading")} />
         )}
         {onPage && entry.posts.length > 0 ? (
           // The ideas it shipped, with how many asked: a pill each. One idea: the entry's title says which (its title is read

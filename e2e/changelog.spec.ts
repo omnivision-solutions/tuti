@@ -439,6 +439,23 @@ test("people see a published entry on the portal: they react, follow its feed an
   await expect(ada.getByText(/changelog entry #\d/)).toHaveCount(0);
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await expect(heart).toHaveAttribute("aria-pressed", "false");
+
+  // An entry with sections has them beside it where the window has room ("On this page", as an article's): picking one
+  // goes there, and marks it. A narrower window has no room for them.
+  const long = "Faster boards and fewer clicks. ".repeat(120);
+  await api("/changelog", { title: "A new roadmap", markdown: `## Columns\n\n${long}\n\n## Filters\n\n${long}` });
+  await api("/changelog/2/publish", {});
+  await ada.setViewportSize({ width: 1440, height: 900 });
+  await ada.goto("/changelog/a-new-roadmap");
+  const onThisPage = ada.getByRole("navigation", { name: "On this page" });
+  await expect(onThisPage.getByRole("link")).toHaveText(["Columns", "Filters"]);
+  await expect(ada.getByRole("heading", { name: "Filters", level: 2 })).not.toBeInViewport();
+  await checkpoint(ada, "portal-changelog-entry-sections", { fullPage: false });
+  await onThisPage.getByRole("link", { name: "Filters" }).click();
+  await expect(ada.getByRole("heading", { name: "Filters", level: 2 })).toBeInViewport();
+  await expect(onThisPage.getByRole("link", { name: "Filters" })).toHaveAttribute("aria-current", "location");
+  await ada.setViewportSize({ width: 1280, height: 800 });
+  await expect(onThisPage).toBeHidden();
 });
 
 test("the changelog's AI settings shape the next draft; the list groups, filters and searches its entries", async ({ browser }, testInfo) => {
