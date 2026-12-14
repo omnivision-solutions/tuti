@@ -355,12 +355,12 @@ const watchFilters = (changed: () => void) => {
 };
 const useFiltersOpened = () => useSyncExternalStore(watchFilters, () => filtersOpened, () => false);
 /**
- * The focus was the filters' row's just now: a pill's menu changed a filter, or the row went with the focus on a pill
- * (Back past its last filter). Was that the last filter, Filter takes that focus as the row goes (WidgetFeedbackTools).
- * Not when the filters go with the focus elsewhere or on nothing (a sign-out under Mine, the reader on the host's page):
- * it's someone else's then.
+ * A pill's menu changed a filter just now: was it the last one, Filter takes the focus that pill had as the row goes
+ * (WidgetFeedbackTools, with the render that pick brings it). A row that goes another way with the focus on a pill
+ * (Back past its last filter) hands the focus over itself (FeedbackFilters); with the focus elsewhere or on nothing
+ * (a sign-out under Mine, the reader on the host's page) it's someone else's, and stays.
  */
-let filtersHadFocus = false;
+let filterPicked = false;
 
 /** The search field's id: the header's Search opens it and gives it the focus. */
 const SEARCH_ID = "widget-feedback-search";
@@ -382,20 +382,17 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
   const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
   const filters = set || opened;
   const filter = useRef<HTMLButtonElement>(null);
-  const here = useRef(false);
-  // With each render: the row's focus is this one's (what changed its filters renders this), and no later one's.
+  // With each render: a pill's pick is this one's (the address it changed renders this), and no later one's.
   useEffect(() => {
     // A filter set: the row is that filter's from here, so it goes as the last one is taken off.
     if (set) {
       openFilters(false);
     }
-    // Gone with its last filter: the focus its pill had comes to Filter. Not as these show (`here`): a focus the row
-    // had before then was an earlier visit's.
-    if (here.current && filtersHadFocus && !filters) {
+    // Gone with its last filter, taken off in a pill's menu: the focus that pill had comes to Filter.
+    if (filterPicked && !filters) {
       filter.current?.focus();
     }
-    here.current = true;
-    filtersHadFocus = false;
+    filterPicked = false;
   });
   if (posting !== null) {
     return null;
@@ -411,6 +408,7 @@ export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: 
         aria-expanded={filters}
         aria-controls={filters ? FILTERS_ID : undefined}
         ref={filter}
+        data-feedback-filter
         className="relative"
         onClick={() => {
           openFilters(!filters, !filters);
@@ -626,16 +624,20 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
   const locale = useLocale();
   const row = useRef<HTMLDivElement>(null);
   const pick = (changes: Record<string, string | null>) => {
-    filtersHadFocus = true;
+    filterPicked = true;
     moveAddress(changes);
   };
-  // As the row goes: whether a pill has the focus, asked before the pill is taken out (a layout effect's cleanup is).
-  // Only with the focus in this frame: a browser that keeps a frame's focused element while the reader is on the host's
-  // page (Firefox; Chromium forgets it) would have Filter take the focus from that page.
+  // As the row goes with the focus on a pill (Back past its last filter): Filter takes it, before the pill is taken out
+  // (a layout effect's cleanup is). Handed over here, not told to the header: on a page just read the header renders
+  // the new address a commit before this row goes, and would hear of it too late. Only with the focus in this frame: a
+  // browser that keeps a frame's focused element while the reader is on the host's page (Firefox; Chromium forgets it)
+  // would take the focus from that page.
   useLayoutEffect(() => {
     const pills = row.current;
     return () => {
-      filtersHadFocus ||= document.hasFocus() && !!pills?.contains(document.activeElement);
+      if (document.hasFocus() && pills?.contains(document.activeElement)) {
+        document.querySelector<HTMLElement>("[data-feedback-filter]")?.focus();
+      }
     };
   }, []);
   useEffect(() => {
