@@ -178,6 +178,20 @@ test("replies' sender (or the default one, while replies have none) becomes its 
   expect(await addresses()).toEqual([[`e2e-crew@${a}`, null], [`e2e-desk@${b}`, null]]);
 });
 
+test("replies' own sender's domain removed: replies come from the default one, whose domain's address follows it", async () => {
+  const { project, team } = await setup();
+  const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];
+  for (const domain of [a, b]) {
+    await call(setEmailDomain, team, { domain });
+    await verify(domain, team);
+  }
+  await call(setEmailSender, team, { kind: "conversations", address: `e2e-desk@${b}` });
+  await call(setEmailSender, team, { kind: "default", address: `e2e-team@${a}` });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`support@${a}`, `e2e-desk@${b}`]);
+  await call(removeEmailDomain, team, { domain: b });
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-team@${a}`]);
+});
+
 test("a sender set while its domain is held back (a key step) still becomes that domain's address", async () => {
   const { project, team } = await setup();
   const [a, b] = [`${project.slug}.example.com`, `${project.slug}.example.org`];

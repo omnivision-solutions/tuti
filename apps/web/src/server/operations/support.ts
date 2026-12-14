@@ -305,14 +305,19 @@ async function repliesFrom(tx: Prisma.TransactionClient, projectId: string, also
 async function changeSender(projectId: string, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
   await withEmailDomainLocks([projectId], async (tx) => {
     await change(tx);
-    const replies = await repliesFrom(tx, projectId);
-    if (replies) {
-      const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, addressFollows: true };
-      const moved = { address: replies.address, addressFollows: true };
-      await tx.emailDomain.updateMany({ where, data: moved });
-      await tx.projectEmailDomain.updateMany({ where, data: moved });
-    }
+    await followReplies(tx, projectId);
   });
+}
+
+/** The domain replies come from takes their sender's address, where Tuti chose it and nothing's forwarded yet (changeSender). */
+async function followReplies(tx: Prisma.TransactionClient, projectId: string) {
+  const replies = await repliesFrom(tx, projectId);
+  if (replies) {
+    const where = { projectId, domain: replies.domain, receivedAt: null, address: { not: replies.address }, addressFollows: true };
+    const moved = { address: replies.address, addressFollows: true };
+    await tx.emailDomain.updateMany({ where, data: moved });
+    await tx.projectEmailDomain.updateMany({ where, data: moved });
+  }
 }
 
 /** A domain name: dot-separated labels of letters, digits and inner hyphens. */
@@ -591,6 +596,8 @@ export const removeEmailDomain = defineOperation({
   output: settingsOutput,
   run: async ({ projectId }, { domain }) => {
     await dropEmailDomain(projectId, undefined, domain);
+    // Replies' own sender on the domain gone: they come from the default one now, whose domain's address follows it.
+    await withEmailDomainLocks([projectId], (tx) => followReplies(tx, projectId));
     return supportSettings(projectId);
   },
 });
