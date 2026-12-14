@@ -308,7 +308,10 @@ export async function answerQuestion(
  * `askedInImages` (the text alone needs no reply, the decision model's) with nothing matching it, `unsearched` says it
  * wasn't a gap in the docs (the turn hands over as the AI couldn't answer). `article`: the slug of the article the reader has
  * open (the portal's page, the widget's Help center), one they may read: "how does it work?" there is about it, so its closest
- * sections go to the model however far they are, and the model is told its title. Any other slug is ignored.
+ * sections go to the model however far they are, and the model is told its title. Any other slug is ignored. `translation`:
+ * the question in the team's language (the Inbox's translation of the user's messages, server/ai-turn.ts), where it was
+ * translated: the docs are searched with it too, as a question in another language with a typo can be far from the article
+ * that answers it. The model still gets the user's own words, and answers in their language.
  */
 export async function answerTurn(
   projectId: string,
@@ -326,6 +329,7 @@ export async function answerTurn(
     timeoutMs = ANSWER_TIMEOUT_MS,
     language = null,
     article,
+    translation = null,
   }: {
     askerId: string;
     question: string;
@@ -340,6 +344,7 @@ export async function answerTurn(
     timeoutMs?: number;
     language?: { code: string; prefix: string } | null;
     article?: string;
+    translation?: string | null;
   },
 ): Promise<DocsAnswer & { person?: boolean; unsearched?: boolean }> {
   const { id } = await logQuestion(projectId, askerId, question, source, followsId, conversationId);
@@ -402,8 +407,10 @@ export async function answerTurn(
     return (await asksPerson()) ? person() : finish("off_limits");
   }
   // A follow-up ("and on mobile?") says little alone: the docs are searched with the latest earlier questions too.
-  const searched = [...context.slice(-SEARCHED_EARLIER_QUESTIONS).map((turn) => turn.question), question].join("\n");
-  const sections = await answerSections(projectId, searched, ANSWER_SECTIONS, reader, EMBED_TIMEOUT_MS, language?.code, reading?.id);
+  const search = (text: string) =>
+    answerSections(projectId, [...context.slice(-SEARCHED_EARLIER_QUESTIONS).map((turn) => turn.question), text].join("\n"), ANSWER_SECTIONS, reader, EMBED_TIMEOUT_MS, language?.code, reading?.id);
+  const [own, translated] = await Promise.all([search(question), translation ? search(translation) : null]);
+  const sections = own && translated ? eitherOf(own, translated, ANSWER_SECTIONS) : (own ?? translated);
   if (!sections) {
     return finish("failed");
   }
@@ -451,6 +458,22 @@ export async function answerTurn(
   return cited.length === answer.cited.length
     ? finish("answered", { answer: { ...answer, cited } })
     : finish("no_answer", { cause: "SOURCE_UNPUBLISHED" });
+}
+
+/**
+ * The sections two searches found (by the question and by its translation), each's best first, taking turns, up to `limit`.
+ * ponytail: alternates rather than ranking by distance (answerSections doesn't return it); rank them together if one
+ * search's weaker sections crowd out the other's.
+ */
+function eitherOf(a: AnswerSection[], b: AnswerSection[], limit: number): AnswerSection[] {
+  const seen = new Set<string>();
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]])
+    .flat()
+    .filter((section): section is AnswerSection => {
+      const key = section && `${section.articleId}\n${section.language ?? ""}\n${section.heading}\n${section.text}`;
+      return !!key && !seen.has(key) && !!seen.add(key);
+    })
+    .slice(0, limit);
 }
 
 /**

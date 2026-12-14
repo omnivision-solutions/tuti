@@ -199,14 +199,14 @@ const PENDING_SELECT = {
 } as const;
 
 /**
- * How the team's email and push about a message wait for its translation: up to `ms`, looking every `every`, by
+ * How the team's email and push about a message, and the AI's turn on it (searching the docs), wait for its translation: up to `ms`, looking every `every`, by
  * `pause` (a timer). Tests replace `pause` to drive a wait without real time.
  */
 export const noticeWait = { ms: 10_000, every: 1_000, pause: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
 
 /**
  * A customer's message as the team's email and push tell it (docs/plan.md L22): its translation into the team's language,
- * where it gets one. Both are queued beside the translate-message job, so while it's on its way they wait for it, a
+ * where it gets one (the AI's turn searches the docs with it too). Both are queued beside the translate-message job, so while it's on its way they wait for it, a
  * little: a translation the job is still to settle (`translationPending`), up to `noticeWait.ms`. Then the text as it is.
  * ponytail: polls the message while waiting, in the notice job's worker slot (at most ~10 s, ending as the translation
  * lands; capped per job on the worker, apps/worker tasks.ts); the job telling the notices when it's done frees the slots,

@@ -1,8 +1,8 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { grantCredits, handlers } from "@tuti/jobs";
+import { grantCredits, handlers, noticeWait } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 // What the path leaves to `after`: counted here, and the turn run by hand (without its wait), as Next.js would once the
 // request has answered.
@@ -157,6 +157,29 @@ test("a new email conversation starts with the AI, which answers from the docs o
   // Run again: nothing more.
   expect(await turn()).toBe("nothing");
   expect((await state()).thread).toHaveLength(2);
+});
+
+test("a question in another language, far from the docs as written, is searched in the team's language too: its translation on the way is waited for, and the model still gets the user's words", async () => {
+  const { projectId, mail, turn, state, conversation, questions } = await setup();
+  // As written, nowhere near the article (its own direction); its English translation is QUESTION, close to it.
+  const GERMAN = "Wie kann ich meine Datn exportieren?";
+  model.embeddings.setVector(GERMAN, [0, 0, 1]);
+  await mail(GERMAN);
+  // Translation on once the message is in: its job is still to run when the turn starts, and lands while the turn waits.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  const pause = noticeWait.pause;
+  onTestFinished(() => void (noticeWait.pause = pause));
+  noticeWait.pause = async () => void (await handlers.translateMessage({ messageId: message.id, projectId }, log));
+  model.decide({ needs_translation: 0.99, own_words: 0.99 });
+  model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply(answer("Gehen Sie zu Einstellungen → Export."));
+  expect(await turn()).toBe("answered");
+  expect(JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))).question).toBe(GERMAN);
+  expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
+  expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
 });
 
 test("an email's images aren't read: it's answered from its text, as before", async () => {
