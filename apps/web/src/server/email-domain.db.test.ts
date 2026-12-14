@@ -178,6 +178,18 @@ test("replies' sender (or the default one, while replies have none) becomes its 
   expect(await addresses()).toEqual([[`e2e-crew@${a}`, null], [`e2e-desk@${b}`, null]]);
 });
 
+test("a domain added back by name takes the address replies' stored sender has on it", async () => {
+  const { project, team } = await setup();
+  const a = `${project.slug}.example.com`;
+  await call(setEmailDomain, team, { domain: a });
+  await verify(a, team);
+  await call(setEmailSender, team, { kind: "default", address: `e2e-hello@${a}` });
+  await call(removeEmailDomain, team, { domain: a });
+  await call(setEmailDomain, team, { domain: a });
+  await verify(a, team);
+  expect((await call(getSupportSettings, team, {})).email!.ownDomain!.domains.map((own) => own.address)).toEqual([`e2e-hello@${a}`]);
+});
+
 test("a domain's address the team typed (support@ it too), or one already forwarded, stays as senders change", async () => {
   const { project, team } = await setup();
   const [a, b, c, d] = [`${project.slug}.example.com`, `${project.slug}.example.org`, `${project.slug}.example.net`, `${project.slug}.example.dev`];

@@ -411,8 +411,12 @@ export const setEmailDomain = defineOperation({
         }
         // On the server's own records, leading to a token of the domain's own; the provider is given it once Tuti finds them
         // (checkEmailDomain). The project's first goes where the release before reads it, any after it beside it.
-        // The domain alone: support@ it, as Settings asked for before (replies come from the first's address until a sender says otherwise).
-        const data = { projectId, domain, address: address ?? `support@${domain}`, addressFollows: !address, token: randomBytes(10).toString("hex") };
+        // The domain alone: the stored replies sender's address where it's on this domain (one kept when the domain was
+        // removed, the domain now added back), else support@ it, as Settings asked for before; either follows replies' sender.
+        const senders = address ? [] : await tx.projectEmailSender.findMany({ where: { projectId, kind: { in: ["CONVERSATIONS", "DEFAULT"] } }, select: { kind: true, address: true } });
+        const replies = (senders.find((one) => one.kind === "CONVERSATIONS") ?? senders.find((one) => one.kind === "DEFAULT"))?.address;
+        const chosen = replies?.toLowerCase().endsWith(`@${domain}`) ? replies : `support@${domain}`;
+        const data = { projectId, domain, address: address ?? chosen, addressFollows: !address, token: randomBytes(10).toString("hex") };
         await (first ? tx.projectEmailDomain.create({ data }) : tx.emailDomain.create({ data: { ...data, dkimTokens: [] } }));
       } else if (address) {
         // Another address on the domain hasn't been forwarded yet; the team's own stays put (changeSender).
