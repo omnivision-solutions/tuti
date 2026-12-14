@@ -661,7 +661,8 @@ grey would cover.
     picked (your own the accent's tint and ring); a line between entries. A "Jump to month" index beside the list past
     eight entries, a line down its left as the docs' "On this page" (the months whose entries are on screen in the accent,
     their stretch of the line too, a dot at its end, sliding as the reader moves on): every month,
-    the index scrolling itself to those on screen where it's longer than the window. An entry's page: the page header (← Changelog, the 36px
+    the index scrolling itself to those on screen where it's longer than the window, under "Jump to month" and
+    without a scrollbar (one would sit over the counts): the edge months are cut off past fades. An entry's page: the page header (← Changelog, the 36px
     title, its tags and date under it), its text in the reading style (Type scale), the reactions, its comments under a line, then "Get updates by email" as a plain
     section under a line (no card), its Subscribe the page's one filled button. With two or more headings and a
     window of 1360px or more, its sections in the right margin ("On this page", as an article's: the line, the accent

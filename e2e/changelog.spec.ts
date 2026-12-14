@@ -1046,8 +1046,15 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await reader.goto("/changelog");
   await expect(months.getByRole("link")).toHaveCount(21);
   await expect(months.getByRole("link").first()).toHaveAccessibleName("October 2026, 1 entry");
+  // It has no scrollbar (one would sit over the counts): the edge months are cut off past fades, here the bottom.
+  const scrolling = months.locator("[data-more-below]");
+  await expect(scrolling).toHaveCSS("scrollbar-width", "none");
+  await expect(scrolling).not.toHaveAttribute("data-more-above");
   await main.getByRole("heading", { name: "Release 2", exact: true }).scrollIntoViewIfNeeded();
   await expect(months.getByRole("link", { name: "March 2025, 1 entry" })).toBeInViewport();
+  // Scrolled, the top fades too, and "Jump to month" stays above the months.
+  await expect(months.locator("[data-more-above]")).toBeVisible();
+  await expect(months.getByRole("heading", { name: "Jump to month" })).toBeInViewport();
   await reader.evaluate(() => window.scrollTo(0, 0));
   await expect(months.getByRole("link", { name: "October 2026, 1 entry" })).toBeInViewport();
   // An older page opens on its month.
