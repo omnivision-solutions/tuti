@@ -92,9 +92,18 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The script's own words (its Close buttons, the popup's, the launcher's "new updates") in every language the portal is
   // offered in, from the portal's messages: the panel's are its page's.
   const words = Object.fromEntries(
-    Object.entries(MESSAGES).map(([code, { widget }]) => [
+    Object.entries(MESSAGES).map(([code, { widget, changelog }]) => [
       code,
-      { close: widget.close, whatsNew: widget.whatsNew, readMore: widget.readMore.replace(/<hidden>.*<\/hidden>/, ""), newUpdates: widget.newUpdates },
+      {
+        close: widget.close,
+        whatsNew: widget.whatsNew,
+        readMore: widget.readMore.replace(/<hidden>.*<\/hidden>/, ""),
+        newUpdates: widget.newUpdates,
+        // The popup's reactions, as the portal words them.
+        reactWith: changelog.reactWith,
+        reactWithCount: changelog.reactWithCount,
+        signInToReact: changelog.signInToReact,
+      },
     ]),
   );
   return `(function () {
@@ -376,6 +385,117 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var popupMore = null;
   var popupExcerpt = null;
   var popupClose = null;
+  // The card's reactions (👍 ❤️ 🎉): everyone's counts, from /api/widget/latest, and which are this person's (\`mine\`), from
+  // /api/widget/seen for someone the page signs in (\`reactor\`): only they may react. \`person\` counts the page switching
+  // people, so a save that ends after it changes nobody's.
+  var REACTIONS = [["thumbs_up", "\ud83d\udc4d"], ["heart", "\u2764\ufe0f"], ["tada", "\ud83c\udf89"]];
+  var counts = {};
+  var mine = [];
+  var reactor = false;
+  var person = 0;
+  var pills = [];
+  // Reactions being saved: one at a time each per person, so one person's two can't reach the server out of order (a click
+  // meanwhile is dropped; the pill says it's busy). The next person may save while the last one's is on its way: their
+  // answers can come back in either order, the count shown then off by one till the next load (ponytail: numbering saves,
+  // if it's ever seen).
+  var saving = {};
+  // Saves of each reaction the server has answered with its count, so far: a count it gave outdates every guess before it.
+  var answered = {};
+  function countOf(key) {
+    return typeof counts[key] === "number" && counts[key] > 0 ? counts[key] : 0;
+  }
+  // From /api/widget/seen's answer for this person (null: nobody's signed in, or it failed).
+  function heard(data) {
+    reactor = !!data;
+    mine = data && Array.isArray(data.reactions) ? data.reactions : [];
+    paintPills();
+  }
+  // Hairline pills on the card's colour, the emoji in full colour; one of theirs in the accent's tint with an edge in it (the
+  // panel's pills). A count once it's above zero. Signed out, the counts at full strength but not buttons to press.
+  function paintPills() {
+    var dark = isDark();
+    var accent = button.style.background;
+    for (var i = 0; i < pills.length; i++) {
+      var pill = pills[i];
+      var on = mine.indexOf(pill.key) >= 0;
+      var n = countOf(pill.key);
+      var shown = n.toLocaleString(spoken());
+      pill.count.textContent = n > 0 ? shown : "";
+      pill.count.style.display = n > 0 ? "inline" : "none";
+      pill.el.disabled = !reactor;
+      pill.el.title = reactor ? "" : say("signInToReact");
+      pill.el.setAttribute("aria-pressed", on ? "true" : "false");
+      pill.el.setAttribute("aria-busy", busy(pill.key) ? "true" : "false");
+      pill.el.setAttribute("aria-label", (n > 0 ? say("reactWithCount").replace("{count, number}", shown) : say("reactWith")).replace("{emoji}", pill.emoji));
+      var hover = reactor && pill.hover;
+      css(pill.el, {
+        cursor: reactor ? "pointer" : "default",
+        color: dark ? "oklch(0.82 0.015 160.9)" : "oklch(0.45 0.014 58.1)",
+        border: "1px solid " + (on ? accent : dark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)"),
+        background: hover && !on ? (dark ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.04)") : "transparent"
+      });
+      // Mixed where the browser can (an older one keeps the plain accent edge).
+      if (on) css(pill.el, {
+        color: "color-mix(in oklch, " + accent + " 70%, " + (dark ? "#fff" : "#000") + ")",
+        borderColor: "color-mix(in oklch, " + accent + " 45%, transparent)",
+        background: "color-mix(in oklch, " + accent + " " + ((dark ? 22 : 12) + (hover ? 6 : 0)) + "%, transparent)"
+      });
+    }
+  }
+  // Saves the state wanted (not a toggle, so a repeat can't undo it), shown at once; refused or failed, it goes back. A PUT,
+  // which a release from before reactions refuses: never taken for "seen" (POST) there.
+  // A save of this person's under way (one the last person left waiting on their token holds nobody up).
+  function busy(key) {
+    return !!saving[key] && saving[key].who === person;
+  }
+  function react(key) {
+    if (!reactor || !getToken || !window.fetch || !announcement || busy(key)) return;
+    var who = person;
+    var op = { who: who };
+    saving[key] = op;
+    var on = mine.indexOf(key) < 0;
+    // The +1 or -1 the click shows (none taken off a count already at 0), undone if it isn't saved, unless the server's count
+    // has come in since (it's the truth, without this one).
+    var shown = Math.max(0, countOf(key) + (on ? 1 : -1)) - countOf(key);
+    var since = answered[key] || 0;
+    // The click's person's token, asked of the function that signed them in: a switch before it's in sends nothing.
+    var tokenFor = getToken;
+    var entry = announcement.slug;
+    // The count is everyone's; which are theirs only while they're still who's here (a save that ends after the page switched
+    // people changes nobody's).
+    var settle = function (count, theirs) {
+      if (saving[key] === op) delete saving[key];
+      counts[key] = Math.max(0, count);
+      if (theirs && who === person) mine = theirs;
+      paintPills();
+    };
+    mine = on ? mine.concat([key]) : mine.filter(function (r) { return r !== key; });
+    counts[key] = countOf(key) + shown;
+    paintPills();
+    Promise.resolve()
+      .then(function () { return tokenFor(); })
+      .then(function (token) {
+        if (who !== person) throw new Error("someone else");
+        if (typeof token !== "string" || !token) throw new Error("signed out");
+        return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug), {
+          method: "PUT", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: JSON.stringify({ entry: entry, reaction: key, reacted: on })
+        });
+      })
+      .then(function (response) {
+        if (!response.ok) throw new Error("refused");
+        return response.json();
+      })
+      .then(function (data) {
+        if (!data || !data.reactions || typeof data.reactions[key] !== "number") throw new Error("not saved");
+        answered[key] = (answered[key] || 0) + 1;
+        settle(data.reactions[key], null);
+      })
+      .catch(function () {
+        settle((answered[key] || 0) === since ? countOf(key) - shown : countOf(key),
+          on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
+      });
+  }
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.
   var checking = 0;
   // On the portal's changelog, the announcement is on the page already (checked each time: the portal changes pages without
@@ -413,6 +533,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     popupExcerpt.style.color = dark ? "oklch(0.82 0.015 160.9)" : "oklch(0.45 0.014 58.1)";
     // The launcher's own colours, which read on each other.
     css(popupMore, { background: button.style.background, color: button.style.color });
+    paintPills();
   }
   function buildPopup() {
     popup = document.createElement("div");
@@ -467,8 +588,38 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       setUnseen(anyUnseen());
       open({ entry: key }, button);
     });
+    // Reacting doesn't open, close or mark the card seen.
+    var row = document.createElement("div");
+    css(row, { display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "12px" });
+    pills = REACTIONS.map(function (reaction) {
+      var pill = { key: reaction[0], emoji: reaction[1], el: document.createElement("button"), count: document.createElement("span"), hover: false };
+      pill.el.type = "button";
+      var emoji = document.createElement("span");
+      emoji.textContent = reaction[1];
+      emoji.setAttribute("aria-hidden", "true");
+      css(emoji, { fontSize: "14px" });
+      pill.el.appendChild(emoji);
+      pill.el.appendChild(pill.count);
+      css(pill.el, {
+        display: "inline-flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", margin: "0", borderRadius: "999px",
+        font: "inherit", fontSize: "13px", fontWeight: "500", lineHeight: "1", fontVariantNumeric: "tabular-nums", opacity: "1",
+        transition: lessMotion && lessMotion.matches ? "none" : "background-color 150ms, border-color 150ms, transform 120ms"
+      });
+      var press = function (scale) { return function () { pill.el.style.transform = scale && reactor ? "scale(0.94)" : "none"; }; };
+      pill.el.addEventListener("pointerenter", function () { pill.hover = true; paintPills(); });
+      pill.el.addEventListener("pointerleave", function () { pill.hover = false; press(false)(); paintPills(); });
+      pill.el.addEventListener("pointerdown", press(true));
+      pill.el.addEventListener("pointerup", press(false));
+      pill.el.addEventListener("click", function () { react(reaction[0]); });
+      row.appendChild(pill.el);
+      return pill;
+    });
+    counts = announcement.reactions && typeof announcement.reactions === "object" ? announcement.reactions : {};
     text.appendChild(title);
     if (popupExcerpt.textContent) text.appendChild(popupExcerpt);
+    // Not on the portal's own pages: its readers sign in there by its cookie, which the script doesn't act with (they react
+    // on the entry's page).
+    if (!onPortal) text.appendChild(row);
     text.appendChild(popupMore);
     popup.appendChild(text);
     var x = document.createElement("button");
@@ -952,7 +1103,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
           if (!at && forGroups && read === countReads) latest = everyones;
           return null;
         }
-        return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug), at
+        // With the popup's entry: which reactions on it are theirs.
+        return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug) + (!at && announcement ? "&entry=" + encodeURIComponent(announcement.slug) : ""), at
           ? { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ at: at }) }
           : { headers: { authorization: "Bearer " + token } })
           .then(function (response) { return response.ok ? response.json() : null; });
@@ -962,9 +1114,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         if (!at && privatePortal && read === countReads) latest = data && typeof data.latest === "string" ? data.latest : null;
         // Theirs, with their groups' (never older than everyone's, which they may read too).
         if (!at && forGroups && read === countReads) latest = data && typeof data.latest === "string" && !(everyones && everyones >= data.latest) ? data.latest : everyones;
+        if (!at && read === countReads) heard(data);
         return data && typeof data.seen === "string" ? data.seen : null;
       })
-      .catch(function () { return null; });
+      .catch(function () {
+        if (!at && read === countReads) heard(null);
+        return null;
+      });
   }
   // Unseen in this browser: maybe they've seen it on another device; and the team's messages to them.
   function checkElsewhere() {
@@ -1142,6 +1298,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       popup.setAttribute("aria-label", say("whatsNew"));
       popupMore.textContent = say("readMore");
       popupClose.setAttribute("aria-label", say("close"));
+      paintPills();
     }
     if (known) setUnseen(unseen);
     repoint();
@@ -1250,6 +1407,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       // So was a newer one for some groups: back to everyone's till the new person's is read.
       if (forGroups) latest = everyones;
       panelCounts++;
+      // Their reactions are read anew (with what they've seen, below): never the last person's meanwhile.
+      person++;
+      heard(null);
       if (known) setUnseen(anyUnseen());
       // Panels already on the page trade the new person's token for their own (a panel kept the one it
       // had, the previous person's, until it reloads).
