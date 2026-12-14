@@ -55,9 +55,15 @@ test("Report spam, and block the sender or the domain in its dialog, files their
   await expect(blockSender).toBeChecked();
   await expect(blockSender).toHaveAccessibleDescription("e2e-pat@gmail.com");
   await expect(blockDomain).toHaveCount(0);
+  await blockSender.uncheck();
   await report.getByRole("button", { name: "Cancel" }).click();
   await expect(report).toHaveCount(0);
   await expect(more).toBeFocused();
+  // Cancelled, its tick is back to the default next time.
+  await openReport();
+  await expect(blockSender).toBeChecked();
+  await owner.keyboard.press("Escape");
+  await expect(report).toHaveCount(0);
 
   // A member is offered Report spam alone: block rules are the owners' and admins'.
   const member = await signUp(browser, APP_URL, "Mo Member");
