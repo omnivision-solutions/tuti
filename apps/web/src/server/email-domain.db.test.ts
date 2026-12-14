@@ -522,7 +522,7 @@ test("another address on the domain isn't forwarded yet: its Receiving starts ov
   expect((await call(setEmailDomain, team, { address: `help@${domain}` })).email!.ownDomain!.receivedAt).toBeNull();
 });
 
-test("one-click DNS adds the address's records, and brings the team back to Inbox › Email, where they're checked", async () => {
+test("one-click DNS adds each waiting domain's records, and brings the team back to Inbox › Email, where they're checked", async () => {
   const { owner, project, team } = await setup();
   const domain = `${project.slug}.example.com`;
   actAs(owner);
@@ -532,6 +532,16 @@ test("one-click DNS adds the address's records, and brings the team back to Inbo
   let url = await link();
   expect(url.pathname).toBe(`/app/${project.slug}/settings/email`);
   expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({ domain, template: "email-records", variables: { token: await tokenOf(domain), mailhost: DOMAIN } });
+
+  // Each further domain: its own records, while it waits; none once it's verified, or for a domain the project hasn't.
+  const other = `news.${domain}`;
+  await call(setEmailDomain, team, { domain: other, adding: true });
+  const caller = await callerNow();
+  const { oneClick } = await caller.settings.emailDomainConnect({ project: project.slug, domain: other });
+  expect(JSON.parse(decodeURIComponent(new URL(oneClick!.url).hash.slice(1)))).toEqual({ domain: other, template: "email-records", variables: { token: await tokenOf(other), mailhost: DOMAIN } });
+  await prisma.projectEmailDomain.update({ where: { domain: other }, data: { verifiedAt: new Date() } });
+  expect(await caller.settings.emailDomainConnect({ project: project.slug, domain: other })).toEqual({ oneClick: null });
+  expect(await caller.settings.emailDomainConnect({ project: project.slug, domain: `else.${domain}` })).toEqual({ oneClick: null });
 
   // A domain added before EP3, on SES's own three records: theirs.
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { token: null, dkimTokens: ["a1", "b2", "c3"] } });

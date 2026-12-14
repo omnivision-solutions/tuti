@@ -24,10 +24,16 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
   if (!email) {
     notFound();
   }
-  // While the first domain waits: its records added by its DNS provider in one click, and who receives its address's
+  // While a domain waits: its records added by its DNS provider in one click; and who receives the first's address's
   // email (for how to forward it). Not awaited: each shows once its lookup is in.
   const own = email.ownDomain;
-  const oneClick = own?.included && !own.verified && own.records.length === 3 ? trpc.settings.emailDomainConnect({ project: slug }).then((found) => found.oneClick, () => null) : null;
+  const oneClick = Object.fromEntries(
+    own?.included
+      ? own.domains
+          .filter((domain) => !domain.verified)
+          .map((domain) => [domain.domain, trpc.settings.emailDomainConnect({ project: slug, domain: domain.domain }).then((found) => found.oneClick, () => null)])
+      : [],
+  );
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   return (
     <SettingsPane title="Email" description="Where people email your team, and the address your replies come from.">
