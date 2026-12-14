@@ -13,10 +13,31 @@ When adding a variable, update all three places:
 2. the startup check, if it's required
 3. `turbo.json` (`globalPassThroughEnv`), or Turborepo's strict env mode hides it from tasks
 
-The rest of this document describes how the maintainers run Tuti with Infisical.
-It's optional.
+The [Infisical setup](#maintainers-infisical) below is optional.
 
 ---
+
+## Credential rotation
+
+Keep a private register of each credential's owner, consumer, scope, issue and expiry dates,
+last verified rotation and next review. Record the provider's credential identifier privately,
+never the value. Review on staff or access changes and before expiry. For replaceable service
+credentials, prefer short-lived tokens and automatic renewal. If renewal is manual, agree on a
+maximum lifetime with the operator and set an alert early enough to complete a rollout.
+
+1. Issue a replacement with the minimum permissions for one consumer and environment. Set
+   an expiry and limit a bootstrap credential to one use where supported.
+2. Update that consumer's runtime settings. Restart it, check web health or completion of a
+   harmless worker job, and confirm the replacement was used. Keep the previous credential
+   available for rollback during a planned switch. For suspected exposure, revoke immediately
+   and follow incident procedures.
+3. Revoke the superseded access token and any unused bootstrap credential. Confirm revocation
+   in the provider, record the date and check that the next scheduled run succeeds. Repeat
+   for the other consumers. Removing a local copy alone leaves provider access unchanged.
+
+Signing keys require a separate plan. A session key change can sign users out. Coordinate SSO
+key changes with the customer's issuer. Preserve keys needed to verify previously issued links
+and to restore encrypted backups. Test any key transition with synthetic data before rollout.
 
 ## Maintainers: Infisical
 
@@ -82,10 +103,13 @@ The host (Coolify) holds only `INFISICAL_TOKEN`, `INFISICAL_DOMAIN` and
 project's Viewer role (read-only; a prod-only role would need Infisical Enterprise).
 `INFISICAL_TOKEN` is an access token of that identity, made with a client secret
 (Universal Auth's login) and set to last 10 years (its TTL and max TTL); the client
-secret isn't kept. To replace a token (it's leaked, or it's running out): make a new
-client secret for the identity, log in with it for a new access token, put that in
-Coolify, redeploy, then revoke the old one. To change a value, edit it in Infisical and
-redeploy the apps that use it; there's nothing to copy.
+secret isn't kept locally. Check both the TTL and maximum TTL when issuing a replacement.
+A change to those defaults alone does not demonstrate revocation. Use the
+[rotation procedure](#credential-rotation) for one app at a time. For each identity, issue
+the new access token through Universal Auth and put it in Coolify. Verify the app can
+fetch its settings on a cold start before retiring the old token. Check the provider's
+revocation semantics before deleting a client secret that issued an active token.
+To change an app setting, edit it in Infisical and redeploy the apps that use it.
 
 Infisical holds only what the apps read. The secret GitHub signs Coolify's deploy webhook
 with lives in GitHub and Coolify alone; to change it, set a new one in both.

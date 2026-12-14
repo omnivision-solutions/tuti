@@ -111,9 +111,15 @@ Two Docker images, built from the repo root:
 ```bash
 git clone https://github.com/omnivision-solutions/tuti
 cd tuti
-docker build -f apps/web/Dockerfile -t tuti-web .        # dashboard, portals, API; applies migrations at start
-docker build -f apps/worker/Dockerfile -t tuti-worker .  # background jobs (skip with JOBS_DRIVER=inline)
+# Build from a clean checkout. The web container applies migrations at startup.
+revision=$(git rev-parse HEAD)
+docker build --build-arg SOURCE_COMMIT="$revision" -f apps/web/Dockerfile -t tuti-web .
+# Skip the worker with JOBS_DRIVER=inline.
+docker build --build-arg SOURCE_COMMIT="$revision" -f apps/worker/Dockerfile -t tuti-worker .
 ```
+
+See [Release records and recovery](operations.md) for image inventories, backup checks and a restore drill.
+Review [credential rotation](secrets.md#credential-rotation) before deploying.
 
 Run them with the variables below (the web container listens on port 3000), for example from a `.env` file
 in the repo root (one `NAME=value` per line, no quotes; Docker builds never read it):

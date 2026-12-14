@@ -1,0 +1,77 @@
+# Release records and recovery
+
+## Record each image
+
+The web and worker builds pin Node and the Infisical CLI to multi-platform image digests.
+Review digest updates together. Each build accepts the full Git commit as `SOURCE_COMMIT`
+and stores it in the OCI revision label. Use a clean checkout and retain the builder's
+record of the commit, platform and resulting image digest. A label is a claim by the builder.
+A separate build of the same commit can produce a different image.
+
+The Docker job in CI checks that each image runs as a non-root user and the CLI starts.
+It generates an SPDX software bill of materials with Syft. On pushes to main, scheduled
+runs and manual runs it also runs Grype against the same image archive. Fixable high
+and critical findings fail the job. Keep any exceptions in `.grype.yaml` with a reason,
+owner and review date. The `image-<app>-<commit>` artifacts on these runs retain the
+inventory and its record for 30 days. A scan on main runs independently of deployment.
+
+For a separate deployment build, have the builder pass the reviewed revision as
+`SOURCE_COMMIT`. Check the deployed image on its Docker host. Run from the reviewed
+checkout with Bash, Docker, jq and sha256sum. Use a new directory outside the checkout
+on a filesystem with room for a temporary image archive. Set `CONTAINER` to the running
+container name and `RECORD` to the new private directory for this service and release.
+
+```bash
+revision=$(git rev-parse HEAD)
+image=$(docker container inspect --format '{{.Image}}' "$CONTAINER")
+scripts/image-evidence.sh "$image" "$revision" "$RECORD" --scan
+```
+
+Repeat for the other service. The script checks the revision, saves the immutable local
+image ID once and gives each tool the same read-only archive. It removes the archive
+on exit. A scan needs network access for the advisory database. Omitting `--scan` records
+`not-run`. Require a successful exit and `scan.result` of `passed` for a verified release.
+
+Keep `image.json`, `sbom.spdx.json`, the build record and deployment time together in
+access-controlled storage for the rollback period. Compare the SHA-256 of the inventory
+with `sbom.sha256` and the running container's image ID with `imageId`. Record the registry
+digest separately if pulling an image. A local ID can differ from a registry manifest digest.
+Investigate any mismatch before accepting the release. Retain the previous working images.
+
+## Plan backups
+
+Set a maximum acceptable data loss and recovery time. Choose a backup schedule, retention
+and point-in-time recovery window that meet those targets. Assign a backup owner and alert
+them on failed jobs, stale backups and failed restore drills.
+
+- Back up PostgreSQL, including migrations and the data behind private portals. Record its
+  version, extensions, role grants and the recovery point. Use continuous WAL archiving with
+  base backups where a periodic dump would lose too much data.
+- Keep versioned copies of uploaded objects in a separate failure domain. Record the bucket
+  layout, object versions, sizes and checksums. Coordinate snapshots with database writes
+  and media cleanup so every referenced object is recoverable at the chosen time.
+- Preserve the matching release records, configuration, signing keys and access to backup
+  decryption keys. Keep recovery material separate from the backups. Encrypt both in transit
+  and at rest and restrict deletion independently of application access.
+
+## Rehearse recovery
+
+1. Start a timer and choose a common recovery point. Verify the backup checksums. Provision
+   an isolated PostgreSQL instance with compatible extensions and a new private media bucket.
+   Block outbound traffic, production job queues, mail and webhooks. Keep workers stopped.
+2. Restore into an empty database using the backup provider's restore procedure. For a
+   PostgreSQL custom-format dump, use `pg_restore --exit-on-error --no-owner --no-acl`
+   with an explicit isolated target. Have an administrator prepare pgvector and restore the
+   intended ownership and grants before starting the app. Restore the matching object versions.
+3. Compare migration history, per-project record counts, memberships, object references and
+   sampled file checksums against the backup record. Start the matching web image with isolated
+   settings. It applies migrations at startup. Check `/api/health`, sign in with test accounts
+   and verify a private attachment is readable only by the intended project. Check an isolated
+   worker job with test services before reconnecting any real integrations.
+4. Record the recovered timestamp, measured data loss, elapsed time, validation results and
+   owner privately. Compare with both targets. Track discrepancies through a successful repeat.
+   Destroy the isolated copies after the drill. A drill never changes live routing.
+
+For a real recovery, stop writes and scheduled jobs before cutover. Reconcile work queued since
+the recovery point, switch traffic only after validation and monitor the first deliveries for
+duplicates. Preserve the old state until the rollback decision is closed.

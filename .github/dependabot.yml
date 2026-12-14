@@ -12,3 +12,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # Keep the two runtime builds on the same reviewed multi-platform image digests.
+  - package-ecosystem: docker
+    directories: ["/apps/web", "/apps/worker"]
+    schedule:
+      interval: weekly
+    groups:
+      runtime-images:
+        patterns: ["*"]
