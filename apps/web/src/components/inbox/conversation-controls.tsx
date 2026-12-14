@@ -365,6 +365,8 @@ function ReportSpamDialog({
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button
             variant="destructive"
+            // Not twice while it closes.
+            disabled={pending}
             onClick={() => {
               setOpen(false);
               mark(true, blocks);
