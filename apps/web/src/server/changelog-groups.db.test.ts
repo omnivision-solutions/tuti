@@ -200,33 +200,47 @@ test("a group an entry is for can't be deleted", async () => {
   await expect(call(deleteGroup, as(owner), { group: "enterprise" })).resolves.toEqual({ deleted: "enterprise" });
 });
 
-test("a private portal's widget tells a reader the newest announcement they may read; an entry's link card is for whoever may read it", async () => {
+test("a private portal's widget tells a reader the newest announcement they may read, with its popup card; an entry's link card is for whoever may read it", async () => {
   const everyone = await published("Public news");
   const enterprise = await published("Enterprise news", ["enterprise"]);
   const at = async (number: number) => (await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } })).publishedAt!.toISOString();
   const secret = generateSsoSecret();
   await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: secret, portalAccess: "PRIVATE" } });
-  /** /api/widget/seen's `latest` for the page's signed-in `user` (by their id in the team's app). */
-  const latestFor = async (user: TestUser) => {
+  /** /api/widget/seen's answer for the page's signed-in `user` (by their id in the team's app): `latest` and the popup's card. */
+  const seenBy = async (user: TestUser, query = "") => {
     const now = Math.floor(Date.now() / 1000);
     const token = await new SignJWT({ sub: `user-${user.id}`, jti: randomUUID() })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuedAt(now)
       .setExpirationTime(now + 300)
       .sign(new TextEncoder().encode(secret));
-    const response = await widgetSeen(new Request(`http://x/api/widget/seen?project=${project.slug}`, { headers: { authorization: `Bearer ${token}` } }));
-    return ((await response.json()) as { latest: string | null }).latest;
+    const response = await widgetSeen(new Request(`http://x/api/widget/seen?project=${project.slug}${query}`, { headers: { authorization: `Bearer ${token}` } }));
+    return (await response.json()) as { latest: string | null; announcement?: { slug: string; title: string; lang?: string }; reactions?: string[] };
   };
+  const latestFor = async (user: TestUser) => (await seenBy(user)).latest;
+  const cardFor = async (user: TestUser) => (await seenBy(user)).announcement?.title;
   expect(await latestFor(ada)).toBe(await at(enterprise));
   expect(await latestFor(bob)).toBe(await at(everyone));
+  // The popup's card is that one (/api/widget/latest says nothing of a private portal's changelog).
+  expect([await cardFor(ada), await cardFor(bob)]).toEqual(["Enterprise news", "Public news"]);
   // On a public portal too: the newest one each may read, their groups' included.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
   expect(await latestFor(ada)).toBe(await at(enterprise));
   expect(await latestFor(bob)).toBe(await at(everyone));
+  expect([await cardFor(ada), await cardFor(bob)]).toEqual(["Enterprise news", "Public news"]);
+  // In the language asked for, as /api/widget/latest's (here only the default's, which it names); their reactions on it,
+  // not on the public card's entry the script names.
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: enterprise } });
+  await prisma.changelogReaction.create({ data: { entryId: id, userId: ada.id, kind: "TADA" } });
+  expect(await seenBy(ada, "&language=de&entry=public-news")).toMatchObject({ announcement: { slug: "enterprise-news", lang: "en" }, reactions: ["tada"] });
   // A teammate the customer's site signs in is a reader there, whatever their role: not the team's view (every entry), but
   // what their own groups (none here) may read.
   await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: `user-${owner.id}`, userId: owner.id } });
   expect(await latestFor(owner)).toBe(await at(everyone));
+  expect(await cardFor(owner)).toBe("Public news");
+  // With the popup off (Settings → Changelog), no card.
+  await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: false } });
+  expect(await seenBy(ada)).not.toHaveProperty("announcement");
 
   // Signed out on a public portal (a card kept in shared caches): everyone's only.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });

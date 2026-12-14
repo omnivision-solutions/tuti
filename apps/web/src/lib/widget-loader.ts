@@ -77,13 +77,16 @@ import {
  * what it shows now (What's new marks what's unread, Home counts it). A private portal's latest announcement
  * comes from there too, for someone signed in who may read the portal; nobody else's dot lights for it. So does a
  * public portal's when a newer one is for some reader groups only (/api/widget/latest's `groups`): the newest the
- * person may read, theirs included; the popup, whose card is everyone's latest, waits then.
+ * person may read, theirs included; the popup's card for it comes from there too (it's everyone's latest otherwise).
  *
  * With the popup on (Settings → Changelog), a new announcement also shows as a small card above the launcher (its cover,
  * title, two lines and Read more), when it's unseen by the dot's rule and was published since this browser last loaded a
  * page with the widget (kept in localStorage; never on the first visit, so nobody's greeted by old news). Closing it
  * keeps it away for that entry in this browser (the dot stays till What's new is opened); a reload is a new visit, so
  * one left open doesn't come back either. Not with the launcher hidden, inline or sidebar, nor while the panel's open.
+ * For someone the page signs in, the card is the newest announcement they may read (/api/widget/seen's): a private
+ * portal's, or a newer one for their groups; another person signed in drops it till theirs is read. Not on the portal's
+ * own pages, whose readers sign in by its cookie, which the script doesn't act with (no identify there).
  *
  * `own`: Tuti's own portal (lib/app-portal.ts), whose panel is its address on the app's domain (tuti.so/support/widget), where
  * the Tuti account's session is: at its portal host (support.tuti.so) nobody is ever signed in, as that host sends every page there.
@@ -332,7 +335,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var privatePortal = false;
   // A newer announcement is for some reader groups only: /api/widget/seen says whether it's one the person the page signs in may read.
   var forGroups = false;
-  // Everyone's latest, as /api/widget/latest said it: the popup's card is that one, so it shows only while it's the newest.
+  // Everyone's latest, as /api/widget/latest said it.
   var everyones = null;
   var known = false;
   var latest = null;
@@ -379,8 +382,14 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function recordVisit(at) {
     storage(function (s) { s.setItem(visitKey, at); });
   }
-  // Its number, title, excerpt and cover (image), from /api/widget/latest with the popup on.
+  // Its slug, title, excerpt and cover (image), from /api/widget/latest with the popup on (\`everyonesCard\`), or from
+  // /api/widget/seen for the person the page signs in (the newest they may read: a private portal's, or one for their groups).
+  // \`cardFor\`: the latest announcement's time it's the card of; it shows only while that's the latest (\`latest\`).
   var announcement = null;
+  var everyonesCard = null;
+  var cardFor = null;
+  // Entries closed here this page view (kept even where storage refuses the write).
+  var closed = {};
   var popup = null;
   var popupMore = null;
   var popupExcerpt = null;
@@ -450,6 +459,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function react(key) {
     if (!reactor || !getToken || !window.fetch || !announcement || busy(key)) return;
+    var card = announcement;
     var who = person;
     var op = { who: who };
     saving[key] = op;
@@ -465,6 +475,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // people changes nobody's).
     var settle = function (count, theirs) {
       if (saving[key] === op) delete saving[key];
+      // Another card since (someone else's): its counts aren't this entry's.
+      if (announcement !== card) return;
       counts[key] = Math.max(0, count);
       if (theirs && who === person) mine = theirs;
       paintPills();
@@ -508,8 +520,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var popupShown = null;
   function popupWanted() {
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
-      !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
+      !lastVisit || !(latest > lastVisit) || latest !== cardFor) return false;
     var key = announcement.slug;
+    if (closed[key]) return false;
     if (popupShown === key) return true;
     if (storage(function (s) { return s.getItem(popupKey); }) === key) return false;
     popupShown = key;
@@ -520,8 +533,22 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function dismissPopup() {
     var key = announcement.slug;
     storage(function (s) { s.setItem(popupKey, key); });
-    // Gone for this page view even where storage refuses the write.
-    announcement = null;
+    closed[key] = true;
+    showPopup();
+  }
+  // The card for the latest announcement at \`at\`: another entry's is a new card (a shown one is taken out first, and its
+  // reactions' saves under way count for nothing here).
+  function setCard(card, at) {
+    cardFor = at;
+    if ((card && card.slug) === (announcement && announcement.slug)) return;
+    announcement = card;
+    saving = {};
+    answered = {};
+    if (popup) {
+      if (document.activeElement && popup.contains(document.activeElement)) focusButton();
+      if (popup.parentNode) popup.parentNode.removeChild(popup);
+      popup = null;
+    }
     showPopup();
   }
   function paintPopup() {
@@ -1068,7 +1095,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       var now = data && typeof data.now === "string" ? data.now : null;
       if (now) recordVisit(now);
       var entry = data && data.announcement;
-      announcement = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
+      everyonesCard = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
+      announcement = everyonesCard;
+      cardFor = everyones;
       inbox = !!(data && data.inbox === true);
       privatePortal = !!(data && data.private === true);
       forGroups = !!(data && data.groups === true);
@@ -1093,6 +1122,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var asked = panelCounts;
     // The latest status read only: an older answer that arrives after it is old too.
     var read = at ? countReads : ++countReads;
+    var who = person;
     return Promise.resolve()
       .then(function () { return getToken(); })
       .then(function (token) {
@@ -1103,8 +1133,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
           if (!at && forGroups && read === countReads) latest = everyones;
           return null;
         }
-        // With the popup's entry: which reactions on it are theirs.
-        return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug) + (!at && announcement ? "&entry=" + encodeURIComponent(announcement.slug) : ""), at
+        // With everyone's card: which reactions on it are theirs (on their own card instead, when it brings one), and the
+        // languages that one's asked in.
+        return fetch(api + "/api/widget/seen?project=" + encodeURIComponent(slug) + (!at && everyonesCard ? "&entry=" + encodeURIComponent(everyonesCard.slug) : "") +
+          (!at && asking.length ? "&language=" + encodeURIComponent(asking.join(",")) : ""), at
           ? { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ at: at }) }
           : { headers: { authorization: "Bearer " + token } })
           .then(function (response) { return response.ok ? response.json() : null; });
@@ -1114,11 +1146,22 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         if (!at && privatePortal && read === countReads) latest = data && typeof data.latest === "string" ? data.latest : null;
         // Theirs, with their groups' (never older than everyone's, which they may read too).
         if (!at && forGroups && read === countReads) latest = data && typeof data.latest === "string" && !(everyones && everyones >= data.latest) ? data.latest : everyones;
-        if (!at && read === countReads) heard(data);
+        if (!at && read === countReads && who === person) {
+          // Their card, when it's the latest's (a private portal's, or a newer one for their groups); else everyone's.
+          var card = data && data.announcement;
+          var theirs = !!card && typeof card.slug === "string" && typeof card.title === "string" && !!latest && data.latest === latest;
+          setCard(theirs ? card : everyonesCard, theirs ? latest : everyones);
+          // Their reactions are on the card the answer brought, else on everyone's: none known on another card.
+          var about = card || everyonesCard;
+          heard(data && about && announcement && about.slug !== announcement.slug ? {} : data);
+        }
         return data && typeof data.seen === "string" ? data.seen : null;
       })
       .catch(function () {
-        if (!at && read === countReads) heard(null);
+        if (!at && read === countReads && who === person) {
+          setCard(everyonesCard, everyones);
+          heard(null);
+        }
         return null;
       });
   }
@@ -1407,8 +1450,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       // So was a newer one for some groups: back to everyone's till the new person's is read.
       if (forGroups) latest = everyones;
       panelCounts++;
-      // Their reactions are read anew (with what they've seen, below): never the last person's meanwhile.
+      // Their reactions are read anew (with what they've seen, below): never the last person's meanwhile. Nor their card.
       person++;
+      setCard(everyonesCard, everyones);
       heard(null);
       if (known) setUnseen(anyUnseen());
       // Panels already on the page trade the new person's token for their own (a panel kept the one it

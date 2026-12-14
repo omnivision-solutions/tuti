@@ -1,4 +1,3 @@
-import { excerpt } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { liveDomain, projectWith, textIn } from "@tuti/jobs";
 import { SIGNED_OUT } from "@/lib/read-access";
@@ -6,12 +5,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { customDomainTarget } from "@/lib/custom-domains";
 import { appUrl, portalUrl } from "@/lib/hosts";
 import { SLUG_PATTERN } from "@/lib/project-slugs";
-import { displayDoc } from "@/lib/display-doc";
-import { changelogKey } from "@/lib/post-urls";
-import { lastingImage } from "@/server/media-urls";
-import { inLanguage, reactionCounts } from "@/server/changelog-queries";
-import { preferredLanguage } from "@/lib/language-addresses";
-import { DEFAULT_LANGUAGE, isLanguage, languageLimit, liveLanguages } from "@tuti/shared";
+import { announcementCard, cardLanguages, cardLanguagesSelect } from "@/server/announcement-card";
 import { changelogOn, latestAnnounced, latestAnnouncement } from "@/server/operations/changelog-seen";
 import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, textColorOn, widgetSettings } from "@/server/operations/widget";
 
@@ -50,13 +44,11 @@ export async function GET(request: Request) {
     widgetSettings({ slug }),
     prisma.project.findUnique({ where: { slug }, select: {
         productsOff: true,
-        plan: true,
         widgetSeenAt: true,
         portalAccess: true,
         colorScheme: true,
         brandColor: true,
-        language: true,
-        languages: { select: { code: true, live: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] },
+        ...cardLanguagesSelect,
         widgetTranslations: true,
       },
     }),
@@ -93,40 +85,17 @@ export async function GET(request: Request) {
   // `groups`: a newer announcement is for some reader groups only (not said which, or what): the script asks
   // /api/widget/seen for the newest one the person the page signs in may read, as it does on a private portal.
   const forGroups = !!forSome && (!latest || forSome.at > latest);
-  // The popup's card: plain text only (the script puts it in as text), its cover a lasting link to its smallest size.
-  // Read only with the popup on: every page load of every site with the widget asks this.
-  const card =
-    entry && settings?.popup
-      ? await prisma.changelogEntry.findUnique({
-          where: { id: entry.id },
-          select: { id: true, number: true, slug: true, title: true, body: true, content: true, cover: { select: { id: true, status: true, width: true, height: true } } },
-        })
-      : null;
   // The portal's languages, its default first (`languages`): the script opens the panel at the one the widget's locale picks
-  // (docs/plan.md L20), and words its own buttons in it.
-  const languages = project && [isLanguage(project.language) ? project.language : DEFAULT_LANGUAGE, ...liveLanguages(project.languages, languageLimit(project.plan))];
-  // The card in the language the script asks for (`language`: the widget's locale, or the browser's languages as an
-  // Accept-Language list; de-AT is de) where it's one of the portal's live ones and the entry is translated into it (its
-  // version there current), else the default language's, as its page (docs/plan.md L17). `lang`: the language its title
-  // and excerpt are in, when one was asked for.
-  const asked = languages && new URL(request.url).searchParams.get("language");
-  const wanted = asked ? preferredLanguage(asked, languages) : null;
-  const language = wanted && wanted !== languages?.[0] ? wanted : null;
-  const [[shown], counts] = card ? await Promise.all([inLanguage([card], language), reactionCounts([card.id])]) : [[], null];
+  // (docs/plan.md L20), and words its own buttons in it. The card in the language the script asks for (`language`) where
+  // the entry is translated into it, else the default language's (announcementCard).
+  const asked = new URL(request.url).searchParams.get("language");
+  const { languages, language } = project ? cardLanguages(project, asked) : { languages: null, language: null };
+  // The popup's card. Read only with the popup on: every page load of every site with the widget asks this.
+  const announcement = entry && settings?.popup ? await announcementCard(entry.id, language, asked ? languages?.[0] : undefined) : null;
   // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), with that language
   // (`lang`, for the panels it names); else as written, saying none (the page's language applies, as before).
   const translatedLabel = launcher && project ? textIn(project.widgetTranslations, language, launcher.label) : null;
   const shownLauncher = launcher && (translatedLabel ? { ...launcher, label: translatedLabel, lang: language! } : launcher);
-  const announcement = shown
-    ? {
-        slug: changelogKey(shown),
-        title: shown.title,
-        excerpt: excerpt(displayDoc(shown), 200).text.replace(/\s+/g, " "),
-        image: lastingImage(shown.cover)?.url ?? null,
-        reactions: counts!(shown.id),
-        ...(card && asked && languages && { lang: shown.lang ?? languages[0] }),
-      }
-    : null;
   return Response.json(
     {
       latest: latest?.toISOString() ?? null,

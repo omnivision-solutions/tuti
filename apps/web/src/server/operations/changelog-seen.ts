@@ -5,6 +5,7 @@ import { messagesOn } from "@/lib/portal-look";
 import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
+import { announcementCard, cardLanguages, cardLanguagesSelect } from "../announcement-card";
 import { canReadPortal } from "../auth/portal-readers";
 import { readerOf } from "../portal-access";
 import { unseenRepliesOf } from "../widget-person";
@@ -111,11 +112,23 @@ export const markChangelogSeen = defineOperation({
   },
 });
 
+/** The popup's card (announcementCard), as /api/widget/latest gives it. */
+const card = z.object({
+  slug: z.string(),
+  title: z.string(),
+  excerpt: z.string(),
+  image: z.string().nullable(),
+  reactions: z.object({ thumbs_up: z.number().int(), heart: z.number().int(), tada: z.number().int() }),
+  lang: z.string().optional(),
+});
+
 /**
  * What the widget script on a customer's site asks for its signed-in person (/api/widget/seen, by the site's SSO token):
  * up to when they've seen the project's announcements, on any device; how many of the team's messages to them they
  * haven't seen in the support inbox (as the panel's Messages counts them; 0 with the inbox off); and when the latest
  * announcement they may read was (with entries for their reader groups; null on a private portal they may not read).
+ * With the popup on (Settings → Changelog), that announcement's card too (`announcement`, in `language` as
+ * /api/widget/latest picks it), for the popup, whose public card is only ever everyone's.
  */
 export const getWidgetSeen = defineOperation({
   name: "widget.seen",
@@ -125,17 +138,23 @@ export const getWidgetSeen = defineOperation({
   internal: true,
   scope: "read",
   access: "anyone",
-  input: z.object({}),
-  output: z.object({ seen: z.string().nullable(), messages: z.number().int(), latest: z.string().nullable() }),
-  run: async ({ actor, projectId }) => {
+  input: z.object({ language: z.string().max(1000).optional() }),
+  output: z.object({ seen: z.string().nullable(), messages: z.number().int(), latest: z.string().nullable(), announcement: card.optional() }),
+  run: async ({ actor, projectId }, input) => {
     const userId = actingUserId(actor);
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, widgetHidden: true, productsOff: true } });
+    const project = await prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { supportInbox: true, widgetHidden: true, productsOff: true, widgetPopup: true, ...cardLanguagesSelect },
+    });
     const [seen, messages, latest] = await Promise.all([
       changelogSeenAt(projectId, userId),
       // None while the inbox is off (Project.productsOff), as the widget's Messages refuses then.
       messagesOn(project) && !project.productsOff.includes("INBOX") ? unseenRepliesOf(projectId, userId) : 0,
-      canReadPortal({ id: projectId }, userId).then(async (may) => (may ? latestAnnouncedAt({ id: projectId }, await readerOf(projectId, userId, undefined, true)) : null)),
+      canReadPortal({ id: projectId }, userId).then(async (may) => (may ? latestAnnouncement({ id: projectId }, await readerOf(projectId, userId, undefined, true)) : null)),
     ]);
-    return { seen: seen?.toISOString() ?? null, messages, latest: latest?.toISOString() ?? null };
+    const asked = input.language ?? null;
+    const { languages, language } = cardLanguages(project, asked);
+    const announcement = latest && project.widgetPopup ? await announcementCard(latest.id, language, asked ? languages[0] : undefined) : null;
+    return { seen: seen?.toISOString() ?? null, messages, latest: latest?.at.toISOString() ?? null, ...(announcement && { announcement }) };
   },
 });

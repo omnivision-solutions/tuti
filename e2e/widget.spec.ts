@@ -1932,6 +1932,57 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(popupOf(ada)).toHaveCount(0);
 });
 
+test("someone a customer's site signs in gets the popup for an update for their reader group; a visitor it signs nobody in gets everyone's", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+  // The site's signed-in user (Sam) is an enterprise customer; the newest update is for enterprise customers only.
+  const api = await apiFor(owner, slug);
+  await api("/users", { users: [{ id: "app-user-7", properties: { plan: "enterprise" } }] });
+  await api("/groups", { name: "Enterprise", conditions: [{ property: "plan", op: "is", value: "enterprise" }] });
+  await api("/changelog", { title: "Dark mode", body: "Switch themes from your profile menu." });
+  await api("/changelog/1/publish", {});
+  await api("/changelog", { title: "Audit log export", body: "Download your audit log as CSV.", groups: ["enterprise"] });
+  await api("/changelog/2/publish", {});
+
+  // Both were here before these went out (never a popup on a first visit).
+  const visitor = async (query = "") => {
+    const page = await (await browser.newContext()).newPage();
+    const address = sitePage("customer.localhost", slug) + query;
+    await page.goto(address);
+    await expect(page.getByRole("button", { name: /^Feedback/ })).toBeVisible();
+    await page.evaluate((slug) => localStorage.setItem(`tuti:visit:${slug}`, "2000-01-01T00:00:00.000Z"), slug);
+    await page.goto(address);
+    return page;
+  };
+  const sam = await visitor();
+  const bo = await visitor("?signed-out");
+  const popupOf = (page: Page) => page.getByRole("region", { name: "What's new" });
+
+  // Sam's card is the enterprise update (the public answer, everyone's, only says a newer one is for some groups).
+  const card = popupOf(sam);
+  await expect(card.getByText("Audit log export")).toBeVisible();
+  await expect(card.getByText("Download your audit log as CSV.")).toBeVisible();
+  await expect(card.getByText("Dark mode")).toHaveCount(0);
+  await sam.mouse.move(0, 0);
+  await checkpoint(sam, "popup-group-reader");
+  // Their reaction goes on it.
+  const saved = sam.waitForResponse((response) => response.url().includes("/api/widget/seen") && response.request().method() === "PUT");
+  await card.getByRole("button", { name: /^React with 👍/ }).click();
+  expect(JSON.parse((await saved).request().postData()!)).toMatchObject({ entry: "audit-log-export", reaction: "thumbs_up", reacted: true });
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
+
+  // Bo, whom the site signs nobody in for: everyone's newest, never the enterprise one.
+  await expect(popupOf(bo).getByText("Dark mode")).toBeVisible();
+  await expect(popupOf(bo).getByText("Audit log export")).toHaveCount(0);
+  await bo.mouse.move(0, 0);
+  await checkpoint(bo, "popup-signed-out-everyones");
+});
+
 test("someone a customer's site signs in sees what's new on one device, and it isn't new on their others", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);

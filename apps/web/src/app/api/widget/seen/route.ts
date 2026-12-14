@@ -14,8 +14,10 @@ import { createCaller, unlessRefused } from "@/server/trpc/server";
  * latest announcement, or after the panel showed it. GET also says how many of the team's
  * messages to them in the support inbox they haven't seen (`messages`; 0 with the inbox off), and when the
  * latest announcement they may read was (`latest`: with entries for their reader groups, which
- * /api/widget/latest, everyone's, leaves out; null on a private portal they may not read). With `?entry=<slug>` (the
- * popup's card), GET also says which reactions they left on it (`reactions`), and PUT `{ entry, reaction, reacted }`
+ * /api/widget/latest, everyone's, leaves out; null on a private portal they may not read). With the popup on, that
+ * announcement's card too (`announcement`, in `?language=` as /api/widget/latest picks it), for the popup: a private
+ * portal's, or a newer one for their groups, isn't in /api/widget/latest's. GET also says which reactions they left on
+ * that card's entry, else on `?entry=<slug>` (the popup's public card) (`reactions`), and PUT `{ entry, reaction, reacted }`
  * saves one (the state wanted, as changelog.react) and answers the entry's counts now. A PUT, not a POST: a release from
  * before it refuses one, where a POST would be taken for "seen".
  *
@@ -37,13 +39,11 @@ const refused = () => Response.json({ error: "Sign in with a fresh token from yo
 
 export async function GET(request: Request) {
   const signed = await signedIn(request);
-  const entry = new URL(request.url).searchParams.get("entry");
-  const [seen, mine] = signed
-    ? await Promise.all([
-        unlessRefused(signed.caller.widget.seen({ project: signed.slug })),
-        entry ? unlessRefused(signed.caller.changelog.myReactions({ project: signed.slug, slug: entry })) : null,
-      ])
-    : [];
+  const params = new URL(request.url).searchParams;
+  const seen = signed && (await unlessRefused(signed.caller.widget.seen({ project: signed.slug, language: params.get("language") ?? undefined })));
+  // Their reactions on the card: the one this answer carries, else the popup's entry the script names.
+  const entry = seen ? (seen.announcement?.slug ?? params.get("entry")) : null;
+  const mine = signed && entry ? await unlessRefused(signed.caller.changelog.myReactions({ project: signed.slug, slug: entry })) : null;
   return seen ? Response.json({ ...seen, ...(mine && { reactions: mine.reactions }) }, { headers }) : refused();
 }
 
