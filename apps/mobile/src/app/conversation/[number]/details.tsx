@@ -162,10 +162,11 @@ export default function Details() {
       setPane("details");
       setNotice(answered.notice ?? null);
       AccessibilityInfo.announceForAccessibility(answered.notice ? `${done}. ${answered.notice}` : done);
-      // Marked or unmarked, what Report spam can block and Not spam undo has changed: read again (the answer doesn't say).
+      // Marked or unmarked, what Report spam can block and Not spam undo has changed: read again (the answer doesn't say),
+      // still busy, so no other change answers first and has the read dropped.
       if ("spam" in body) {
         const since = triageChanges(key);
-        getConversation(client, number).then(
+        await getConversation(client, number).then(
           (loaded) => showTriage(key, loaded, since),
           () => {},
         );

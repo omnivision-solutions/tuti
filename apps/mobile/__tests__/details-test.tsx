@@ -402,18 +402,19 @@ describe("the details sheet", () => {
     expect(screen.queryByRole("button", { name: "Not spam, and remove the rule" })).toBeNull();
   });
 
-  it("reads again after a report: Not spam then offers to remove the rule the report added", async () => {
+  it("reads again after a report, busy till then: Not spam then offers to remove the rule the report added", async () => {
     serve(SAM, { ...OPEN, reportSpam: BLOCKS, notSpam: { unblocks: null, removesRule: null } });
     const answer = mockApi.getMockImplementation()!;
     let reported = false;
+    let read: () => void = () => {};
     mockApi.mockImplementation((path, init) => {
       if (init?.method === "PATCH") {
         reported = (init.body as { spam?: boolean }).spam === true;
         return answer(path, init);
       }
-      // The server's read after the report: the rule it added, for Not spam to remove.
+      // The server's read after the report, held: the rule it added, for Not spam to remove.
       return path === "/conversations/12" && reported
-        ? answer(path, init).then((read) => ({ ...(read as object), reportSpam: { blockSender: null, blockDomain: null }, notSpam: { unblocks: null, removesRule: "Sender domain is spam.example" } }))
+        ? new Promise((resolve) => (read = () => resolve({ ...OPEN, spam: true, reportSpam: { blockSender: null, blockDomain: null }, notSpam: { unblocks: null, removesRule: "Sender domain is spam.example" } })))
         : answer(path, init);
     });
     await render(<Details />);
@@ -421,6 +422,10 @@ describe("the details sheet", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Report spam…" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: /^Block domain/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Report spam" }));
+    // Another change meanwhile is ignored: its answer would have the read dropped.
+    await fireEvent.press(await screen.findByRole("button", { name: "Mark priority" }));
+    expect(patches()).toEqual([{ spam: true, blockDomain: true }]);
+    await act(async () => read());
     expect(await screen.findByRole("button", { name: "Not spam, and remove the rule" })).toBeTruthy();
   });
 
