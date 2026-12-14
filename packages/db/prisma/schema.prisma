@@ -1692,6 +1692,8 @@ model EmailDomain {
   error             String?
   /// When an email forwarded from the address last reached the inbox (it named the address): receiving works.
   receivedAt        DateTime?
+  /// Tuti chose the address (a domain added by name, then replies' sender): until it's forwarded, it follows replies' sender. One the team typed stays.
+  addressFollows    Boolean   @default(false)
   createdAt         DateTime  @default(now())
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -1718,6 +1720,7 @@ model ProjectEmailDomain {
   checkedAt         DateTime?
   error             String?
   receivedAt        DateTime?
+  addressFollows    Boolean   @default(false)
   createdAt         DateTime  @default(now())
 
   project Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)

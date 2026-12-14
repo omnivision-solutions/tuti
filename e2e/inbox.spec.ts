@@ -2469,6 +2469,12 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await sender.getByRole("textbox", { name: "Sender name" }).fill("Acme Team");
   await sender.getByRole("textbox", { name: "Sender email" }).fill("hello");
   await expect(sender).toContainText(`From: Acme Team <hello@${domain}>`);
+  // Escape in the open Domain list closes only the list: the row stays open, its edits kept.
+  await sender.getByRole("combobox", { name: "Domain" }).click();
+  await expect(owner.getByRole("option", { name: domain })).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(owner.getByRole("option", { name: domain })).toHaveCount(0);
+  await expect(sender.getByRole("textbox", { name: "Sender name" })).toHaveValue("Acme Team");
   await checkpoint(owner, "own-domain-sender-edit");
   const setSender = trpcRequest(owner, "support.setEmailSender");
   await sender.getByRole("button", { name: "Save" }).click();
@@ -2483,6 +2489,12 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(row("Changelog").getByRole("radio", { name: "Use default" })).toBeChecked();
   await expect(row("Changelog").getByRole("textbox", { name: "Sender name" })).toHaveCount(0);
   await row("Changelog").getByRole("button", { name: "Cancel" }).click();
+  // Escape in a field cancels too: the edit dropped, focus back on Edit.
+  await row("Default sender").getByRole("button", { name: "Edit Default sender" }).click();
+  await row("Default sender").getByRole("textbox", { name: "Sender name" }).fill("Acme Typo");
+  await row("Default sender").getByRole("textbox", { name: "Sender name" }).press("Escape");
+  await expect(row("Default sender").getByRole("button", { name: "Edit Default sender" })).toBeFocused();
+  await expect(row("Default sender")).toContainText(`Acme Team <hello@${domain}>`);
   // Every kind left to the default now says it comes from that one; reloaded, it's kept.
   await owner.reload();
   await expect(row("Default sender")).toContainText(`Acme Team <hello@${domain}>`);

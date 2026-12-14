@@ -686,7 +686,8 @@ function SenderEditor({
   return (
     <form
       ref={form}
-      onKeyDown={(event) => event.key === "Escape" && !pending && onClose()}
+      // Escape cancels; not one meant for the Domain list, whose portaled popup's keys can still reach here through React.
+      onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node) && !pending && onClose()}
       onChange={() => setTouched(true)}
       onSubmit={(event) => {
         event.preventDefault();
