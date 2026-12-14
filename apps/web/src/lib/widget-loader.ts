@@ -397,6 +397,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // Reactions being saved: one at a time each, so two can't reach the server out of order (a click meanwhile is dropped; the
   // pill says it's busy).
   var saving = {};
+  // Saves of each reaction the server has answered with its count, so far: a count it gave outdates every guess before it.
+  var answered = {};
   function countOf(key) {
     return typeof counts[key] === "number" && counts[key] > 0 ? counts[key] : 0;
   }
@@ -450,8 +452,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var op = { who: who };
     saving[key] = op;
     var on = mine.indexOf(key) < 0;
-    // What it showed before the click: put back as it was if this one isn't saved (not a +1 or -1 undone on a cached 0).
-    var before = countOf(key);
+    // The +1 or -1 the click shows (none taken off a count already at 0), undone if it isn't saved, unless the server's count
+    // has come in since (it's the truth, without this one).
+    var shown = Math.max(0, countOf(key) + (on ? 1 : -1)) - countOf(key);
+    var since = answered[key] || 0;
     // The click's person's token, asked of the function that signed them in: a switch before it's in sends nothing.
     var tokenFor = getToken;
     var entry = announcement.slug;
@@ -464,7 +468,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       paintPills();
     };
     mine = on ? mine.concat([key]) : mine.filter(function (r) { return r !== key; });
-    counts[key] = Math.max(0, countOf(key) + (on ? 1 : -1));
+    counts[key] = countOf(key) + shown;
     paintPills();
     Promise.resolve()
       .then(function () { return tokenFor(); })
@@ -482,10 +486,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       })
       .then(function (data) {
         if (!data || !data.reactions || typeof data.reactions[key] !== "number") throw new Error("not saved");
+        answered[key] = (answered[key] || 0) + 1;
         settle(data.reactions[key], null);
       })
       .catch(function () {
-        settle(before, on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
+        settle((answered[key] || 0) === since ? countOf(key) - shown : countOf(key),
+          on ? mine.filter(function (r) { return r !== key; }) : mine.concat([key]));
       });
   }
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.

@@ -2378,6 +2378,30 @@ test("a save the last person left waiting on their token holds nobody up: the ne
   expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (1)", pressed: true, enabled: true });
 });
 
+test("a save the page moved on from doesn't undo a count the server gave since: the last person's failing after the next one's saved", async () => {
+  let tokens = 0;
+  let giveToken: (token: string) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: () => (++tokens === 1 ? Promise.resolve("sso-token") : new Promise<string>((resolve) => (giveToken = resolve))) },
+    latest: REACTED,
+    mine: () => [],
+    react: () => Promise.resolve({ reactions: { thumbs_up: 1, heart: 1234, tada: 2 } }),
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  page.Tuti.identify(() => Promise.resolve("someone-else"));
+  await settled();
+  // The next person's 👍, saved: the server's count leaves out the last person's, never sent.
+  popupParts(page.popup!).pill("👍").click();
+  await settled();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (1)", pressed: true, enabled: true });
+  giveToken("sso-token");
+  await settled();
+  expect(popupParts(page.popup!).reactions[0]).toEqual({ label: "React with 👍 (1)", pressed: true, enabled: true });
+});
+
 test("on the portal's own pages the card has no reactions: its readers sign in there by its cookie, and react on the entry's page", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },
