@@ -412,10 +412,16 @@ export async function answerTurn(
   if (sections.length === 0) {
     return (await asksPerson()) ? person() : askedInImages ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
   }
+  // Only the open article's sections, none close enough: there for a question about the article ("how does it work?"). Where
+  // the model gives no answer (none, failing, or out of credits), it's what it was without the article: nothing in the docs.
+  const onlyFar = sections.every((section) => section.far);
   let ai: Ai;
   try {
     ai = await aiFor(projectId, "answers");
   } catch (error) {
+    if (onlyFar) {
+      return finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
+    }
     // Out of credits: "unavailable". Anything else (the database, say): failed, like the model failing.
     // Either way the articles are read again first: each with its listing now, only what the asker may still read.
     // Articles only: a team's website page or file is listed when an answer cites it, never as "may help" on its own.
@@ -431,14 +437,14 @@ export async function answerTurn(
     reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson, images: images.length, reading: reading?.title ?? null }), images, timeoutMs, ...ai });
   } catch (error) {
     log.warn("AI docs answer failed", { projectId, error });
-    return finish("failed", { fallback: await stillUsable(projectId, articlesOf(sections), reader) });
+    return onlyFar ? finish("no_answer", { cause: "NO_RELEVANT_SECTION" }) : finish("failed", { fallback: await stillUsable(projectId, articlesOf(sections), reader) });
   }
   if (askPerson && asksForPerson(reply)) {
     return person();
   }
   const answer = readAnswer(reply, sections);
   if (!answer) {
-    return finish("no_answer", { cause: "NO_VALID_CITATION" });
+    return finish("no_answer", { cause: onlyFar ? "NO_RELEVANT_SECTION" : "NO_VALID_CITATION" });
   }
   // An article unpublished or hidden while the model wrote may be in the answer: don't show it.
   const cited = await stillUsable(projectId, answer.cited, reader);

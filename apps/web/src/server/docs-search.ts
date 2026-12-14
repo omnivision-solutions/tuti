@@ -355,6 +355,8 @@ export type AnswerSection = {
    * (one citation a page), `slug` the page's address or the file's name.
    */
   knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
+  /** The open article's section below the cutoff (answerSections' `reading`): there only because the reader has it open. */
+  far?: boolean;
 };
 
 /**
@@ -396,7 +398,8 @@ export async function answerSections(
   const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader, reading ?? null) : [];
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
-    SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
+    SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
+      c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY} AS far
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
     WHERE c."projectId" = ${projectId} AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
@@ -463,7 +466,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
 async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader, reading: string | null): Promise<(AnswerSection & { distance: number })[]> {
   return prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", coalesce(t.slug, a.slug) AS slug, t.title, a.listing, c.heading, c.text, ${language}::text AS language,
-      c.embedding <=> ${vector}::vector AS distance
+      c.embedding <=> ${vector}::vector AS distance, c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY} AS far
     FROM article_translation_chunk c
     JOIN article_translation t ON t.id = c."translationId"
     JOIN article a ON a.id = t."articleId"
