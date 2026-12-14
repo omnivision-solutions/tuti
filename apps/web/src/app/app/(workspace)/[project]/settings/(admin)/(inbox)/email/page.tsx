@@ -5,9 +5,9 @@ import { CopyValue } from "@/components/dns-setup";
 import { EmailDomainSettings, ForwardingRow } from "@/components/inbox/email-domain";
 import { GetSupportAddressButton } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
+import { waitingEmailDomains } from "@/lib/email-domains";
 import { timeAgo } from "@/lib/format";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
-import { waitingEmailDomains } from "@/server/domain-connect";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Email · Inbox · Settings" };
