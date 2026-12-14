@@ -15,7 +15,11 @@ export type PostStatus = Person["posts"][number]["status"];
 export type Assignee = Outputs["conversations"]["assignees"]["assignees"][number];
 
 /** What the sheet changes, and the header shows. */
-export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority"> & Partial<Pick<Conversation, "handBack">>;
+/**
+ * `reportSpam` and `notSpam`: what Report spam can block with it, and what Not spam can undo (conversations.get; a server
+ * before them says nothing, and each acts at once, as before).
+ */
+export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority"> & Partial<Pick<Conversation, "handBack" | "reportSpam" | "notSpam">>;
 
 export const getPerson = ({ trpc, project }: Client, number: number) => viaTrpc(trpc.conversations.person.query({ project, number }));
 
@@ -31,6 +35,9 @@ export type Change =
   | { status: "open" | "closed" }
   | { assignee: string | null }
   | { spam: boolean }
+  | { spam: true; blockSender: true }
+  | { spam: true; blockDomain: true }
+  | { spam: false; removeRule: true }
   | { snoozedUntil: string | null }
   | { handledBy: "team" }
   | { handledBy: "ai"; ifNobodyWaits: true }
@@ -86,7 +93,7 @@ export const triageChanges = (key: string) => changes.get(key) ?? 0;
  * after the fetch started, so it doesn't put back what the change replaced. Nothing is kept for a key nobody holds: an
  * answer after its screen and sheet closed.
  */
-export function showTriage(key: string, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack }: Triage, since?: number) {
+export function showTriage(key: string, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack, reportSpam, notSpam }: Triage, since?: number) {
   if (!holders.has(key)) {
     return;
   }
@@ -95,7 +102,9 @@ export function showTriage(key: string, { status, assignee, spam, snoozedUntil, 
   } else if (since !== triageChanges(key)) {
     return;
   }
-  shown.set(key, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack });
+  // An update's answer doesn't say what Report spam can block or Not spam undo: kept from the latest fetch.
+  const before = shown.get(key);
+  shown.set(key, { status, assignee, spam, snoozedUntil, handledBy, priority, handBack, reportSpam: reportSpam ?? before?.reportSpam, notSpam: notSpam ?? before?.notSpam });
   notify();
 }
 export const getTriage = (key: string) => shown.get(key) ?? null;
