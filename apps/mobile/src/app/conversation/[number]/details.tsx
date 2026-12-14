@@ -247,24 +247,39 @@ export default function Details() {
     );
   }
 
-  const name = person ? (person.name ?? person.email ?? "Unknown") : "";
+  // As the web's card: writing without an account, named as the user with their address (`maybe`), with their id,
+  // groups and properties, and a pill when the writer isn't known to be them.
+  const name = person ? (person.maybe?.name ?? person.name ?? person.email ?? "Unknown") : "";
+  const pill = person?.maybe ? "Not signed in" : person && !person.verified && person.email ? "Not verified" : null;
+  const shownId = person ? (person.account ? person.id : (person.maybe?.id ?? null)) : null;
+  const shownGroups = person ? (person.maybe?.groups ?? person.groups) : [];
+  const shownProperties = person ? (person.maybe?.properties ?? person.properties) : [];
   return (
     <>
       {list}
       <ScrollView style={[{ backgroundColor: background }, list !== null && styles.hidden]} contentContainerStyle={styles.sheet}>
         {person ? (
           <View style={styles.who}>
-            <View style={[styles.avatar, { backgroundColor: colors.soft }]}>
-              <Text style={[styles.avatarText, { color: colors.onSoft }]}>{name.slice(0, 1).toUpperCase()}</Text>
+            <View style={[styles.avatar, person.account ? { backgroundColor: colors.soft } : [styles.avatarDashed, { borderColor: colors.onNote }]]}>
+              <Text style={[styles.avatarText, { color: person.account ? colors.onSoft : colors.muted }]}>{name.slice(0, 1).toUpperCase()}</Text>
             </View>
             <View style={styles.whoText}>
-              <Text style={[styles.name, { color: colors.text }]} accessibilityRole="header">
-                {name}
-              </Text>
-              {person.email && (
+              <View style={styles.nameLine}>
+                {/* Named by their address: it's the one to copy (a long press), as the line under a name is. */}
+                <Text style={[styles.name, styles.nameText, { color: colors.text }]} accessibilityRole="header" selectable={name === person.email}>
+                  {name}
+                </Text>
+                {pill && (
+                  // As every state pill: a tint, a dot, sentence case.
+                  <View style={[styles.pill, { backgroundColor: colors.note }]}>
+                    <View style={[styles.pillDot, { backgroundColor: colors.onNote }]} />
+                    <Text style={[styles.pillText, { color: colors.onNote }]}>{pill}</Text>
+                  </View>
+                )}
+              </View>
+              {person.email && person.email !== name && (
                 <Text style={[styles.detail, { color: colors.muted }]} selectable>
                   {person.email}
-                  {!person.verified && " (not verified)"}
                 </Text>
               )}
             </View>
@@ -291,16 +306,9 @@ export default function Details() {
                 {person.bounced ? "Their address doesn't take email, so replies aren't emailed to it any more." : "Marked your email as spam, so replies aren't emailed to them any more."}
               </Note>
             )}
-            {!person.account && <Note colors={colors}>Known only by this address.</Note>}
-            {person.maybe && (
-              <Note colors={colors}>
-                Maybe {person.maybe.name} (not signed in){person.maybe.id && `, id ${person.maybe.id}`}
-              </Note>
-            )}
-            {person.id && <Note colors={colors}>id {person.id}</Note>}
-            {person.groups.length > 0 && (
+            {shownGroups.length > 0 && (
               <View style={styles.groups}>
-                {person.groups.map((group) => (
+                {shownGroups.map((group) => (
                   <Text key={group.key} style={[styles.group, { backgroundColor: colors.secondary, color: colors.text }]}>
                     {group.name}
                   </Text>
@@ -386,9 +394,10 @@ export default function Details() {
           </Text>
         )}
 
-        {person && person.properties.length > 0 && (
+        {person && (shownId || shownProperties.length > 0) && (
           <Group title="Properties" colors={colors}>
-            {person.properties.map((property) => (
+            {shownId && <Row label="ID" value={shownId} selectable colors={colors} />}
+            {shownProperties.map((property) => (
               <Row key={property.key} label={property.label} value={property.text} colors={colors} />
             ))}
           </Group>
@@ -731,12 +740,15 @@ function Row({
   action = false,
   danger = false,
   busy = false,
+  selectable = false,
   colors,
   onPress,
 }: {
   ref?: Ref<HostInstance>;
   label: string;
   value?: string;
+  /** Its value can be copied (a long press): an id. */
+  selectable?: boolean;
   dot?: string | null;
   action?: boolean;
   danger?: boolean;
@@ -751,7 +763,9 @@ function Row({
       {value !== undefined && (
         <View style={styles.value}>
           {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
-          <Text style={[styles.valueText, { color: colors.muted }]}>{value}</Text>
+          <Text style={[styles.valueText, { color: colors.muted }]} selectable={selectable}>
+            {value}
+          </Text>
         </View>
       )}
       {onPress && !action && <Icon name={{ ios: "chevron.right", android: "chevron_right" }} size={14} color={colors.muted} />}
@@ -772,7 +786,8 @@ function Row({
       {content}
     </Pressable>
   ) : (
-    <View ref={ref} style={style} accessible accessibilityLabel={value ? `${label}, ${value}` : label}>
+    // One element for a screen reader, but not a value to copy: grouped, the reader never reaches it to copy.
+    <View ref={ref} style={style} accessible={!selectable} accessibilityLabel={selectable ? undefined : value ? `${label}, ${value}` : label}>
       {content}
     </View>
   );
@@ -903,7 +918,13 @@ const styles = StyleSheet.create({
   whoText: { flexShrink: 1, gap: 2 },
   avatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   avatarText: { fontSize: 20, fontWeight: "600" },
+  avatarDashed: { borderWidth: 1, borderStyle: "dashed" },
   name: { fontSize: 18, fontWeight: "600" },
+  nameLine: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  nameText: { flexShrink: 1 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  pillDot: { width: 6, height: 6, borderRadius: 3 },
+  pillText: { fontSize: 12, fontWeight: "500" },
   detail: { fontSize: 14 },
   notes: { gap: 4, marginTop: 8, paddingLeft: 60 },
   groups: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
