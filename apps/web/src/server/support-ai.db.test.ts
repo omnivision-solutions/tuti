@@ -101,6 +101,20 @@ test("a draft is written to the customer about their own case: their app's prope
   expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
   const sent = JSON.parse(model.requests[1]!.user.slice(model.requests[1]!.user.indexOf("{"))) as { customer?: Record<string, string> };
   expect(sent.customer).toEqual({ Plan: "Tier 1", Seats: "3" });
+
+  // A Tuti account with their address (emailing from it, its domain proved): the app user's properties once the address
+  // is verified, none before.
+  const account = await signUp("Sam", "e2e-sam@example.com");
+  await prisma.conversation.update({ where: { projectId_number: { projectId: project.id, number: 1 } }, data: { userId: account.id } });
+  const customerSent = async () => {
+    model.reply(JSON.stringify({ answer: "Your plan takes files up to 2 hours.", sources: ["s1"] }));
+    expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+    const user = model.requests.at(-1)!.user;
+    return (JSON.parse(user.slice(user.indexOf("{"))) as { customer?: Record<string, string> }).customer;
+  };
+  expect(await customerSent()).toEqual({ Plan: "Tier 1", Seats: "3" });
+  await prisma.user.update({ where: { id: account.id }, data: { emailVerified: false } });
+  expect(await customerSent()).toBeUndefined();
 });
 
 test("when nothing in the docs is close to what they asked, no draft, and the AI isn't asked", async () => {
