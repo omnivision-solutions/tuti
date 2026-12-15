@@ -341,13 +341,19 @@ export const STEP_ASIDE_MS = 15 * 60 * 1000;
  * on its way, queued by the translate-message job (or, its job lost, by conversation-notices-resubmit).
  */
 export async function translationsPendingBefore(conversationId: string, before: { id: string; createdAt: Date }, since: Date | null) {
+  // Only what the team hasn't answered (`waitingSince`, as conversation-notices-resubmit has it): an answered one whose
+  // translation job was lost has nothing left to tell them, and would hold this one's email back for good.
+  const { waitingSince } = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { waitingSince: true } });
+  if (!waitingSince) {
+    return false;
+  }
   // Written shortly before this message (not before now: a queue backed up past STEP_ASIDE_MS mustn't change the order).
   const recent = new Date(before.createdAt.getTime() - STEP_ASIDE_MS);
   const after = since && since > recent ? since : recent;
   // Earlier: written before it, or in the same millisecond and added first (ids order within one).
   const earlier = { OR: [{ createdAt: { lt: before.createdAt } }, { createdAt: before.createdAt, id: { lt: before.id } }] };
   const messages = await prisma.conversationMessage.findMany({
-    where: { conversationId, author: "USER", note: false, teamText: null, translationError: null, language: null, createdAt: { gt: after }, ...earlier },
+    where: { conversationId, author: "USER", note: false, teamText: null, translationError: null, language: null, AND: [{ createdAt: { gt: after } }, { createdAt: { gte: waitingSince } }], ...earlier },
     select: { ...PENDING_SELECT },
   });
   return messages.some(translationPending);

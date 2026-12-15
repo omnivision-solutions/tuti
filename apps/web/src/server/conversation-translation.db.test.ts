@@ -854,8 +854,8 @@ async function pending(...bodies: string[]) {
   const { owner, project, team } = await setup({ translate: false });
   await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: "Hello" });
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
-  // Told about its first message long ago, so the next can be emailed.
-  await prisma.conversation.update({ where: { id: conversation.id }, data: { notifiedAt: new Date(Date.now() - 24 * 60 * 60_000) } });
+  // Told about its first message long ago, so the next can be emailed; waiting on the team since (unanswered).
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { notifiedAt: new Date(Date.now() - 24 * 60 * 60_000), waitingSince: new Date(Date.now() - 60 * 60_000) } });
   await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
   const messages = [];
   for (const body of bodies) {
@@ -1051,6 +1051,17 @@ test("a follow-up minutes after a question whose translation is still coming lea
   model.reply(translated(ENGLISH, "de"));
   await translateMessage({ messageId: question!.id, tellTeam: true }, quiet);
   expect((await mailbox.latestTo(owner.email)).text).toContain(ENGLISH);
+});
+
+test("a follow-up after the team answered a message whose translation job was lost is emailed, not held back by it", async () => {
+  const { owner, conversation, messages } = await pending(GERMAN, "Any update?");
+  const [question, followUp] = messages;
+  // The team answered the German message (its job lost, its translation still to come) before the follow-up came.
+  await prisma.conversationMessage.update({ where: { id: question!.id }, data: { createdAt: new Date(Date.now() - 5 * 60_000) } });
+  await prisma.conversationMessage.update({ where: { id: followUp!.id }, data: { createdAt: new Date(Date.now() - 2 * 60_000) } });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: new Date(Date.now() - 2 * 60_000) } });
+  expect(await handlers.conversationMessage({ messageId: followUp!.id }, quiet)).toEqual({ emailed: 1 });
+  expect((await mailbox.latestTo(owner.email)).text).toContain("Any update?");
 });
 
 test("a quick message after one whose translation is coming leaves the email to it; its translation sends it, translated", async () => {
