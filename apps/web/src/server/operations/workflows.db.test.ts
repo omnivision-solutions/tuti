@@ -172,21 +172,14 @@ test("a workflow this release can't read isn't there for its API, and keeps its 
   expect(await lists()).toEqual(["conversation_started: B"]);
 });
 
-test("a set reply goes in the user's language unless `translate` is false; one replaced without it keeps what it had", async () => {
+test("a set reply given without `translate` (an editor from before, still open; the API) is stored and read as off", async () => {
   const { admin } = await setup();
   const reply = (text: string, translate?: boolean) => ({ kind: "reply_text" as const, text, ...(translate !== undefined && { translate }) });
-  const hold = (actions: ReturnType<typeof reply>[]) => call(createWorkflow, admin, { name: "Hold", trigger: "about_to_hand_over", actions });
-  expect((await hold([reply("Hi")])).actions).toEqual([reply("Hi", true)]);
-  const off = await hold([reply("Hi", false)]);
-  expect(off.actions).toEqual([reply("Hi", false)]);
-  // Its text changed without `translate`: still off.
-  expect((await call(updateWorkflow, admin, { id: off.id, actions: [reply("Hello")] })).actions).toEqual([reply("Hello", false)]);
-  // Stored before it was on unless set: off, read and changed so.
-  await prisma.workflow.update({ where: { id: off.id }, data: { actions: [reply("Hi")] } });
-  expect((await call(getWorkflow, admin, { id: off.id })).actions).toEqual([reply("Hi", false)]);
-  expect((await call(listWorkflows, admin, {})).workflows.find((w) => w.id === off.id)!.actions).toEqual([reply("Hi", false)]);
-  expect((await call(updateWorkflow, admin, { id: off.id, actions: [reply("Hello")] })).actions).toEqual([reply("Hello", false)]);
-  // Added to a workflow that had none: on.
-  const kept = await call(createWorkflow, admin, { name: "Keep", trigger: "about_to_hand_over", actions: [{ kind: "dont_hand_over" }] });
-  expect((await call(updateWorkflow, admin, { id: kept.id, actions: [reply("Hi"), { kind: "dont_hand_over" }] })).actions).toEqual([reply("Hi", true), { kind: "dont_hand_over" }]);
+  const hold = await call(createWorkflow, admin, { name: "Hold", trigger: "about_to_hand_over", actions: [reply("Hi")] });
+  expect(hold.actions).toEqual([reply("Hi", false)]);
+  expect((await call(updateWorkflow, admin, { id: hold.id, actions: [reply("Hello", true)] })).actions).toEqual([reply("Hello", true)]);
+  // Stored without it: read as off.
+  await prisma.workflow.update({ where: { id: hold.id }, data: { actions: [reply("Hi")] } });
+  expect((await call(getWorkflow, admin, { id: hold.id })).actions).toEqual([reply("Hi", false)]);
+  expect((await call(listWorkflows, admin, {})).workflows.find((w) => w.id === hold.id)!.actions).toEqual([reply("Hi", false)]);
 });

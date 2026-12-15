@@ -40,8 +40,9 @@ import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /**
  * What the editor changes. `conditions`: all must match, none for everyone (a group's key "" while none is picked);
- * `reply`: Reply with set text's text; `translate`: sent in the user's language (a set reply added here starts with it on
- * where the server has AI: with Translate conversations off it then waits for that to be turned on).
+ * `reply`: Reply with set text's text; `translate`: sent in the user's language (a new set reply added here starts with it
+ * on where the server has AI: with Translate conversations off it then waits for that to be turned on; one removed and
+ * added back is as saved). Always sent as it is: the API takes one left out as off (an editor from before, still open).
  */
 type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; translate: boolean; enabled: boolean };
 const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled"] as const;
@@ -420,7 +421,7 @@ export function WorkflowEditor({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" className="w-auto min-w-40">
                 {offered.map((kind) => (
-                  <DropdownMenuItem key={kind} disabled={actions.includes(kind)} onClick={() => set({ actions: [...actions, kind], ...(kind === "reply_text" && { translate: translation.ai }) })}>
+                  <DropdownMenuItem key={kind} disabled={actions.includes(kind)} onClick={() => set({ actions: [...actions, kind], ...(kind === "reply_text" && { translate: saved.actions.includes("reply_text") ? saved.translate : translation.ai }) })}>
                     {ACTIONS[kind].label}
                   </DropdownMenuItem>
                 ))}
