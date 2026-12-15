@@ -1064,7 +1064,7 @@ test("where its notices can't be marked as left to the translation job, the team
   holdTranslations();
   const update = prisma.conversationMessage.update.bind(prisma.conversationMessage);
   vi.spyOn(prisma.conversationMessage, "update").mockImplementation(((args: Parameters<typeof update>[0]) =>
-    "noticesDeferredAt" in (args.data as object) ? Promise.reject(new Error("The database went away")) : update(args)) as typeof update);
+    "noticesDeferredAt" in (args.data as object) ? Promise.reject(new Error("The database went away")) : update(args)) as unknown as typeof update);
   await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
   expect(emailsTo(owner.email)).toHaveLength(1);
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
