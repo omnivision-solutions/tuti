@@ -45,8 +45,8 @@ const at = (language: string | null) =>
  * A published article; with `german`, its German version (written by the team, so current; `stale`: one kept up to date
  * made from an older English; `kept`: one kept up to date made from the English as it is).
  */
-async function article(title: string, body: string, german?: { title: string; slug: string; body: string; description?: string; stale?: true; kept?: true }) {
-  const { slug } = await call(createArticle, as(), { title, body });
+async function article(title: string, body: string | { type: "doc"; content: unknown[] }, german?: { title: string; slug: string; body: string; description?: string; stale?: true; kept?: true }) {
+  const { slug } = await call(createArticle, as(), typeof body === "string" ? { title, body } : { title, content: body });
   await call(publishArticle, as(), { slug });
   if (german) {
     const { id: articleId, sourceHash } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
@@ -354,6 +354,27 @@ test("a translation below the cutoff, with its English further still, reaches th
   const answer = await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
   expect(answer).toMatchObject({ status: "answered", sources: [{ slug: "abrechnung", language: "de" }] });
   expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Abrechnung" }] });
+});
+
+test("an article answering from a loose translation doesn't use up the English search's places: an untranslated one still gets in", async () => {
+  withAi();
+  model.embeddings.setVector("Wie zahle ich?", along(1));
+  const loose = (similarity: number) => along(similarity);
+  // Three articles with two English sections each, looser than their one German section: they answer in German.
+  for (const n of [1, 2, 3]) {
+    const doc = { type: "doc" as const, content: ["One", "Two"].flatMap((name) => [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: name }] }, { type: "paragraph", content: [{ type: "text", text: `Step ${name}.` }] }]) };
+    for (const name of ["One", "Two"]) model.embeddings.setVector(articleChunkText(`Paying ${n}`, { heading: name, text: `Step ${name}.` }, []), loose(ANSWER_MIN_SIMILARITY - 0.1));
+    model.embeddings.setVector(articleChunkText(`Zahlen ${n}`, { heading: "", text: `Zahlen ${n}.` }, []), loose(ANSWER_MIN_SIMILARITY - 0.05));
+    const { versionId } = await article(`Paying ${n}`, doc, { title: `Zahlen ${n}`, slug: `zahlen-${n}`, body: `Zahlen ${n}.` });
+    await embedTranslation(versionId!, log);
+  }
+  // Untranslated, looser still: one English section.
+  model.embeddings.setVector(articleChunkText("Invoices", { heading: "", text: "Invoices are emailed." }, []), loose(ANSWER_MIN_SIMILARITY - 0.15));
+  await article("Invoices", "Invoices are emailed.");
+  model.reply(JSON.stringify({ answer: "Per Karte.", sources: ["s1"] }));
+  await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
+  const sent = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { sections: { article: string }[] };
+  expect(sent.sections.map((section) => section.article).sort()).toEqual(["Invoices", "Zahlen 1", "Zahlen 2", "Zahlen 3"]);
 });
 
 test("a version made from an older English never answers, even embedded: its English does", async () => {

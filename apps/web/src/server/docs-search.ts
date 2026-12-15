@@ -411,7 +411,8 @@ export async function answerSections(
   // crowd the others out.
   // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
   // A translation close by ANSWER_MIN_SIMILARITY takes its article over in the query; a looser one (found for the decision
-  // model) does below, unless its English is that close: a loose translation never hides a close English.
+  // model) does below, unless its English is that close: a loose translation never hides a close English. The query takes
+  // twice the places, as the English of those taken over below is dropped after it.
   const found = language ? await translatedSections(projectId, language, vector, limit * 2, reader, floor) : [];
   const there = new Set(found.filter((section) => section.distance <= 1 - ANSWER_MIN_SIMILARITY).map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
@@ -425,7 +426,7 @@ export async function answerSections(
       AND (c.embedding <=> ${vector}::vector <= ${1 - floor} OR a.id = ${reading ?? null}::text)
     ORDER BY CASE WHEN c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} THEN 0 WHEN a.id = ${reading ?? null}::text THEN 1 ELSE 2 END,
       c.embedding <=> ${vector}::vector, a.title, c.position
-    LIMIT ${limit}`;
+    LIMIT ${limit * 2}`;
   const [english, operations, knowledge] = await Promise.all([
     sections,
     operationsByMeaning(projectId, vector, floor, limit, reader),
