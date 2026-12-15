@@ -208,7 +208,15 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
 async function tellTeamAfter(messageId: string) {
   const message = await prisma.conversationMessage
     .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true, waitingSince: true } } } })
-    .catch(() => null);
+    .catch((error: unknown) => {
+      serverLog.warn("Reading a translated message to tell the team failed: the notices crons tell them", { messageId, error });
+      return null;
+    });
+  // Unread: nothing queued that might be about an answered message. Its mark stays, and the crons (which check it's
+  // still waited on) tell them.
+  if (!message) {
+    return;
+  }
   // Nothing left to tell: the mark goes, so the notices cron doesn't push it. Otherwise it stays till the push settles the
   // message (`pushedAt`, or conversationPush clearing it where it tells nobody on purpose): a push that fails every try
   // is still the cron's.
@@ -217,15 +225,15 @@ async function tellTeamAfter(messageId: string) {
       .updateMany({ where: { id: messageId }, data: { noticesDeferredAt: null } })
       .catch((error: unknown) => serverLog.warn("Clearing a message's notices mark failed", { messageId, error }));
   // Answered since it came in (`waitingSince`, as the notices cron has it): nothing left to tell them.
-  const waitingSince = message?.conversation.waitingSince;
-  if (message && (!waitingSince || waitingSince > message.createdAt)) {
+  const waitingSince = message.conversation.waitingSince;
+  if (!waitingSince || waitingSince > message.createdAt) {
     await done();
     return;
   }
   // Emailed about since it came in (its translation slow, the notices cron told them as written): only the push, which
   // its claim keeps to once.
-  const notifiedAt = message?.conversation.notifiedAt;
-  const emailed = !!message && !!notifiedAt && notifiedAt >= message.createdAt;
+  const notifiedAt = message.conversation.notifiedAt;
+  const emailed = !!notifiedAt && notifiedAt >= message.createdAt;
   const keys = emailed ? (["conversationPush"] as const) : (["conversationMessage", "conversationPush"] as const);
   await Promise.all(
     keys.map((key) =>

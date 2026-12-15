@@ -521,7 +521,7 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       AND c."handledBy" = 'TEAM'
       AND c."waitingSince" IS NOT NULL AND c."waitingSince" <= m."createdAt"
       AND m."createdAt" < ${new Date(now - NOTICE_LATE_MS)}
-      AND m."createdAt" > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
+      AND COALESCE(m."noticesDeferredAt", m."createdAt") > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
       AND (c."notifiedAt" IS NULL OR c."notifiedAt" < m."createdAt" - make_interval(secs => ${NOTIFY_EVERY_MS / 1000}))
       AND EXISTS (
         SELECT 1 FROM "team_member" t

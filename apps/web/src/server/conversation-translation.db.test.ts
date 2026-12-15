@@ -1119,6 +1119,30 @@ test("a push the translation job queued that failed every try is still sent by c
   expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Deutsch: ${ENGLISH}`]);
 });
 
+test("a message written over a day ago, released from Spam with its translation job lost, is still emailed by conversation-notices-resubmit", async () => {
+  const { owner, message } = await lost(25 * 60);
+  // Its notices left to its job sixteen minutes ago (released from Spam then), the job lost.
+  await prisma.conversationMessage.update({ where: { id: message.id }, data: { noticesDeferredAt: new Date(Date.now() - 16 * 60_000) } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect((await mailbox.latestTo(owner.email)).text).toContain(GERMAN);
+});
+
+test("a translated message the job can't read back tells nobody from the job (the crons check it's still waited on)", async () => {
+  const { owner, messages } = await pending(GERMAN);
+  const expo = await phone(owner.id);
+  const told = emailsTo(owner.email).length;
+  const findUnique = prisma.conversationMessage.findUnique.bind(prisma.conversationMessage);
+  const spy = vi.spyOn(prisma.conversationMessage, "findUnique").mockImplementation(((args: Parameters<typeof findUnique>[0]) =>
+    (args.select as { conversation?: { select?: { waitingSince?: boolean } } } | undefined)?.conversation?.select?.waitingSince
+      ? Promise.reject(new Error("The database went away"))
+      : findUnique(args)) as unknown as typeof findUnique);
+  onTestFinished(() => spy.mockRestore());
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: messages[0]!.id, tellTeam: true }, quiet);
+  expect(emailsTo(owner.email)).toHaveLength(told);
+  expect(expo.sent).toEqual([]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);
