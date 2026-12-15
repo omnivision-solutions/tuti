@@ -408,8 +408,10 @@ export async function answerSections(
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
   // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
-  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader, floor) : [];
-  const there = new Set(translated.map((section) => section.articleId));
+  // Only a translation close enough by ANSWER_MIN_SIMILARITY takes its article over: a looser one never hides a close English.
+  const found = language ? await translatedSections(projectId, language, vector, limit * 2, reader, floor) : [];
+  const there = new Set(found.filter((section) => section.distance <= 1 - ANSWER_MIN_SIMILARITY).map((section) => section.articleId));
+  const translated = found.filter((section) => there.has(section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
       (a.id = ${reading ?? null}::text AND c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY}) IS TRUE AS far

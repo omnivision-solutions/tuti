@@ -1,7 +1,7 @@
 import { type Doc, toChunks } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { embedTranslation } from "@tuti/jobs";
-import { articleChunkText, toVectorLiteral } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, articleChunkText, toVectorLiteral } from "@tuti/shared";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -334,7 +334,8 @@ test("the English matching a question its German translation doesn't (not close 
   withAi();
   model.embeddings.setVector("How do I pay?", along(1));
   model.embeddings.setVector(articleChunkText("Billing", { heading: "", text: "Pay by card." }, []), along(0.9));
-  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.1));
+  // Below the cutoff, though close enough for the decision model to read: it never hides the close English.
+  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(ANSWER_MIN_SIMILARITY - 0.1));
   const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
   await embedTranslation(billing.versionId!, log);
   model.reply(JSON.stringify({ answer: "By card.", sources: ["s1"] }));
