@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { aiFor, OutOfCredits, translationSettings } from "@tuti/jobs";
 import { aiEnabled, answersEnabled, complete, log } from "@tuti/shared";
+import { storedProperties } from "@tuti/shared/user-properties";
 import { z } from "zod";
 
 import { formatProperty, propertyHeadings, storedPropertyFormats } from "@/lib/property-formats";
@@ -82,7 +83,7 @@ async function customerOf(projectId: string, userId: string | null): Promise<Rec
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { propertyFormats: true } }),
   ]);
   const identity = user?.ssoIdentity?.projectId === projectId ? user.ssoIdentity : await appUserOf(projectId, userId);
-  const properties = Object.entries((identity?.properties ?? {}) as Record<string, Parameters<typeof formatProperty>[2]>);
+  const properties = Object.entries(storedProperties(identity?.properties ?? {}));
   if (properties.length === 0) {
     return null;
   }
