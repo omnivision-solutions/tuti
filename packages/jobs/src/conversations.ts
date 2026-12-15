@@ -545,15 +545,14 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   if (due.length > 0) {
     log.info(`Queued the team's email again for ${queued} of ${due.length} messages`);
   }
-  // Its translation still to come (translationPending's first checks: settled ones, the previous release's among them,
-  // don't fill the batch), and what the user still waits on (`waitingSince`, as the email's query: an answered one is
+  // Left to its translation job (`noticesDeferredAt`: never an imported message, one sent in Spam, or the previous
+  // release's), its translation still to come (translationPending's first checks), and what the user still waits on (`waitingSince`, as the email's query: an answered one is
   // no news), all in the query, so nothing that can't be pushed takes a place.
   const unpushed = await prisma.$queryRaw<{ id: string }[]>`
     SELECT m."id"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
-    WHERE m."author" = 'USER'
-      AND NOT m."note"
+    WHERE m."noticesDeferredAt" IS NOT NULL
       AND m."pushedAt" IS NULL
       AND m."teamText" IS NULL AND m."translationError" IS NULL AND m."language" IS NULL
       AND m."createdAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."createdAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}

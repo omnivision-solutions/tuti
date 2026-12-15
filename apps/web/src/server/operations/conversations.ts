@@ -1057,7 +1057,15 @@ export async function tellTeam(projectId: string, messageId: string) {
   const { translateConversations } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { translateConversations: true } });
   // Without AI on the server (translation is on by default) there's nothing to queue.
   const translates = translateConversations && aiEnabled();
-  const afterTranslation = translates && (await translationComing(messageId).catch(() => false));
+  // Left to the translation job, marked so (`noticesDeferredAt`): the notices cron pushes it if that job is lost. Where
+  // the mark can't be written, told at once.
+  const afterTranslation =
+    translates &&
+    (await translationComing(messageId).catch(() => false)) &&
+    (await prisma.conversationMessage.update({ where: { id: messageId }, data: { noticesDeferredAt: new Date() } }).then(
+      () => true,
+      () => false,
+    ));
   // Side by side: with jobs inline (JOBS_DRIVER=inline) each runs as it's queued, so the push doesn't wait on the email.
   const notices = () =>
     Promise.all([

@@ -1038,6 +1038,13 @@ test("conversation-notices-resubmit doesn't push a lost translation job's messag
   expect(expo.sent).toEqual([]);
 });
 
+test("conversation-notices-resubmit doesn't push a message whose notices were never left to a translation job (imported, sent in Spam)", async () => {
+  const { expo, message } = await lost(16);
+  await prisma.conversationMessage.update({ where: { id: message.id }, data: { noticesDeferredAt: null } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent).toEqual([]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);
