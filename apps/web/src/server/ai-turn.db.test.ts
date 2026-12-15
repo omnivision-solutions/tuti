@@ -25,6 +25,7 @@ import { replyToConversation, updateConversation } from "./operations/conversati
 import { updateAiFirst } from "./operations/ai-first";
 import { aiReport } from "./operations/reports";
 import { createWorkflow } from "./operations/workflows";
+import { upsertProjectUser } from "./project-users";
 import { runDueInbox, runSpamChecks } from "./spam-models";
 
 /**
@@ -127,6 +128,26 @@ async function setup({ aiFirst = true } = {}) {
 /** The emails a teammate got. */
 const teamEmails = (address: string) => mailbox.emails.filter((email) => email.to.includes(address)).length;
 
+test("an email from a customer's address gets their app's properties only where its domain proved it (DMARC): anyone can type an address", async () => {
+  const { projectId, mail, turn } = await setup();
+  await upsertProjectUser(projectId, "user-7", { name: "Sam", email: SENDER, properties: { plan: "Tier 1" } });
+  const customerSent = () => {
+    const user = model.requests.at(-1)!.user;
+    return (JSON.parse(user.slice(user.indexOf("{"))) as { customer?: unknown }).customer;
+  };
+  // Not proven (its domain has no DMARC): linked to nobody, and the team's, not the AI's: nothing of theirs reaches a model.
+  await mail(QUESTION, "spf=pass dkim=none dmarc=none");
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId, number: 1 } }, select: { userId: true, handledBy: true } })).toEqual({ userId: null, handledBy: "TEAM" });
+  expect(await turn(1)).toBe("nothing");
+  expect(model.requests).toEqual([]);
+
+  await mail(QUESTION);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("On Tier 1, go to Settings → Export."), undefined, QUESTION);
+  expect(await turn(2)).toBe("answered");
+  expect(customerSent()).toEqual({ Plan: "Tier 1" });
+});
+
 test("a new email conversation starts with the AI, which answers from the docs once the request has answered; its answer is emailed and the team hears nothing", async () => {
   const { owner, mail, turn, state, told, questions, conversation } = await setup();
   await mail();
@@ -138,8 +159,6 @@ test("a new email conversation starts with the AI, which answers from the docs o
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
-  // A stranger's address, linked to nobody: the answer knows nothing about them from the team's app.
-  expect(model.requests.at(-1)!.user).not.toContain('"customer"');
   expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
   expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
   const { id } = await conversation();
