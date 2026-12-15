@@ -935,7 +935,7 @@ test("a message whose translation job never tells the team (lost) is emailed and
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
   await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
-  expect(await handlers.resubmitConversationNotices({}, quiet)).toEqual({ found: 1, queued: 1 });
+  expect(await handlers.resubmitConversationNotices({}, quiet)).toEqual({ found: 1, queued: 1, pushed: 1 });
   expect((await mailbox.latestTo(owner.email)).text).toContain(GERMAN);
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
 });
@@ -1009,6 +1009,15 @@ test("conversation-notices-resubmit doesn't push a message whose translation set
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   await handlers.resubmitConversationNotices({}, quiet);
   expect(expo.sent).toHaveLength(1);
+});
+
+test("a lost translation job's push is sent by conversation-notices-resubmit even where the email isn't due (told minutes before)", async () => {
+  const { owner, expo, message } = await lost(16);
+  // The team was emailed about the conversation five minutes before this message: its email waits out the spacing.
+  await prisma.conversation.update({ where: { id: message.conversationId }, data: { notifiedAt: new Date(message.createdAt.getTime() - 5 * 60_000) } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
+  expect(emailsTo(owner.email)).toEqual([]);
 });
 
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {

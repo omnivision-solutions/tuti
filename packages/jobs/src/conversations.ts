@@ -498,18 +498,19 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * Never one the AI has: its messages tell nobody. Once it's the team's its messages are found like any other's, but for
  * those the team has answered: only what its user still waits on (`waitingSince`, their oldest unanswered message) is
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
- * Its push too, where a translate-message job was lost before it queued both (its translation still coming past
- * NOTICE_TRANSLATION_WAIT_MS): that lost the push as well. One that went already isn't sent again (its
- * `pushedAt`), however many runs find the message while its email fails.
+ * A message whose translation is still coming is left to its translate-message job for NOTICE_TRANSLATION_WAIT_MS.
+ *
+ * And the pushes a translate-message job lost before it told the team never sent (its message's translation still
+ * coming past that wait, its push not gone, while it's news: PUSH_RESEND_FOR_MS), found on their own: a push isn't
+ * spaced like the email, nor one per conversation. Any other message was pushed as it came. Also without email.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
   if (!process.env.APP_URL) {
     return { skipped: "APP_URL isn't set" };
   }
-  // Without email (an install without SMTP), only the push: nothing marks such a message told but its own push.
-  const email = emailConfigured();
   const now = Date.now();
-  const due = await prisma.$queryRaw<{ id: string; createdAt: Date }[]>`
+  const due = emailConfigured()
+    ? await prisma.$queryRaw<{ id: string; createdAt: Date }[]>`
     SELECT DISTINCT ON (m."conversationId") m."id", m."createdAt"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
@@ -521,30 +522,21 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       AND m."createdAt" < ${new Date(now - NOTICE_LATE_MS)}
       AND m."createdAt" > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
       AND (c."notifiedAt" IS NULL OR c."notifiedAt" < m."createdAt" - make_interval(secs => ${NOTIFY_EVERY_MS / 1000}))
-      ${email ? Prisma.empty : Prisma.sql`AND m."pushedAt" IS NULL AND m."createdAt" > ${new Date(now - PUSH_RESEND_FOR_MS)}`}
       AND EXISTS (
         SELECT 1 FROM "team_member" t
         WHERE t."projectId" = c."projectId"
           AND (t."userId" = c."assigneeId" OR (c."assigneeId" IS NULL AND t."emailNewConversations"))
       )
     ORDER BY m."conversationId", m."createdAt" ASC
-    LIMIT 500`;
+    LIMIT 500`
+    : [];
   let queued = 0;
   for (const { id, createdAt } of due) {
     try {
-      const translating = createdAt.getTime() > now - PUSH_RESEND_FOR_MS && (await translationComing(id));
-      // Left to its translation; or, without email, nothing to send (only a lost job's push is).
-      if ((translating && createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS) || (!translating && !email)) {
+      if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
         continue;
       }
-      // The push first, whatever becomes of the email: only for a translate-message job lost before it told the team
-      // (its translation still coming past the wait), while it's news. Any other message was pushed as it came.
-      if (translating) {
-        await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
-      }
-      if (email) {
-        await enqueue("conversationMessage", { messageId: id });
-      }
+      await enqueue("conversationMessage", { messageId: id });
       queued++;
     } catch (error) {
       log.warn(`Couldn't queue the team's email about message ${id} again: ${String(error)}`);
@@ -553,7 +545,30 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   if (due.length > 0) {
     log.info(`Queued the team's email again for ${queued} of ${due.length} messages`);
   }
-  return { found: due.length, queued };
+  const unpushed = await prisma.conversationMessage.findMany({
+    where: {
+      author: "USER",
+      note: false,
+      pushedAt: null,
+      createdAt: { gt: new Date(now - PUSH_RESEND_FOR_MS), lte: new Date(now - NOTICE_TRANSLATION_WAIT_MS) },
+      conversation: { handledBy: "TEAM", spam: false, sample: false },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 500,
+    select: { id: true },
+  });
+  let pushed = 0;
+  for (const { id } of unpushed) {
+    try {
+      if (await translationComing(id)) {
+        await enqueue("conversationPush", { messageId: id });
+        pushed++;
+      }
+    } catch (error) {
+      log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`);
+    }
+  }
+  return { found: due.length, queued, ...(pushed > 0 && { pushed }) };
 }
 
 /**
