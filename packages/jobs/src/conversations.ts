@@ -1,6 +1,6 @@
 import { nativeLanguageName } from "@tuti/shared/languages";
 
-import { noticeText, translationComing, translationsPendingBefore } from "./conversation-translation";
+import { noticeText, STEP_ASIDE_MS, translationComing, translationsPendingBefore } from "./conversation-translation";
 import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
@@ -481,7 +481,7 @@ const NOTICE_LATE_MS = 2 * 60 * 1000;
  * it's in (translated): a slow one (a long message, a project's queue backed up) isn't overtaken by its text as written.
  * Past this its job is taken as lost, and the cron tells them as written.
  */
-const NOTICE_TRANSLATION_WAIT_MS = 15 * 60 * 1000;
+const NOTICE_TRANSLATION_WAIT_MS = STEP_ASIDE_MS;
 /** And how long the cron keeps trying: a notice a day late isn't worth sending. */
 const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
 

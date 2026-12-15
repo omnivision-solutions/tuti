@@ -982,6 +982,18 @@ test("a translation that was only slow, settled after conversation-notices-resub
   expect(emailsTo(owner.email)).toHaveLength(1);
 });
 
+test("a follow-up minutes after a question whose translation is still coming leaves the email to it", async () => {
+  const { owner, messages } = await pending(GERMAN, "Any update?");
+  const [question, followUp] = messages;
+  // The question five minutes ago, the follow-up two minutes after it: the question's translation is slow.
+  await prisma.conversationMessage.update({ where: { id: question!.id }, data: { createdAt: new Date(Date.now() - 5 * 60_000) } });
+  await prisma.conversationMessage.update({ where: { id: followUp!.id }, data: { createdAt: new Date(Date.now() - 3 * 60_000) } });
+  expect(await handlers.conversationMessage({ messageId: followUp!.id }, quiet)).toEqual({ skipped: "an earlier message's email tells them" });
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: question!.id, tellTeam: true }, quiet);
+  expect((await mailbox.latestTo(owner.email)).text).toContain(ENGLISH);
+});
+
 test("a quick message after one whose translation is coming leaves the email to it; its translation sends it, translated", async () => {
   const { owner, conversation, messages } = await pending(GERMAN, "hallo?");
   const [question, hello] = messages;

@@ -320,10 +320,12 @@ export async function noticeText(messageId: string): Promise<{ text: string; tra
 
 /**
  * How recent an earlier message must be for a later one's email to step aside for it (its email is queued once its
- * translation is in). Older, it isn't counted on: a translation that never settles (the model gave the text back
- * as it was) or history from before translation was on would hold the team's emails back for good.
+ * translation is in, which can take minutes: a long message, the project's queue backed up, retries). As long as
+ * conversation-notices-resubmit leaves a translation to its job, after which it emails the earlier message as written.
+ * Older, it isn't counted on: a translation that never settles (the model gave the text back as it was) or history
+ * from before translation was on would hold the team's emails back for good.
  */
-export const STEP_ASIDE_MS = 60_000;
+export const STEP_ASIDE_MS = 15 * 60 * 1000;
 
 /**
  * Whether one of a conversation's customer messages before `before`, sent since `since` (when an email about it could
