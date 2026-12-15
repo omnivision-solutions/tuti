@@ -117,6 +117,18 @@ test("an answer citing the team's website page shows it under the answer at its 
   expect((await prisma.conversationMessage.findFirstOrThrow({ where: { id: reply!.id } })).body).toMatch(/Sources: Exporting \(.*\), Export \(https:\/\/acme\.example\/export\)$/);
 });
 
+test("signed in through the widget, the AI answers for their own case: their app's properties go with the question", async () => {
+  const { project, auth, turn } = await setup();
+  await upsertProjectUser(project.id, "user-42", { properties: { plan: "Tier 1", seats: 3 } });
+  expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply(answer("Your plan exports as CSV."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  const asked = model.requests.at(-1)!;
+  expect((JSON.parse(asked.user.slice(asked.user.indexOf("{"))) as { customer?: unknown }).customer).toEqual({ Plan: "Tier 1", Seats: "3" });
+  expect(asked.system).toContain("never repeat a property they didn't ask about");
+});
+
 test("a first message in Messages starts a conversation the AI has: answered in the thread with its sources and thumbs, a follow-up too, then Ask a person hands it to the team", async () => {
   const { project, team, auth, article, conversation, turn, opened } = await setup();
   expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });

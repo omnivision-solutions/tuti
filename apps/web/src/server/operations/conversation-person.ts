@@ -16,6 +16,7 @@ import {
   teamSubjects,
   toApiStatus,
 } from "./conversations";
+import { appUserOf } from "../app-user";
 import { groupsOf } from "../groups-of";
 import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
@@ -54,29 +55,6 @@ async function maybeUser(projectId: string, email: string) {
     select: { name: true },
   });
   return account && { name: account.name, id: null, identity: null };
-}
-
-/**
- * For an account of Tuti's own (signed up with a password, or emailing from its address: inbound.ts userWithAddress), the
- * project's user with its address once it's verified (the oldest, when several share it): the same person, their app's
- * id, properties, companies and activity, as the Inbox list's companies and Users count them (conversationCompanyRecords,
- * accountsOf), a teammate's own account too. Never for an unverified address, which anyone can type. Its groups on the
- * card are every such user's, as workflows, spam rules and the portal count them (groupsOf).
- */
-export async function appUserOf(projectId: string, userId: string) {
-  const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
-  if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
-    return null;
-  }
-  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf
-  // matches it; but not by Prisma's insensitive equals alone, which is ILIKE, where an address's "_" or "%" matches anything.
-  const address = account.email.toLowerCase();
-  const identities = await prisma.ssoIdentity.findMany({
-    where: { projectId, email: { equals: address, mode: "insensitive" } },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
-  });
-  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
 }
 
 /**

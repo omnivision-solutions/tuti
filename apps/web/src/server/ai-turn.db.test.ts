@@ -138,6 +138,8 @@ test("a new email conversation starts with the AI, which answers from the docs o
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
+  // A stranger's address, linked to nobody: the answer knows nothing about them from the team's app.
+  expect(model.requests.at(-1)!.user).not.toContain('"customer"');
   expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
   expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
   const { id } = await conversation();
