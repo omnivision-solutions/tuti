@@ -68,6 +68,12 @@ const REPLY_TIMEOUT_MS = 45_000;
  * conversation's first message is translated first, to learn the user's language, within one more (translateBeforeSetReply).
  */
 const SET_REPLY_TIMEOUT_MS = 10_000;
+/**
+ * The longest first message translated within that (translateBeforeSetReply): a longer one's set reply goes in its page's
+ * language, or as written. ponytail: a guess at what a translation writes out in 10 seconds; ask the language alone (a
+ * smaller request) if long first messages' set replies matter.
+ */
+const SET_REPLY_MESSAGE_CHARS = 1_500;
 
 /**
  * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
@@ -352,13 +358,14 @@ export async function translationState(messageId: string) {
  * message is translated. The translate-message job's work, all of it within SET_REPLY_TIMEOUT_MS. Only a message whose
  * translation is still to come (translationPending) and that nobody was told of yet (no job left with its notices,
  * `noticesDeferredAt`): tellTeam then finds it settled, tells the team at once, translated, and queues no job for it.
- * Not settled in time (the provider slow or not answering): nothing kept, and the job translates it as before. The
- * conversation's language after, null where it's still not known. Never throws.
+ * Not settled in time (the provider slow or not answering): nothing kept, and the job translates it as before. Nor one
+ * longer than SET_REPLY_MESSAGE_CHARS, whose translation wouldn't be written out in time. The conversation's language
+ * after, null where it's still not known. Never throws.
  */
 export async function translateBeforeSetReply(messageId: string): Promise<string | null> {
   try {
     const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { ...PENDING_SELECT, projectId: true, conversationId: true, noticesDeferredAt: true } });
-    if (message.noticesDeferredAt !== null || !translationPending(message)) {
+    if (message.noticesDeferredAt !== null || message.body.length > SET_REPLY_MESSAGE_CHARS || !translationPending(message)) {
       return null;
     }
     await translateOne({ messageId, projectId: message.projectId }, serverLog, { lastTry: false }, Date.now() + SET_REPLY_TIMEOUT_MS);

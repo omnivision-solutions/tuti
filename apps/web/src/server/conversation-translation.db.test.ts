@@ -1508,15 +1508,33 @@ test("a first message whose translation the provider doesn't answer in time gets
   expect(emailsTo(owner.email)).toEqual([]);
 });
 
-test("a first message with no set reply to translate asks nothing in its request: its job translates it", async () => {
+test.each([
+  ["no set reply to translate", ITALIAN, false],
+  ["one too long to translate in time", `${ITALIAN} `.repeat(30), true],
+])("a first message with %s asks nothing in its request: its job translates it", async (_, body, translate) => {
   const { project, team } = await setup();
-  // A set reply that goes as written.
-  await sayHello(team, HELLO);
+  await sayHello(team, HELLO, translate);
   const held = holdTranslations();
   const decided = model.decisions.length;
-  const { message, reply } = await widgetFirst(project, "en", ITALIAN);
+  const { message, reply } = await widgetFirst(project, "en", body);
   expect(reply).toEqual({ body: HELLO, teamText: null, language: null });
   expect(model.requests).toEqual([]);
   expect(model.decisions).toHaveLength(decided);
   expect(held).toHaveBeenCalledWith(expect.objectContaining({ messageId: message.id, tellTeam: true }), expect.anything());
+});
+
+test("a message whose notices were left to its translation job (the AI's turn handing it over later) isn't translated again in the request", async () => {
+  const { owner, project, team } = await setup();
+  const held = holdTranslations();
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" }, select: { id: true, conversationId: true, noticesDeferredAt: true } });
+  expect(message.noticesDeferredAt).not.toBeNull();
+  expect(held).toHaveBeenCalledTimes(1);
+  // A set reply to translate by the time it's handed over again: its job, still to come, translates it and tells the team.
+  await sayHello(team, HELLO, true);
+  const decided = model.decisions.length;
+  await handOver(project.id, message.conversationId, message.id, "answer_failed");
+  expect(model.requests).toEqual([]);
+  expect(model.decisions).toHaveLength(decided);
+  expect(emailsTo(owner.email)).toEqual([]);
 });
