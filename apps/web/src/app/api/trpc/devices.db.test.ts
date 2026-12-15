@@ -528,6 +528,20 @@ test("pushes go 100 a request, and receipts are read 1,000 at a time", async () 
   expect(expo.asked.map((ids) => ids.length)).toEqual([1000, 1]);
 });
 
+test("a push whose message can't be read fails before it's claimed, so its retry pushes", async () => {
+  await phone(owner, "owner");
+  const { number } = await userWrites();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversation: { projectId: project.id, number } } });
+  expo.sent = [];
+  await unpushed(message.id);
+  // Its text (the translation, where it has one) can't be read: the job fails, to be tried again.
+  vi.spyOn(prisma.conversationMessage, "findUniqueOrThrow").mockRejectedValueOnce(new Error("The database went away"));
+  await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("The database went away");
+  expect(expo.sent).toEqual([]);
+  expect(await handlers.conversationPush({ messageId: message.id }, console)).toEqual({ pushed: 1 });
+  expect(expo.sent).toHaveLength(1);
+});
+
 test("a send isn't failed by saving its tickets, so a retry doesn't push again", async () => {
   await phone(owner, "owner");
   const { number } = await userWrites();

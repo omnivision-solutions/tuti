@@ -150,16 +150,16 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   if (devices.length === 0) {
     return { skipped: "no devices" };
   }
-  // Once per message, whoever queued it (the message, its translation, the notices cron): claimed before the push, and
-  // given back where nothing went, for the retry.
+  const title = `${whoWrote(message, conversation)} · ${conversation.project.name}`;
+  // Its translation, where it has one (docs/plan.md L22): saying so, as the Inbox shows it.
+  const notice = await noticeText(messageId);
+  // Once per message, whoever queued it (the message, its translation, the notices cron): claimed before the push (after
+  // the reads that can fail, so a failure leaves it unclaimed for the retry), and given back where nothing went.
   const claimedAt = new Date();
   const { count } = await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: null }, data: { pushedAt: claimedAt } });
   if (count === 0) {
     return { skipped: "pushed already" };
   }
-  const title = `${whoWrote(message, conversation)} · ${conversation.project.name}`;
-  // Its translation, where it has one (docs/plan.md L22): saying so, as the Inbox shows it.
-  const notice = await noticeText(messageId);
   const text = pushText(notice.translated ? `${notice.translatedFrom ? `Translated from ${nativeLanguageName(notice.translatedFrom)}` : "Translated"}: ${notice.text}` : notice.text);
   // What opens the conversation, and `at`, the message's time, which a reply from the notification says it saw
   // (conversations.reply's `seen`), so a message after it keeps the conversation waiting on the team.
