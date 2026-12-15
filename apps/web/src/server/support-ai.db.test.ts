@@ -23,6 +23,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close(), s3.close()]));
 beforeEach(() => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env, ...s3.env })) {
     vi.stubEnv(name, value);
   }
@@ -74,7 +76,7 @@ test("a reply drafted from the docs to what they asked since the team's last rep
   expect(sent.question).toBe(QUESTION);
   expect(JSON.stringify(model.requests)).not.toMatch(/violet invitation code|e2e-sam@example\.com/i);
   expect(model.requests[0]!.system).toContain("Answer only with what the sections say");
-  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }]);
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
   // Nothing was sent or added: it's a draft.
   expect(await prisma.conversationMessage.count({ where: { projectId: project.id } })).toBe(3);
 });
@@ -107,7 +109,7 @@ test("a screenshot is read with what they asked: the docs are searched with what
   expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
   expect(model.requests.map((request) => request.images)).toEqual([[expect.stringMatching(/^data:image\/jpeg;base64,/)], [expect.stringMatching(/^data:image\/jpeg;base64,/)]]);
   expect(model.requests[1]!.user).toContain("The user attached an image to it");
-  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }, { feature: "support" }]);
 });
 
 test("an image that can't be read leaves the draft to their text", async () => {
@@ -137,6 +139,16 @@ test("a model that can't read the images drafts from the text, without them", as
   model.reply(JSON.stringify({ answer: "Owners and admins invite people from the Team page.", sources: ["s1"] }));
   expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
   expect(model.requests.at(-1)!.images).toBeUndefined();
+});
+
+test("when the decision model says the docs found don't answer it, no draft, and the draft model isn't asked", async () => {
+  const { team } = await setup();
+  await write(team, "Exports", "Download a CSV of your posts.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  openai.setVector(QUESTION, along(1));
+  model.decide({ answerable: 0.1 }, QUESTION);
+  expect(await call(suggestReply, team, { number: 1 })).toEqual({ status: "no_answer", draft: null });
+  expect(model.requests).toEqual([]);
 });
 
 test("an article unpublished while the AI wrote isn't in a draft: no draft then", async () => {
@@ -171,7 +183,7 @@ test("drafts and summaries are two roles: each uses the model the project picked
   await call(summarizeConversation, team, { number: 1 });
 
   expect(model.requests.map((request) => request.model)).toEqual(["acme/drafter", "acme/summariser"]);
-  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }, { feature: "support" }]);
 });
 
 test("a summary is added as the AI's note: only the team sees it, and the status doesn't move", async () => {

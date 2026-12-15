@@ -33,6 +33,13 @@ export const SEARCH_MIN_SIMILARITY = 0.3;
  * lists articles. ponytail: not calibrated yet; tune with real questions (the docs_question log).
  */
 export const ANSWER_MIN_SIMILARITY = 0.4;
+/**
+ * Where the decision model reads the sections first (docs-ask.ts, sectionsAnswer): how far a section may be and still go to
+ * it. Below ANSWER_MIN_SIMILARITY answerable questions are a small share, too few for the cutoff to tell them apart, but
+ * the decision model can (a backtest on real questions, 2026-12: more covered questions answered right, fewer uncovered
+ * ones answered at all).
+ */
+export const ANSWERABLE_MIN_SIMILARITY = 0.2;
 
 export function embeddingsEnabled(): boolean {
   return Boolean(process.env.OPENAI_API_KEY);

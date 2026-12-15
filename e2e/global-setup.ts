@@ -75,6 +75,8 @@ export default async function globalSetup() {
   // Translate conversations is on by default: asked first, every customer message a journey doesn't script is in the team's
   // language already, so nothing is translated (e2e/inbox-translation.spec.ts scripts its German ones).
   model.otherwiseDecide({ needs_translation: 0.05, own_words: 0.95 }, '"team_language"');
+  // Whether the docs found answer a question (answeringSections): yes, unless a journey scripts otherwise.
+  model.otherwiseDecide({ answerable: 0.9 }, '"sections":[');
   const s3 = await startS3Fake();
   const github = await startGithubFake();
   // Journeys set up their own installs through the fake's /_fake/next-install (e2e/github.ts).

@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { apiReferenceChanged } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, ANSWERABLE_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
 import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -11,7 +11,9 @@ import { createConversation } from "@/server/operations/conversations";
 import { createArticle, publishArticle } from "@/server/operations/docs";
 import { suggestReply } from "@/server/operations/support-ai";
 import {
+  ANSWERABLE_AT,
   answerQuestion,
+  answerTurn,
   ASKS_PER_ASKER_PER_HOUR,
   ASKS_PER_PROJECT_PER_HOUR,
   askDocs as askOperation,
@@ -45,6 +47,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close()]));
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env })) {
     vi.stubEnv(name, value);
   }
@@ -102,7 +106,7 @@ describe("answers", () => {
   test("from the closest published sections, citing them; the model is told to use only those, in the asker's language", async () => {
     const inviting = await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
     const roles = await write("Roles", "Admins manage boards and invite people.", 0.6);
-    await write("Exports", "Download a CSV of your posts.", ANSWER_MIN_SIMILARITY - 0.05);
+    await write("Exports", "Download a CSV of your posts.", ANSWERABLE_MIN_SIMILARITY - 0.05);
     model.reply(reply("Owners and admins invite people from the Team page.\n\n- Open Team\n- Click Invite", ["s1", "s2"]));
 
     const answer = await ask();
@@ -188,8 +192,22 @@ describe("answers", () => {
     expect(JSON.stringify(model.requests)).not.toMatch(/Drafts say|other project|Unpublished/);
   });
 
+  test("the decision model reads what's found: a section below the cutoff answers when it says the sections answer it; when it says they don't, nothing does and the answer model isn't asked", async () => {
+    const text = "Files up to 10 hours long are transcribed.";
+    const slug = await write("Limits", text, ANSWER_MIN_SIMILARITY - 0.05);
+    model.decide({ answerable: ANSWERABLE_AT }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await ask()).toMatchObject({ status: "answered", sources: [{ slug }] });
+    expect(model.decisions.at(-1)!.state).toEqual({ message: QUESTION, sections: [{ title: "Limits", heading: "", text }] });
+
+    model.decide({ answerable: ANSWERABLE_AT - 0.01 }, QUESTION);
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+    expect(model.requests).toHaveLength(1);
+    expect((await prisma.docsQuestion.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { cause: true } })).map((row) => row.cause)).toEqual([null, "NO_RELEVANT_SECTION"]);
+  });
+
   test("asked on an article (“how does it work?”), its closest sections reach the model however far, with its title; a draft's slug is ignored", async () => {
-    const far = ANSWER_MIN_SIMILARITY - 0.2;
+    const far = ANSWERABLE_MIN_SIMILARITY - 0.1;
     const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", far);
     const draft = await write("Dropbox integration (draft)", "Drafts say Dropbox is coming.", far, { draft: true });
     const onArticle = (article: string) => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article });
@@ -203,6 +221,91 @@ describe("answers", () => {
     const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { readingArticle?: string; sections: { article: string }[] };
     expect(sent).toMatchObject({ readingArticle: "Box integration", sections: [{ article: "Box integration" }] });
     expect(model.requests[0]!.system).toContain("is about that article");
+  });
+
+  test("asked on an article, its sections below the cutoff reach the model whatever the decision model says of the others", async () => {
+    const text = "Open Integrations in your settings and click Set up Box.";
+    const box = await write("Box integration", text, ANSWER_MIN_SIMILARITY - 0.05);
+    await write("Exports", "Download a CSV of your posts.", 0.8);
+    model.decide({ answerable: 0.1 }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box })).toMatchObject({ status: "answered", sources: [{ slug: box }] });
+    // The decision model judged the others only; the open article's went to the answer model without them.
+    expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Exports" }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
+  test("asked on an article far from the question, its sections go before other articles' loose ones", async () => {
+    const text = "Open Integrations in your settings and click Set up Box.";
+    const box = await write("Box integration", text, ANSWERABLE_MIN_SIMILARITY - 0.1);
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      await write(`Loose ${n}`, `Loose ${n}.`, ANSWERABLE_MIN_SIMILARITY + 0.05);
+    }
+    model.decide({ answerable: 0.1 }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box })).toMatchObject({ status: "answered", sources: [{ slug: box }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
+  test("asked on an article, its close sections stay too when the decision model says the others don't answer it", async () => {
+    const text = "Open Integrations in your settings and click Set up Box.";
+    const box = await write("Box integration", text, 0.8);
+    await write("Exports", "Download a CSV of your posts.", 0.7);
+    model.decide({ answerable: 0.1 }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box })).toMatchObject({ status: "answered", sources: [{ slug: box }] });
+    expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Exports" }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
+  test("a translated question's two searches merge close sections first: one search's loose ones never push out the other's close ones", async () => {
+    const asked = "Wie lade ich jemanden ein?";
+    const translation = "How do I invite someone?";
+    openai.setVector(asked, [1, 0, 0]);
+    openai.setVector(translation, [0, 1, 0]);
+    const publish = async (title: string, vector: number[]) => {
+      openai.setVector(articleChunkText(title, { heading: "", text: `${title}.` }), vector);
+      await call(publishArticle, as(), { slug: (await call(createArticle, as(), { title, body: `${title}.` })).slug });
+    };
+    // Close to the words as written: one; loose to them: five others; close to the translation: six more.
+    await publish("Mine", [0.8, 0, 0.6]);
+    for (const n of [1, 2, 3, 4, 5]) {
+      await publish(`Loose ${n}`, [ANSWERABLE_MIN_SIMILARITY + 0.05, 0, Math.sqrt(1 - (ANSWERABLE_MIN_SIMILARITY + 0.05) ** 2)]);
+    }
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      await publish(`Theirs ${n}`, [0, 0.9, Math.sqrt(1 - 0.81)]);
+    }
+    model.reply(reply("Mine.", ["s1"]));
+    await answerTurn(project.id, { askerId: "reader-1", question: asked, source: "PORTAL", reader: SIGNED_OUT, earlier: [], followsId: null, translation });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article).filter((article) => article.startsWith("Loose"))).toEqual([]);
+    expect(sent.sections).toHaveLength(6);
+  });
+
+  test("a website's close pages all go before loose articles: those only fill what's left", async () => {
+    for (const name of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      await write(`Article ${name}`, `Step ${name}.`, ANSWERABLE_MIN_SIMILARITY + 0.05);
+    }
+    await addSource("WEBSITE", ["a", "b", "c", "d"].map((page) => ({ page: `https://example.com/${page}`, title: page, text: `Page ${page}.`, similarity: 0.6 })));
+    model.reply(reply("Page a.", ["s1"]));
+    await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: Record<string, string>[] };
+    expect(sent.sections.slice(0, 4).map((section) => section.webPage)).toEqual(["a", "b", "c", "d"]);
+    expect(sent.sections).toHaveLength(6);
+  });
+
+  test("a website's pages below the cutoff keep no slots from closer articles: they only fill what's left", async () => {
+    for (const name of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      await write(`Article ${name}`, `Step ${name}.`, 0.8);
+    }
+    await addSource("WEBSITE", ["a", "b"].map((page) => ({ page: `https://example.com/${page}`, title: page, text: `Page ${page}.`, similarity: ANSWER_MIN_SIMILARITY - 0.05 })));
+    model.reply(reply("Step One.", ["s1"]));
+    await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: Record<string, string>[] };
+    expect(sent.sections.map((section) => section.webPage ?? section.article).sort()).toEqual(["Five", "Four", "One", "Six", "Three", "Two"].map((name) => `Article ${name}`));
   });
 
   test("asked on an article, its sections that aren't close enough take only the slots the close ones leave: the team's close pages keep theirs", async () => {
@@ -223,7 +326,7 @@ describe("answers", () => {
   });
 
   test("asked on an article, with nothing else close, it's a gap in the docs as before when the model has no answer, fails, or credits are out", async () => {
-    const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", ANSWER_MIN_SIMILARITY - 0.2);
+    const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", ANSWERABLE_MIN_SIMILARITY - 0.1);
     const onArticle = () => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box });
 
     model.reply(reply("", []));
@@ -473,6 +576,8 @@ describe("follow-ups", () => {
       sections: [expect.objectContaining({ article: "Signing in on mobile" })],
     });
     expect(model.requests[1]!.system).toContain("earlier answers are not a source");
+    // The decision model reads it with the earlier question too: alone, "And on mobile?" says nothing the sections could answer.
+    expect(model.decisions.at(-1)!.state).toMatchObject({ earlier: [QUESTION], message: FOLLOW_UP });
     // Logged as following the first.
     expect(await prisma.docsQuestion.findUniqueOrThrow({ where: { id: followUp.id }, select: { followsId: true } })).toEqual({ followsId: first.id });
   });

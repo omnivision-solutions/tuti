@@ -25,6 +25,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close()]));
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env, TUTI_CONFIG: creditsOn() })) {
     vi.stubEnv(name, value);
   }
@@ -93,7 +95,8 @@ test("a credit check that fails otherwise (the database) is a failed answer, wit
   openai.setVector(articleChunkText(TITLE, { heading: "", text: TEXT }), [1, 0]);
   const article = await call(createArticle, team(), { title: TITLE, body: TEXT });
   await call(publishArticle, team(), { slug: article.slug });
-  vi.spyOn(prisma.creditGrant, "findMany").mockRejectedValueOnce(new Error("database blip"));
+  // Both checks fail: the decision model's (which leaves it to the answer model) and the answer's.
+  vi.spyOn(prisma.creditGrant, "findMany").mockRejectedValueOnce(new Error("database blip")).mockRejectedValueOnce(new Error("database blip"));
   expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, {})).toMatchObject({
     status: "failed",
     sources: [expect.objectContaining({ title: TITLE })],

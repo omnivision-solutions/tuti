@@ -133,6 +133,18 @@ test("a question no article is close to, which the answer model doesn't take for
   expect(await outcome()).toEqual({ reasons: ["no_answer"], questions: [{ status: "NO_ANSWER", cause: "NO_RELEVANT_SECTION" }] });
 });
 
+test("without a decision model the cutoff decides, as before: an article below it never reaches the answer model", async () => {
+  const below = ANSWER_MIN_SIMILARITY - 0.05;
+  model.embeddings.setVector(articleChunkText("Exporting", { heading: "", text: "Settings → Export downloads everything as CSV." }), [below, Math.sqrt(1 - below ** 2)]);
+  model.embeddings.setVector("Can I export?", [1, 0]);
+  const { conversation, outcome } = await emailed("Can I export?");
+  model.reply(JSON.stringify({ answer: "", sources: [] }), undefined, "Answer the question from these sections");
+  model.reply("They ask about exports.", undefined, "askedBefore");
+  expect(await runAiTurn(conversation.id)).toBe("handed_over");
+  expect(model.requests[0]!.messages.at(-1)!.content).toContain('"sections": []');
+  expect(await outcome()).toEqual({ reasons: ["no_answer"], questions: [{ status: "NO_ANSWER", cause: "NO_RELEVANT_SECTION" }] });
+});
+
 test("an off-limits question whose flag can't be asked (the answer model failing): handed over as off-limits, as before", async () => {
   const { conversation, outcome } = await emailed("How do refunds work?", { offLimits: ["refunds"] });
   model.fail(500);

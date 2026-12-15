@@ -1,6 +1,6 @@
 import { type DocsNoAnswerCause, type DocsQuestionSource, Prisma, prisma } from "@tuti/db";
 import { aiFor, lockProject, OutOfCredits } from "@tuti/jobs";
-import { type Ai, answersEnabled, complete, type Language, log } from "@tuti/shared";
+import { type Ai, answersEnabled, complete, decide, decisionsAvailable, type Language, log } from "@tuti/shared";
 import { z } from "zod";
 
 import { languagePrefix } from "@/lib/language-addresses";
@@ -19,7 +19,8 @@ import { projectSlug } from "./read";
 /**
  * AI answers on the docs (Phase 11): a question is answered from the project's
  * published article sections closest to it, citing them, or not at all ("I don't know").
- * Nothing goes to the model when no section is close enough, or when the question names one
+ * Nothing goes to the model when no section is close enough or, where the server has a decision model, when it says the
+ * sections found don't answer it (answeringSections), or when the question names one
  * of the team's off-limits topics (but the user's images, which it reads first to search with: imagesText). Every question is logged (docs_question) with why it got
  * "I don't know"; the log is also what the hourly rate limits count.
  */
@@ -416,11 +417,14 @@ export async function answerTurn(
     return (await asksPerson()) ? person() : finish("off_limits");
   }
   const [own, translated] = await Promise.all([search(withImages(question, seen)), translation ? search(withImages(translation, seen)) : null]);
-  const sections = own && translated ? eitherOf(own, translated, ANSWER_SECTIONS) : (own ?? translated);
-  if (!sections) {
+  const found = own && translated ? eitherOf(own, translated, ANSWER_SECTIONS) : (own ?? translated);
+  if (!found) {
     return finish("failed");
   }
-  // Nothing close enough: "I don't know", without asking the model. Where what's asked is in the images (`askedInImages`),
+  // Only the sections the decision model says answer it go on (the open article's stay: a question there is about it).
+  const asked = { earlier: context.slice(-SEARCHED_EARLIER_QUESTIONS).map((turn) => turn.question), message: withImages(question, seen) };
+  const sections = await answeringSections(projectId, "answers", asked, found);
+  // Nothing close enough, or nothing that answers it: "I don't know", without asking the answer model. Where what's asked is in the images (`askedInImages`),
   // the text searched for nothing ("Thanks, see attached"): no gap in the docs, so it's logged as failed.
   if (sections.length === 0) {
     return (await asksPerson()) ? person() : askedInImages ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
@@ -490,21 +494,71 @@ export async function imagesText(projectId: string, role: "answers" | "support_d
   }
 }
 
+const ANSWERABLE = {
+  answerable: {
+    type: "noul" as const,
+    instructions: "Do these docs sections contain what's needed to answer the user's message (read with their earlier questions, `earlier`, where it follows them)?",
+    criteria: {
+      true: "The sections say what the user needs to know or do about what they ask: their answer is in there.",
+      false: "The sections don't say it: they're about something else, only touch on the topic, or what's asked needs the team (their account, a bug, a refund, a request), or there's nothing to answer.",
+    },
+  },
+};
+/** How sure the decision model must be that the sections answer it (a backtest on real questions, 2026-12). */
+export const ANSWERABLE_AT = 0.3;
+const ANSWERABLE_TIMEOUT_MS = 15_000;
+
+/**
+ * Of the sections found for what was `asked` (answerFloor's), the ones the answer goes on with. Similarity alone can't tell
+ * an answerable question from one the docs only touch on, so where the server has a decision model it reads them: all of
+ * them where it says they answer it, else none. The open article's sections (`open`) stay either way, unjudged: a
+ * question there is about it. Without a decision model they passed ANSWER_MIN_SIMILARITY already; where it can't say (failing, or the
+ * project out of credits), that cutoff decides, as without one. Metered as `role`'s.
+ */
+export async function answeringSections(
+  projectId: string,
+  role: "answers" | "support_draft",
+  asked: { message: string; earlier?: string[] },
+  sections: AnswerSection[],
+): Promise<AnswerSection[]> {
+  const candidates = sections.filter((section) => !section.open);
+  if (!decisionsAvailable() || candidates.length === 0) {
+    return sections;
+  }
+  try {
+    const { meter } = await aiFor(projectId, role);
+    const state = {
+      ...(asked.earlier?.length && { earlier: asked.earlier }),
+      message: asked.message,
+      sections: candidates.map(({ title, heading, text }) => ({ title, heading, text })),
+    };
+    const { answerable } = await decide(state, ANSWERABLE, { meter, timeoutMs: ANSWERABLE_TIMEOUT_MS });
+    return (answerable as { noul: number }).noul >= ANSWERABLE_AT ? sections : sections.filter((section) => section.open);
+  } catch (error) {
+    log.warn("Asking the decision model whether the docs answer a question failed: the similarity cutoff decides", { projectId, error });
+    return sections.filter((section) => !section.loose || section.open);
+  }
+}
+
 /** What's searched for a message with images: its text and what imagesText read in them. */
 export const withImages = (message: string, seen: string) => (seen ? `${message}\n\n${seen}` : message);
 
 /**
- * The sections two searches found (by the question and by its translation), each's best first, taking turns, up to `limit`.
+ * The sections two searches found (by the question and by its translation), each's best first, taking turns, up to `limit`:
+ * those passing ANSWER_MIN_SIMILARITY first, then the open article's `far` ones, then the looser ones (found for the
+ * decision model), so one search's loose sections never push out the other's close ones, nor the open article.
  * ponytail: alternates rather than ranking by distance (answerSections doesn't return it); rank them together if one
  * search's weaker sections crowd out the other's.
  */
 function eitherOf(a: AnswerSection[], b: AnswerSection[], limit: number): AnswerSection[] {
   const seen = new Set<string>();
-  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]])
-    .flat()
-    .filter((section): section is AnswerSection => {
-      const key = section && `${section.articleId}\n${section.language ?? ""}\n${section.heading}\n${section.text}`;
-      return !!key && !seen.has(key) && !!seen.add(key);
+  const tier = (section: AnswerSection) => (section.far ? 1 : section.loose ? 2 : 0);
+  const turns = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat();
+  return [0, 1, 2]
+    .flatMap((t) => turns.filter((section): section is AnswerSection => !!section && tier(section) === t))
+    .filter((section) => {
+      const key = `${section.articleId}\n${section.language ?? ""}\n${section.heading}\n${section.text}`;
+      return !seen.has(key) && !!seen.add(key);
     })
     .slice(0, limit);
 }

@@ -43,6 +43,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([model.embeddings.close(), model.close(), s3.close()]));
 beforeEach(() => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env, ...s3.env })) {
     vi.stubEnv(name, value);
   }

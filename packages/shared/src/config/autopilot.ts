@@ -64,7 +64,7 @@ export const CODE_CHANGES_SETTINGS = {
     // their own sections.
     model: model(
       "nace-ai/drex-max",
-      "The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify. The default did best on code changes' evaluation set",
+      "The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify; and, for Tuti AI's answers and Draft with AI, whether the docs found answer the question (at a threshold tuned for the default). The default did best on code changes' evaluation set",
     ),
     gate: probability(0.5, "The probability that users see the change, below which there's nothing to do"),
     resolves: odds("Resolving a post", 0.4, 0.75),
