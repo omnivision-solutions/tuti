@@ -904,18 +904,40 @@ test("a message with no translation to come is told about at once, its translati
   expect(expo.sent.map((message) => message.body)).toEqual(["Thanks!"]);
 });
 
-test("a message whose translation job never tells the team is emailed by conversation-notices-resubmit, as written", async () => {
+test("a message whose translation is still coming is left to its job by conversation-notices-resubmit, which tells the team translated", async () => {
   const { owner, project, team } = await setup();
+  const expo = await phone(owner.id);
+  holdTranslations();
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  // Three minutes on, past the cron's grace: a slow translation (a long message, the project's queue backed up).
+  const ago = new Date(Date.now() - 3 * 60_000);
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
+  expect(await handlers.resubmitConversationNotices({}, quiet)).toEqual({ found: 1, queued: 0 });
+  expect(emailsTo(owner.email)).toEqual([]);
+  expect(expo.sent).toEqual([]);
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: message.id, tellTeam: true }, quiet);
+  expect((await mailbox.latestTo(owner.email)).text).toContain(ENGLISH);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Deutsch: ${ENGLISH}`]);
+});
+
+test("a message whose translation job never tells the team (lost) is emailed and pushed by conversation-notices-resubmit, as written", async () => {
+  const { owner, project, team } = await setup();
+  const expo = await phone(owner.id);
   holdTranslations();
   await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
   expect(emailsTo(owner.email)).toEqual([]);
-  // Three minutes on, past the cron's grace.
-  const ago = new Date(Date.now() - 3 * 60_000);
+  // Sixteen minutes on, past the wait for its translation: its job is taken as lost.
+  const ago = new Date(Date.now() - 16 * 60_000);
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
   await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   expect(await handlers.resubmitConversationNotices({}, quiet)).toEqual({ found: 1, queued: 1 });
   expect((await mailbox.latestTo(owner.email)).text).toContain(GERMAN);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
 });
 
 test("a quick message after one whose translation is coming leaves the email to it; its translation sends it, translated", async () => {

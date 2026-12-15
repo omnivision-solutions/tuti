@@ -1,6 +1,6 @@
 import { nativeLanguageName } from "@tuti/shared/languages";
 
-import { noticeText, translationsPendingBefore } from "./conversation-translation";
+import { noticeText, translationComing, translationsPendingBefore } from "./conversation-translation";
 import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
@@ -476,6 +476,12 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
 
 /** How long a user's message is given to be told about the normal way before the cron steps in. */
 const NOTICE_LATE_MS = 2 * 60 * 1000;
+/**
+ * How long a message whose translation is still coming is left to the translate-message job, which tells the team once
+ * it's in (translated): a slow one (a long message, a project's queue backed up) isn't overtaken by its text as written.
+ * Past this its job is taken as lost, and the cron tells them as written.
+ */
+const NOTICE_TRANSLATION_WAIT_MS = 15 * 60 * 1000;
 /** And how long the cron keeps trying: a notice a day late isn't worth sending. */
 const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -487,14 +493,17 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * Never one the AI has: its messages tell nobody. Once it's the team's its messages are found like any other's, but for
  * those the team has answered: only what its user still waits on (`waitingSince`, their oldest unanswered message) is
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
+ * Its push too: a translate-message job lost before it queued both (or the previous release's worker beside this web
+ * app during an update, which doesn't know to) lost the push as well. A push that went while its email failed every try
+ * goes twice, which beats one never going.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
   if (!emailConfigured() || !process.env.APP_URL) {
     return { skipped: "email isn't set up" };
   }
   const now = Date.now();
-  const due = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT DISTINCT ON (m."conversationId") m."id"
+  const due = await prisma.$queryRaw<{ id: string; createdAt: Date }[]>`
+    SELECT DISTINCT ON (m."conversationId") m."id", m."createdAt"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
     WHERE m."author" = 'USER'
@@ -513,9 +522,13 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     ORDER BY m."conversationId", m."createdAt" ASC
     LIMIT 500`;
   let queued = 0;
-  for (const { id } of due) {
+  for (const { id, createdAt } of due) {
     try {
+      if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
+        continue;
+      }
       await enqueue("conversationMessage", { messageId: id });
+      await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
       queued++;
     } catch (error) {
       log.warn(`Couldn't queue the team's email about message ${id} again: ${String(error)}`);
