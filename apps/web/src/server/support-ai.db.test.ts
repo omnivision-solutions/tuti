@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { articleChunkText } from "@tuti/shared";
-import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
+import { creditsOn, type ModelFake, type OpenAIFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
+import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -15,13 +16,14 @@ import { suggestReply, summarizeConversation } from "./operations/support-ai";
 
 let openai: OpenAIFake;
 let model: ModelFake;
+let s3: S3Fake;
 beforeAll(async () => {
-  model = await startModelFake();
+  [model, s3] = await Promise.all([startModelFake(), startS3Fake()]);
   openai = model.embeddings;
 });
-afterAll(() => Promise.all([openai.close(), model.close()]));
+afterAll(() => Promise.all([openai.close(), model.close(), s3.close()]));
 beforeEach(() => {
-  for (const [name, value] of Object.entries({ ...model.env })) {
+  for (const [name, value] of Object.entries({ ...model.env, ...s3.env })) {
     vi.stubEnv(name, value);
   }
   vi.stubEnv("TUTI_CONFIG", "");
@@ -84,6 +86,28 @@ test("when nothing in the docs is close to what they asked, no draft, and the AI
   openai.setVector(QUESTION, along(1));
   expect(await call(suggestReply, team, { number: 1 })).toEqual({ status: "no_answer", draft: null });
   expect(model.requests).toEqual([]);
+});
+
+test("a screenshot is read with what they asked: the docs are searched with what it shows, and the draft is written seeing it", async () => {
+  const { project, team } = await setup();
+  await write(team, "Limits", "Files up to 10 hours long are transcribed.", 0.8);
+  // Alone, their words are far from the article: what's asked is in the screenshot.
+  const asked = "My file is 5 hours long. Yet I get this error.";
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: asked });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" } });
+  const png = await sharp({ create: { width: 100, height: 50, channels: 3, background: "#ffffff" } }).png().toBuffer();
+  const key = `attachments/${project.id}/error.png`;
+  s3.objects.set(key, { body: png, contentType: "image/png" });
+  await prisma.conversationAttachment.create({ data: { projectId: project.id, messageId: message.id, key, filename: "error.png", contentType: "image/png", size: png.byteLength } });
+  const seen = "File too long. Maximum supported media duration is 10 hours.";
+  openai.setVector(`${asked}\n\n${seen}`, along(1));
+  model.reply(seen);
+  model.reply(JSON.stringify({ answer: "Files up to 10 hours long are transcribed.", sources: ["s1"] }));
+
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  expect(model.requests.map((request) => request.images)).toEqual([[expect.stringMatching(/^data:image\/jpeg;base64,/)], [expect.stringMatching(/^data:image\/jpeg;base64,/)]]);
+  expect(model.requests[1]!.user).toContain("The user attached an image to it");
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
 });
 
 test("an article unpublished while the AI wrote isn't in a draft: no draft then", async () => {
