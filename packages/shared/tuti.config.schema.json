@@ -323,7 +323,7 @@
               "type": "string",
               "maxLength": 200,
               "pattern": "^\\S+$",
-              "description": "The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify. The default did best on code changes' evaluation set (a model id)"
+              "description": "The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify; and, for Tuti AI's answers and Draft with AI, whether the docs found answer the question (at a threshold tuned for the default). The default did best on code changes' evaluation set (a model id)"
             },
             "gate": {
               "default": 0.5,
