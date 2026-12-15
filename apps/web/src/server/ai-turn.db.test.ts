@@ -125,18 +125,32 @@ async function setup({ aiFirst = true } = {}) {
   };
 }
 
-/** Jobs on the worker (Hatchet), whose requests to the web app (APP_URL) reach its routes here. */
-function onWorker() {
+/**
+ * A job as the worker (Hatchet) runs it: its requests to the web app (APP_URL) reach the route here, the local fakes'
+ * (the model's) go to them, and any other request fails. Only for the job: what it queues, and the turn it starts, run
+ * inline again.
+ */
+async function onWorker<T>(job: () => Promise<T>): Promise<T> {
   vi.stubEnv("JOBS_DRIVER", "hatchet");
   vi.stubEnv("APP_URL", "https://tuti.example");
   vi.stubEnv("BETTER_AUTH_SECRET", process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long");
   const realFetch = globalThis.fetch;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
-    // The model fake's requests go to it.
-    return url.startsWith("https://tuti.example/") ? inboxDueRoute(new Request(url, init)) : realFetch(input, init);
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.origin === "https://tuti.example") {
+      return inboxDueRoute(new Request(url, init));
+    }
+    if (url.hostname === "127.0.0.1" || url.hostname === "localhost") {
+      return realFetch(input, init);
+    }
+    throw new Error(`Unexpected request to ${url.origin}`);
   });
-  onTestFinished(() => void vi.unstubAllGlobals());
+  try {
+    return await job();
+  } finally {
+    vi.stubEnv("JOBS_DRIVER", "inline");
+    vi.unstubAllGlobals();
+  }
 }
 
 /** The emails a teammate got. */
@@ -200,12 +214,11 @@ test("a question in another language, far from the docs as written, is searched 
   expect((await conversation()).pathDueAt).toEqual(pathDueAt);
 
   // The job on the worker, which asks the web app to run the turn once the message is translated.
-  onWorker();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
   model.decide({ needs_translation: 0.99, own_words: 0.99 });
   model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
   const queued = later.length;
-  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log));
   // Run once the web app's request has answered.
   expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 });
@@ -224,7 +237,6 @@ test("a message the translation job settles within the turn's wait for more (one
   await mail();
   await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
   const { id, pathDueAt } = await conversation();
-  onWorker();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
   // Settled a second after it's written, whatever the test's own pace.
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -232,7 +244,7 @@ test("a message the translation job settles within the turn's wait for more (one
   onTestFinished(() => void vi.useRealTimers());
   model.decide({ needs_translation: 0.01, own_words: 0.99 });
   const queued = later.length;
-  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log));
   // No turn started ("hi", then the question, still get one), and the request's is still due.
   expect(later).toHaveLength(queued);
   expect((await conversation()).pathDueAt).toEqual(pathDueAt);
@@ -244,12 +256,11 @@ test("a translation that fails on its last try starts the turn all the same, whi
   await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
   const { id } = await conversation();
   await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 30_000) } });
-  onWorker();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
   // Whatever went wrong (the database went away), out of tries.
   vi.spyOn(prisma.conversationMessage, "findUnique").mockRejectedValueOnce(new Error("The database went away"));
   const queued = later.length;
-  expect(await handlers.translateMessage({ messageId: message.id, projectId }, log)).toEqual({ failed: "error" });
+  expect(await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log))).toEqual({ failed: "error" });
   expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
