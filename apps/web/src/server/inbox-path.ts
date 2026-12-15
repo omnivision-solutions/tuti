@@ -310,22 +310,53 @@ export async function runWorkflows(projectId: string, conversationId: string, me
  * team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads both again, and the rest). Each
  * translated once per language and kept
  * (setReplyTranslation), so this asks the model only for a text and language it hasn't seen.
- * ponytail: translates every enabled workflow's set reply before the list says which runs (its conditions are read in the
- * transaction), so a workflow whose conditions then don't match can cost one translation per language, once.
+ * Only those of workflows whose conditions match as it starts (read again in the transaction, which decides).
  */
 async function setReplyTranslations(projectId: string, conversationId: string, messageId: string, onlyFromAi: boolean) {
   try {
     const rows = await prisma.workflow.findMany({ where: { projectId, trigger: "about_to_hand_over", enabled: true }, select: { trigger: true, conditions: true, actions: true } });
-    const texts = [...new Set(rows.flatMap((row) => storedWorkflow(row)?.actions.flatMap((action) => (action.kind === "reply_text" && action.translate ? [action.text] : [])) ?? []))];
-    if (texts.length === 0) {
+    const translatedReply = (action: { kind: string; translate?: boolean }) => action.kind === "reply_text" && !!action.translate;
+    const workflows = rows.flatMap((row) => {
+      const stored = storedWorkflow(row);
+      return stored?.actions.some(translatedReply) ? [stored] : [];
+    });
+    if (workflows.length === 0) {
       return undefined;
     }
     const [conversation, message, replied] = await Promise.all([
-      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true } }),
+      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true, userId: true } }),
       prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { pageLanguage: true } }),
       prisma.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
     ]);
     if ((onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
+      return undefined;
+    }
+    // Only the workflows whose conditions match now, read as runList reads them (outside its transaction): one that won't
+    // reply costs neither a wait on the message's translation nor its own.
+    const needs = new Set(workflows.flatMap((workflow) => workflow.conditions.flatMap((condition) => (condition.kind === "match" ? [condition.field] : []))));
+    let groups: Awaited<ReturnType<typeof groupsOf>> | undefined;
+    let matches: ((condition: SpamRule) => boolean) | undefined;
+    const matching = [];
+    for (const workflow of workflows) {
+      let matched = true;
+      for (const condition of workflow.conditions) {
+        if (condition.kind === "in_group") {
+          groups ??= await groupsOf(prisma, projectId, conversation.userId);
+          matched = !!groups.get(condition.group)?.in;
+        } else {
+          matches ??= spamRuleMatcher(await textsOf(prisma, projectId, conversationId, messageId, needs));
+          matched = matches(condition);
+        }
+        if (!matched) {
+          break;
+        }
+      }
+      if (matched) {
+        matching.push(workflow);
+      }
+    }
+    const texts = [...new Set(matching.flatMap((workflow) => workflow.actions.flatMap((action) => (action.kind === "reply_text" && action.translate ? [action.text] : []))))];
+    if (texts.length === 0) {
       return undefined;
     }
     const language = conversation.language ?? (await translateBeforeSetReply(messageId)) ?? message.pageLanguage;

@@ -1465,6 +1465,23 @@ test("a new conversation's first message, in Italian from an English page, gets 
   expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Italiano: ${ENGLISH}`]);
 });
 
+test("a first message no translated set reply's workflow matches (its conditions) isn't translated in the request, nor that reply", async () => {
+  const { project, team } = await setup();
+  await call(createWorkflow, team, {
+    name: "Refunds",
+    trigger: "about_to_hand_over",
+    conditions: [{ kind: "match", field: "body", matcher: "contains", value: "refund" }],
+    actions: [{ kind: "reply_text", text: HELLO, translate: true }],
+  });
+  const [asked, queued] = [model.requests.length, translationsQueued()];
+  holdTranslations();
+  const { reply } = await widgetFirst(project, "en", ITALIAN);
+  // Nothing went: the workflow didn't match. Nothing asked in the request; the message is left to its job.
+  expect(reply).toBeNull();
+  expect(model.requests).toHaveLength(asked);
+  expect(translationsQueued()).toBe(queued + 1);
+});
+
 test("a new conversation's first email, in German, gets its set reply in German (an email has no page language), its translation asked within the set reply's time", async () => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
