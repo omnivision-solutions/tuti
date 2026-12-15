@@ -52,7 +52,7 @@ const fields = {
     .meta({ examples: [[{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }]] }),
   actions: workflowActions
     .describe(
-      "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven; with `translate`, in the user's language where the conversation is translated), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
+      "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven; in the user's language where the conversation is translated, unless `translate` is false), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
     )
     .meta({ examples: [[{ kind: "mark_priority" }]] }),
   enabled: z.boolean().describe("Whether it's on: one that's off never runs").meta({ examples: [true] }),
@@ -90,6 +90,15 @@ function view(row: Row): View | null {
   const stored = storedWorkflow(row);
   return stored && { ...row, trigger: row.trigger as WorkflowTrigger, ...stored };
 }
+
+/**
+ * A set reply given without `translate` goes in the user's language: on for a new one; one replacing a set reply keeps
+ * what that one had (stored without it, off: set before translation was on by default).
+ */
+const translated = (actions: WorkflowAction[], current: WorkflowAction[] = []) => {
+  const was = current.flatMap((action) => (action.kind === "reply_text" ? [action.translate ?? false] : []))[0] ?? true;
+  return actions.map((action) => (action.kind === "reply_text" && action.translate === undefined ? { ...action, translate: was } : action));
+};
 
 const notFound = () => new OperationError(404, "not_found", "There's no workflow with that id");
 
@@ -229,7 +238,7 @@ export const createWorkflow = defineOperation({
       await check(tx, projectId, input);
       const count = await tx.workflow.count({ where: { projectId, trigger: input.trigger } });
       full(count, input.trigger);
-      const created = await tx.workflow.create({ data: { projectId, ...input, position: count }, select: { id: true } });
+      const created = await tx.workflow.create({ data: { projectId, ...input, actions: translated(input.actions), position: count }, select: { id: true } });
       return found(tx, projectId, created.id);
     }),
 });
@@ -267,7 +276,7 @@ export const updateWorkflow = defineOperation({
       if (moved) {
         full(last, trigger);
       }
-      await tx.workflow.update({ where: { id }, data: { ...input, position: last } });
+      await tx.workflow.update({ where: { id }, data: { ...input, ...(input.actions && { actions: translated(input.actions, current.actions) }), position: last } });
       if (moved) {
         // The list it left closes up.
         await renumber(tx, (await listOf(tx, projectId, current.trigger)).map((row) => row.id));

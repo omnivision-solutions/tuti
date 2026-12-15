@@ -1367,6 +1367,8 @@ test("a set reply goes as written without Translate, in the team's language, and
   const asWritten = { body: HELLO, teamText: null, language: null };
 
   const { id } = await sayHello(team, HELLO);
+  // Saved before set replies were translated unless turned off: stored without `translate`, it still goes as written.
+  await prisma.workflow.update({ where: { id }, data: { actions: [{ kind: "reply_text", text: HELLO }] } });
   expect(await setReply(project.id, german)).toEqual(asWritten);
   await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: HELLO, translate: true }] });
   // In the team's language: nothing asked.

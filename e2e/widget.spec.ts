@@ -5277,6 +5277,8 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.getByRole("button", { name: "Add action" }).click();
   await expect(owner.getByRole("menuitem")).toHaveText(["Reply with set text", "Don't hand over"]);
   await owner.getByRole("menuitem", { name: "Reply with set text" }).click();
+  // It goes in the user's language unless turned off.
+  await expect(owner.getByRole("switch", { name: "Translate into the user's language" })).toBeChecked();
   // The reply's text is asked for.
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(main.getByText("Write the reply")).toBeVisible();

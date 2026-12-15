@@ -40,7 +40,8 @@ import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /**
  * What the editor changes. `conditions`: all must match, none for everyone (a group's key "" while none is picked);
- * `reply`: Reply with set text's text; `translate`: sent in the user's language.
+ * `reply`: Reply with set text's text; `translate`: sent in the user's language (a set reply added here starts with it on
+ * where the server has AI: with Translate conversations off it then waits for that to be turned on).
  */
 type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; translate: boolean; enabled: boolean };
 const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled"] as const;
@@ -174,7 +175,7 @@ export function WorkflowEditor({
     startSaving(async () => {
       // Only what changed here (all of it for a new one): what's left out stays as stored, a teammate's change too.
       const changed = (field: (typeof FIELDS)[number]) => id === null || !same(sent[field], saved[field]);
-      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply, ...(sent.translate && { translate: true }) } : { kind }));
+      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply, translate: sent.translate } : { kind }));
       const result = await send((client) =>
         id === null
           ? client.workflows.create.mutate({ project: projectSlug, name: sent.name, trigger: sent.trigger, conditions: sent.conditions, actions: workflowActions, enabled: sent.enabled })
@@ -418,7 +419,7 @@ export function WorkflowEditor({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" className="w-auto min-w-40">
                 {offered.map((kind) => (
-                  <DropdownMenuItem key={kind} disabled={actions.includes(kind)} onClick={() => set({ actions: [...actions, kind] })}>
+                  <DropdownMenuItem key={kind} disabled={actions.includes(kind)} onClick={() => set({ actions: [...actions, kind], ...(kind === "reply_text" && { translate: translation.ai }) })}>
                     {ACTIONS[kind].label}
                   </DropdownMenuItem>
                 ))}
