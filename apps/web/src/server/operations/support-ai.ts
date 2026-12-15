@@ -12,7 +12,7 @@ import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answerPrompt, imagesText, readAnswer, sectionsAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
+import { answeringSections, answerPrompt, imagesText, readAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /**
@@ -105,12 +105,13 @@ export const suggestReply = defineOperation({
     const seen = await imagesText(projectId, "support_draft", question, images);
     // Only images the model read go with the draft: one that can't read them (a text-only model) drafts from the text.
     const drafted = seen ? images : [];
-    const sections = question || seen ? await answerSections(projectId, withImages(question, seen), DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
-    if (!sections) {
+    const found = question || seen ? await answerSections(projectId, withImages(question, seen), DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
+    if (!found) {
       return { status: "failed" as const, draft: null };
     }
+    const sections = found.length === 0 ? found : await answeringSections(projectId, "support_draft", { message: withImages(question, seen) }, found);
     // Nothing in the docs close enough, or nothing that answers it in the decision model's view: no draft, and the draft model isn't asked.
-    if (sections.length === 0 || !(await sectionsAnswer(projectId, "support_draft", withImages(question, seen), sections))) {
+    if (sections.length === 0) {
       return { status: "no_answer" as const, draft: null };
     }
     let ai;

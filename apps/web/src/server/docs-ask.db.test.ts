@@ -490,6 +490,8 @@ describe("follow-ups", () => {
       sections: [expect.objectContaining({ article: "Signing in on mobile" })],
     });
     expect(model.requests[1]!.system).toContain("earlier answers are not a source");
+    // The decision model reads it with the earlier question too: alone, "And on mobile?" says nothing the sections could answer.
+    expect(model.decisions.at(-1)!.state).toMatchObject({ earlier: [QUESTION], message: FOLLOW_UP });
     // Logged as following the first.
     expect(await prisma.docsQuestion.findUniqueOrThrow({ where: { id: followUp.id }, select: { followsId: true } })).toEqual({ followsId: first.id });
   });

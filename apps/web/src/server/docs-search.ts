@@ -357,11 +357,16 @@ export type AnswerSection = {
   knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
   /** The open article's section below answerFloor (answerSections' `reading`): there only because the reader has it open. */
   far?: boolean;
+  /** Below ANSWER_MIN_SIMILARITY: found for the decision model to judge (answerFloor), never used without its word. */
+  loose?: true;
 };
+
+/** A section `distance` from the question: loose where it's below ANSWER_MIN_SIMILARITY (AnswerSection's `loose`). */
+const looseAt = (distance: number) => (distance > 1 - ANSWER_MIN_SIMILARITY ? { loose: true as const } : {});
 
 /**
  * How alike a section must be to what's asked to go further: where the server has a decision model, which then reads the
- * sections and says whether they answer it (sectionsAnswer), ANSWERABLE_MIN_SIMILARITY; else the cutoff, ANSWER_MIN_SIMILARITY.
+ * sections and says whether they answer it (answeringSections), ANSWERABLE_MIN_SIMILARITY; else the cutoff, ANSWER_MIN_SIMILARITY.
  */
 export const answerFloor = () => (decisionsAvailable() ? ANSWERABLE_MIN_SIMILARITY : ANSWER_MIN_SIMILARITY);
 
@@ -424,9 +429,9 @@ export async function answerSections(
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
   const ranked = [
-    ...articles.map(({ distance, ...section }) => ({ distance, section })),
-    ...translated.map(({ distance, ...section }) => ({ distance, section })),
-    ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
+    ...articles.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } })),
+    ...translated.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } })),
+    ...operations.map((entry) => ({ distance: entry.distance, section: { ...operationSection(entry), ...looseAt(entry.distance) } })),
   ]
     .sort((a, b) => a.distance - b.distance)
     .map(({ section }) => section);
@@ -458,7 +463,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
   return rows
     .filter(({ kind, page, heading, text }) => kind !== "WEBSITE" || (!seen.has(`${page}\n${heading}\n${text}`) && seen.add(`${page}\n${heading}\n${text}`)))
     .slice(0, limit)
-    .map(({ sourceId, kind, page, title, heading, text }) => ({
+    .map(({ sourceId, kind, page, title, heading, text, distance }) => ({
       articleId: `${sourceId} ${page}`,
       slug: page,
       title,
@@ -466,6 +471,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
       heading,
       text,
       knowledge: { sourceId, kind },
+      ...looseAt(distance),
     }));
 }
 
