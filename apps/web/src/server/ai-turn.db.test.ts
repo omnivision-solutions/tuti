@@ -1,8 +1,8 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { grantCredits, handlers } from "@tuti/jobs";
+import { grantCredits, handlers, noticeWait } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 // What the path leaves to `after`: counted here, and the turn run by hand (without its wait), as Next.js would once the
 // request has answered.
@@ -157,6 +157,62 @@ test("a new email conversation starts with the AI, which answers from the docs o
   // Run again: nothing more.
   expect(await turn()).toBe("nothing");
   expect((await state()).thread).toHaveLength(2);
+});
+
+test("a question in another language, far from the docs as written, is searched in the team's language too: its translation on the way is waited for, and the model still gets the user's words", async () => {
+  const { admin, projectId, mail, turn, state, conversation, questions } = await setup();
+  // As written, too far from setup's "Exporting" (0.25 alike), which its English translation (QUESTION) is close to. Two
+  // more articles: one close to the words as written only, one close to both (sent to the model once).
+  const GERMAN = "Wie kann ich meine Datn exportieren?";
+  model.embeddings.setVector(GERMAN, [0.5, 0, Math.sqrt(0.75)]);
+  for (const [title, vector] of [
+    ["Daten", [0, 0, 1]],
+    ["Both", [0.6, 0, 0.8]],
+  ] as const) {
+    model.embeddings.setVector(articleChunkText(title, { heading: "", text: `${title}.` }), [...vector]);
+    await call(publishArticle, admin, { slug: (await call(createArticle, admin, { title, body: `${title}.` })).slug });
+  }
+  actAs(null);
+  await mail(GERMAN);
+  // Translation on once the message is in: its job is still to run when the turn starts, and lands while the turn waits.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  const pause = noticeWait.pause;
+  onTestFinished(() => void (noticeWait.pause = pause));
+  noticeWait.pause = async () => void (await handlers.translateMessage({ messageId: message.id, projectId }, log));
+  model.decide({ needs_translation: 0.99, own_words: 0.99 });
+  model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply(answer("Gehen Sie zu Einstellungen → Export."));
+  expect(await turn()).toBe("answered");
+  const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
+  expect(prompt.question).toBe(GERMAN);
+  // Each search's closest first, taking turns.
+  expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);
+  expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
+  expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
+});
+
+test("a question in another language whose translation names an off-limits topic is handed over as off-limits, not answered from the docs", async () => {
+  const { projectId, mail, turn, handovers, conversation } = await setup();
+  const GERMAN = "Wie kann ich meine Datn exportieren?";
+  model.embeddings.setVector(GERMAN, [0.5, 0, Math.sqrt(0.75)]);
+  // The team's topic in its own language: only the translation (QUESTION, close to setup's "Exporting") has it.
+  await prisma.project.update({ where: { id: projectId }, data: { assistantOffLimits: ["export"] } });
+  actAs(null);
+  await mail(GERMAN);
+  // Translation on once the message is in, as in the test above, and its job run by hand before the turn.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  model.decide({ needs_translation: 0.99, own_words: 0.99 });
+  model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply("They want to export their data.", undefined, "askedBefore");
+  expect(await turn()).toBe("handed_over");
+  expect(await handovers()).toEqual(["off_limits"]);
 });
 
 test("an email's images aren't read: it's answered from its text, as before", async () => {

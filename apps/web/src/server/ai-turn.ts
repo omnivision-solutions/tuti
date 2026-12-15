@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
-import { aiFor, aiPaused, automatedRepliesEmailed } from "@tuti/jobs";
+import { aiFor, aiPaused, automatedRepliesEmailed, noticeText } from "@tuti/jobs";
 import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
@@ -356,7 +356,7 @@ const MESSAGE_FIELDS = {
  * The question (the user's messages since the last reply), its images (their storage keys, at most IMAGES_READ, the
  * latest, from widget messages) and the turns before it, from the conversation's messages, oldest first.
  */
-function turnsOf(messages: Message[]): { question: string; images: string[]; earlier: Turn[] } {
+function turnsOf(messages: Message[]): { question: string; asked: Message[]; images: string[]; earlier: Turn[] } {
   const lastReply = messages.findLastIndex((message) => message.author !== "USER");
   const latest = messages.slice(lastReply + 1);
   const question = newest(latest.map((message) => message.body).join("\n\n"));
@@ -375,7 +375,23 @@ function turnsOf(messages: Message[]): { question: string; images: string[]; ear
       asked = [];
     }
   }
-  return { question, images, earlier: earlier.slice(-MAX_EARLIER_TURNS) };
+  return { question, asked: latest, images, earlier: earlier.slice(-MAX_EARLIER_TURNS) };
+}
+
+/**
+ * The question (the user's messages `asked`) in the team's language, where any of them was translated (docs/plan.md L22),
+ * for searching the docs: the help center is usually written in it. The translation job is queued with the message, beside
+ * the turn, so one still on its way is waited for a little, as the team's email about it does (noticeText). Null where
+ * none was translated, or reading them failed.
+ */
+async function translationOf(projectId: string, asked: Message[]): Promise<string | null> {
+  try {
+    const texts = await Promise.all(asked.map((message) => noticeText(message.id)));
+    return texts.some((text) => text.translated) ? newest(texts.map((text) => text.text).join("\n\n")) : null;
+  } catch (error) {
+    log.warn("Reading a question's translation for the AI's turn failed: the docs are searched with its own words", { projectId, error });
+    return null;
+  }
 }
 
 /** What a turn came to. */
@@ -440,7 +456,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     await settle(conversationId, latest?.id ?? null);
     return "nothing";
   }
-  const { question, images, earlier } = turnsOf(messages);
+  const { question, asked, images, earlier } = turnsOf(messages);
   const handTo = async (reason: HandoverReason, summary = true): Promise<TurnOutcome> => {
     const note = summary
       ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null })
@@ -462,6 +478,9 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   if (reader === false || !(await aiAvailable(projectId))) {
     return handTo("ai_off");
   }
+  // Waited for beside the decisions below, so a translation on its way takes no longer than it has to; started only once the
+  // turn may search the docs, not for one the checks above hand over.
+  const translation = translationOf(projectId, asked);
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
   /** The text alone needs no reply, with images: what's asked is in them ("Thanks, see attached" with an error's screenshot). */
@@ -505,7 +524,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     // count cards as questions) there's no card either.
     const offering =
       read?.feature &&
-      !offLimitsTopic(question, (await assistantSettings(projectId)).offLimits) &&
+      !(await assistantSettings(projectId).then(async ({ offLimits }) => offLimitsTopic(question, offLimits) || offLimitsTopic((await translation) ?? "", offLimits))) &&
       (await askLimit(prisma, projectId, conversation.userId ?? conversationId)) === null;
     if (offering) {
       const offer = await chatCard(projectId, question, read.ai, [conversation.language, latest.pageLanguage]).catch((error: unknown) => {
@@ -541,6 +560,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     followsId: follows?.id ?? null,
     conversationId,
     askPerson,
+    translation: await translation,
   }).catch((error: unknown) => {
     // Past the hourly limits (429): the AI is off for now. The database: its answer failed.
     log.warn("The AI's answer in a conversation failed", { projectId, conversationId, error });
