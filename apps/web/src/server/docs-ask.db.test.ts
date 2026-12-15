@@ -13,6 +13,7 @@ import { suggestReply } from "@/server/operations/support-ai";
 import {
   ANSWERABLE_AT,
   answerQuestion,
+  answerTurn,
   ASKS_PER_ASKER_PER_HOUR,
   ASKS_PER_PROJECT_PER_HOUR,
   askDocs as askOperation,
@@ -245,6 +246,30 @@ describe("answers", () => {
     expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Exports" }] });
     const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
     expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
+  test("a translated question's two searches merge close sections first: one search's loose ones never push out the other's close ones", async () => {
+    const asked = "Wie lade ich jemanden ein?";
+    const translation = "How do I invite someone?";
+    openai.setVector(asked, [1, 0, 0]);
+    openai.setVector(translation, [0, 1, 0]);
+    const publish = async (title: string, vector: number[]) => {
+      openai.setVector(articleChunkText(title, { heading: "", text: `${title}.` }), vector);
+      await call(publishArticle, as(), { slug: (await call(createArticle, as(), { title, body: `${title}.` })).slug });
+    };
+    // Close to the words as written: one; loose to them: five others; close to the translation: six more.
+    await publish("Mine", [0.8, 0, 0.6]);
+    for (const n of [1, 2, 3, 4, 5]) {
+      await publish(`Loose ${n}`, [ANSWERABLE_MIN_SIMILARITY + 0.05, 0, Math.sqrt(1 - (ANSWERABLE_MIN_SIMILARITY + 0.05) ** 2)]);
+    }
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      await publish(`Theirs ${n}`, [0, 0.9, Math.sqrt(1 - 0.81)]);
+    }
+    model.reply(reply("Mine.", ["s1"]));
+    await answerTurn(project.id, { askerId: "reader-1", question: asked, source: "PORTAL", reader: SIGNED_OUT, earlier: [], followsId: null, translation });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article).filter((article) => article.startsWith("Loose"))).toEqual([]);
+    expect(sent.sections).toHaveLength(6);
   });
 
   test("a website's close pages all go before loose articles: those only fill what's left", async () => {
