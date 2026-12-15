@@ -306,8 +306,8 @@ export async function runWorkflows(projectId: string, conversationId: string, me
  * The set replies "About to go to a person" may send translated (Reply with set text, "Translate into the user's
  * language"), in the user's language, by their text: the conversation's, else (not known yet: a new conversation's first
  * message is translated after its handover) the widget page's the message was written on, as the AI's own handover line
- * goes. None where no set reply can go now: spam, the team's (`onlyFromAi`), handed over already, had its set reply, or
- * past the cap, as handOver reads them again in its transaction. Each translated once per language and kept
+ * goes. None where no set reply can go: the team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads
+ * both again, and the rest). Each translated once per language and kept
  * (setReplyTranslation), so this asks the model only for a text and language it hasn't seen.
  * ponytail: translates every enabled workflow's set reply before the list says which runs (its conditions are read in the
  * transaction), so a workflow whose conditions then don't match can cost one translation per language, once.
@@ -319,14 +319,13 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
     if (texts.length === 0) {
       return undefined;
     }
-    const [conversation, message, replied, automated] = await Promise.all([
-      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { spam: true, handledBy: true, language: true } }),
-      prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { handedOverAt: true, pageLanguage: true } }),
+    const [conversation, message, replied] = await Promise.all([
+      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true } }),
+      prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { pageLanguage: true } }),
       prisma.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
-      prisma.conversationMessage.count({ where: automatedSince(conversationId, new Date()) }),
     ]);
     const language = conversation.language ?? message.pageLanguage;
-    if (!language || conversation.spam || (onlyFromAi && conversation.handledBy !== "AI") || message.handedOverAt || replied > 0 || automated >= AUTOMATED_REPLIES_PER_HOUR) {
+    if (!language || (onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
       return undefined;
     }
     const translated = await Promise.all(texts.map((text) => setReplyTranslation(projectId, text, language)));
@@ -336,11 +335,6 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
     return undefined;
   }
 }
-
-/** A conversation's automated replies in the hour before `now`, for AUTOMATED_REPLIES_PER_HOUR. */
-const automatedSince = (conversationId: string, now: Date) =>
-  // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
-  ({ conversationId, author: "AI" as const, note: false, followsCard: false, createdAt: { gt: new Date(now.getTime() - 60 * 60_000) } });
 
 /**
  * What a handover did: `handedOver`, why, where it went to the team (null where a workflow kept it with the AI, it was the
@@ -429,7 +423,8 @@ export async function handOver(
         return { handedOver: null, changed: { priority: conversation.priority, handledBy: conversation.handledBy } };
       }
       const [automated, replied] = await Promise.all([
-        tx.conversationMessage.count({ where: automatedSince(conversationId, now) }),
+        // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
+        tx.conversationMessage.count({ where: { conversationId, author: "AI", note: false, followsCard: false, createdAt: { gt: new Date(now.getTime() - 60 * 60_000) } } }),
         // The set reply carries its conversation as its requestId: once per conversation.
         tx.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
       ]);

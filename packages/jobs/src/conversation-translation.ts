@@ -61,6 +61,11 @@ const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Ma
  * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
  */
 const REPLY_TIMEOUT_MS = 45_000;
+/**
+ * A workflow's set reply is translated while the user's message is handed over, which their request (the widget's send)
+ * waits for: a provider that's slow or down holds it up for two of these at most, then the reply goes as written.
+ */
+const SET_REPLY_TIMEOUT_MS = 10_000;
 
 /**
  * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
@@ -428,18 +433,18 @@ export async function replyTranslation(
   if (!translated || !language) {
     return null;
   }
-  return replyInto(projectId, text, language, teamLanguage);
+  return replyInto(projectId, text, language, teamLanguage, REPLY_TIMEOUT_MS);
 }
 
 /** The team's text in `language` (replyTranslation's request): null where it goes as written. */
-async function replyInto(projectId: string, text: string, language: string, teamLanguage: string): Promise<null | { text: string; language: string } | { error: string; language: string }> {
+async function replyInto(projectId: string, text: string, language: string, teamLanguage: string, maxMs: number): Promise<null | { text: string; language: string } | { error: string; language: string }> {
   // No AI on the server: replies go as written, as customers' messages stay (nothing a Try again would change).
   if (!aiEnabled()) {
     return null;
   }
   let ask;
   try {
-    ask = await asker(projectId, REPLY_TIMEOUT_MS);
+    ask = await asker(projectId, maxMs);
   } catch (error) {
     if (error instanceof OutOfCredits) {
       return { error: "The project is out of credits", language };
@@ -476,7 +481,7 @@ export async function setReplyTranslation(projectId: string, text: string, langu
     if (kept) {
       return kept.text === text ? null : { text: kept.text, language };
     }
-    const translated = await replyInto(projectId, text, language, teamLanguage);
+    const translated = await replyInto(projectId, text, language, teamLanguage, SET_REPLY_TIMEOUT_MS);
     if (translated && "error" in translated) {
       serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, error: translated.error });
       return null;

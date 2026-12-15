@@ -1003,8 +1003,22 @@ test("a set reply with Translate goes in the user's language, translated once pe
 
   // Its text changed: translated afresh.
   await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: "Thanks! We'll answer within the hour.", translate: true }] });
+  // One that's had its set reply gets none again: nothing's asked for the new text in it.
+  expect(await setReply(project.id, first)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  expect(model.requests).toHaveLength(asked);
   model.reply(translated("Danke! Wir antworten innerhalb einer Stunde."));
   expect(await setReply(project.id, third)).toEqual({ body: "Danke! Wir antworten innerhalb einer Stunde.", teamText: "Thanks! We'll answer within the hour.", language: "de" });
+  expect(model.requests).toHaveLength(asked + 1);
+});
+
+test("a set reply the model gives back as it was goes as written, and is kept so: not asked again", async () => {
+  const { project, team } = await setup();
+  const [first, second] = [await germanConversation(team, 1), await germanConversation(team, 2)];
+  await sayHello(team, "OK, Kai!", true);
+  const asked = model.requests.length;
+  model.reply(translated("OK, Kai!"));
+  expect(await setReply(project.id, first)).toEqual({ body: "OK, Kai!", teamText: null, language: null });
+  expect(await setReply(project.id, second)).toEqual({ body: "OK, Kai!", teamText: null, language: null });
   expect(model.requests).toHaveLength(asked + 1);
 });
 
