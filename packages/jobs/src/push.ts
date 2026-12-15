@@ -125,6 +125,8 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   // Nor sample content (Home's "Add sample content": its person isn't real), nor one the AI has (docs/plan.md, Inbox
   // automation): nothing about it reaches the team till it's theirs.
   if (!message || !conversation || message.author !== "USER" || conversation.spam || conversation.sample || conversation.handledBy === "AI") {
+    // On purpose: the notices cron owes it no push (its `noticesDeferredAt`, where its translation job told it).
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, noticesDeferredAt: { not: null } }, data: { noticesDeferredAt: null } });
     return { skipped: "nothing to tell" };
   }
   const told = await prisma.device.findMany({

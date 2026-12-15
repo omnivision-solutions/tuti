@@ -209,9 +209,9 @@ async function tellTeamAfter(messageId: string) {
   const message = await prisma.conversationMessage
     .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true, waitingSince: true } } } })
     .catch(() => null);
-  // Its part done: the mark goes, so the notices cron looks only for jobs that died before telling them (or the previous
-  // release's worker's), never a push the notice skipped on purpose (the AI had the conversation). Kept where a notice
-  // couldn't be queued, for the cron.
+  // Nothing left to tell: the mark goes, so the notices cron doesn't push it. Otherwise it stays till the push settles the
+  // message (`pushedAt`, or conversationPush clearing it where it tells nobody on purpose): a push that fails every try
+  // is still the cron's.
   const done = () =>
     prisma.conversationMessage
       .updateMany({ where: { id: messageId }, data: { noticesDeferredAt: null } })
@@ -227,20 +227,11 @@ async function tellTeamAfter(messageId: string) {
   const notifiedAt = message?.conversation.notifiedAt;
   const emailed = !!message && !!notifiedAt && notifiedAt >= message.createdAt;
   const keys = emailed ? (["conversationPush"] as const) : (["conversationMessage", "conversationPush"] as const);
-  const queued = await Promise.all(
+  await Promise.all(
     keys.map((key) =>
-      enqueue(key, { messageId }).then(
-        () => true,
-        (error: unknown) => {
-          serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error });
-          return false;
-        },
-      ),
+      enqueue(key, { messageId }).catch((error: unknown) => serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error })),
     ),
   );
-  if (queued.every(Boolean)) {
-    await done();
-  }
 }
 
 /**
