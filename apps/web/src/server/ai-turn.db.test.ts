@@ -393,6 +393,8 @@ test("asking for a person hands it over with a summary for the team, told by ema
   expect(teamEmails(owner.email)).toBe(1);
   // The summary's request had the question the decision model answered, and the earlier one.
   expect(model.requests.at(-1)!.messages.at(-1)!.content).toContain(QUESTION);
+  // Written for the team, in its language, whatever the user wrote in.
+  expect(model.requests.at(-1)!.messages[0]!.content).toContain("in English (the team's language");
 
   await call(replyToConversation, admin, { number: 1, body: "Hi, I'm Olive." });
   // Their next message goes to the team: the AI is silent.
