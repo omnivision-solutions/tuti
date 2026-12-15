@@ -125,6 +125,8 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   // Nor sample content (Home's "Add sample content": its person isn't real), nor one the AI has (docs/plan.md, Inbox
   // automation): nothing about it reaches the team till it's theirs.
   if (!message || !conversation || message.author !== "USER" || conversation.spam || conversation.sample || conversation.handledBy === "AI") {
+    // On purpose: the notices cron owes it no push (its `noticesDeferredAt`, where its translation job told it).
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, noticesDeferredAt: { not: null } }, data: { noticesDeferredAt: null } });
     return { skipped: "nothing to tell" };
   }
   const told = await prisma.device.findMany({
@@ -148,12 +150,20 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   );
   const devices = told.filter((device) => latest.has(device.id));
   if (devices.length === 0) {
+    // Settled all the same: nobody to push it to now, so nothing (the notices cron) queues it again.
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: null }, data: { pushedAt: new Date() } });
     return { skipped: "no devices" };
   }
   const title = `${whoWrote(message, conversation)} · ${conversation.project.name}`;
-  // Its translation, where it gets one (docs/plan.md L22), waited for a little: saying so, as the Inbox shows it.
-  // Waited for only where a phone shows the text: a title alone needs nothing to wait for.
-  const notice = await noticeText(messageId, devices.some((device) => device.user.pushShowsText) ? undefined : 0);
+  // Its translation, where it has one (docs/plan.md L22): saying so, as the Inbox shows it.
+  const notice = await noticeText(messageId);
+  // Once per message, whoever queued it (the message, its translation, the notices cron): claimed before the push (after
+  // the reads that can fail, so a failure leaves it unclaimed for the retry), and given back where nothing went.
+  const claimedAt = new Date();
+  const { count } = await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: null }, data: { pushedAt: claimedAt } });
+  if (count === 0) {
+    return { skipped: "pushed already" };
+  }
   const text = pushText(notice.translated ? `${notice.translatedFrom ? `Translated from ${nativeLanguageName(notice.translatedFrom)}` : "Translated"}: ${notice.text}` : notice.text);
   // What opens the conversation, and `at`, the message's time, which a reply from the notification says it saw
   // (conversations.reply's `seen`), so a message after it keeps the conversation waiting on the team.
@@ -216,6 +226,7 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   await prisma.pushTicket.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - RECEIPTS_KEPT_MS) } } }).catch(() => undefined);
   // A gone device dropped doesn't count as told: the rest still need their push, so it's tried again.
   if (sent === 0 && (failure || refused > 0)) {
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: claimedAt }, data: { pushedAt: null } }).catch(() => undefined);
     throw failure ?? new Error(`Expo refused every push about conversation #${conversation.number}`);
   }
   return { pushed: sent, ...(gone > 0 && { unregistered: gone }) };

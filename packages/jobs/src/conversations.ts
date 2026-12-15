@@ -1,6 +1,6 @@
 import { nativeLanguageName } from "@tuti/shared/languages";
 
-import { noticeText, translationsPendingBefore } from "./conversation-translation";
+import { noticeText, STEP_ASIDE_MS, translationComing, translationsPendingBefore } from "./conversation-translation";
 import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
@@ -114,22 +114,18 @@ export async function conversationMessage({ messageId, only }: JobInput<"convers
     // Its project's row on Account's notifications.
     settingsUrl: `${app}/app/account#new-conversations-${conversation.project.slug}`,
   });
-  const textOf = (waitMs?: number) => noticeText(messageId, waitMs).catch(() => ({ text: message.body, translated: false, translatedFrom: null }));
+  const email = emailOf(await noticeText(messageId).catch(() => ({ text: message.body, translated: false, translatedFrom: null })));
   if (only) {
-    // A retry for the addresses the first run couldn't reach (not waited for: its first run did): each failure fails the job, for another try.
-    const email = emailOf(await textOf(0));
+    // A retry for the addresses the first run couldn't reach: each failure fails the job, for another try.
     await Promise.all(recipients.map((member) => sendEmail({ to: member.user.email, ...email })));
     return { emailed: recipients.length };
   }
-  // Told recently: nothing to wait for (most messages in a chat), so no slot is held for a translation it won't send.
+  // Told recently (most messages in a chat).
   if (conversation.notifiedAt && conversation.notifiedAt.getTime() > Date.now() - NOTIFY_EVERY_MS) {
     return { skipped: "told recently" };
   }
-  // Its translation waited for first, nothing claimed meanwhile: a run stopped while it waits leaves the conversation's turn
-  // as it was, for conversation-notices-resubmit to find.
-  const email = emailOf(await textOf());
   // An earlier message of theirs still being translated, whose email can claim the turn (sent once the last email's
-  // NOTIFY_EVERY_MS was over) and is on its way (a recent one: STEP_ASIDE_MS): it tells them once its wait is over; this
+  // NOTIFY_EVERY_MS was over) and is on its way (a recent one: STEP_ASIDE_MS): it tells them once it's translated; this
   // one, a quick "hallo?" after it, doesn't take its place.
   const claimable = conversation.notifiedAt && new Date(conversation.notifiedAt.getTime() + NOTIFY_EVERY_MS);
   if (await translationsPendingBefore(conversation.id, { id: messageId, createdAt: message.createdAt }, claimable)) {
@@ -480,6 +476,18 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
 
 /** How long a user's message is given to be told about the normal way before the cron steps in. */
 const NOTICE_LATE_MS = 2 * 60 * 1000;
+/**
+ * How long a message whose translation is still coming is left to the translate-message job, which tells the team once
+ * it's in (translated): a slow one (a long message, a project's queue backed up) isn't overtaken by its text as written.
+ * Past this its job is taken as lost, and the cron tells them as written.
+ */
+const NOTICE_TRANSLATION_WAIT_MS = STEP_ASIDE_MS;
+/**
+ * How long after its notices were left to its translation job the cron may still push a message: the wait for its
+ * translation and the push queue's own limit (apps/worker NOTICE_QUEUE). Later, it's no longer news (a push is for
+ * now): only the email goes.
+ */
+const PUSH_RESEND_FOR_MS = NOTICE_TRANSLATION_WAIT_MS + 15 * 60 * 1000;
 /** And how long the cron keeps trying: a notice a day late isn't worth sending. */
 const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -491,14 +499,20 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * Never one the AI has: its messages tell nobody. Once it's the team's its messages are found like any other's, but for
  * those the team has answered: only what its user still waits on (`waitingSince`, their oldest unanswered message) is
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
+ * A message whose translation is still coming is left to its translate-message job for NOTICE_TRANSLATION_WAIT_MS.
+ *
+ * And the pushes owed for messages whose notices were left to their translation job and never pushed past that wait
+ * (while it's news: PUSH_RESEND_FOR_MS), found on their own: a push isn't spaced like the email, nor one per
+ * conversation. Any other message was pushed as it came. Also without email.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
-  if (!emailConfigured() || !process.env.APP_URL) {
-    return { skipped: "email isn't set up" };
+  if (!process.env.APP_URL) {
+    return { skipped: "APP_URL isn't set" };
   }
   const now = Date.now();
-  const due = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT DISTINCT ON (m."conversationId") m."id"
+  const due = emailConfigured()
+    ? await prisma.$queryRaw<{ id: string; leftAt: Date }[]>`
+    SELECT DISTINCT ON (m."conversationId") m."id", COALESCE(m."noticesDeferredAt", m."createdAt") AS "leftAt"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
     WHERE m."author" = 'USER'
@@ -507,7 +521,7 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       AND c."handledBy" = 'TEAM'
       AND c."waitingSince" IS NOT NULL AND c."waitingSince" <= m."createdAt"
       AND m."createdAt" < ${new Date(now - NOTICE_LATE_MS)}
-      AND m."createdAt" > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
+      AND COALESCE(m."noticesDeferredAt", m."createdAt") > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
       AND (c."notifiedAt" IS NULL OR c."notifiedAt" < m."createdAt" - make_interval(secs => ${NOTIFY_EVERY_MS / 1000}))
       AND EXISTS (
         SELECT 1 FROM "team_member" t
@@ -515,10 +529,15 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
           AND (t."userId" = c."assigneeId" OR (c."assigneeId" IS NULL AND t."emailNewConversations"))
       )
     ORDER BY m."conversationId", m."createdAt" ASC
-    LIMIT 500`;
+    LIMIT 500`
+    : [];
   let queued = 0;
-  for (const { id } of due) {
+  for (const { id, leftAt } of due) {
     try {
+      // Its wait runs from when its notices were left to the job (a message announced late: released from Spam).
+      if (leftAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
+        continue;
+      }
       await enqueue("conversationMessage", { messageId: id });
       queued++;
     } catch (error) {
@@ -528,7 +547,34 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   if (due.length > 0) {
     log.info(`Queued the team's email again for ${queued} of ${due.length} messages`);
   }
-  return { found: due.length, queued };
+  // Left to its translation job (`noticesDeferredAt`: never an imported message, one sent in Spam, or the previous
+  // release's) and not pushed past the wait: the job was lost, or died before telling them, or the previous release's
+  // worker ran it (it doesn't know to). Only what the user still waits on (`waitingSince`, as the email's query: an
+  // answered one is no news). All in the query, so nothing that can't be pushed takes a place; the push's claim keeps
+  // it to once whoever else queues it.
+  const unpushed = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT m."id"
+    FROM "conversation_message" m
+    JOIN "conversation" c ON c."id" = m."conversationId"
+    WHERE m."noticesDeferredAt" IS NOT NULL
+      AND m."pushedAt" IS NULL
+      AND m."noticesDeferredAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."noticesDeferredAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}
+      AND c."handledBy" = 'TEAM'
+      AND NOT c."spam"
+      AND NOT c."sample"
+      AND c."waitingSince" IS NOT NULL AND c."waitingSince" <= m."createdAt"
+    ORDER BY m."noticesDeferredAt"
+    LIMIT 500`;
+  let pushed = 0;
+  for (const { id } of unpushed) {
+    try {
+      await enqueue("conversationPush", { messageId: id });
+      pushed++;
+    } catch (error) {
+      log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`);
+    }
+  }
+  return { found: due.length, queued, ...(pushed > 0 && { pushed }) };
 }
 
 /**

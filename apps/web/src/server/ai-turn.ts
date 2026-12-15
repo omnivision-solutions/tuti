@@ -382,7 +382,7 @@ function turnsOf(messages: Message[]): { question: string; asked: Message[]; ima
  */
 async function translationOf(projectId: string, asked: Message[]): Promise<string | null> {
   try {
-    const texts = await Promise.all(asked.map((message) => noticeText(message.id, 0)));
+    const texts = await Promise.all(asked.map((message) => noticeText(message.id)));
     return texts.some((text) => text.translated) ? newest(texts.map((text) => text.text).join("\n\n")) : null;
   } catch (error) {
     log.warn("Reading a question's translation for the AI's turn failed: the docs are searched with its own words", { projectId, error });

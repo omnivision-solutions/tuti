@@ -17,9 +17,8 @@ type Job = { name: string; cron?: string; retries?: number; backoff?: { factor: 
 const TRANSLATE_RUNS = { translateArticle: 2, translateChangelogEntry: 2, translateLabels: 1, translateReferences: 1 } as const;
 
 /**
- * The team's email and push about a customer's message, each at once on the whole server: one may wait in its slot for
- * the message's translation (@tuti/jobs noticeText, up to 10 seconds), which needs a slot of its own; capped, a burst of
- * messages can't fill the worker with waiting notices and hold back the translations they wait for. The rest wait their turn.
+ * The team's email and push about a customer's message, each at once on the whole server: capped, a burst of messages
+ * can't fill the worker with notices. The rest wait their turn.
  */
 const NOTICE_RUNS = 4;
 /** Customers' messages translated at once on the whole server (most take seconds; a long one minutes). */

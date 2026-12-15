@@ -2108,6 +2108,13 @@ model ConversationMessage {
   /// A user's message the conversation was about to go to a person for: when that handover ran (its workflows, then the
   /// team or not), so it never runs for the message twice. Null until then, and where nothing handed it over.
   handedOverAt       DateTime?
+  /// A user's message: when the team's phones were pushed about it (packages/jobs push.ts), claimed before the push so it
+  /// goes once, whoever queued it (the message, its translation, the notices cron). Null until then, and before it.
+  pushedAt           DateTime?
+  /// A user's message whose translation was still to come: when the team's email and push about it were left to its
+  /// translation job (tellTeam), so the notices cron knows which pushes a lost job owes. Null otherwise (imported, sent
+  /// in Spam, told at once).
+  noticesDeferredAt  DateTime?
   /// The AI's answer in a conversation (server/ai-turn.ts): `{ questionId, text, sources: [{ slug, title, url }] }`, its
   /// `docs_question` (the thumbs) and what the widget shows of it (the body carries the sources as text, for email).
   aiAnswer           Json?
@@ -2139,6 +2146,7 @@ model ConversationMessage {
   @@index([projectId(ops: raw("text_ops")), teamText(ops: raw("gin_trgm_ops"))], type: Gin, map: "conversation_message_project_team_text_trgm_idx")
   /// The AI's cards a project offered lately, counted as questions against the hourly limits on every one (askLimit).
   @@index([projectId, createdAt], where: raw("\"aiCard\" IS NOT NULL"), map: "conversation_message_ai_card_idx")
+  @@index([noticesDeferredAt], where: raw("\"noticesDeferredAt\" IS NOT NULL AND \"pushedAt\" IS NULL"), map: "conversation_message_unpushed_idx")
   @@map("conversation_message")
 }
 

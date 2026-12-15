@@ -6540,12 +6540,14 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
     await widget.getByRole("button", { name: "Send" }).click();
     await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
+    let sentAt = (await recorded()).replaced.length;
     await widget.getByRole("button", { name: "Send" }).click();
     const reply = widget.getByRole("textbox", { name: "Reply" });
     await expect(reply).toBeVisible();
     // It opens in place, a screen without the tab bar as the new message's was: nothing moves as the address catches up
     // (the router settling on it), nor for what changes within the screen in a transition of its own (the message sending).
-    const caughtUp = () => expect.poll(async () => (await recorded()).replaced.at(-1)).toContain("conversation=");
+    // Replaced since its Send: an earlier conversation's address, replaced before, isn't this one caught up.
+    const caughtUp = () => expect.poll(async () => (await recorded()).replaced.slice(sentAt).some((url) => url.includes("conversation="))).toBe(true);
     await caughtUp();
     expect((await recorded()).moves).toHaveLength(13);
     let count = 13;
@@ -6575,6 +6577,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("button", { name: "Send" }).click();
     // Their address, filled in: no screen move.
     await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeVisible();
+    sentAt = (await recorded()).replaced.length;
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     await caughtUp();
