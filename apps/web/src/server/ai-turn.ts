@@ -1,6 +1,6 @@
 import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
 import { AI_TURN_WAIT_MS, aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating } from "@tuti/jobs";
-import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
+import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, MAX_MESSAGE_LENGTH, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
@@ -14,7 +14,7 @@ import { logEvents } from "./conversation-events";
 import { notifyInbox } from "./live";
 import { OperationError } from "./operations/define";
 import { assistantSettings, offLimitsTopic } from "./operations/assistant";
-import { answerTurn, askLimit, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
+import { answerTurn, askLimit, clipAnswer, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
 import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
 
 /**
@@ -372,9 +372,9 @@ function turnsOf(messages: Message[]): { question: string; asked: Message[]; ima
       asked = [];
     } else if (earlier.length > 0) {
       // A reply after a reply (the AI's offer after its answer, the team's follow-up) joins that turn's answer, so a
-      // "yes" next is read with it.
+      // "yes" next is read with it; no longer than one message can be (a run of long replies), its end kept.
       const last = earlier.at(-1)!;
-      last.answer = `${last.answer}\n\n${message.body}`;
+      last.answer = clipAnswer(`${last.answer}\n\n${message.body}`, MAX_MESSAGE_LENGTH);
     }
   }
   return { question, asked: latest, images, earlier: earlier.slice(-MAX_EARLIER_TURNS) };

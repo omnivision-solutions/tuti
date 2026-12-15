@@ -42,8 +42,14 @@ export const MAX_EARLIER_TURNS = 4;
 const SEARCHED_EARLIER_QUESTIONS = 2;
 /** Characters of each earlier answer the model gets: enough to know what it said. */
 const EARLIER_ANSWER_LENGTH = 1500;
-/** An earlier answer in EARLIER_ANSWER_LENGTH: its start says what it answered, its end what it said last (an offer a "yes" accepts). */
-const clipped = (answer: string) => (answer.length <= EARLIER_ANSWER_LENGTH ? answer : `${answer.slice(0, 1000)}\n…\n${answer.slice(-(EARLIER_ANSWER_LENGTH - 1003))}`);
+/**
+ * An earlier answer cut to `max` characters, its start and its end kept: the start says what it answered, the end what it
+ * said last (an offer a "yes" accepts).
+ */
+export function clipAnswer(answer: string, max = EARLIER_ANSWER_LENGTH) {
+  const start = Math.round((max * 2) / 3);
+  return answer.length <= max ? answer : `${answer.slice(0, start)}\n…\n${answer.slice(-(max - start - 3))}`;
+}
 
 export const askFields = z.object({
   q: z
@@ -168,7 +174,7 @@ export function answerPrompt(
     question,
     ...(reading && { readingArticle: reading }),
     ...(earlier.length > 0 && {
-      earlierInConversation: earlier.map((turn) => ({ question: turn.question, answer: turn.answer === null ? null : clipped(turn.answer) })),
+      earlierInConversation: earlier.map((turn) => ({ question: turn.question, answer: turn.answer === null ? null : clipAnswer(turn.answer) })),
     }),
     ...(Object.keys(teamSettings).length > 0 && { teamSettings }),
     ...(customer && { customer }),

@@ -1,6 +1,6 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { AI_TURN_TRANSLATION_WAIT_MS, grantCredits, handlers } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, articleChunkText, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
@@ -516,6 +516,27 @@ test("a yes to a line the AI sent after its answer (an offer to connect them) is
   model.decide({ automated: 0.05 }, "Yes");
   expect(await turn(2)).toBe("nothing");
   expect(await handovers()).toEqual(["user_asked"]);
+});
+
+test("a run of long replies after an answer reaches the decision model no longer than one message, its last line kept", async () => {
+  const { mail, reply, turn, conversation } = await setup();
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  const { id, projectId } = await conversation();
+  const offer = "Want me to connect you with someone on the team?";
+  for (const [i, body] of ["a".repeat(MAX_MESSAGE_LENGTH), "b".repeat(MAX_MESSAGE_LENGTH), offer].entries()) {
+    await prisma.conversationMessage.create({ data: { projectId, conversationId: id, author: "TEAM", body, channel: "EMAIL", createdAt: new Date(Date.now() + i) } });
+  }
+  await reply("Yes");
+  model.decide({ person: 0.95, reply: 0.9 }, "Yes");
+  model.reply("They accepted an offer to talk to someone.", undefined, "askedBefore");
+  await turn();
+  const asked = model.decisions.find((decision) => "person" in decision.questions && (decision.state as { message: string }).message === "Yes")!;
+  const [earlier] = (asked.state as { earlier: { answer: string }[] }).earlier;
+  expect(earlier!.answer.length).toBeLessThanOrEqual(MAX_MESSAGE_LENGTH);
+  expect(earlier!.answer.endsWith(offer)).toBe(true);
 });
 
 test("an automated email that needs no reply: the AI closes it with a note saying why, in its Activity; writing again opens it with the AI", async () => {
