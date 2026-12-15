@@ -555,12 +555,13 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     },
     orderBy: { createdAt: "asc" },
     take: 500,
-    select: { id: true },
+    select: { id: true, createdAt: true, conversation: { select: { waitingSince: true } } },
   });
   let pushed = 0;
-  for (const { id } of unpushed) {
+  for (const { id, createdAt, conversation } of unpushed) {
     try {
-      if (await translationComing(id)) {
+      // Only what the user still waits on (`waitingSince`, as the email's query): an answered one is no news.
+      if (conversation.waitingSince && conversation.waitingSince <= createdAt && (await translationComing(id))) {
         await enqueue("conversationPush", { messageId: id });
         pushed++;
       }

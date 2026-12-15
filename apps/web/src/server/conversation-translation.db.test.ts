@@ -1031,6 +1031,13 @@ test("a translation settling long after conversation-notices-resubmit emailed it
   expect(emailsTo(owner.email)).toHaveLength(1);
 });
 
+test("conversation-notices-resubmit doesn't push a lost translation job's message the team has answered since", async () => {
+  const { expo, message } = await lost(16);
+  await prisma.conversation.update({ where: { id: message.conversationId }, data: { waitingSince: null } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent).toEqual([]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);
