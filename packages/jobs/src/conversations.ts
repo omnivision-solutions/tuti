@@ -494,8 +494,8 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * those the team has answered: only what its user still waits on (`waitingSince`, their oldest unanswered message) is
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
  * Its push too: a translate-message job lost before it queued both (or the previous release's worker beside this web
- * app during an update, which doesn't know to) lost the push as well. A push that went while its email failed every try
- * goes twice, which beats one never going.
+ * app during an update, which doesn't know to) lost the push as well. One that went already isn't sent again (its
+ * `pushedAt`), however many runs find the message while its email fails.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
   if (!emailConfigured() || !process.env.APP_URL) {
@@ -527,8 +527,9 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
         continue;
       }
-      await enqueue("conversationMessage", { messageId: id });
+      // The push first, whatever becomes of the email.
       await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
+      await enqueue("conversationMessage", { messageId: id });
       queued++;
     } catch (error) {
       log.warn(`Couldn't queue the team's email about message ${id} again: ${String(error)}`);

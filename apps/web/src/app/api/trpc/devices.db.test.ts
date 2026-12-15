@@ -84,6 +84,10 @@ const userWrites = (body = "The export button does nothing") =>
 /** Who the last push went to, by their token's name. */
 const pushedTo = () => expo.sent.map((message) => /\[(.*)\]/.exec(message.to)![1]).sort();
 
+
+/** A message's push run again as if it hadn't gone (its claim given back): the job pushes a message once, and these drive its sending. */
+const unpushed = (id: string) => prisma.conversationMessage.update({ where: { id }, data: { pushedAt: null } });
+
 test("a phone registers under its session, registering again replaces it, and it's removed", async () => {
   expect(await phone(owner, "first")).toEqual({ status: 200, body: { deviceId: "first-id" } });
   const session = await prisma.session.findFirstOrThrow({ where: { userId: owner.id } });
@@ -170,6 +174,7 @@ test("phones on different Expo projects' builds are all told, each project on it
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversation: { projectId: project.id, number } } });
   await prisma.pushTicket.deleteMany();
   expo.failing = new Set(["@tuti/app", "@a-fork/app"]);
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("500");
   expect(await prisma.pushTicket.count()).toBe(0);
 });
@@ -269,6 +274,7 @@ test("a user's message notifies the phones of exactly those its email goes to", 
   expo.sent = [];
   vi.stubEnv("EXPO_ACCESS_TOKEN", "expo-secret");
   const message = await prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: conversation.id, author: "USER", channel: "WIDGET", body: "Still broken" } });
+  await unpushed(message.id);
   await enqueue("conversationPush", { messageId: message.id });
   expect(pushedTo()).toEqual(["quiet"]);
   expect(expo.sent[0]!.headers.authorization).toBe("Bearer expo-secret");
@@ -280,19 +286,23 @@ test("a user's message notifies the phones of exactly those its email goes to", 
 
   // Spam tells nobody.
   await prisma.conversation.update({ where: { id: conversation.id }, data: { spam: true } });
+  await unpushed(message.id);
   await enqueue("conversationPush", { messageId: message.id });
   expect(expo.sent).toEqual([]);
 
   // Nor does sample content (Home's "Add sample content"): its person isn't real.
   await prisma.conversation.update({ where: { id: conversation.id }, data: { spam: false, sample: true } });
+  await unpushed(message.id);
   await enqueue("conversationPush", { messageId: message.id });
   expect(expo.sent).toEqual([]);
 
   // Nor does one the AI has, till it's the team's again.
   await prisma.conversation.update({ where: { id: conversation.id }, data: { sample: false, handledBy: "AI" } });
+  await unpushed(message.id);
   await enqueue("conversationPush", { messageId: message.id });
   expect(expo.sent).toEqual([]);
   await prisma.conversation.update({ where: { id: conversation.id }, data: { handledBy: "TEAM" } });
+  await unpushed(message.id);
   await enqueue("conversationPush", { messageId: message.id });
   expect(pushedTo()).toEqual(["quiet"]);
 });
@@ -464,12 +474,14 @@ test("a request that fails after another went through doesn't fail the job, and 
   // Three requests of up to 100; the second fails.
   expo.sends = 0;
   expo.failSends.add(2);
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).resolves.toMatchObject({ pushed: 101 });
   expect(await prisma.pushTicket.count()).toBe(101);
   // Only when nothing went through does it fail, for the job to try again.
   await prisma.pushTicket.deleteMany();
   expo.sends = 0;
   expo.failSends = new Set([1, 2, 3]);
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("500");
 });
 
@@ -478,20 +490,24 @@ test("when Expo turns every push away for now (MessageRateExceeded), the job fai
   const { number } = await userWrites();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversation: { projectId: project.id, number } } });
   expo.rateExceeded.add("ExponentPushToken[owner]");
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("refused every push");
   // Nor does a gone phone beside it make that a push told: the other is still owed one.
   await prisma.device.create({ data: { userId: owner.id, deviceId: "gone-id", token: "ExponentPushToken[gone]", platform: "ios", sessionId: (await prisma.session.findFirstOrThrow({ where: { userId: owner.id } })).id } });
   expo.unregistered.add("ExponentPushToken[gone]");
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("refused every push");
   // An error that would come back the same on every try (MessageTooBig) isn't retried.
   expo.rateExceeded.clear();
   expo.errors.set("ExponentPushToken[owner]", "MessageTooBig");
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).resolves.toMatchObject({ pushed: 0 });
   expo.errors.clear();
   expo.rateExceeded.add("ExponentPushToken[owner]");
   // One that went through is enough not to: the rest aren't pushed twice by a retry.
   const other = await addMember(project.id, "MEMBER");
   await phone(other, "other");
+  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).resolves.toMatchObject({ pushed: 1 });
 });
 
@@ -520,6 +536,7 @@ test("a send isn't failed by saving its tickets, so a retry doesn't push again",
   await prisma.pushTicket.deleteMany();
   vi.spyOn(prisma.pushTicket, "createMany").mockRejectedValueOnce(new Error("The database went away"));
   // Inline jobs aren't retried: a job that failed here would be, on the worker, and push again.
+  await unpushed(message.id);
   expect(await enqueue("conversationPush", { messageId: message.id })).toEqual({ pushed: 1 });
   expect(expo.sent).toHaveLength(1);
   expect(await prisma.pushTicket.count()).toBe(0);

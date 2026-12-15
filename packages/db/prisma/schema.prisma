@@ -2108,6 +2108,9 @@ model ConversationMessage {
   /// A user's message the conversation was about to go to a person for: when that handover ran (its workflows, then the
   /// team or not), so it never runs for the message twice. Null until then, and where nothing handed it over.
   handedOverAt       DateTime?
+  /// A user's message: when the team's phones were pushed about it (packages/jobs push.ts), claimed before the push so it
+  /// goes once, whoever queued it (the message, its translation, the notices cron). Null until then, and before it.
+  pushedAt           DateTime?
   /// The AI's answer in a conversation (server/ai-turn.ts): `{ questionId, text, sources: [{ slug, title, url }] }`, its
   /// `docs_question` (the thumbs) and what the widget shows of it (the body carries the sources as text, for email).
   aiAnswer           Json?

@@ -940,6 +940,40 @@ test("a message whose translation job never tells the team (lost) is emailed and
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
 });
 
+/** A message whose translation job never told the team, its translation still to come, `minutes` old. */
+async function lost(minutes: number) {
+  const { owner, project, team } = await setup();
+  const expo = await phone(owner.id);
+  holdTranslations();
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const ago = new Date(Date.now() - minutes * 60_000);
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
+  return { owner, expo, message };
+}
+
+test("a message is pushed once, however many runs of conversation-notices-resubmit find it while its email fails", async () => {
+  const { owner, expo } = await lost(16);
+  for (let run = 0; run < 2; run++) {
+    mailbox.refuseNext(owner.email, { code: 554 });
+    await handlers.resubmitConversationNotices({}, quiet);
+  }
+  expect(emailsTo(owner.email)).toEqual([]);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
+});
+
+test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
+  const { owner, expo, message } = await lost(16);
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: message.id, tellTeam: true }, quiet);
+  expect(expo.sent).toHaveLength(1);
+  expect(emailsTo(owner.email)).toHaveLength(1);
+});
+
 test("a quick message after one whose translation is coming leaves the email to it; its translation sends it, translated", async () => {
   const { owner, conversation, messages } = await pending(GERMAN, "hallo?");
   const [question, hello] = messages;

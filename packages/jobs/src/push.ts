@@ -150,6 +150,13 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   if (devices.length === 0) {
     return { skipped: "no devices" };
   }
+  // Once per message, whoever queued it (the message, its translation, the notices cron): claimed before the push, and
+  // given back where nothing went, for the retry.
+  const claimedAt = new Date();
+  const { count } = await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: null }, data: { pushedAt: claimedAt } });
+  if (count === 0) {
+    return { skipped: "pushed already" };
+  }
   const title = `${whoWrote(message, conversation)} · ${conversation.project.name}`;
   // Its translation, where it has one (docs/plan.md L22): saying so, as the Inbox shows it.
   const notice = await noticeText(messageId);
@@ -215,6 +222,7 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   await prisma.pushTicket.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - RECEIPTS_KEPT_MS) } } }).catch(() => undefined);
   // A gone device dropped doesn't count as told: the rest still need their push, so it's tried again.
   if (sent === 0 && (failure || refused > 0)) {
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: claimedAt }, data: { pushedAt: null } }).catch(() => undefined);
     throw failure ?? new Error(`Expo refused every push about conversation #${conversation.number}`);
   }
   return { pushed: sent, ...(gone > 0 && { unregistered: gone }) };
