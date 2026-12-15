@@ -964,6 +964,14 @@ test("a message is pushed once, however many runs of conversation-notices-resubm
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
 });
 
+test("on a server without email, conversation-notices-resubmit still pushes a message whose translation job was lost, once", async () => {
+  const { expo } = await lost(16);
+  vi.stubEnv("SMTP_HOST", "");
+  await handlers.resubmitConversationNotices({}, quiet);
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);

@@ -492,15 +492,17 @@ test("when Expo turns every push away for now (MessageRateExceeded), the job fai
   expo.rateExceeded.add("ExponentPushToken[owner]");
   await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("refused every push");
+  // Nothing went: the message's claim is given back, for the retry.
+  const pushedAt = async () => (await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } })).pushedAt;
+  expect(await pushedAt()).toBeNull();
   // Nor does a gone phone beside it make that a push told: the other is still owed one.
   await prisma.device.create({ data: { userId: owner.id, deviceId: "gone-id", token: "ExponentPushToken[gone]", platform: "ios", sessionId: (await prisma.session.findFirstOrThrow({ where: { userId: owner.id } })).id } });
   expo.unregistered.add("ExponentPushToken[gone]");
-  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).rejects.toThrow("refused every push");
+  expect(await pushedAt()).toBeNull();
   // An error that would come back the same on every try (MessageTooBig) isn't retried.
   expo.rateExceeded.clear();
   expo.errors.set("ExponentPushToken[owner]", "MessageTooBig");
-  await unpushed(message.id);
   await expect(handlers.conversationPush({ messageId: message.id }, console)).resolves.toMatchObject({ pushed: 0 });
   expo.errors.clear();
   expo.rateExceeded.add("ExponentPushToken[owner]");

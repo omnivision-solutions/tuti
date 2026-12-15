@@ -498,9 +498,11 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * `pushedAt`), however many runs find the message while its email fails.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
-  if (!emailConfigured() || !process.env.APP_URL) {
-    return { skipped: "email isn't set up" };
+  if (!process.env.APP_URL) {
+    return { skipped: "APP_URL isn't set" };
   }
+  // Without email (an install without SMTP), only the push: nothing marks such a message told but its own push.
+  const email = emailConfigured();
   const now = Date.now();
   const due = await prisma.$queryRaw<{ id: string; createdAt: Date }[]>`
     SELECT DISTINCT ON (m."conversationId") m."id", m."createdAt"
@@ -514,6 +516,7 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       AND m."createdAt" < ${new Date(now - NOTICE_LATE_MS)}
       AND m."createdAt" > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
       AND (c."notifiedAt" IS NULL OR c."notifiedAt" < m."createdAt" - make_interval(secs => ${NOTIFY_EVERY_MS / 1000}))
+      ${email ? Prisma.empty : Prisma.sql`AND m."pushedAt" IS NULL`}
       AND EXISTS (
         SELECT 1 FROM "team_member" t
         WHERE t."projectId" = c."projectId"
@@ -529,7 +532,9 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       }
       // The push first, whatever becomes of the email.
       await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
-      await enqueue("conversationMessage", { messageId: id });
+      if (email) {
+        await enqueue("conversationMessage", { messageId: id });
+      }
       queued++;
     } catch (error) {
       log.warn(`Couldn't queue the team's email about message ${id} again: ${String(error)}`);
