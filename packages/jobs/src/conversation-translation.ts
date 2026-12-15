@@ -209,9 +209,17 @@ async function tellTeamAfter(messageId: string) {
   const message = await prisma.conversationMessage
     .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true, waitingSince: true } } } })
     .catch(() => null);
+  // Its part done: the mark goes, so the notices cron looks only for jobs that died before telling them (or the previous
+  // release's worker's), never a push the notice skipped on purpose (the AI had the conversation). Kept where a notice
+  // couldn't be queued, for the cron.
+  const done = () =>
+    prisma.conversationMessage
+      .updateMany({ where: { id: messageId }, data: { noticesDeferredAt: null } })
+      .catch((error: unknown) => serverLog.warn("Clearing a message's notices mark failed", { messageId, error }));
   // Answered since it came in (`waitingSince`, as the notices cron has it): nothing left to tell them.
   const waitingSince = message?.conversation.waitingSince;
   if (message && (!waitingSince || waitingSince > message.createdAt)) {
+    await done();
     return;
   }
   // Emailed about since it came in (its translation slow, the notices cron told them as written): only the push, which
@@ -219,11 +227,20 @@ async function tellTeamAfter(messageId: string) {
   const notifiedAt = message?.conversation.notifiedAt;
   const emailed = !!message && !!notifiedAt && notifiedAt >= message.createdAt;
   const keys = emailed ? (["conversationPush"] as const) : (["conversationMessage", "conversationPush"] as const);
-  await Promise.all(
+  const queued = await Promise.all(
     keys.map((key) =>
-      enqueue(key, { messageId }).catch((error: unknown) => serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error })),
+      enqueue(key, { messageId }).then(
+        () => true,
+        (error: unknown) => {
+          serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error });
+          return false;
+        },
+      ),
     ),
   );
+  if (queued.every(Boolean)) {
+    await done();
+  }
 }
 
 /**

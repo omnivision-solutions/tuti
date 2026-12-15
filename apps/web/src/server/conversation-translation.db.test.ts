@@ -1093,6 +1093,19 @@ test("a translation job that died after saving the translation, before telling t
   expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Deutsch: ${ENGLISH}`]);
 });
 
+test("a push skipped on purpose when the job told the team (the AI had the conversation) isn't sent by conversation-notices-resubmit after a handover", async () => {
+  const { expo, message } = await lost(16);
+  // The AI has the conversation when the translation settles: its notices tell nobody.
+  await prisma.conversation.update({ where: { id: message.conversationId }, data: { handledBy: "AI" } });
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: message.id, tellTeam: true }, quiet);
+  expect(expo.sent).toEqual([]);
+  // Handed over to the team later, still waiting since this message.
+  await prisma.conversation.update({ where: { id: message.conversationId }, data: { handledBy: "TEAM" } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent).toEqual([]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);
