@@ -545,28 +545,28 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   if (due.length > 0) {
     log.info(`Queued the team's email again for ${queued} of ${due.length} messages`);
   }
-  const unpushed = await prisma.conversationMessage.findMany({
-    where: {
-      author: "USER",
-      note: false,
-      pushedAt: null,
-      // Its translation still to come (translationPending's first checks), so settled ones (the previous release's,
-      // translated or in the team's language) don't fill the batch.
-      teamText: null,
-      translationError: null,
-      language: null,
-      createdAt: { gt: new Date(now - PUSH_RESEND_FOR_MS), lte: new Date(now - NOTICE_TRANSLATION_WAIT_MS) },
-      conversation: { handledBy: "TEAM", spam: false, sample: false },
-    },
-    orderBy: { createdAt: "asc" },
-    take: 500,
-    select: { id: true, createdAt: true, conversation: { select: { waitingSince: true } } },
-  });
+  // Its translation still to come (translationPending's first checks: settled ones, the previous release's among them,
+  // don't fill the batch), and what the user still waits on (`waitingSince`, as the email's query: an answered one is
+  // no news), all in the query, so nothing that can't be pushed takes a place.
+  const unpushed = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT m."id"
+    FROM "conversation_message" m
+    JOIN "conversation" c ON c."id" = m."conversationId"
+    WHERE m."author" = 'USER'
+      AND NOT m."note"
+      AND m."pushedAt" IS NULL
+      AND m."teamText" IS NULL AND m."translationError" IS NULL AND m."language" IS NULL
+      AND m."createdAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."createdAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}
+      AND c."handledBy" = 'TEAM'
+      AND NOT c."spam"
+      AND NOT c."sample"
+      AND c."waitingSince" IS NOT NULL AND c."waitingSince" <= m."createdAt"
+    ORDER BY m."createdAt"
+    LIMIT 500`;
   let pushed = 0;
-  for (const { id, createdAt, conversation } of unpushed) {
+  for (const { id } of unpushed) {
     try {
-      // Only what the user still waits on (`waitingSince`, as the email's query): an answered one is no news.
-      if (conversation.waitingSince && conversation.waitingSince <= createdAt && (await translationComing(id))) {
+      if (await translationComing(id)) {
         await enqueue("conversationPush", { messageId: id });
         pushed++;
       }
