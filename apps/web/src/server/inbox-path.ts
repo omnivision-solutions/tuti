@@ -430,7 +430,11 @@ export async function handOver(
       ]);
       const capped = automated >= AUTOMATED_REPLIES_PER_HOUR;
       const why: HandoverReason = capped && !skipWorkflows ? "too_many_replies" : reason;
-      const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0, translations };
+      // A translation made for a language the conversation has left meanwhile (its next message translated as it was
+      // asked) isn't sent: that reply goes as written.
+      const current = conversation.language;
+      const fresh = translations && current ? new Map([...translations].filter(([, translation]) => translation.language === current)) : translations;
+      const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0, translations: fresh };
       const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation.userId, "about_to_hand_over", held);
       if (held.reply !== undefined) {
         const { channel } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true } });

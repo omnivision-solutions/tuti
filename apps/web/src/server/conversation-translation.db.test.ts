@@ -986,6 +986,15 @@ const sayHello = (team: Team, text: string, translate?: boolean) =>
 const HELLO = "Thanks! Someone will be with you shortly.";
 const HELLO_DE = "Danke! Gleich ist jemand für Sie da.";
 
+test("a set reply translated for a language the conversation leaves while it's translated goes as written", async () => {
+  const { project, team } = await setup();
+  const conversation = await germanConversation(team, 1);
+  await sayHello(team, HELLO, true);
+  // Its next message is found to be in French while the reply's German translation is asked.
+  model.reply(translated(HELLO_DE), () => prisma.conversation.update({ where: { id: conversation }, data: { language: "fr" } }));
+  expect(await setReply(project.id, conversation)).toEqual({ body: HELLO, teamText: null, language: null });
+});
+
 test("a set reply with Translate goes in the user's language, translated once per language and kept until its text changes", async () => {
   const { project, team } = await setup();
   // Started before the workflow: a new conversation's language is known once its first message is translated.
