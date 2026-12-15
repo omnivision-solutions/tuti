@@ -359,6 +359,8 @@ export type AnswerSection = {
   far?: boolean;
   /** Below ANSWER_MIN_SIMILARITY: found for the decision model to judge (answerFloor), never used without its word. */
   loose?: true;
+  /** A section of the article the reader has open (answerSections' `reading`): kept whatever the decision model says. */
+  open?: true;
 };
 
 /** A section `distance` from the question: loose where it's below ANSWER_MIN_SIMILARITY (AnswerSection's `loose`). */
@@ -408,10 +410,10 @@ export async function answerSections(
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
   // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
-  // Only a translation close enough by ANSWER_MIN_SIMILARITY takes its article over: a looser one never hides a close English.
+  // A translation close by ANSWER_MIN_SIMILARITY takes its article over in the query; a looser one (found for the decision
+  // model) does below, unless its English is that close: a loose translation never hides a close English.
   const found = language ? await translatedSections(projectId, language, vector, limit * 2, reader, floor) : [];
   const there = new Set(found.filter((section) => section.distance <= 1 - ANSWER_MIN_SIMILARITY).map((section) => section.articleId));
-  const translated = found.filter((section) => there.has(section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
       (a.id = ${reading ?? null}::text AND c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY}) IS TRUE AS far
@@ -423,11 +425,15 @@ export async function answerSections(
       AND (c.embedding <=> ${vector}::vector <= ${1 - floor} OR a.id = ${reading ?? null}::text)
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
-  const [articles, operations, knowledge] = await Promise.all([
+  const [english, operations, knowledge] = await Promise.all([
     sections,
     operationsByMeaning(projectId, vector, floor, limit, reader),
     knowledgeSections(projectId, vector, limit, floor),
   ]);
+  const closeEnglish = new Set(english.filter((section) => section.distance <= 1 - ANSWER_MIN_SIMILARITY).map((section) => section.articleId));
+  const translated = found.filter((section) => there.has(section.articleId) || (section.articleId !== reading && !closeEnglish.has(section.articleId)));
+  const fromTranslation = new Set(translated.map((section) => section.articleId));
+  const articles = english.filter((section) => !fromTranslation.has(section.articleId));
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
   const ranked = [
@@ -440,8 +446,11 @@ export async function answerSections(
   // Slots are kept only for the sources' sections that pass ANSWER_MIN_SIMILARITY: looser ones only fill what's left.
   const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.filter((section) => !section.loose).length));
   const close = [...docs, ...knowledge.slice(0, limit - docs.length)];
-  // The open article's sections that aren't close enough: in what's left, never in the place of a close one.
-  return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)];
+  // The open article's sections that aren't close enough: in what's left, never in the place of a close one. Every section
+  // of it is marked `open`: a question there is about it, whatever the decision model says.
+  return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)].map((section) =>
+    reading && section.articleId === reading && !section.knowledge && !section.operation ? { ...section, open: true as const } : section,
+  );
 }
 
 /** How many of an answer's sections are kept for the team's websites and files, when theirs pass the threshold. */

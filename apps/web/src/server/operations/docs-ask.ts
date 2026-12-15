@@ -511,8 +511,8 @@ const ANSWERABLE_TIMEOUT_MS = 15_000;
 /**
  * Of the sections found for what was `asked` (answerFloor's), the ones the answer goes on with. Similarity alone can't tell
  * an answerable question from one the docs only touch on, so where the server has a decision model it reads them: all of
- * them where it says they answer it, else none. The open article's `far` sections stay either way: a question there is
- * about it. Without a decision model they passed ANSWER_MIN_SIMILARITY already; where it can't say (failing, or the
+ * them where it says they answer it, else none. The open article's sections (`open`) stay either way, unjudged: a
+ * question there is about it. Without a decision model they passed ANSWER_MIN_SIMILARITY already; where it can't say (failing, or the
  * project out of credits), that cutoff decides, as without one. Metered as `role`'s.
  */
 export async function answeringSections(
@@ -521,7 +521,7 @@ export async function answeringSections(
   asked: { message: string; earlier?: string[] },
   sections: AnswerSection[],
 ): Promise<AnswerSection[]> {
-  const candidates = sections.filter((section) => !section.far);
+  const candidates = sections.filter((section) => !section.open);
   if (!decisionsAvailable() || candidates.length === 0) {
     return sections;
   }
@@ -533,10 +533,10 @@ export async function answeringSections(
       sections: candidates.map(({ title, heading, text }) => ({ title, heading, text })),
     };
     const { answerable } = await decide(state, ANSWERABLE, { meter, timeoutMs: ANSWERABLE_TIMEOUT_MS });
-    return (answerable as { noul: number }).noul >= ANSWERABLE_AT ? sections : sections.filter((section) => section.far);
+    return (answerable as { noul: number }).noul >= ANSWERABLE_AT ? sections : sections.filter((section) => section.open);
   } catch (error) {
     log.warn("Asking the decision model whether the docs answer a question failed: the similarity cutoff decides", { projectId, error });
-    return sections.filter((section) => !section.loose || section.far);
+    return sections.filter((section) => !section.loose || section.open);
   }
 }
 

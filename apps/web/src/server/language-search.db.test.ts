@@ -343,6 +343,19 @@ test("the English matching a question its German translation doesn't (not close 
   expect(answer).toMatchObject({ status: "answered", sources: [{ slug: "billing", title: "Billing" }] });
 });
 
+test("a translation below the cutoff, with its English further still, reaches the decision model and answers in the reader's language", async () => {
+  withAi();
+  model.embeddings.setVector("Wie zahle ich?", along(1));
+  model.embeddings.setVector(articleChunkText("Billing", { heading: "", text: "Pay by card." }, []), along(0.1));
+  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(ANSWER_MIN_SIMILARITY - 0.1));
+  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await embedTranslation(billing.versionId!, log);
+  model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
+  const answer = await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
+  expect(answer).toMatchObject({ status: "answered", sources: [{ slug: "abrechnung", language: "de" }] });
+  expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Abrechnung" }] });
+});
+
 test("a version made from an older English never answers, even embedded: its English does", async () => {
   withAi();
   model.embeddings.setVector("Wie zahle ich?", along(1));
