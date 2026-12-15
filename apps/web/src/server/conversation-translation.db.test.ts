@@ -6,13 +6,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, tes
 
 import { call } from "@/test/call";
 import { actAs as signIn, callerAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
+import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 import { widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { widgetToken } from "@/server/auth/widget-session";
 
-import { mailSubdomain } from "./inbound";
+import { mailSubdomain, supportAddress } from "./inbound";
 import { handOver } from "./inbox-path";
 import { upsertProjectUser } from "./project-users";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
@@ -1417,4 +1418,152 @@ test("a new widget conversation's set reply goes in its page's language: the con
     teamText: HELLO,
     language: "de",
   });
+});
+
+const ITALIAN = "Il pulsante di esportazione nella pagina dei report non fa nulla.";
+const HELLO_IT = "Grazie! Qualcuno sarà da te a breve.";
+
+/** A widget user starts a conversation from the panel on a page in `page`: its first message's id, and the set reply it got. */
+async function widgetFirst(project: { id: string; slug: string }, page: string, body: string) {
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const userId = await upsertProjectUser(project.id, "user-42", { name: "Kai", email: `e2e-kai-${project.slug}@example.com` });
+  actAs(null);
+  request.headers = { [PAGE_LANGUAGE_HEADER]: page };
+  onTestFinished(() => {
+    request.headers = {};
+  });
+  expect(await widgetStartConversation(project.slug, { token: widgetToken(project.id, userId) }, body)).toEqual({ number: 1 });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" }, select: { id: true, pageLanguage: true } });
+  const reply = await prisma.conversationMessage.findFirst({ where: { projectId: project.id, author: "AI" }, select: { body: true, teamText: true, language: true } });
+  return { message, reply };
+}
+
+const translationsQueued = () => jobs.inputs.filter(({ key }) => key === "translateMessage").length;
+
+test("a new conversation's first message, in Italian from an English page, gets its set reply in Italian: translated in the request, once, and the team told once, translated", async () => {
+  const { owner, project, team } = await setup();
+  await sayHello(team, HELLO, true);
+  const expo = await phone(owner.id);
+  const [queued, decided] = [translationsQueued(), model.decisions.length];
+  model.reply(translated(ENGLISH, "it"), undefined, "esportazione");
+  model.reply(translated(HELLO_IT), undefined, "Someone will be with you");
+  const { message, reply } = await widgetFirst(project, "en", ITALIAN);
+  expect(message.pageLanguage).toBe("en");
+  expect(reply).toEqual({ body: HELLO_IT, teamText: HELLO, language: "it" });
+  // The message's translation asked once (its decision too): no translate-message job asks it again.
+  expect(model.requests.filter((asked) => asked.user.includes("esportazione"))).toHaveLength(1);
+  expect(model.decisions).toHaveLength(decided + 1);
+  expect(translationsQueued()).toBe(queued);
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id }, select: { teamText: true, language: true, noticesDeferredAt: true } })).toEqual({
+    teamText: ENGLISH,
+    language: "it",
+    noticesDeferredAt: null,
+  });
+  // Told at once, translated, once each.
+  expect(emailsTo(owner.email)).toHaveLength(1);
+  expect((await mailbox.latestTo(owner.email)).text).toContain(ENGLISH);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Italiano: ${ENGLISH}`]);
+});
+
+test("a first message no translated set reply's workflow matches (its conditions) isn't translated in the request, nor that reply", async () => {
+  const { project, team } = await setup();
+  await call(createWorkflow, team, {
+    name: "Refunds",
+    trigger: "about_to_hand_over",
+    conditions: [{ kind: "match", field: "body", matcher: "contains", value: "refund" }],
+    actions: [{ kind: "reply_text", text: HELLO, translate: true }],
+  });
+  const [asked, queued] = [model.requests.length, translationsQueued()];
+  holdTranslations();
+  const { reply } = await widgetFirst(project, "en", ITALIAN);
+  // Nothing went: the workflow didn't match. Nothing asked in the request; the message is left to its job.
+  expect(reply).toBeNull();
+  expect(model.requests).toHaveLength(asked);
+  expect(translationsQueued()).toBe(queued + 1);
+});
+
+test("a first message whose list sends an untranslated set reply first (one with Translate further down never goes) isn't translated in the request", async () => {
+  const { project, team } = await setup();
+  await sayHello(team, "Hi! We'll be with you soon.");
+  await sayHello(team, HELLO, true);
+  const [asked, queued] = [model.requests.length, translationsQueued()];
+  holdTranslations();
+  const { reply } = await widgetFirst(project, "en", ITALIAN);
+  expect(reply).toMatchObject({ body: "Hi! We'll be with you soon.", teamText: null });
+  expect(model.requests).toHaveLength(asked);
+  expect(translationsQueued()).toBe(queued + 1);
+});
+
+test("a new conversation's first email, in German, gets its set reply in German (an email has no page language), its translation asked within the set reply's time", async () => {
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+  const { project, team } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const to = supportAddress(await mailSubdomain(project.id), "tuti.email");
+  await sayHello(team, HELLO, true);
+  model.reply(translated(ENGLISH, "de"), undefined, "Export-Knopf");
+  model.reply(translated(HELLO_DE), undefined, "Someone will be with you");
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
+  onTestFinished(() => timeouts.mockRestore());
+  expect(await postEmail(rawEmail({ from: `e2e-kai-${project.slug}@example.com`, to, body: GERMAN }), { recipient: to })).toEqual({ status: 200, body: { outcome: "added" } });
+  expect(await prisma.conversationMessage.findFirst({ where: { projectId: project.id, author: "AI" }, select: { body: true, teamText: true, language: true } })).toEqual({
+    body: HELLO_DE,
+    teamText: HELLO,
+    language: "de",
+  });
+  // The sender's request waits for it: the message's decision and translation within 10 seconds, not the job's minutes.
+  expect(model.decisions.at(-1)!.state).toMatchObject({ customer_message: GERMAN });
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBeLessThanOrEqual(10_000);
+});
+
+test("a first message whose translation the provider doesn't answer in time gets its set reply in its page's language, and its job translates it and tells the team", async () => {
+  const { owner, project, team } = await setup();
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
+  await sayHello(team, HELLO, true);
+  const held = holdTranslations();
+  // Asked, and asked again once.
+  model.fail(500);
+  model.fail(500);
+  model.reply(translated(HELLO_DE), undefined, "Someone will be with you");
+  const { message, reply } = await widgetFirst(project, "de", ITALIAN);
+  expect(reply).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  // Nothing kept: its job translates it, and tells the team once it has.
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id }, select: { teamText: true, language: true, translationError: true } })).toEqual({
+    teamText: null,
+    language: null,
+    translationError: null,
+  });
+  expect(held).toHaveBeenCalledWith(expect.objectContaining({ messageId: message.id, tellTeam: true }), expect.anything());
+  expect(emailsTo(owner.email)).toEqual([]);
+});
+
+test.each([
+  ["no set reply to translate", ITALIAN, false],
+  ["one too long to translate in time", `${ITALIAN} `.repeat(30), true],
+])("a first message with %s asks nothing in its request: its job translates it", async (_, body, translate) => {
+  const { project, team } = await setup();
+  await sayHello(team, HELLO, translate);
+  const held = holdTranslations();
+  const decided = model.decisions.length;
+  const { message, reply } = await widgetFirst(project, "en", body);
+  expect(reply).toEqual({ body: HELLO, teamText: null, language: null });
+  expect(model.requests).toEqual([]);
+  expect(model.decisions).toHaveLength(decided);
+  expect(held).toHaveBeenCalledWith(expect.objectContaining({ messageId: message.id, tellTeam: true }), expect.anything());
+});
+
+test("a message whose notices were left to its translation job (the AI's turn handing it over later) isn't translated again in the request", async () => {
+  const { owner, project, team } = await setup();
+  const held = holdTranslations();
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" }, select: { id: true, conversationId: true, noticesDeferredAt: true } });
+  expect(message.noticesDeferredAt).not.toBeNull();
+  expect(held).toHaveBeenCalledTimes(1);
+  // A set reply to translate by the time it's handed over again: its job, still to come, translates it and tells the team.
+  await sayHello(team, HELLO, true);
+  const decided = model.decisions.length;
+  await handOver(project.id, message.conversationId, message.id, "answer_failed");
+  expect(model.requests).toEqual([]);
+  expect(model.decisions).toHaveLength(decided);
+  expect(emailsTo(owner.email)).toEqual([]);
 });
