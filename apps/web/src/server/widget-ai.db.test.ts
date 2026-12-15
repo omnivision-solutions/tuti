@@ -234,6 +234,26 @@ test("a question whose screenshot shows what's asked is answered from the docs i
   expect(model.requests.map((request) => request.images?.length)).toEqual([1, 1]);
 });
 
+test("a screenshot showing an off-limits topic is the team's; one the AI can't read is searched by the text alone", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { assistantOffLimits: ["refunds"] } });
+  const png = await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer();
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [await upload(project.slug, auth, "error.png", "image/png", png)])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply("Request refunds", undefined, QUESTION);
+  model.reply("They want a refund.", undefined, QUESTION);
+  expect(await turn()).toBe("handed_over");
+  expect(await handoverReasons(conversation)).toEqual(["off_limits"]);
+
+  // Reading the images failing: their text alone still finds the article, and it's answered.
+  const failing = await setup();
+  expect(await widgetStartConversation(failing.project.slug, failing.auth, QUESTION, undefined, [await upload(failing.project.slug, failing.auth, "error.png", "image/png", png)])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.fail(500);
+  model.reply(answer("Go to Settings → Export."));
+  expect(await failing.turn()).toBe("answered");
+});
+
 test("the AI reads a question's latest 4 images, not one over the widget's cap on a file (an email's), and hands over where one is too big to decode or isn't one it reads", async () => {
   const { project, auth, conversation, turn } = await setup();
   const images = [];

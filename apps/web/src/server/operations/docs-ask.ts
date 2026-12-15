@@ -411,6 +411,10 @@ export async function answerTurn(
   const search = (text: string) =>
     answerSections(projectId, [...context.slice(-SEARCHED_EARLIER_QUESTIONS).map((turn) => turn.question), text].join("\n"), ANSWER_SECTIONS, reader, EMBED_TIMEOUT_MS, language?.code, reading?.id);
   const seen = await imagesText(projectId, "answers", question, images);
+  // What the images show steers the search: a topic the team put off-limits there is as off-limits as in the text.
+  if (seen && offLimitsTopic(seen, settings.offLimits)) {
+    return (await asksPerson()) ? person() : finish("off_limits");
+  }
   const [own, translated] = await Promise.all([search(withImages(question, seen)), translation ? search(withImages(translation, seen)) : null]);
   const sections = own && translated ? eitherOf(own, translated, ANSWER_SECTIONS) : (own ?? translated);
   if (!sections) {

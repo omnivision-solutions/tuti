@@ -110,6 +110,19 @@ test("a screenshot is read with what they asked: the docs are searched with what
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
 });
 
+test("an image that can't be read leaves the draft to their text", async () => {
+  const { project, team } = await setup();
+  await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" } });
+  // Nothing stored behind it: reading it fails.
+  await prisma.conversationAttachment.create({ data: { projectId: project.id, messageId: message.id, key: `attachments/${project.id}/lost.png`, filename: "lost.png", contentType: "image/png", size: 10 } });
+  openai.setVector(QUESTION, along(1));
+  model.reply(JSON.stringify({ answer: "Owners and admins invite people from the Team page.", sources: ["s1"] }));
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  expect(model.requests.map((request) => request.images)).toEqual([undefined]);
+});
+
 test("an article unpublished while the AI wrote isn't in a draft: no draft then", async () => {
   const { team } = await setup();
   const slug = await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
