@@ -545,14 +545,14 @@ export const withImages = (message: string, seen: string) => (seen ? `${message}
 
 /**
  * The sections two searches found (by the question and by its translation), each's best first, taking turns, up to `limit`:
- * those passing ANSWER_MIN_SIMILARITY first, then the looser ones (found for the decision model), then the open article's
- * `far` ones, so one search's loose sections never push out the other's close ones.
+ * those passing ANSWER_MIN_SIMILARITY first, then the open article's `far` ones, then the looser ones (found for the
+ * decision model), so one search's loose sections never push out the other's close ones, nor the open article.
  * ponytail: alternates rather than ranking by distance (answerSections doesn't return it); rank them together if one
  * search's weaker sections crowd out the other's.
  */
 function eitherOf(a: AnswerSection[], b: AnswerSection[], limit: number): AnswerSection[] {
   const seen = new Set<string>();
-  const tier = (section: AnswerSection) => (section.far ? 2 : section.loose ? 1 : 0);
+  const tier = (section: AnswerSection) => (section.far ? 1 : section.loose ? 2 : 0);
   const turns = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat();
   return [0, 1, 2]
     .flatMap((t) => turns.filter((section): section is AnswerSection => !!section && tier(section) === t))

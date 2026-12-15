@@ -423,7 +423,8 @@ export async function answerSections(
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
       AND a.id <> ALL(${[...there]}::text[])
       AND (c.embedding <=> ${vector}::vector <= ${1 - floor} OR a.id = ${reading ?? null}::text)
-    ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
+    ORDER BY CASE WHEN c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} THEN 0 WHEN a.id = ${reading ?? null}::text THEN 1 ELSE 2 END,
+      c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
   const [english, operations, knowledge] = await Promise.all([
     sections,
@@ -437,7 +438,7 @@ export async function answerSections(
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
   // Only sections passing ANSWER_MIN_SIMILARITY are shared out so; looser ones (found for the decision model) fill what's
-  // left, closest first, whatever their kind: a loose article never takes a close page's place, nor the other way round.
+  // left after the open article's, closest first, whatever their kind: a loose article never takes a close page's place.
   const ranked = [
     ...articles.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } as AnswerSection })),
     ...translated.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } as AnswerSection })),
@@ -447,13 +448,13 @@ export async function answerSections(
   const closeSources = sources.filter(({ section }) => !section.loose);
   const docs = ranked.filter(({ section }) => !section.far && !section.loose).slice(0, limit - Math.min(SOURCE_SLOTS, closeSources.length));
   const close = [...docs, ...closeSources.slice(0, limit - docs.length)];
+  // The open article's sections that aren't close enough: in what's left, never in the place of a close one, and before
+  // any loose one. Every section of it is marked `open`: a question there is about it, whatever the decision model says.
+  const far = ranked.filter(({ section }) => section.far).slice(0, limit - close.length);
   const loose = [...ranked.filter(({ section }) => !section.far && section.loose), ...sources.filter(({ section }) => section.loose)]
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit - close.length);
-  const kept = [...close, ...loose].map(({ section }) => section);
-  // The open article's sections that aren't close enough: in what's left, never in the place of a close one. Every section
-  // of it is marked `open`: a question there is about it, whatever the decision model says.
-  return [...kept, ...ranked.filter(({ section }) => section.far).slice(0, limit - kept.length).map(({ section }) => section)].map((section) =>
+    .slice(0, limit - close.length - far.length);
+  return [...close, ...far, ...loose].map(({ section }) => section).map((section) =>
     reading && section.articleId === reading && !section.knowledge && !section.operation ? { ...section, open: true as const } : section,
   );
 }

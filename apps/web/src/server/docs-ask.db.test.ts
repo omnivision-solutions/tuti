@@ -236,6 +236,19 @@ describe("answers", () => {
     expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
   });
 
+  test("asked on an article far from the question, its sections go before other articles' loose ones", async () => {
+    const text = "Open Integrations in your settings and click Set up Box.";
+    const box = await write("Box integration", text, ANSWERABLE_MIN_SIMILARITY - 0.1);
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      await write(`Loose ${n}`, `Loose ${n}.`, ANSWERABLE_MIN_SIMILARITY + 0.05);
+    }
+    model.decide({ answerable: 0.1 }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box })).toMatchObject({ status: "answered", sources: [{ slug: box }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
   test("asked on an article, its close sections stay too when the decision model says the others don't answer it", async () => {
     const text = "Open Integrations in your settings and click Set up Box.";
     const box = await write("Box integration", text, 0.8);
