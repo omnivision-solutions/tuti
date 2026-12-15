@@ -207,8 +207,13 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
  */
 async function tellTeamAfter(messageId: string) {
   const message = await prisma.conversationMessage
-    .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true } } } })
+    .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true, waitingSince: true } } } })
     .catch(() => null);
+  // Answered since it came in (`waitingSince`, as the notices cron has it): nothing left to tell them.
+  const waitingSince = message?.conversation.waitingSince;
+  if (message && (!waitingSince || waitingSince > message.createdAt)) {
+    return;
+  }
   // Emailed about since it came in (its translation slow, the notices cron told them as written): only the push, which
   // its claim keeps to once.
   const notifiedAt = message?.conversation.notifiedAt;
@@ -353,7 +358,17 @@ export async function translationsPendingBefore(conversationId: string, before: 
   // Earlier: written before it, or in the same millisecond and added first (ids order within one).
   const earlier = { OR: [{ createdAt: { lt: before.createdAt } }, { createdAt: before.createdAt, id: { lt: before.id } }] };
   const messages = await prisma.conversationMessage.findMany({
-    where: { conversationId, author: "USER", note: false, teamText: null, translationError: null, language: null, AND: [{ createdAt: { gt: after } }, { createdAt: { gte: waitingSince } }], ...earlier },
+    where: {
+      conversationId,
+      author: "USER",
+      note: false,
+      teamText: null,
+      translationError: null,
+      language: null,
+      // Its window from when its notices were left to its job (one announced late: released from Spam), as the cron's.
+      AND: [{ OR: [{ noticesDeferredAt: { gt: after } }, { noticesDeferredAt: null, createdAt: { gt: after } }] }, { createdAt: { gte: waitingSince } }],
+      ...earlier,
+    },
     select: { ...PENDING_SELECT },
   });
   return messages.some(translationPending);
