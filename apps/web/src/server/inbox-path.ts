@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
-import { setReplyTranslation } from "@tuti/jobs";
+import { sameLanguage, setReplyTranslation } from "@tuti/jobs";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
@@ -433,7 +433,7 @@ export async function handOver(
       // A translation made for a language the conversation has left meanwhile (its next message translated as it was
       // asked) isn't sent: that reply goes as written.
       const current = conversation.language;
-      const fresh = translations && current ? new Map([...translations].filter(([, translation]) => translation.language === current)) : translations;
+      const fresh = translations && current ? new Map([...translations].filter(([, translation]) => sameLanguage(translation.language, current))) : translations;
       const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0, translations: fresh };
       const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation.userId, "about_to_hand_over", held);
       if (held.reply !== undefined) {

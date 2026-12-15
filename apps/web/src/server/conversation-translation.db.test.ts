@@ -995,6 +995,14 @@ test("a set reply translated for a language the conversation leaves while it's t
   expect(await setReply(project.id, conversation)).toEqual({ body: HELLO, teamText: null, language: null });
 });
 
+test("a set reply translated as only the conversation's region becomes known (de, then de-AT) still goes translated", async () => {
+  const { project, team } = await setup();
+  const conversation = await germanConversation(team, 1);
+  await sayHello(team, HELLO, true);
+  model.reply(translated(HELLO_DE), () => prisma.conversation.update({ where: { id: conversation }, data: { language: "de-AT" } }));
+  expect(await setReply(project.id, conversation)).toMatchObject({ body: HELLO_DE, teamText: HELLO });
+});
+
 test("a set reply with Translate goes in the user's language, translated once per language and kept until its text changes", async () => {
   const { project, team } = await setup();
   // Started before the workflow: a new conversation's language is known once its first message is translated.
