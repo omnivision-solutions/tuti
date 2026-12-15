@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aiEnabled, creditsEnabled } from "@tuti/shared";
 import { redirect } from "next/navigation";
 
 import { WorkflowEditor } from "@/components/inbox/workflow-editor";
@@ -15,7 +16,7 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
   const trpc = await serverCaller();
   // Owners and admins only (workflows.list): anyone else gets a 404. Found in the list, not by workflows.get, so one
   // that's gone or unreadable (or an id that isn't one) goes to the list rather than a 404.
-  const [{ workflows }, { groups }] = await Promise.all([trpc.workflows.list({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
+  const [{ workflows }, { groups }, support] = await Promise.all([trpc.workflows.list({ project: slug }), trpc.settings.workflowGroups({ project: slug }), trpc.support.get({ project: slug })]);
   const stored = workflows.find((workflow) => workflow.id === id);
   if (!stored) {
     redirect(`/app/${slug}/settings/workflows`);
@@ -30,9 +31,11 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
         conditions: stored.conditions,
         actions: stored.actions.map((action) => action.kind),
         reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
+        translate: stored.actions.find((action) => action.kind === "reply_text")?.translate ?? false,
         enabled: stored.enabled,
       }}
       groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
+      translation={{ ai: aiEnabled(), on: support.translate, credits: creditsEnabled() }}
     />
   );
 }

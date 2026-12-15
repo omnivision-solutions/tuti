@@ -1,4 +1,5 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
+import { sameLanguage, setReplyTranslation } from "@tuti/jobs";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
@@ -143,7 +144,18 @@ async function handedOverEvent(projectId: string, number: number, handed: Handed
  * next. For "About to go to a person": `capped`, past the automated replies' cap (nothing replies or keeps it then);
  * `replied`, it has had its set reply (once per conversation); `reply`, the set reply this run sends; `keep`, kept with the AI.
  */
-type Held = { id: string; priority: boolean; capped?: boolean; replied?: boolean; reply?: string; keep?: boolean; straight?: boolean };
+type Held = {
+  id: string;
+  priority: boolean;
+  capped?: boolean;
+  replied?: boolean;
+  reply?: string;
+  keep?: boolean;
+  straight?: boolean;
+  /** Set replies to send translated, by their text (setReplyTranslations), and the one this run sends. */
+  translations?: Map<string, { text: string; language: string }>;
+  translated?: { text: string; language: string };
+};
 
 /** What each action does to the conversation; whether it changed anything (the run's Activity row says what did). */
 const RUN: { [Kind in WorkflowAction["kind"]]: (tx: Prisma.TransactionClient, held: Held, action: Extract<WorkflowAction, { kind: Kind }>) => Promise<boolean> } = {
@@ -161,6 +173,7 @@ const RUN: { [Kind in WorkflowAction["kind"]]: (tx: Prisma.TransactionClient, he
       return false;
     }
     held.reply = action.text;
+    held.translated = action.translate ? held.translations?.get(action.text) : undefined;
     held.replied = true;
     return true;
   },
@@ -290,6 +303,40 @@ export async function runWorkflows(projectId: string, conversationId: string, me
 }
 
 /**
+ * The set replies "About to go to a person" may send translated (Reply with set text, "Translate into the user's
+ * language"), in the user's language, by their text: the conversation's, else (not known yet: a new conversation's first
+ * message is translated after its handover) the widget page's the message was written on, as the AI's own handover line
+ * goes. None where no set reply can go: the team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads
+ * both again, and the rest). Each translated once per language and kept
+ * (setReplyTranslation), so this asks the model only for a text and language it hasn't seen.
+ * ponytail: translates every enabled workflow's set reply before the list says which runs (its conditions are read in the
+ * transaction), so a workflow whose conditions then don't match can cost one translation per language, once.
+ */
+async function setReplyTranslations(projectId: string, conversationId: string, messageId: string, onlyFromAi: boolean) {
+  try {
+    const rows = await prisma.workflow.findMany({ where: { projectId, trigger: "about_to_hand_over", enabled: true }, select: { trigger: true, conditions: true, actions: true } });
+    const texts = [...new Set(rows.flatMap((row) => storedWorkflow(row)?.actions.flatMap((action) => (action.kind === "reply_text" && action.translate ? [action.text] : [])) ?? []))];
+    if (texts.length === 0) {
+      return undefined;
+    }
+    const [conversation, message, replied] = await Promise.all([
+      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true } }),
+      prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { pageLanguage: true } }),
+      prisma.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
+    ]);
+    const language = conversation.language ?? message.pageLanguage;
+    if (!language || (onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
+      return undefined;
+    }
+    const translated = await Promise.all(texts.map((text) => setReplyTranslation(projectId, text, language)));
+    return new Map(texts.flatMap((text, at) => (translated[at] ? [[text, translated[at]] as const] : [])));
+  } catch (error) {
+    log.error("Translating a conversation's set replies failed: they go as written", { projectId, conversationId, error });
+    return undefined;
+  }
+}
+
+/**
  * What a handover did: `handedOver`, why, where it went to the team (null where a workflow kept it with the AI, it was the
  * team's already, or nothing ran); `changed`, the conversation's fields as it left them, for whoever tells of it.
  */
@@ -324,6 +371,8 @@ export async function handOver(
   reason: HandoverReason,
   { onlyFromAi = false, skipWorkflows = false, onlyIfLatest = false, note = null, fromAi = false }: HandOverOptions = {},
 ): Promise<Handed | null> {
+  // Asked before the transaction: a translation is a request to the model.
+  const translations = skipWorkflows ? undefined : await setReplyTranslations(projectId, conversationId, messageId, onlyFromAi);
   try {
     return await prisma.$transaction(async (tx) => {
       const [conversation] = await tx.$queryRaw<
@@ -381,7 +430,11 @@ export async function handOver(
       ]);
       const capped = automated >= AUTOMATED_REPLIES_PER_HOUR;
       const why: HandoverReason = capped && !skipWorkflows ? "too_many_replies" : reason;
-      const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0 };
+      // A translation made for a language the conversation has left meanwhile (its next message translated as it was
+      // asked) isn't sent: that reply goes as written.
+      const current = conversation.language;
+      const fresh = translations && current ? new Map([...translations].filter(([, translation]) => sameLanguage(translation.language, current))) : translations;
+      const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0, translations: fresh };
       const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation.userId, "about_to_hand_over", held);
       if (held.reply !== undefined) {
         const { channel } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true } });
@@ -390,8 +443,20 @@ export async function handOver(
         const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
           SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
         const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
+        // Translated, as a team's reply is: `body` what the user gets, `teamText` as the team wrote it.
+        const { translated } = held;
         await tx.conversationMessage.create({
-          data: { projectId, conversationId, author: "AI", authorId: null, channel, body: held.reply, requestId: conversationId, createdAt: at },
+          data: {
+            projectId,
+            conversationId,
+            author: "AI",
+            authorId: null,
+            channel,
+            body: translated?.text ?? held.reply,
+            ...(translated && { teamText: held.reply, language: translated.language }),
+            requestId: conversationId,
+            createdAt: at,
+          },
         });
         await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
       }

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
 import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer, providerRefused } from "@tuti/shared";
@@ -59,6 +61,11 @@ const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Ma
  * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
  */
 const REPLY_TIMEOUT_MS = 45_000;
+/**
+ * A workflow's set reply is translated while the user's message is handed over, which their request (the widget's send)
+ * waits for: a provider that's slow or down holds it up for two of these at most, then the reply goes as written.
+ */
+const SET_REPLY_TIMEOUT_MS = 10_000;
 
 /**
  * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
@@ -426,13 +433,18 @@ export async function replyTranslation(
   if (!translated || !language) {
     return null;
   }
+  return replyInto(projectId, text, language, teamLanguage, REPLY_TIMEOUT_MS);
+}
+
+/** The team's text in `language` (replyTranslation's request): null where it goes as written. */
+async function replyInto(projectId: string, text: string, language: string, teamLanguage: string, maxMs: number): Promise<null | { text: string; language: string } | { error: string; language: string }> {
   // No AI on the server: replies go as written, as customers' messages stay (nothing a Try again would change).
   if (!aiEnabled()) {
     return null;
   }
   let ask;
   try {
-    ask = await asker(projectId, REPLY_TIMEOUT_MS);
+    ask = await asker(projectId, maxMs);
   } catch (error) {
     if (error instanceof OutOfCredits) {
       return { error: "The project is out of credits", language };
@@ -448,4 +460,37 @@ export async function replyTranslation(
   }
   // Nothing to translate (a link, an emoji, a number): it goes as written.
   return result.text === text ? null : { text: result.text, language };
+}
+
+/**
+ * A workflow's set reply as a user gets it in `language` (Reply with set text, "Translate into the user's language"):
+ * translated as replyTranslation translates a team's reply where the project translates conversations and `language`
+ * isn't the team's, but once per language: kept by the text's hash (setReplyTranslation), so later sends in that language
+ * reuse it with no request and no credits, and an edited reply misses. Null where it goes as written: not translated
+ * here, nothing to translate (kept too), or the translation failed (out of credits too), so the user still gets an answer.
+ * Never throws.
+ */
+export async function setReplyTranslation(projectId: string, text: string, language: string): Promise<{ text: string; language: string } | null> {
+  try {
+    const { teamLanguage, translate } = await translationSettings(projectId);
+    if (!translate || sameLanguage(language, teamLanguage) || !aiEnabled()) {
+      return null;
+    }
+    const textHash = createHash("sha256").update(text).digest("hex");
+    const kept = await prisma.setReplyTranslation.findUnique({ where: { projectId_textHash_language: { projectId, textHash, language } }, select: { text: true } });
+    if (kept) {
+      return kept.text === text ? null : { text: kept.text, language };
+    }
+    const translated = await replyInto(projectId, text, language, teamLanguage, SET_REPLY_TIMEOUT_MS);
+    if (translated && "error" in translated) {
+      serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, error: translated.error });
+      return null;
+    }
+    // Two sends at once: the first kept wins. Nothing to translate is kept as the text itself.
+    await prisma.setReplyTranslation.createMany({ data: { projectId, textHash, language, text: translated?.text ?? text }, skipDuplicates: true });
+    return translated;
+  } catch (error) {
+    serverLog.warn("Translating a workflow's set reply failed: it goes as written", { projectId, error });
+    return null;
+  }
 }

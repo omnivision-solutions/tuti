@@ -21,11 +21,13 @@ afterEach(() => {
   remove.mockClear();
 });
 
-async function editor(conditions: WorkflowCondition[], groups: Record<string, string>, id: string | null = "w1") {
+const TRANSLATES = { ai: true, on: true, credits: false };
+
+async function editor(conditions: WorkflowCondition[], groups: Record<string, string>, id: string | null = "w1", translation = TRANSLATES) {
   const box = document.createElement("div");
   document.body.append(box);
-  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", enabled: true };
-  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id, workflow, groups })));
+  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", translate: false, enabled: true };
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id, workflow, groups, translation })));
   return box;
 }
 
@@ -124,4 +126,44 @@ test("Delete waits for a save still going", async () => {
   expect(remove).not.toHaveBeenCalled();
   await act(async () => release());
   expect(remove).toHaveBeenCalled();
+});
+
+test("the set reply's translate switch says when it can't translate, and what it costs", async () => {
+  const note = async (translation: typeof TRANSLATES, translate = false) => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true };
+    await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation })));
+    const toggle = box.querySelector<HTMLInputElement>("#workflow-reply-translate")!;
+    const text = box.querySelector("#workflow-reply-translate-note")?.textContent ?? null;
+    document.body.replaceChildren();
+    return { text, disabled: toggle.getAttribute("aria-disabled") === "true" };
+  };
+  // No AI on the server: it can't be turned on, only off.
+  expect(await note({ ai: false, on: true, credits: false })).toEqual({ text: "Needs AI, which isn't set up on this server.", disabled: true });
+  // Pressing it there changes nothing; one saved on turns off, and stays focusable (aria-disabled, never disabled).
+  const box = document.createElement("div");
+  document.body.append(box);
+  const reply = (translate: boolean) => ({ name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true });
+  const root = createRoot(box);
+  await act(async () => root.render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow: reply(false), groups: {}, translation: { ai: false, on: true, credits: false } })));
+  await click(box.querySelector("#workflow-reply-translate")!);
+  expect(box.querySelector<HTMLInputElement>("#workflow-reply-translate")!.checked).toBe(false);
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  const saved = document.createElement("div");
+  document.body.append(saved);
+  await act(async () => createRoot(saved).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow: reply(true), groups: {}, translation: { ai: false, on: true, credits: false } })));
+  const toggle = saved.querySelector<HTMLInputElement>("#workflow-reply-translate")!;
+  toggle.focus();
+  await click(toggle);
+  expect(toggle.checked).toBe(false);
+  expect(toggle.disabled).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+  document.body.replaceChildren();
+  expect(await note({ ai: false, on: true, credits: false }, true)).toMatchObject({ disabled: false });
+  expect(await note({ ai: true, on: false, credits: true }, true)).toEqual({ text: "Needs Translate conversations, in Settings → Languages.", disabled: false });
+  expect(await note({ ai: true, on: true, credits: true }, true)).toEqual({ text: "Uses credits.", disabled: false });
+  expect(await note({ ai: true, on: true, credits: true })).toEqual({ text: null, disabled: false });
+  expect(await note(TRANSLATES, true)).toEqual({ text: null, disabled: false });
 });

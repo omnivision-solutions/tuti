@@ -40,10 +40,10 @@ import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /**
  * What the editor changes. `conditions`: all must match, none for everyone (a group's key "" while none is picked);
- * `reply`: Reply with set text's text.
+ * `reply`: Reply with set text's text; `translate`: sent in the user's language.
  */
-type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; enabled: boolean };
-const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "enabled"] as const;
+type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; translate: boolean; enabled: boolean };
+const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const PROPERTIES = [{ value: "in_group", label: "User in group" }, ...MATCH_FIELDS.map((field) => ({ value: field, label: SPAM_RULE_FIELDS[field] }))];
@@ -66,7 +66,23 @@ const PLACEHOLDERS: Record<MatchField, string> = {
  * "Save changes" (the form registers with the pane, so leaving with changes asks first). `id` null: a new one, for
  * `workflow.trigger`; saved, it goes to the list. `groups`: the project's reader groups, by key.
  */
-export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectSlug: string; id: string | null; workflow: Draft; groups: Record<string, string> }) {
+/**
+ * `translation`: whether set replies can be translated, as Settings → Languages' Translate conversations says: the server has
+ * AI (`ai`), the project translates conversations (`on`), and credits apply (`credits`).
+ */
+export function WorkflowEditor({
+  projectSlug,
+  id,
+  workflow,
+  groups,
+  translation,
+}: {
+  projectSlug: string;
+  id: string | null;
+  workflow: Draft;
+  groups: Record<string, string>;
+  translation: { ai: boolean; on: boolean; credits: boolean };
+}) {
   const router = useRouter();
   const formId = useId();
   const [saved, setSaved] = useState(workflow);
@@ -109,6 +125,14 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   const actionsError = tried && actions.length === 0 ? "Add an action: a workflow needs one" : null;
   const replyMissing = actions.includes("reply_text") && !draft.reply.trim();
   const replyError = tried && replyMissing ? "Write the reply" : null;
+  // Why the switch does nothing here, or what it costs: one line, as Settings → Languages says it.
+  const translateNote = !translation.ai
+    ? "Needs AI, which isn't set up on this server."
+    : !translation.on
+      ? "Needs Translate conversations, in Settings → Languages."
+      : translation.credits && draft.translate
+        ? "Uses credits."
+        : null;
   const groupItems = [
     ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name })),
     ...conditions.flatMap((condition) => (condition.kind === "in_group" && condition.group && !(condition.group in groups) ? [{ value: condition.group, label: `“${condition.group}” (deleted)` }] : [])),
@@ -150,7 +174,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     startSaving(async () => {
       // Only what changed here (all of it for a new one): what's left out stays as stored, a teammate's change too.
       const changed = (field: (typeof FIELDS)[number]) => id === null || !same(sent[field], saved[field]);
-      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply } : { kind }));
+      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply, ...(sent.translate && { translate: true }) } : { kind }));
       const result = await send((client) =>
         id === null
           ? client.workflows.create.mutate({ project: projectSlug, name: sent.name, trigger: sent.trigger, conditions: sent.conditions, actions: workflowActions, enabled: sent.enabled })
@@ -160,7 +184,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
               ...(changed("name") && { name: sent.name }),
               ...(changed("trigger") && { trigger: sent.trigger }),
               ...(changed("conditions") && { conditions: sent.conditions }),
-              ...((changed("actions") || changed("reply")) && { actions: workflowActions }),
+              ...((changed("actions") || changed("reply") || changed("translate")) && { actions: workflowActions }),
               ...(changed("enabled") && { enabled: sent.enabled }),
             }),
       );
@@ -358,6 +382,29 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
                         aria-describedby={replyError ? "workflow-reply-error" : undefined}
                       />
                       {replyError && <FieldError id="workflow-reply-error">{replyError}</FieldError>}
+                      <Label className="mt-1.5 w-fit cursor-pointer font-normal">
+                        <Switch
+                          id="workflow-reply-translate"
+                          aria-readonly={locked || undefined}
+                          aria-describedby={translateNote ? "workflow-reply-translate-note" : undefined}
+                          checked={draft.translate}
+                          // Without AI it can't be turned on, only off (one saved through the API). Not disabled, which would drop
+                          // keyboard focus as it's turned off: turning it on is ignored instead.
+                          aria-disabled={(!translation.ai && !draft.translate) || undefined}
+                          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                          onChange={(event) => {
+                            if (translation.ai || !event.currentTarget.checked) {
+                              set({ translate: event.currentTarget.checked });
+                            }
+                          }}
+                        />
+                        Translate into the user&apos;s language
+                      </Label>
+                      {translateNote && (
+                        <p id="workflow-reply-translate-note" className="text-sm text-muted-foreground">
+                          {translateNote}
+                        </p>
+                      )}
                     </div>
                   )}
                 </li>
