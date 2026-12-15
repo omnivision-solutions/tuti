@@ -88,9 +88,12 @@ type View = Omit<Row, "trigger" | "conditions" | "actions"> & { trigger: Workflo
  */
 function view(row: Row): View | null {
   const stored = storedWorkflow(row);
+  if (!stored) {
+    return null;
+  }
   // A set reply stored without `translate` (saved before it was on unless set) is sent as written: it says so.
-  const actions = stored?.actions.map((action) => (action.kind === "reply_text" ? { ...action, translate: action.translate ?? false } : action));
-  return stored && actions && { ...row, trigger: row.trigger as WorkflowTrigger, conditions: stored.conditions, actions };
+  const actions = stored.actions.map((action) => (action.kind === "reply_text" ? { ...action, translate: action.translate ?? false } : action));
+  return { ...row, trigger: row.trigger as WorkflowTrigger, conditions: stored.conditions, actions };
 }
 
 /**
