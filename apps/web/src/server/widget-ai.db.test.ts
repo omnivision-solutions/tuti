@@ -16,6 +16,8 @@ import { actAs, createProject, signUp } from "@/test/helpers";
 import { runAiTurn } from "./ai-turn";
 import { AI_IMAGE_PIXELS, AI_IMAGE_SIDE, MAX_FILE_BYTES } from "./attachments";
 import { rateDocsAnswer } from "@/test/ask-ai";
+import { SIGNED_OUT } from "@/lib/read-access";
+import { answerTurn } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { listConversations, replyToConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
@@ -232,6 +234,18 @@ test("a question whose screenshot shows what's asked is answered from the docs i
   model.reply(answer("Go to Settings → Export."), undefined, asked);
   expect(await turn()).toBe("answered");
   expect(model.requests.map((request) => request.images?.length)).toEqual([1, 1]);
+});
+
+test("a translated question is searched in the team's language with what its screenshot shows too", async () => {
+  const { project } = await setup();
+  // Their words with the screenshot's text are far from the article; the translation with it, close.
+  const asked = "Ich bekomme diesen Fehler";
+  const translation = "I get this error";
+  model.embeddings.setVector(`${translation}\n\n${SEEN}`, [1, 0]);
+  model.reply(SEEN, undefined, asked);
+  model.reply(answer("Gehen Sie zu Einstellungen → Export."), undefined, asked);
+  const turn = await answerTurn(project.id, { askerId: "someone", question: asked, images: ["data:image/jpeg;base64,AA=="], source: "INBOX", reader: SIGNED_OUT, earlier: [], followsId: null, translation });
+  expect(turn.status).toBe("answered");
 });
 
 test("a screenshot showing an off-limits topic is the team's; one the AI can't read is searched by the text alone", async () => {
