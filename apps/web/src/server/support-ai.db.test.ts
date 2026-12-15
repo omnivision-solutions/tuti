@@ -9,6 +9,7 @@ import { createProject, signUp } from "@/test/helpers";
 
 import { createConversation, getConversation, replyToConversation } from "./operations/conversations";
 import { createArticle, publishArticle, unpublishArticle } from "./operations/docs";
+import { upsertProjectUser } from "./project-users";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { suggestReply, summarizeConversation } from "./operations/support-ai";
 
@@ -79,6 +80,41 @@ test("a reply drafted from the docs to what they asked since the team's last rep
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "support" }, { feature: "support" }]);
   // Nothing was sent or added: it's a draft.
   expect(await prisma.conversationMessage.count({ where: { projectId: project.id } })).toBe(3);
+});
+
+test("a draft is written to the customer about their own case: their app's properties go with it, only for someone Tuti knows is them", async () => {
+  const { project, team } = await setup();
+  await write(team, "Limits", "Tier 1 takes files up to 2 hours; Tier 3 up to 10 hours.", 0.8);
+  await upsertProjectUser(project.id, "user-42", { name: "Sam", email: "e2e-sam@example.com", properties: { plan: "Tier 1", seats: 3 } });
+  openai.setVector(QUESTION, along(1));
+  // Writing from their address without being them (signed out, by email): no properties, though the Inbox shows them as a hint.
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  model.reply(JSON.stringify({ answer: "Files up to 2 hours on Tier 1.", sources: ["s1"] }));
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  expect(model.requests[0]!.user).not.toContain('"customer"');
+  expect(model.requests[0]!.system).toContain("never mention the docs");
+
+  // Signed in as them (the widget's SSO): their properties, as the Inbox labels and formats them.
+  const userId = (await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "user-42" } })).userId;
+  await prisma.conversation.update({ where: { projectId_number: { projectId: project.id, number: 1 } }, data: { userId, email: null } });
+  model.reply(JSON.stringify({ answer: "Your plan takes files up to 2 hours.", sources: ["s1"] }));
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  const sent = JSON.parse(model.requests[1]!.user.slice(model.requests[1]!.user.indexOf("{"))) as { customer?: Record<string, string> };
+  expect(sent.customer).toEqual({ Plan: "Tier 1", Seats: "3" });
+
+  // A Tuti account with their address (emailing from it, its domain proved): the app user's properties once the address
+  // is verified, none before.
+  const account = await signUp("Sam", "e2e-sam@example.com");
+  await prisma.conversation.update({ where: { projectId_number: { projectId: project.id, number: 1 } }, data: { userId: account.id } });
+  const customerSent = async () => {
+    model.reply(JSON.stringify({ answer: "Your plan takes files up to 2 hours.", sources: ["s1"] }));
+    expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+    const user = model.requests.at(-1)!.user;
+    return (JSON.parse(user.slice(user.indexOf("{"))) as { customer?: Record<string, string> }).customer;
+  };
+  expect(await customerSent()).toEqual({ Plan: "Tier 1", Seats: "3" });
+  await prisma.user.update({ where: { id: account.id }, data: { emailVerified: false } });
+  expect(await customerSent()).toBeUndefined();
 });
 
 test("when nothing in the docs is close to what they asked, no draft, and the AI isn't asked", async () => {

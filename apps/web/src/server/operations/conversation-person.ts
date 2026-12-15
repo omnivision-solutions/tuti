@@ -63,7 +63,7 @@ async function maybeUser(projectId: string, email: string) {
  * accountsOf), a teammate's own account too. Never for an unverified address, which anyone can type. Its groups on the
  * card are every such user's, as workflows, spam rules and the portal count them (groupsOf).
  */
-async function appUserOf(projectId: string, userId: string) {
+export async function appUserOf(projectId: string, userId: string) {
   const account = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true, ssoIdentity: { select: { id: true } } } });
   if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
     return null;
