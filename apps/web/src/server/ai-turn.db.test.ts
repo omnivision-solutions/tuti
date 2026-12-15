@@ -20,6 +20,7 @@ import { reportRange } from "@/lib/report-range";
 
 import { AI_TURN_GIVE_UP_MS, runAiTurn } from "./ai-turn";
 import { ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
+import { summarize } from "./operations/docs-escalate";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation, updateConversation } from "./operations/conversations";
@@ -401,6 +402,19 @@ test("asking for a person hands it over with a summary for the team, told by ema
   await reply("Thanks Olive");
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
   expect(later).toHaveLength(2);
+});
+
+test("the team's summary is in the team's language, else the project's, whatever the user wrote in", async () => {
+  const { projectId } = await setup();
+  const asked = { question: "Comment exporter mes données ?", askedBefore: [], answer: null, notHelpful: false, note: null };
+  await prisma.project.update({ where: { id: projectId }, data: { language: "fr", teamLanguage: "de" } });
+  model.reply("Sie möchten ihre Daten exportieren.", undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe("Sie möchten ihre Daten exportieren.");
+  expect(model.requests.at(-1)!.messages[0]!.content).toContain("in German (the team's language");
+  await prisma.project.update({ where: { id: projectId }, data: { teamLanguage: null } });
+  model.reply("Ils veulent exporter leurs données.", undefined, "askedBefore");
+  await summarize(projectId, asked);
+  expect(model.requests.at(-1)!.messages[0]!.content).toContain("in French (the team's language");
 });
 
 test("Reporting counts a conversation the AI answered as handled, and one it handed over as passed to the team, each with its conversation", async () => {
