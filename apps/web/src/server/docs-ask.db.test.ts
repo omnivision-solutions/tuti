@@ -222,6 +222,30 @@ describe("answers", () => {
     expect(model.requests[0]!.system).toContain("is about that article");
   });
 
+  test("asked on an article, its sections below the cutoff reach the model whatever the decision model says of the others", async () => {
+    const text = "Open Integrations in your settings and click Set up Box.";
+    const box = await write("Box integration", text, ANSWER_MIN_SIMILARITY - 0.05);
+    await write("Exports", "Download a CSV of your posts.", 0.8);
+    model.decide({ answerable: 0.1 }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box })).toMatchObject({ status: "answered", sources: [{ slug: box }] });
+    // The decision model judged the others only; the open article's went to the answer model without them.
+    expect(model.decisions.at(-1)!.state).toMatchObject({ sections: [{ title: "Exports" }] });
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string }[] };
+    expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
+  });
+
+  test("a website's pages below the cutoff keep no slots from closer articles: they only fill what's left", async () => {
+    for (const name of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      await write(`Article ${name}`, `Step ${name}.`, 0.8);
+    }
+    await addSource("WEBSITE", ["a", "b"].map((page) => ({ page: `https://example.com/${page}`, title: page, text: `Page ${page}.`, similarity: ANSWER_MIN_SIMILARITY - 0.05 })));
+    model.reply(reply("Step One.", ["s1"]));
+    await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: Record<string, string>[] };
+    expect(sent.sections.map((section) => section.webPage ?? section.article).sort()).toEqual(["Five", "Four", "One", "Six", "Three", "Two"].map((name) => `Article ${name}`));
+  });
+
   test("asked on an article, its sections that aren't close enough take only the slots the close ones leave: the team's close pages keep theirs", async () => {
     // Four sections, none like the question (the fake gives unscripted text a vector of its own).
     const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });

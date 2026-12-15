@@ -355,7 +355,7 @@ export type AnswerSection = {
    * (one citation a page), `slug` the page's address or the file's name.
    */
   knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
-  /** The open article's section below answerFloor (answerSections' `reading`): there only because the reader has it open. */
+  /** The open article's section below ANSWER_MIN_SIMILARITY (answerSections' `reading`): there because the reader has it open, whatever the decision model says. */
   far?: boolean;
   /** Below ANSWER_MIN_SIMILARITY: found for the decision model to judge (answerFloor), never used without its word. */
   loose?: true;
@@ -412,7 +412,7 @@ export async function answerSections(
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
-      c.embedding <=> ${vector}::vector > ${1 - floor} AS far
+      (a.id = ${reading ?? null}::text AND c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY}) IS TRUE AS far
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
     WHERE c."projectId" = ${projectId} AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
@@ -435,7 +435,8 @@ export async function answerSections(
   ]
     .sort((a, b) => a.distance - b.distance)
     .map(({ section }) => section);
-  const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length));
+  // Slots are kept only for the sources' sections that pass ANSWER_MIN_SIMILARITY: looser ones only fill what's left.
+  const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.filter((section) => !section.loose).length));
   const close = [...docs, ...knowledge.slice(0, limit - docs.length)];
   // The open article's sections that aren't close enough: in what's left, never in the place of a close one.
   return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)];
