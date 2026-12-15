@@ -388,9 +388,15 @@ export function WorkflowEditor({
                           aria-readonly={locked || undefined}
                           aria-describedby={translateNote ? "workflow-reply-translate-note" : undefined}
                           checked={draft.translate}
-                          // Without AI it can't be turned on, only off (one saved through the API).
-                          disabled={!translation.ai && !draft.translate}
-                          onChange={(event) => set({ translate: event.currentTarget.checked })}
+                          // Without AI it can't be turned on, only off (one saved through the API). Not disabled, which would drop
+                          // keyboard focus as it's turned off: turning it on is ignored instead.
+                          aria-disabled={(!translation.ai && !draft.translate) || undefined}
+                          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                          onChange={(event) => {
+                            if (translation.ai || !event.currentTarget.checked) {
+                              set({ translate: event.currentTarget.checked });
+                            }
+                          }}
                         />
                         Translate into the user&apos;s language
                       </Label>
