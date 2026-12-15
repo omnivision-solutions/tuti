@@ -247,6 +247,18 @@ describe("answers", () => {
     expect(sent.sections.map((section) => section.article)).toEqual(["Box integration"]);
   });
 
+  test("a website's close pages all go before loose articles: those only fill what's left", async () => {
+    for (const name of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      await write(`Article ${name}`, `Step ${name}.`, ANSWERABLE_MIN_SIMILARITY + 0.05);
+    }
+    await addSource("WEBSITE", ["a", "b", "c", "d"].map((page) => ({ page: `https://example.com/${page}`, title: page, text: `Page ${page}.`, similarity: 0.6 })));
+    model.reply(reply("Page a.", ["s1"]));
+    await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: Record<string, string>[] };
+    expect(sent.sections.slice(0, 4).map((section) => section.webPage)).toEqual(["a", "b", "c", "d"]);
+    expect(sent.sections).toHaveLength(6);
+  });
+
   test("a website's pages below the cutoff keep no slots from closer articles: they only fill what's left", async () => {
     for (const name of ["One", "Two", "Three", "Four", "Five", "Six"]) {
       await write(`Article ${name}`, `Step ${name}.`, 0.8);

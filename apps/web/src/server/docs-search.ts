@@ -401,7 +401,7 @@ export async function answerSections(
   }
   // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
   if ((await productsOff(projectId)).includes("HELP_CENTER")) {
-    return knowledgeSections(projectId, vector, limit, floor);
+    return (await knowledgeSections(projectId, vector, limit, floor)).map(({ distance: _, ...section }) => section);
   }
   // ponytail: scans all of the project's chunks, like meaningMatches.
   // In the reader's language: an article whose current translation there has sections close enough answers from them (never
@@ -436,19 +436,24 @@ export async function answerSections(
   const articles = english.filter((section) => !fromTranslation.has(section.articleId));
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
+  // Only sections passing ANSWER_MIN_SIMILARITY are shared out so; looser ones (found for the decision model) fill what's
+  // left, closest first, whatever their kind: a loose article never takes a close page's place, nor the other way round.
   const ranked = [
-    ...articles.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } })),
-    ...translated.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } })),
-    ...operations.map((entry) => ({ distance: entry.distance, section: { ...operationSection(entry), ...looseAt(entry.distance) } })),
-  ]
+    ...articles.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } as AnswerSection })),
+    ...translated.map(({ distance, ...section }) => ({ distance, section: { ...section, ...looseAt(distance) } as AnswerSection })),
+    ...operations.map((entry) => ({ distance: entry.distance, section: { ...operationSection(entry), ...looseAt(entry.distance) } as AnswerSection })),
+  ].sort((a, b) => a.distance - b.distance);
+  const sources = knowledge.map(({ distance, ...section }) => ({ distance, section: section as AnswerSection }));
+  const closeSources = sources.filter(({ section }) => !section.loose);
+  const docs = ranked.filter(({ section }) => !section.far && !section.loose).slice(0, limit - Math.min(SOURCE_SLOTS, closeSources.length));
+  const close = [...docs, ...closeSources.slice(0, limit - docs.length)];
+  const loose = [...ranked.filter(({ section }) => !section.far && section.loose), ...sources.filter(({ section }) => section.loose)]
     .sort((a, b) => a.distance - b.distance)
-    .map(({ section }) => section);
-  // Slots are kept only for the sources' sections that pass ANSWER_MIN_SIMILARITY: looser ones only fill what's left.
-  const docs = ranked.filter((section) => !section.far).slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.filter((section) => !section.loose).length));
-  const close = [...docs, ...knowledge.slice(0, limit - docs.length)];
+    .slice(0, limit - close.length);
+  const kept = [...close, ...loose].map(({ section }) => section);
   // The open article's sections that aren't close enough: in what's left, never in the place of a close one. Every section
   // of it is marked `open`: a question there is about it, whatever the decision model says.
-  return [...close, ...ranked.filter((section) => section.far).slice(0, limit - close.length)].map((section) =>
+  return [...kept, ...ranked.filter(({ section }) => section.far).slice(0, limit - kept.length).map(({ section }) => section)].map((section) =>
     reading && section.articleId === reading && !section.knowledge && !section.operation ? { ...section, open: true as const } : section,
   );
 }
@@ -460,7 +465,7 @@ const SOURCE_SLOTS = 2;
  * The project's knowledge sources' sections (websites' pages and files) closest to the question's `vector`, as answerSections's.
  * Every reader's: the team added them for the AI to answer from. ponytail: scans all of the project's chunks, like meaningMatches.
  */
-async function knowledgeSections(projectId: string, vector: string, limit: number, floor: number): Promise<AnswerSection[]> {
+async function knowledgeSections(projectId: string, vector: string, limit: number, floor: number): Promise<(AnswerSection & { distance: number })[]> {
   const rows = await prisma.$queryRaw<{ sourceId: string; kind: "WEBSITE" | "FILE"; page: string; title: string; heading: string; text: string; distance: number }[]>`
     SELECT c."sourceId", s.kind, c.page, c.title, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
     FROM knowledge_chunk c
@@ -476,6 +481,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
     .filter(({ kind, page, heading, text }) => kind !== "WEBSITE" || (!seen.has(`${page}\n${heading}\n${text}`) && seen.add(`${page}\n${heading}\n${text}`)))
     .slice(0, limit)
     .map(({ sourceId, kind, page, title, heading, text, distance }) => ({
+      distance,
       articleId: `${sourceId} ${page}`,
       slug: page,
       title,
