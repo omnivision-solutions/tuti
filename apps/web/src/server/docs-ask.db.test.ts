@@ -594,7 +594,7 @@ describe("follow-ups", () => {
           .join("\n"),
         along(1),
       );
-      model.reply(reply(i === 6 ? "x".repeat(3000) : `Answer ${i}`, ["s1"]));
+      model.reply(reply(i === 6 ? `${"x".repeat(3000)} Want me to connect you with someone?` : `Answer ${i}`, ["s1"]));
       last = (await answerQuestion(project.id, "reader-1", `Question ${i}`, "PORTAL", SIGNED_OUT, { followUpTo: last })).id;
     }
     openai.setVector("Question 5\nQuestion 6\nOne more", along(1));
@@ -602,7 +602,9 @@ describe("follow-ups", () => {
     await answerQuestion(project.id, "reader-1", "One more", "PORTAL", SIGNED_OUT, { followUpTo: last });
     const earlier = sent(6).earlierInConversation as { question: string; answer: string }[];
     expect(earlier.map((turn) => turn.question)).toEqual(["Question 3", "Question 4", "Question 5", "Question 6"]);
+    // Its start and its end, where it says what it said last (an offer the user may accept).
     expect(earlier[3]!.answer).toHaveLength(1500);
+    expect(earlier[3]!.answer).toMatch(/^x+\n…\nx+ Want me to connect you with someone\?$/);
   });
 
   test("an earlier question on an off-limits topic doesn't steer a follow-up: left out of what's searched and what the model gets", async () => {

@@ -1,6 +1,6 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { AI_TURN_TRANSLATION_WAIT_MS, grantCredits, handlers } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, articleChunkText, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
@@ -489,6 +489,54 @@ test("thanks after an answer needs no reply: the AI keeps it, with no handover a
   expect((await conversation()).status).toBe("OPEN");
   expect(await handovers()).toEqual([]);
   expect(await prisma.docsQuestion.count({ where: { projectId } })).toBe(1);
+});
+
+test("a yes to a line the AI sent after its answer (an offer to connect them) is read with it and handed over; the same yes after the answer alone is thanks", async () => {
+  const { mail, reply, turn, conversation, handovers } = await setup();
+  const offer = "Want me to connect you with someone on the team?";
+  // The decision model hands "Yes" over only where it sees the offer it accepts.
+  model.otherwiseDecide({ person: 0.95, reply: 0.9 }, offer);
+  model.otherwiseDecide({ person: 0.02, reply: 0.05 }, "Yes");
+  for (const number of [1, 2]) {
+    await mail();
+    model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+    model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+    expect(await turn(number)).toBe("answered");
+  }
+  const { id, projectId } = await conversation(1);
+  await prisma.conversationMessage.create({ data: { projectId, conversationId: id, author: "AI", body: offer, channel: "EMAIL", requestId: "offer" } });
+
+  await reply("Yes", 1);
+  model.reply("They accepted an offer to talk to someone.", undefined, "askedBefore");
+  expect(await turn(1)).toBe("handed_over");
+  const asked = model.decisions.filter((decision) => "person" in decision.questions && (decision.state as { message: string }).message === "Yes");
+  expect((asked[0]!.state as { earlier: unknown }).earlier).toEqual([{ question: QUESTION, answer: expect.stringMatching(new RegExp(`^Go to Settings → Export\\.[^]*\\n\\n${offer.replace("?", "\\?")}$`)) }]);
+
+  await reply("Yes", 2);
+  model.decide({ automated: 0.05 }, "Yes");
+  expect(await turn(2)).toBe("nothing");
+  expect(await handovers()).toEqual(["user_asked"]);
+});
+
+test("a run of long replies after an answer reaches the decision model no longer than one message, its last line kept", async () => {
+  const { mail, reply, turn, conversation } = await setup();
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  const { id, projectId } = await conversation();
+  const offer = "Want me to connect you with someone on the team?";
+  for (const [i, body] of ["a".repeat(MAX_MESSAGE_LENGTH), "b".repeat(MAX_MESSAGE_LENGTH), offer].entries()) {
+    await prisma.conversationMessage.create({ data: { projectId, conversationId: id, author: "TEAM", body, channel: "EMAIL", createdAt: new Date(Date.now() + i) } });
+  }
+  await reply("Yes");
+  model.decide({ person: 0.95, reply: 0.9 }, "Yes");
+  model.reply("They accepted an offer to talk to someone.", undefined, "askedBefore");
+  await turn();
+  const asked = model.decisions.find((decision) => "person" in decision.questions && (decision.state as { message: string }).message === "Yes")!;
+  const [earlier] = (asked.state as { earlier: { answer: string }[] }).earlier;
+  expect(earlier!.answer.length).toBeLessThanOrEqual(MAX_MESSAGE_LENGTH);
+  expect(earlier!.answer.endsWith(offer)).toBe(true);
 });
 
 test("an automated email that needs no reply: the AI closes it with a note saying why, in its Activity; writing again opens it with the AI", async () => {
