@@ -3,6 +3,9 @@ import { createHmac } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
 
+/** How long the AI's turn waits for more messages before it answers (people send "hi", then the question): apps/web ai-turn.ts. */
+export const AI_TURN_WAIT_MS = 4000;
+
 /** What the worker sends the web app to run the inbox's path left behind (POST /api/inbox/due): from the server's secret, never sent anywhere else. */
 export function inboxDueToken(): string | null {
   const secret = process.env.BETTER_AUTH_SECRET;

@@ -6,7 +6,7 @@ import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQ
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
-import { inboxDue } from "./inbox-due";
+import { AI_TURN_WAIT_MS, inboxDue } from "./inbox-due";
 import type { JobLogger, JobResult, JobRun } from "./index";
 
 /**
@@ -198,8 +198,9 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
 
 /**
  * The AI's turn on a message the job just settled, which stepped aside while its translation was coming (apps/web
- * ai-turn.ts): started where the AI has the conversation with a turn due, not held by the spam filter, and nothing else it
- * answers is still to be translated. The web app runs turns, so it's asked as the worker's minute asks (inboxDue).
+ * ai-turn.ts): started where the AI has the conversation with a turn due, not held by the spam filter, nothing else it
+ * answers is still to be translated, and the user's latest message is past the turn's wait for more (AI_TURN_WAIT_MS):
+ * before it, the turn the request that wrote it queued runs after the wait, and finds the translation in. The web app runs turns, so it's asked as the worker's minute asks (inboxDue).
  * Inline (JOBS_DRIVER=inline) nothing is asked: the job ran inside the request that wrote the message, whose own turn
  * runs once it has answered. Never throws: a turn not started is the inbox's minute's (`pathDueAt`).
  */
@@ -210,10 +211,30 @@ async function startAiTurn(messageId: string) {
   try {
     const message = await prisma.conversationMessage.findUnique({
       where: { id: messageId },
-      select: { author: true, conversation: { select: { id: true, handledBy: true, pathDueAt: true, spamHeldAt: true } } },
+      select: {
+        author: true,
+        conversation: {
+          select: {
+            id: true,
+            handledBy: true,
+            pathDueAt: true,
+            spamHeldAt: true,
+            messages: { where: { author: "USER", note: false }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { createdAt: true } },
+          },
+        },
+      },
     });
     const conversation = message?.conversation;
-    if (message?.author !== "USER" || conversation?.handledBy !== "AI" || !conversation.pathDueAt || conversation.spamHeldAt || (await questionTranslating(conversation.id))) {
+    const latest = conversation?.messages[0];
+    if (
+      message?.author !== "USER" ||
+      conversation?.handledBy !== "AI" ||
+      !conversation.pathDueAt ||
+      conversation.spamHeldAt ||
+      !latest ||
+      Date.now() - latest.createdAt.getTime() < AI_TURN_WAIT_MS ||
+      (await questionTranslating(conversation.id))
+    ) {
       return;
     }
     await inboxDue(conversation.id);

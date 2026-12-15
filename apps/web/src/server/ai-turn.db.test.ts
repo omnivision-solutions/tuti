@@ -125,6 +125,20 @@ async function setup({ aiFirst = true } = {}) {
   };
 }
 
+/** Jobs on the worker (Hatchet), whose requests to the web app (APP_URL) reach its routes here. */
+function onWorker() {
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  vi.stubEnv("APP_URL", "https://tuti.example");
+  vi.stubEnv("BETTER_AUTH_SECRET", process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long");
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    // The model fake's requests go to it.
+    return url.startsWith("https://tuti.example/") ? inboxDueRoute(new Request(url, init)) : realFetch(input, init);
+  });
+  onTestFinished(() => void vi.unstubAllGlobals());
+}
+
 /** The emails a teammate got. */
 const teamEmails = (address: string) => mailbox.emails.filter((email) => email.to.includes(address)).length;
 
@@ -186,16 +200,7 @@ test("a question in another language, far from the docs as written, is searched 
   expect((await conversation()).pathDueAt).toEqual(pathDueAt);
 
   // The job on the worker, which asks the web app to run the turn once the message is translated.
-  vi.stubEnv("JOBS_DRIVER", "hatchet");
-  vi.stubEnv("APP_URL", "https://tuti.example");
-  vi.stubEnv("BETTER_AUTH_SECRET", process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long");
-  const realFetch = globalThis.fetch;
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
-    // The model fake's requests go to it.
-    return url.startsWith("https://tuti.example/") ? inboxDueRoute(new Request(url, init)) : realFetch(input, init);
-  });
-  onTestFinished(() => void vi.unstubAllGlobals());
+  onWorker();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
   model.decide({ needs_translation: 0.99, own_words: 0.99 });
   model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
@@ -212,6 +217,21 @@ test("a question in another language, far from the docs as written, is searched 
   expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);
   expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
+});
+
+test("a message the translation job settles within the turn's wait for more (one in the team's language) is left to the request's turn, after the wait", async () => {
+  const { projectId, mail, conversation } = await setup();
+  await mail();
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id, pathDueAt } = await conversation();
+  onWorker();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  model.decide({ needs_translation: 0.01, own_words: 0.99 });
+  const queued = later.length;
+  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  // No turn started ("hi", then the question, still get one), and the request's is still due.
+  expect(later).toHaveLength(queued);
+  expect((await conversation()).pathDueAt).toEqual(pathDueAt);
 });
 
 test("a translation that never starts the turn (the job lost, or slow past a minute): the inbox's minute runs it without it", async () => {

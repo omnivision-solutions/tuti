@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
-import { aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating } from "@tuti/jobs";
+import { AI_TURN_WAIT_MS, aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating } from "@tuti/jobs";
 import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
@@ -33,8 +33,6 @@ import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
  * so a turn run twice replies once, and it's emailed as the workflows' set replies are (send-conversation-replies).
  */
 
-/** How long a turn waits for more messages before it answers. */
-export const AI_TURN_WAIT_MS = 4000;
 /** When the inbox-due job runs a turn whose request didn't (a deploy, a crash). */
 export const AI_TURN_DUE_MS = 60_000;
 /**
