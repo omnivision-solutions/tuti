@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { grantCredits, handlers, noticeWait } from "@tuti/jobs";
+import { grantCredits, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, tes
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 
+import { POST as inboxDueRoute } from "@/app/api/inbox/due/route";
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 import { call } from "@/test/call";
 import { actAs, callerAs, createProject, signUp } from "@/test/helpers";
@@ -17,7 +18,7 @@ import { mailbox } from "@/test/mailbox";
 
 import { reportRange } from "@/lib/report-range";
 
-import { AI_TURN_GIVE_UP_MS, runAiTurn } from "./ai-turn";
+import { AI_TURN_GIVE_UP_MS, AI_TURN_TRANSLATION_WAIT_MS, runAiTurn } from "./ai-turn";
 import { ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
@@ -161,7 +162,7 @@ test("a new email conversation starts with the AI, which answers from the docs o
   expect((await state()).thread).toHaveLength(2);
 });
 
-test("a question in another language, far from the docs as written, is searched in the team's language too: its translation on the way is waited for, and the model still gets the user's words", async () => {
+test("a question in another language, far from the docs as written, is searched in the team's language too: the turn steps aside while its translation is coming, however long it takes, and the translation starts it; the model still gets the user's words", async () => {
   const { admin, projectId, mail, turn, state, conversation, questions } = await setup();
   // As written, too far from setup's "Exporting" (0.25 alike), which its English translation (QUESTION) is close to. Two
   // more articles: one close to the words as written only, one close to both (sent to the model once).
@@ -176,24 +177,56 @@ test("a question in another language, far from the docs as written, is searched 
   }
   actAs(null);
   await mail(GERMAN);
-  // Translation on once the message is in: its job is still to run when the turn starts, and lands while the turn waits.
+  // Translation on once the message is in: its job is still to run when the turn starts, half a minute on (a long
+  // message, a queue). The turn steps aside, leaving the conversation due as it was, not held by a turn.
   await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
-  const { id } = await conversation();
+  const { id, pathDueAt } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 30_000) } });
+  expect(await turn()).toBe("nothing");
+  expect((await conversation()).pathDueAt).toEqual(pathDueAt);
+
+  // The job on the worker, which asks the web app to run the turn once the message is translated.
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  vi.stubEnv("APP_URL", "https://tuti.example");
+  vi.stubEnv("BETTER_AUTH_SECRET", process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long");
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    // The model fake's requests go to it.
+    return url.startsWith("https://tuti.example/") ? inboxDueRoute(new Request(url, init)) : realFetch(input, init);
+  });
+  onTestFinished(() => void vi.unstubAllGlobals());
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
-  const pause = noticeWait.pause;
-  onTestFinished(() => void (noticeWait.pause = pause));
-  noticeWait.pause = async () => void (await handlers.translateMessage({ messageId: message.id, projectId }, log));
   model.decide({ needs_translation: 0.99, own_words: 0.99 });
   model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  const queued = later.length;
+  await handlers.translateMessage({ messageId: message.id, projectId }, log);
+  // Run once the web app's request has answered.
+  expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 });
   model.reply(answer("Gehen Sie zu Einstellungen → Export."));
-  expect(await turn()).toBe("answered");
+  expect(await later.at(-1)!()).toBe("answered");
   const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
   expect(prompt.question).toBe(GERMAN);
   // Each search's closest first, taking turns.
   expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);
   expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
+});
+
+test("a translation that never starts the turn (the job lost, or slow past a minute): the inbox's minute runs it without it", async () => {
+  const { projectId, mail, state, conversation } = await setup();
+  await mail();
+  // Translation on once the message is in, and its job never run.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - AI_TURN_TRANSLATION_WAIT_MS - 1000) } });
+  await prisma.conversation.update({ where: { id }, data: { pathDueAt: new Date(Date.now() - 1000) } });
+  expect(await runDueInbox()).toEqual({ checked: 1 });
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await later.at(-1)!()).toBe(1);
+  expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
 });
 
 test("a question in another language whose translation names an off-limits topic is handed over as off-limits, not answered from the docs", async () => {

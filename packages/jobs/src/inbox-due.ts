@@ -11,9 +11,10 @@ export function inboxDueToken(): string | null {
 
 /**
  * The worker's minute: asks the web app to run what the inbox's path left behind (`conversation.pathDueAt`: a deploy or
- * a crash between a message and its checks), as autopilot-due does. The web app runs it: the checks are its code.
+ * a crash between a message and its checks), as autopilot-due does. The web app runs it: the checks are its code. With
+ * `conversationId`, only that conversation's AI turn (the translate-message job's, once a message is translated).
  */
-export async function inboxDue(): Promise<{ checked: number } | { skipped: true }> {
+export async function inboxDue(conversationId?: string): Promise<{ checked: number } | { skipped: true }> {
   const token = inboxDueToken();
   if (!process.env.APP_URL || !token) {
     if ((await prisma.conversation.count({ where: { pathDueAt: { lte: new Date() } } })) > 0) {
@@ -24,6 +25,7 @@ export async function inboxDue(): Promise<{ checked: number } | { skipped: true 
   const response = await fetch(new URL("/api/inbox/due", process.env.APP_URL), {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
+    ...(conversationId && { body: JSON.stringify({ conversationId }) }),
     signal: AbortSignal.timeout(55_000),
   });
   if (!response.ok) {

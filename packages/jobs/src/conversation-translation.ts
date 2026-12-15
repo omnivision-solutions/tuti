@@ -6,6 +6,7 @@ import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQ
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
+import { inboxDue } from "./inbox-due";
 import type { JobLogger, JobResult, JobRun } from "./index";
 
 /**
@@ -175,13 +176,13 @@ export async function translationSettings(projectId: string) {
  * language. A failure is kept on the message (`translationError`), never thrown past the last try: the message is in.
  */
 export async function translateMessage(input: JobInput<"translateMessage">, log: JobLogger, run: JobRun = { lastTry: true }): Promise<JobResult> {
+  let result: JobResult;
   try {
-    const result = await translateOne(input, log, run);
+    result = await translateOne(input, log, run);
     if ("skipped" in result) {
       // Nothing to translate after all (the team's language, too short, spam, no AI): a mark from a queue that failed goes.
       await prisma.conversationMessage.updateMany({ where: { id: input.messageId, teamText: null, translationError: { not: null } }, data: { translationError: null } });
     }
-    return result;
   } catch (error) {
     if (!run.lastTry) {
       throw error;
@@ -189,8 +190,54 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
     // Out of tries, whatever went wrong: the message says so, so the team can try again (L22b), never left looking untranslatable.
     log.warn(`Translating message ${input.messageId} failed: ${String(error).slice(0, 300)}`);
     await translationFailed(input.messageId, "Couldn't translate it");
-    return { failed: "error" };
+    result = { failed: "error" };
   }
+  await startAiTurn(input.messageId);
+  return result;
+}
+
+/**
+ * The AI's turn on a message the job just settled, which stepped aside while its translation was coming (apps/web
+ * ai-turn.ts): started where the AI has the conversation with a turn due, not held by the spam filter, and nothing else it
+ * answers is still to be translated. The web app runs turns, so it's asked as the worker's minute asks (inboxDue).
+ * Inline (JOBS_DRIVER=inline) nothing is asked: the job ran inside the request that wrote the message, whose own turn
+ * runs once it has answered. Never throws: a turn not started is the inbox's minute's (`pathDueAt`).
+ */
+async function startAiTurn(messageId: string) {
+  if (process.env.JOBS_DRIVER === "inline") {
+    return;
+  }
+  try {
+    const message = await prisma.conversationMessage.findUnique({
+      where: { id: messageId },
+      select: { author: true, conversation: { select: { id: true, handledBy: true, pathDueAt: true, spamHeldAt: true } } },
+    });
+    const conversation = message?.conversation;
+    if (message?.author !== "USER" || conversation?.handledBy !== "AI" || !conversation.pathDueAt || conversation.spamHeldAt || (await questionTranslating(conversation.id))) {
+      return;
+    }
+    await inboxDue(conversation.id);
+  } catch (error) {
+    serverLog.warn("Starting the AI's turn after a message's translation failed: the inbox's minute runs it", { messageId, error });
+  }
+}
+
+/**
+ * Whether a message the AI's turn answers (the user's since the conversation's latest reply, the team's or the AI's) is
+ * still to be translated (translationPending): the turn steps aside for it, and the job starts the turn once none is.
+ */
+export async function questionTranslating(conversationId: string): Promise<boolean> {
+  // As the turn reads its messages: not notes, nor the AI's line saying a card was done.
+  const reply = await prisma.conversationMessage.findFirst({
+    where: { conversationId, note: false, followsCard: false, author: { in: ["TEAM", "AI"] } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { createdAt: true },
+  });
+  const asked = await prisma.conversationMessage.findMany({
+    where: { conversationId, author: "USER", note: false, ...(reply && { createdAt: { gt: reply.createdAt } }) },
+    select: PENDING_SELECT,
+  });
+  return asked.some(translationPending);
 }
 
 /** What translationPending reads of a message. */
@@ -206,14 +253,14 @@ const PENDING_SELECT = {
 } as const;
 
 /**
- * How the team's email and push about a message, and the AI's turn on it (searching the docs), wait for its translation: up to `ms`, looking every `every`, by
- * `pause` (a timer). Tests replace `pause` to drive a wait without real time.
+ * How the team's email and push about a message wait for its translation: up to `ms`, looking every `every`, by `pause`
+ * (a timer). Tests replace `pause` to drive a wait without real time.
  */
 export const noticeWait = { ms: 10_000, every: 1_000, pause: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
 
 /**
  * A customer's message as the team's email and push tell it (docs/plan.md L22): its translation into the team's language,
- * where it gets one (the AI's turn searches the docs with it too). Both are queued beside the translate-message job, so while it's on its way they wait for it, a
+ * where it gets one (the AI's turn searches the docs with it too, read as it is: `waitMs` 0). Both are queued beside the translate-message job, so while it's on its way they wait for it, a
  * little: a translation the job is still to settle (`translationPending`), up to `noticeWait.ms`. Then the text as it is.
  * ponytail: polls the message while waiting, in the notice job's worker slot (at most ~10 s, ending as the translation
  * lands; capped per job on the worker, apps/worker tasks.ts); the job telling the notices when it's done frees the slots,
