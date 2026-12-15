@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
-import { aiFor, aiPaused, automatedRepliesEmailed, noticeText } from "@tuti/jobs";
+import { AI_TURN_WAIT_MS, aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating } from "@tuti/jobs";
 import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
@@ -27,14 +27,13 @@ import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
  * answered 10 minutes on; a handover leaves the team a note with its summary.
  *
  * `conversation.pathDueAt` says a turn is due (set where the message is written to the AI, cleared when the turn is
- * done); the inbox-due job runs one left behind. Every step checks again under the conversation's lock before it writes:
+ * done); the inbox-due job runs one left behind. While a translation of the user's messages is still coming, the turn
+ * steps aside (the docs are searched with it), and the translate-message job starts it once it's in. Every step checks again under the conversation's lock before it writes:
  * a conversation taken over meanwhile drops the answer, and a newer message from the user drops the answer or the
  * handover, leaving that message's turn to answer all of it. The answer carries the user's message as its `requestId`,
  * so a turn run twice replies once, and it's emailed as the workflows' set replies are (send-conversation-replies).
  */
 
-/** How long a turn waits for more messages before it answers. */
-export const AI_TURN_WAIT_MS = 4000;
 /** When the inbox-due job runs a turn whose request didn't (a deploy, a crash). */
 export const AI_TURN_DUE_MS = 60_000;
 /**
@@ -378,13 +377,12 @@ function turnsOf(messages: Message[]): { question: string; asked: Message[]; ima
 
 /**
  * The question (the user's messages `asked`) in the team's language, where any of them was translated (docs/plan.md L22),
- * for searching the docs: the help center is usually written in it. The translation job is queued with the message, beside
- * the turn, so one still on its way is waited for a little, as the team's email about it does (noticeText). Null where
- * none was translated, or reading them failed.
+ * for searching the docs: the help center is usually written in it. Read as it is: the turn stepped aside while one was
+ * still coming (turn). Null where none was translated, or reading them failed.
  */
 async function translationOf(projectId: string, asked: Message[]): Promise<string | null> {
   try {
-    const texts = await Promise.all(asked.map((message) => noticeText(message.id)));
+    const texts = await Promise.all(asked.map((message) => noticeText(message.id, 0)));
     return texts.some((text) => text.translated) ? newest(texts.map((text) => text.text).join("\n\n")) : null;
   } catch (error) {
     log.warn("Reading a question's translation for the AI's turn failed: the docs are searched with its own words", { projectId, error });
@@ -438,6 +436,11 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return "nothing";
   }
   const { projectId } = conversation;
+  // A translation of what it answers still coming, for a while (questionTranslating): stepped aside before it's claimed,
+  // left due, for the translate-message job to start once it's in (or the inbox's minute).
+  if (await questionTranslating(conversationId)) {
+    return "nothing";
+  }
   // Only a turn that's due or about to be (a message's), never a running turn's lease: that turn has it.
   const { count } = await prisma.conversation.updateMany({
     where: { id: conversationId, pathDueAt: { equals: conversation.pathDueAt, lte: new Date(Date.now() + AI_TURN_DUE_MS) }, spamHeldAt: null },
@@ -476,8 +479,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   if (reader === false || !(await aiAvailable(projectId))) {
     return handTo("ai_off");
   }
-  // Waited for beside the decisions below, so a translation on its way takes no longer than it has to; started only once the
-  // turn may search the docs, not for one the checks above hand over.
+  // Read beside the decisions below; only once the turn may search the docs, not for one the checks above hand over.
   const translation = translationOf(projectId, asked);
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
