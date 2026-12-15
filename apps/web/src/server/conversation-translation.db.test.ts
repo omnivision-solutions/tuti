@@ -1061,7 +1061,10 @@ test("a set reply goes as written without Translate, in the team's language, and
   const { id } = await sayHello(team, HELLO);
   expect(await setReply(project.id, german)).toEqual(asWritten);
   await call(updateWorkflow, team, { id, actions: [{ kind: "reply_text", text: HELLO, translate: true }] });
+  // In the team's language: nothing asked.
+  const before = model.requests.length;
   expect(await setReply(project.id, english)).toEqual(asWritten);
+  expect(model.requests).toHaveLength(before);
   const asked = model.requests.length;
   // The team's (a later message while the team has it): no set reply can go, so nothing is translated.
   expect(await setReply(project.id, teams, { onlyFromAi: true })).toBeNull();
@@ -1072,6 +1075,18 @@ test("a set reply goes as written without Translate, in the team's language, and
   model.reply(translated(HELLO_DE));
   expect(await setReply(project.id, later)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
   expect(model.requests).toHaveLength(asked + 3);
+});
+
+test("with Translate conversations off, a set reply with Translate goes as written, with nothing asked", async () => {
+  const { project, team } = await setup({ translate: false });
+  const { number } = await call(createConversation, team, { email: "e2e-kai-1@example.com", body: GERMAN });
+  const conversation = (await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } } })).id;
+  // Its language known (from before translation was turned off).
+  await prisma.conversation.update({ where: { id: conversation }, data: { language: "de" } });
+  await sayHello(team, HELLO, true);
+  const asked = model.requests.length;
+  expect(await setReply(project.id, conversation)).toEqual({ body: HELLO, teamText: null, language: null });
+  expect(model.requests).toHaveLength(asked);
 });
 
 test("a new widget conversation's set reply goes in its page's language: the conversation's isn't known before its first message is translated", async () => {
