@@ -995,6 +995,22 @@ test("on a server without email, a message whose team has no phones is settled b
   expect(emailsTo(owner.email)).toEqual([]);
 });
 
+test("conversation-notices-resubmit doesn't push a message whose translation settled (one pushed as it came, by the previous release say)", async () => {
+  const { owner, project, team } = await setup();
+  const expo = await phone(owner.id);
+  vi.stubEnv("SMTP_HOST", "");
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(expo.sent).toHaveLength(1);
+  // Twenty minutes on, its push not recorded (the previous release didn't know to).
+  const ago = new Date(Date.now() - 20 * 60_000);
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago, pushedAt: null } });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent).toHaveLength(1);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);

@@ -498,8 +498,8 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * Never one the AI has: its messages tell nobody. Once it's the team's its messages are found like any other's, but for
  * those the team has answered: only what its user still waits on (`waitingSince`, their oldest unanswered message) is
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
- * Its push too: a translate-message job lost before it queued both (or the previous release's worker beside this web
- * app during an update, which doesn't know to) lost the push as well. One that went already isn't sent again (its
+ * Its push too, where a translate-message job was lost before it queued both (its translation still coming past
+ * NOTICE_TRANSLATION_WAIT_MS): that lost the push as well. One that went already isn't sent again (its
  * `pushedAt`), however many runs find the message while its email fails.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
@@ -532,11 +532,13 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   let queued = 0;
   for (const { id, createdAt } of due) {
     try {
-      if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
+      const translating = createdAt.getTime() > now - PUSH_RESEND_FOR_MS && (await translationComing(id));
+      if (translating && createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS) {
         continue;
       }
-      // The push first, whatever becomes of the email; only while it's news.
-      if (createdAt.getTime() > now - PUSH_RESEND_FOR_MS) {
+      // The push first, whatever becomes of the email: only for a translate-message job lost before it told the team
+      // (its translation still coming past the wait), while it's news. Any other message was pushed as it came.
+      if (translating) {
         await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
       }
       if (email) {
