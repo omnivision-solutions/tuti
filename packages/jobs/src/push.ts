@@ -148,6 +148,8 @@ export async function conversationPush({ messageId }: JobInput<"conversationPush
   );
   const devices = told.filter((device) => latest.has(device.id));
   if (devices.length === 0) {
+    // Settled all the same: nobody to push it to now, so nothing (the notices cron) queues it again.
+    await prisma.conversationMessage.updateMany({ where: { id: messageId, pushedAt: null }, data: { pushedAt: new Date() } });
     return { skipped: "no devices" };
   }
   const title = `${whoWrote(message, conversation)} · ${conversation.project.name}`;

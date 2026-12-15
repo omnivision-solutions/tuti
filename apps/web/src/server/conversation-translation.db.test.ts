@@ -972,6 +972,29 @@ test("on a server without email, conversation-notices-resubmit still pushes a me
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
 });
 
+test("conversation-notices-resubmit emails a message hours old, but no longer pushes it (a push is for now)", async () => {
+  const { owner, expo } = await lost(3 * 60);
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect((await mailbox.latestTo(owner.email)).text).toContain(GERMAN);
+  expect(expo.sent).toEqual([]);
+});
+
+test("on a server without email, a message whose team has no phones is settled by its push, so the cron leaves it after", async () => {
+  const { owner, project, team } = await setup();
+  holdTranslations();
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  const ago = new Date(Date.now() - 16 * 60_000);
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
+  vi.stubEnv("SMTP_HOST", "");
+  await handlers.resubmitConversationNotices({}, quiet);
+  // Nobody to push it to: settled, so the next runs (which pick only messages not yet pushed) leave it.
+  expect((await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } })).pushedAt).not.toBeNull();
+  expect(emailsTo(owner.email)).toEqual([]);
+});
+
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {
   const { owner, expo, message } = await lost(16);
   await handlers.resubmitConversationNotices({}, quiet);

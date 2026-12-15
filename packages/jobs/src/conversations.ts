@@ -482,6 +482,11 @@ const NOTICE_LATE_MS = 2 * 60 * 1000;
  * Past this its job is taken as lost, and the cron tells them as written.
  */
 const NOTICE_TRANSLATION_WAIT_MS = STEP_ASIDE_MS;
+/**
+ * How old a message's push may be when the cron sends it: the wait for its translation and the push queue's own limit
+ * (apps/worker NOTICE_QUEUE). Older, it's no longer news (a push is for now): only the email goes.
+ */
+const PUSH_RESEND_FOR_MS = NOTICE_TRANSLATION_WAIT_MS + 15 * 60 * 1000;
 /** And how long the cron keeps trying: a notice a day late isn't worth sending. */
 const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -516,7 +521,7 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       AND m."createdAt" < ${new Date(now - NOTICE_LATE_MS)}
       AND m."createdAt" > ${new Date(now - NOTICE_RESUBMIT_FOR_MS)}
       AND (c."notifiedAt" IS NULL OR c."notifiedAt" < m."createdAt" - make_interval(secs => ${NOTIFY_EVERY_MS / 1000}))
-      ${email ? Prisma.empty : Prisma.sql`AND m."pushedAt" IS NULL`}
+      ${email ? Prisma.empty : Prisma.sql`AND m."pushedAt" IS NULL AND m."createdAt" > ${new Date(now - PUSH_RESEND_FOR_MS)}`}
       AND EXISTS (
         SELECT 1 FROM "team_member" t
         WHERE t."projectId" = c."projectId"
@@ -530,8 +535,10 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
         continue;
       }
-      // The push first, whatever becomes of the email.
-      await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
+      // The push first, whatever becomes of the email; only while it's news.
+      if (createdAt.getTime() > now - PUSH_RESEND_FOR_MS) {
+        await enqueue("conversationPush", { messageId: id }).catch((error: unknown) => log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`));
+      }
       if (email) {
         await enqueue("conversationMessage", { messageId: id });
       }
