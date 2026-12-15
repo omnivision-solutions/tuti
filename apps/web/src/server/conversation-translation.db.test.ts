@@ -1482,6 +1482,18 @@ test("a first message no translated set reply's workflow matches (its conditions
   expect(translationsQueued()).toBe(queued + 1);
 });
 
+test("a first message whose list sends an untranslated set reply first (one with Translate further down never goes) isn't translated in the request", async () => {
+  const { project, team } = await setup();
+  await sayHello(team, "Hi! We'll be with you soon.");
+  await sayHello(team, HELLO, true);
+  const [asked, queued] = [model.requests.length, translationsQueued()];
+  holdTranslations();
+  const { reply } = await widgetFirst(project, "en", ITALIAN);
+  expect(reply).toMatchObject({ body: "Hi! We'll be with you soon.", teamText: null });
+  expect(model.requests).toHaveLength(asked);
+  expect(translationsQueued()).toBe(queued + 1);
+});
+
 test("a new conversation's first email, in German, gets its set reply in German (an email has no page language), its translation asked within the set reply's time", async () => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");

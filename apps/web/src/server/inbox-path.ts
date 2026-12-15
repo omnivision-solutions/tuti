@@ -310,17 +310,17 @@ export async function runWorkflows(projectId: string, conversationId: string, me
  * team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads both again, and the rest). Each
  * translated once per language and kept
  * (setReplyTranslation), so this asks the model only for a text and language it hasn't seen.
- * Only those of workflows whose conditions match as it starts (read again in the transaction, which decides).
+ * Only the one the list would send as it starts (read again in the transaction, which decides).
  */
 async function setReplyTranslations(projectId: string, conversationId: string, messageId: string, onlyFromAi: boolean) {
   try {
-    const rows = await prisma.workflow.findMany({ where: { projectId, trigger: "about_to_hand_over", enabled: true }, select: { trigger: true, conditions: true, actions: true } });
-    const translatedReply = (action: { kind: string; translate?: boolean }) => action.kind === "reply_text" && !!action.translate;
-    const workflows = rows.flatMap((row) => {
-      const stored = storedWorkflow(row);
-      return stored?.actions.some(translatedReply) ? [stored] : [];
+    const rows = await prisma.workflow.findMany({
+      where: { projectId, trigger: "about_to_hand_over", enabled: true },
+      orderBy: [{ position: "asc" }, { id: "asc" }],
+      select: { trigger: true, conditions: true, actions: true },
     });
-    if (workflows.length === 0) {
+    const workflows = rows.flatMap((row) => storedWorkflow(row) ?? []);
+    if (!workflows.some((workflow) => workflow.actions.some((action) => action.kind === "reply_text" && action.translate))) {
       return undefined;
     }
     const [conversation, message, replied] = await Promise.all([
@@ -331,12 +331,13 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
     if ((onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
       return undefined;
     }
-    // Only the workflows whose conditions match now, read as runList reads them (outside its transaction): one that won't
-    // reply costs neither a wait on the message's translation nor its own.
+    // The set reply the list would send, read as runList reads it (outside its transaction): the first workflow whose
+    // conditions match and that replies, unless a deciding one comes first. Only that one, if it translates, waits on the
+    // message's translation or has its own; the transaction reads it all again and decides.
     const needs = new Set(workflows.flatMap((workflow) => workflow.conditions.flatMap((condition) => (condition.kind === "match" ? [condition.field] : []))));
     let groups: Awaited<ReturnType<typeof groupsOf>> | undefined;
     let matches: ((condition: SpamRule) => boolean) | undefined;
-    const matching = [];
+    let text: string | undefined;
     for (const workflow of workflows) {
       let matched = true;
       for (const condition of workflow.conditions) {
@@ -351,14 +352,22 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
           break;
         }
       }
-      if (matched) {
-        matching.push(workflow);
+      if (!matched) {
+        continue;
+      }
+      const reply = workflow.actions.find((action) => action.kind === "reply_text");
+      if (reply) {
+        text = reply.translate ? reply.text : undefined;
+        break;
+      }
+      if (workflow.actions.some((action) => ACTIONS[action.kind].deciding)) {
+        break;
       }
     }
-    const texts = [...new Set(matching.flatMap((workflow) => workflow.actions.flatMap((action) => (action.kind === "reply_text" && action.translate ? [action.text] : []))))];
-    if (texts.length === 0) {
+    if (!text) {
       return undefined;
     }
+    const texts = [text];
     const language = conversation.language ?? (await translateBeforeSetReply(messageId)) ?? message.pageLanguage;
     if (!language) {
       return undefined;
