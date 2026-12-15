@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { grantCredits, handlers, noticeWait } from "@tuti/jobs";
+import { AI_TURN_TRANSLATION_WAIT_MS, grantCredits, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, tes
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 
+import { POST as inboxDueRoute } from "@/app/api/inbox/due/route";
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 import { call } from "@/test/call";
 import { actAs, callerAs, createProject, signUp } from "@/test/helpers";
@@ -124,6 +125,34 @@ async function setup({ aiFirst = true } = {}) {
   };
 }
 
+/**
+ * A job as the worker (Hatchet) runs it: its requests to the web app (APP_URL) reach the route here, the local fakes'
+ * (the model's) go to them, and any other request fails. Only for the job: what it queues, and the turn it starts, run
+ * inline again.
+ */
+async function onWorker<T>(job: () => Promise<T>): Promise<T> {
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  vi.stubEnv("APP_URL", "https://tuti.example");
+  vi.stubEnv("BETTER_AUTH_SECRET", process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long");
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.origin === "https://tuti.example") {
+      return inboxDueRoute(new Request(url, init));
+    }
+    if (url.hostname === "127.0.0.1" || url.hostname === "localhost") {
+      return realFetch(input, init);
+    }
+    throw new Error(`Unexpected request to ${url.origin}`);
+  });
+  try {
+    return await job();
+  } finally {
+    vi.stubEnv("JOBS_DRIVER", "inline");
+    vi.unstubAllGlobals();
+  }
+}
+
 /** The emails a teammate got. */
 const teamEmails = (address: string) => mailbox.emails.filter((email) => email.to.includes(address)).length;
 
@@ -161,7 +190,7 @@ test("a new email conversation starts with the AI, which answers from the docs o
   expect((await state()).thread).toHaveLength(2);
 });
 
-test("a question in another language, far from the docs as written, is searched in the team's language too: its translation on the way is waited for, and the model still gets the user's words", async () => {
+test("a question in another language, far from the docs as written, is searched in the team's language too: the turn steps aside while its translation is coming, however long it takes, and the translation starts it; the model still gets the user's words", async () => {
   const { admin, projectId, mail, turn, state, conversation, questions } = await setup();
   // As written, too far from setup's "Exporting" (0.25 alike), which its English translation (QUESTION) is close to. Two
   // more articles: one close to the words as written only, one close to both (sent to the model once).
@@ -176,24 +205,98 @@ test("a question in another language, far from the docs as written, is searched 
   }
   actAs(null);
   await mail(GERMAN);
-  // Translation on once the message is in: its job is still to run when the turn starts, and lands while the turn waits.
+  // Translation on once the message is in: its job is still to run when the turn starts, half a minute on (a long
+  // message, a queue). The turn steps aside, leaving the conversation due as it was, not held by a turn.
   await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
-  const { id } = await conversation();
+  const { id, pathDueAt } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 30_000) } });
+  expect(await turn()).toBe("nothing");
+  expect((await conversation()).pathDueAt).toEqual(pathDueAt);
+
+  // The job on the worker, which asks the web app to run the turn once the message is translated.
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
-  const pause = noticeWait.pause;
-  onTestFinished(() => void (noticeWait.pause = pause));
-  noticeWait.pause = async () => void (await handlers.translateMessage({ messageId: message.id, projectId }, log));
   model.decide({ needs_translation: 0.99, own_words: 0.99 });
   model.reply(JSON.stringify({ language: "de", segments: { "1": QUESTION } }));
+  const queued = later.length;
+  await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log));
+  // Run once the web app's request has answered.
+  expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 });
   model.reply(answer("Gehen Sie zu Einstellungen → Export."));
-  expect(await turn()).toBe("answered");
+  expect(await later.at(-1)!()).toBe("answered");
   const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
   expect(prompt.question).toBe(GERMAN);
   // Each search's closest first, taking turns.
   expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);
   expect((await state()).thread).toEqual([`USER: ${GERMAN}`, "AI: Gehen Sie zu Einstellungen → Export."]);
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: GERMAN }]);
+});
+
+test("a message the translation job settles within the turn's wait for more (one in the team's language) is left to the request's turn, after the wait", async () => {
+  const { projectId, mail, conversation } = await setup();
+  await mail();
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id, pathDueAt } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  // Settled a second after it's written, whatever the test's own pace.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(message.createdAt.getTime() + 1000);
+  onTestFinished(() => void vi.useRealTimers());
+  model.decide({ needs_translation: 0.01, own_words: 0.99 });
+  const queued = later.length;
+  await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log));
+  // No turn started ("hi", then the question, still get one), and the request's is still due.
+  expect(later).toHaveLength(queued);
+  expect((await conversation()).pathDueAt).toEqual(pathDueAt);
+});
+
+test("a translation that fails on its last try starts the turn all the same, which answers from the user's words", async () => {
+  const { projectId, mail, state, conversation } = await setup();
+  await mail();
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 30_000) } });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  // Whatever went wrong (the database went away), out of tries.
+  vi.spyOn(prisma.conversationMessage, "findUnique").mockRejectedValueOnce(new Error("The database went away"));
+  const queued = later.length;
+  expect(await onWorker(() => handlers.translateMessage({ messageId: message.id, projectId }, log))).toEqual({ failed: "error" });
+  expect(later).toHaveLength(queued + 1);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await later.at(-1)!()).toBe("answered");
+  expect((await state()).thread).toEqual([`USER: ${QUESTION}`, "AI: Go to Settings → Export."]);
+});
+
+test("a translation that never starts the turn (the job lost, or slow past a minute): the inbox's minute runs it without it", async () => {
+  const { projectId, mail, state, conversation } = await setup();
+  await mail();
+  // Translation on once the message is in, and its job never run.
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - AI_TURN_TRANSLATION_WAIT_MS - 1000) } });
+  await prisma.conversation.update({ where: { id }, data: { pathDueAt: new Date(Date.now() - 1000) } });
+  expect(await runDueInbox()).toEqual({ checked: 1 });
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await later.at(-1)!()).toBe(1);
+  expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
+});
+
+test("a message written before translation was on, which no translation will settle, holds up no later message's turn", async () => {
+  const { projectId, mail, reply, turn, conversation } = await setup();
+  await mail();
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 2 * AI_TURN_TRANSLATION_WAIT_MS) } });
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  // The follow-up's translation, in its request: in the team's language.
+  const FOLLOW_UP = "I also need the comments exported.";
+  model.decide({ needs_translation: 0.01, own_words: 0.99 });
+  await reply(FOLLOW_UP);
+  model.embeddings.setVector(`${QUESTION}\n\n${FOLLOW_UP}`, [1, 0]);
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply(answer("Go to Settings → Export."));
+  expect(await turn()).toBe("answered");
 });
 
 test("a question in another language whose translation names an off-limits topic is handed over as off-limits, not answered from the docs", async () => {
