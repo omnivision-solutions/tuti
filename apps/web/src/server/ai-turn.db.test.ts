@@ -135,7 +135,8 @@ test("an email from a customer's address gets their app's properties only where 
     const user = model.requests.at(-1)!.user;
     return (JSON.parse(user.slice(user.indexOf("{"))) as { customer?: unknown }).customer;
   };
-  // Not proven (its domain has no DMARC): linked to nobody, and the team's, not the AI's: nothing of theirs reaches a model.
+  // Not proven (its domain has no DMARC): linked to nobody, so no properties. (It's the team's too: the AI never emails an
+  // automated reply to mail it can't prove came from that address, whoever it claims to be.)
   await mail(QUESTION, "spf=pass dkim=none dmarc=none");
   expect(await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId, number: 1 } }, select: { userId: true, handledBy: true } })).toEqual({ userId: null, handledBy: "TEAM" });
   expect(await turn(1)).toBe("nothing");
