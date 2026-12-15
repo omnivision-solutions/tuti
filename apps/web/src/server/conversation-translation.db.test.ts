@@ -1022,7 +1022,7 @@ test("conversation-notices-resubmit doesn't push a message whose translation set
   // Twenty minutes on, its push not recorded (the previous release didn't know to).
   const ago = new Date(Date.now() - 20 * 60_000);
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
-  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago, pushedAt: null } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago, pushedAt: null, noticesDeferredAt: null } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   await handlers.resubmitConversationNotices({}, quiet);
   expect(expo.sent).toHaveLength(1);
@@ -1083,6 +1083,14 @@ test("where its notices can't be marked as left to the translation job, the team
   expect(emailsTo(owner.email)).toHaveLength(1);
   expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
   expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).not.toHaveProperty("tellTeam");
+});
+
+test("a translation job that died after saving the translation, before telling the team, still gets its push from conversation-notices-resubmit", async () => {
+  const { expo, message } = await lost(16);
+  // Translated, but nobody told.
+  await prisma.conversationMessage.update({ where: { id: message.id }, data: { teamText: ENGLISH, language: "de" } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([`Translated from Deutsch: ${ENGLISH}`]);
 });
 
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {

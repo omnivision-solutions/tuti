@@ -501,9 +501,9 @@ const NOTICE_RESUBMIT_FOR_MS = 24 * 60 * 60 * 1000;
  * news. A reply that took it over answered them all; one that didn't see the user's latest leaves that one waiting, and found.
  * A message whose translation is still coming is left to its translate-message job for NOTICE_TRANSLATION_WAIT_MS.
  *
- * And the pushes a translate-message job lost before it told the team never sent (its message's translation still
- * coming past that wait, its push not gone, while it's news: PUSH_RESEND_FOR_MS), found on their own: a push isn't
- * spaced like the email, nor one per conversation. Any other message was pushed as it came. Also without email.
+ * And the pushes owed for messages whose notices were left to their translation job and never pushed past that wait
+ * (while it's news: PUSH_RESEND_FOR_MS), found on their own: a push isn't spaced like the email, nor one per
+ * conversation. Any other message was pushed as it came. Also without email.
  */
 export async function resubmitConversationNotices(_: JobInput<"resubmitConversationNotices">, log: JobLogger): Promise<JobResult> {
   if (!process.env.APP_URL) {
@@ -548,15 +548,16 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     log.info(`Queued the team's email again for ${queued} of ${due.length} messages`);
   }
   // Left to its translation job (`noticesDeferredAt`: never an imported message, one sent in Spam, or the previous
-  // release's), its translation still to come (translationPending's first checks), and what the user still waits on (`waitingSince`, as the email's query: an answered one is
-  // no news), all in the query, so nothing that can't be pushed takes a place.
+  // release's) and not pushed past the wait: the job was lost, or died before telling them, or the previous release's
+  // worker ran it (it doesn't know to). Only what the user still waits on (`waitingSince`, as the email's query: an
+  // answered one is no news). All in the query, so nothing that can't be pushed takes a place; the push's claim keeps
+  // it to once whoever else queues it.
   const unpushed = await prisma.$queryRaw<{ id: string }[]>`
     SELECT m."id"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
     WHERE m."noticesDeferredAt" IS NOT NULL
       AND m."pushedAt" IS NULL
-      AND m."teamText" IS NULL AND m."translationError" IS NULL AND m."language" IS NULL
       AND m."noticesDeferredAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."noticesDeferredAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}
       AND c."handledBy" = 'TEAM'
       AND NOT c."spam"
@@ -567,10 +568,8 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   let pushed = 0;
   for (const { id } of unpushed) {
     try {
-      if (await translationComing(id)) {
-        await enqueue("conversationPush", { messageId: id });
-        pushed++;
-      }
+      await enqueue("conversationPush", { messageId: id });
+      pushed++;
     } catch (error) {
       log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`);
     }
