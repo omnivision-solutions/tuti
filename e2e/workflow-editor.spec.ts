@@ -275,7 +275,7 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   const { id } = (await api("/workflows", {
     name: "Say hello",
     trigger: "about_to_hand_over",
-    // Off: one left out is on.
+    // Off, as this journey starts it.
     actions: [{ kind: "reply_text", text: "Hello!", translate: false }, { kind: "dont_hand_over" }],
   })) as unknown as { id: string };
 
