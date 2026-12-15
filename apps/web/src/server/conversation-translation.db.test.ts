@@ -934,6 +934,7 @@ test("a message whose translation job never tells the team (lost) is emailed and
   const ago = new Date(Date.now() - 16 * 60_000);
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
   await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id, noticesDeferredAt: { not: null } }, data: { noticesDeferredAt: ago } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   expect(await handlers.resubmitConversationNotices({}, quiet)).toEqual({ found: 1, queued: 1, pushed: 1 });
   expect((await mailbox.latestTo(owner.email)).text).toContain(GERMAN);
@@ -949,6 +950,8 @@ async function lost(minutes: number) {
   const ago = new Date(Date.now() - minutes * 60_000);
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
   await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  // Its notices left to its translation job as it came.
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id, noticesDeferredAt: { not: null } }, data: { noticesDeferredAt: ago } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
   return { owner, expo, message };
@@ -986,6 +989,7 @@ test("on a server without email, a message whose team has no phones is settled b
   const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
   const ago = new Date(Date.now() - 16 * 60_000);
   await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id }, data: { createdAt: ago } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: conversation.id, noticesDeferredAt: { not: null } }, data: { noticesDeferredAt: ago } });
   await prisma.conversation.update({ where: { id: conversation.id }, data: { waitingSince: ago } });
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
   vi.stubEnv("SMTP_HOST", "");
@@ -1043,6 +1047,28 @@ test("conversation-notices-resubmit doesn't push a message whose notices were ne
   await prisma.conversationMessage.update({ where: { id: message.id }, data: { noticesDeferredAt: null } });
   await handlers.resubmitConversationNotices({}, quiet);
   expect(expo.sent).toEqual([]);
+});
+
+test("a message announced late (released from Spam) is left to its translation job for the wait from then, not from when it was written", async () => {
+  const { owner, expo, message } = await lost(20);
+  // Its notices left to its translation job only now.
+  await prisma.conversationMessage.update({ where: { id: message.id }, data: { noticesDeferredAt: new Date() } });
+  await handlers.resubmitConversationNotices({}, quiet);
+  expect(expo.sent).toEqual([]);
+  expect(emailsTo(owner.email)).toEqual([]);
+});
+
+test("where its notices can't be marked as left to the translation job, the team is told at once and the job tells nobody", async () => {
+  const { owner, project, team } = await setup();
+  const expo = await phone(owner.id);
+  holdTranslations();
+  const update = prisma.conversationMessage.update.bind(prisma.conversationMessage);
+  vi.spyOn(prisma.conversationMessage, "update").mockImplementation(((args: Parameters<typeof update>[0]) =>
+    "noticesDeferredAt" in (args.data as object) ? Promise.reject(new Error("The database went away")) : update(args)) as typeof update);
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(emailsTo(owner.email)).toHaveLength(1);
+  expect(expo.sent.map((sent) => sent.body)).toEqual([GERMAN]);
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).not.toHaveProperty("tellTeam");
 });
 
 test("a translation that was only slow, settled after conversation-notices-resubmit told the team as written, pushes nothing more", async () => {

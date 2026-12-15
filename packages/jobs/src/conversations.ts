@@ -483,8 +483,9 @@ const NOTICE_LATE_MS = 2 * 60 * 1000;
  */
 const NOTICE_TRANSLATION_WAIT_MS = STEP_ASIDE_MS;
 /**
- * How old a message's push may be when the cron sends it: the wait for its translation and the push queue's own limit
- * (apps/worker NOTICE_QUEUE). Older, it's no longer news (a push is for now): only the email goes.
+ * How long after its notices were left to its translation job the cron may still push a message: the wait for its
+ * translation and the push queue's own limit (apps/worker NOTICE_QUEUE). Later, it's no longer news (a push is for
+ * now): only the email goes.
  */
 const PUSH_RESEND_FOR_MS = NOTICE_TRANSLATION_WAIT_MS + 15 * 60 * 1000;
 /** And how long the cron keeps trying: a notice a day late isn't worth sending. */
@@ -510,8 +511,8 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   }
   const now = Date.now();
   const due = emailConfigured()
-    ? await prisma.$queryRaw<{ id: string; createdAt: Date }[]>`
-    SELECT DISTINCT ON (m."conversationId") m."id", m."createdAt"
+    ? await prisma.$queryRaw<{ id: string; leftAt: Date }[]>`
+    SELECT DISTINCT ON (m."conversationId") m."id", COALESCE(m."noticesDeferredAt", m."createdAt") AS "leftAt"
     FROM "conversation_message" m
     JOIN "conversation" c ON c."id" = m."conversationId"
     WHERE m."author" = 'USER'
@@ -531,9 +532,10 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     LIMIT 500`
     : [];
   let queued = 0;
-  for (const { id, createdAt } of due) {
+  for (const { id, leftAt } of due) {
     try {
-      if (createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
+      // Its wait runs from when its notices were left to the job (a message announced late: released from Spam).
+      if (leftAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS && (await translationComing(id))) {
         continue;
       }
       await enqueue("conversationMessage", { messageId: id });
@@ -555,12 +557,12 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     WHERE m."noticesDeferredAt" IS NOT NULL
       AND m."pushedAt" IS NULL
       AND m."teamText" IS NULL AND m."translationError" IS NULL AND m."language" IS NULL
-      AND m."createdAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."createdAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}
+      AND m."noticesDeferredAt" > ${new Date(now - PUSH_RESEND_FOR_MS)} AND m."noticesDeferredAt" <= ${new Date(now - NOTICE_TRANSLATION_WAIT_MS)}
       AND c."handledBy" = 'TEAM'
       AND NOT c."spam"
       AND NOT c."sample"
       AND c."waitingSince" IS NOT NULL AND c."waitingSince" <= m."createdAt"
-    ORDER BY m."createdAt"
+    ORDER BY m."noticesDeferredAt"
     LIMIT 500`;
   let pushed = 0;
   for (const { id } of unpushed) {
