@@ -206,8 +206,16 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
  * not queued is found by conversation-notices-resubmit; a push isn't queued again (a notification is for now).
  */
 async function tellTeamAfter(messageId: string) {
+  const message = await prisma.conversationMessage
+    .findUnique({ where: { id: messageId }, select: { createdAt: true, conversation: { select: { notifiedAt: true } } } })
+    .catch(() => null);
+  // Emailed about since it came in (its translation slow, the notices cron told them as written): only the push, which
+  // its claim keeps to once.
+  const notifiedAt = message?.conversation.notifiedAt;
+  const emailed = !!message && !!notifiedAt && notifiedAt >= message.createdAt;
+  const keys = emailed ? (["conversationPush"] as const) : (["conversationMessage", "conversationPush"] as const);
   await Promise.all(
-    (["conversationMessage", "conversationPush"] as const).map((key) =>
+    keys.map((key) =>
       enqueue(key, { messageId }).catch((error: unknown) => serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error })),
     ),
   );
