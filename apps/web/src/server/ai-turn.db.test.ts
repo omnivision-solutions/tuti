@@ -238,6 +238,25 @@ test("a message the translation job settles within the turn's wait for more (one
   expect((await conversation()).pathDueAt).toEqual(pathDueAt);
 });
 
+test("a translation that fails on its last try starts the turn all the same, which answers from the user's words", async () => {
+  const { projectId, mail, state, conversation } = await setup();
+  await mail();
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 30_000) } });
+  onWorker();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  // Whatever went wrong (the database went away), out of tries.
+  vi.spyOn(prisma.conversationMessage, "findUnique").mockRejectedValueOnce(new Error("The database went away"));
+  const queued = later.length;
+  expect(await handlers.translateMessage({ messageId: message.id, projectId }, log)).toEqual({ failed: "error" });
+  expect(later).toHaveLength(queued + 1);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await later.at(-1)!()).toBe("answered");
+  expect((await state()).thread).toEqual([`USER: ${QUESTION}`, "AI: Go to Settings → Export."]);
+});
+
 test("a translation that never starts the turn (the job lost, or slow past a minute): the inbox's minute runs it without it", async () => {
   const { projectId, mail, state, conversation } = await setup();
   await mail();

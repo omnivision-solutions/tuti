@@ -248,6 +248,9 @@ async function startAiTurn(messageId: string) {
  * written within AI_TURN_TRANSLATION_WAIT_MS, is still to be translated (translationPending): the turn steps aside for
  * it, and the job starts the turn once none is. Older ones aren't counted on: one written before translation was on, or
  * whose job was dropped, would never settle.
+ * ponytail: a translation the job leaves unchanged with no language (the model gave the text back as it was, rare) stores
+ * nothing, so its turn waits out AI_TURN_TRANSLATION_WAIT_MS as the team's email waits out noticeWait; mark such messages
+ * settled if it's seen.
  */
 export async function questionTranslating(conversationId: string): Promise<boolean> {
   // As the turn reads its messages: not notes, nor the AI's line saying a card was done.
