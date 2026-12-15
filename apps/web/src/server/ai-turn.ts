@@ -367,11 +367,10 @@ function turnsOf(messages: Message[]): { question: string; asked: Message[]; ima
   for (const message of messages.slice(0, lastReply + 1)) {
     if (message.author === "USER") {
       asked.push(message.body);
-    } else if (asked.length > 0 || earlier.length === 0) {
-      // The conversation's first line being a reply (the team wrote first) is a turn nobody asked.
+    } else if (asked.length > 0) {
       earlier.push({ question: newest(asked.join("\n\n")), answer: message.body });
       asked = [];
-    } else {
+    } else if (earlier.length > 0) {
       // A reply after a reply (the AI's offer after its answer, the team's follow-up) joins that turn's answer, so a
       // "yes" next is read with it.
       const last = earlier.at(-1)!;
