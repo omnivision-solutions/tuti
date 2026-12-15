@@ -66,7 +66,23 @@ const PLACEHOLDERS: Record<MatchField, string> = {
  * "Save changes" (the form registers with the pane, so leaving with changes asks first). `id` null: a new one, for
  * `workflow.trigger`; saved, it goes to the list. `groups`: the project's reader groups, by key.
  */
-export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectSlug: string; id: string | null; workflow: Draft; groups: Record<string, string> }) {
+/**
+ * `translation`: whether set replies can be translated, as Settings → Languages' Translate conversations says: the server has
+ * AI (`ai`), the project translates conversations (`on`), and credits apply (`credits`).
+ */
+export function WorkflowEditor({
+  projectSlug,
+  id,
+  workflow,
+  groups,
+  translation,
+}: {
+  projectSlug: string;
+  id: string | null;
+  workflow: Draft;
+  groups: Record<string, string>;
+  translation: { ai: boolean; on: boolean; credits: boolean };
+}) {
   const router = useRouter();
   const formId = useId();
   const [saved, setSaved] = useState(workflow);
@@ -109,6 +125,14 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   const actionsError = tried && actions.length === 0 ? "Add an action: a workflow needs one" : null;
   const replyMissing = actions.includes("reply_text") && !draft.reply.trim();
   const replyError = tried && replyMissing ? "Write the reply" : null;
+  // Why the switch does nothing here, or what it costs: one line, as Settings → Languages says it.
+  const translateNote = !translation.ai
+    ? "Needs AI, which isn't set up on this server."
+    : !translation.on
+      ? "Needs Translate conversations, in Settings → Languages."
+      : translation.credits && draft.translate
+        ? "Uses credits."
+        : null;
   const groupItems = [
     ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name })),
     ...conditions.flatMap((condition) => (condition.kind === "in_group" && condition.group && !(condition.group in groups) ? [{ value: condition.group, label: `“${condition.group}” (deleted)` }] : [])),
@@ -362,11 +386,19 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
                         <Switch
                           id="workflow-reply-translate"
                           aria-readonly={locked || undefined}
+                          aria-describedby={translateNote ? "workflow-reply-translate-note" : undefined}
                           checked={draft.translate}
+                          // Without AI it can't be turned on, only off (one saved through the API).
+                          disabled={!translation.ai && !draft.translate}
                           onChange={(event) => set({ translate: event.currentTarget.checked })}
                         />
                         Translate into the user&apos;s language
                       </Label>
+                      {translateNote && (
+                        <p id="workflow-reply-translate-note" className="text-sm text-muted-foreground">
+                          {translateNote}
+                        </p>
+                      )}
                     </div>
                   )}
                 </li>

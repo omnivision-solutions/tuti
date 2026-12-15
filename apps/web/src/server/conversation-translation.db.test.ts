@@ -993,14 +993,15 @@ test("a set reply with Translate goes in the user's language, translated once pe
   const { id } = await sayHello(team, HELLO, true);
 
   const timeouts = vi.spyOn(AbortSignal, "timeout");
-  onTestFinished(() => timeouts.mockRestore());
+  // The clock held while it's sent, so the limit (a deadline less the time now) comes out exact.
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  onTestFinished(() => void (timeouts.mockRestore(), now.mockRestore()));
   model.reply(translated(HELLO_DE));
   expect(await setReply(project.id, first)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+  now.mockRestore();
   expect(model.requests.at(-1)!.system).toContain("from English into German");
-  // The user's send waits for it: 10 seconds a request, not a team reply's 45 (a few milliseconds may have passed).
-  const limit = Math.max(...timeouts.mock.calls.map(([ms]) => ms));
-  expect(limit).toBeLessThanOrEqual(10_000);
-  expect(limit).toBeGreaterThan(9_000);
+  // The user's send waits for it: 10 seconds a request, not a team reply's 45.
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(10_000);
 
   // Another conversation in German: the kept translation, with no request (one would fail: none is scripted).
   const asked = model.requests.length;
