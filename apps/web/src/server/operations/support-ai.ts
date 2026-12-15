@@ -5,13 +5,14 @@ import { z } from "zod";
 
 import { SIGNED_OUT } from "@/lib/read-access";
 
+import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES } from "../attachments";
 import { portalAddress } from "../custom-domains";
 import { answerSections } from "../docs-search";
 import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answerPrompt, readAnswer, sourcesOf, stillUsable } from "./docs-ask";
+import { answerPrompt, imagesText, readAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /**
@@ -43,23 +44,32 @@ async function openQuestion(conversationId: string, translated: boolean) {
     where: { conversationId, note: false },
     orderBy: { createdAt: "desc" },
     take: 20,
-    select: { author: true, body: true, teamText: true },
+    select: {
+      author: true,
+      body: true,
+      teamText: true,
+      attachments: { where: { contentType: { in: [...IMAGE_TYPES] }, size: { lte: MAX_FILE_BYTES } }, orderBy: { createdAt: "asc" }, select: { key: true } },
+    },
   });
-  const messages = rows.map((m) => ({ author: m.author, body: translated && m.author === "USER" ? (m.teamText ?? m.body) : m.body }));
+  const messages = rows.map((m) => ({ ...m, body: translated && m.author === "USER" ? (m.teamText ?? m.body) : m.body }));
   const since = messages.findIndex((m) => m.author !== "USER");
   const theirs = (since === -1 ? messages : messages.slice(0, since)).filter((m) => m.author === "USER");
   const asked = (theirs.length > 0 ? theirs : messages.filter((m) => m.author === "USER").slice(0, 1)).reverse();
-  return asked
-    .map((m) => m.body)
-    .join("\n\n")
-    .slice(-MAX_QUESTION_LENGTH);
+  return {
+    question: asked
+      .map((m) => m.body)
+      .join("\n\n")
+      .slice(-MAX_QUESTION_LENGTH),
+    // Their images too (a screenshot of the error they ask about), the latest, as the AI's turn reads them.
+    images: asked.flatMap((m) => m.attachments.map((attachment) => attachment.key)).slice(-IMAGES_READ),
+  };
 }
 
 export const suggestReply = defineOperation({
   name: "conversations.suggestReply",
   title: "Suggest a reply",
   summary:
-    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it: otherwise `no_answer`, without asking the AI",
+    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it: otherwise `no_answer`, without asking the AI for a draft (images they sent are read first, to search the docs with what they show)",
   method: "POST",
   path: "/conversations/{number}/suggested-reply",
   scope: "write",
@@ -84,10 +94,18 @@ export const suggestReply = defineOperation({
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server");
     }
     const conversation = await findConversation(projectId, number);
-    const question = await openQuestion(conversation.id, (await translationSettings(projectId)).translate);
+    const { question, images: keys } = await openQuestion(conversation.id, (await translationSettings(projectId)).translate);
     // Only what they may read: a reply mustn't point them at docs they can't open.
     const reader = conversation.userId ? await readerOf(projectId, conversation.userId) : SIGNED_OUT;
-    const sections = question ? await answerSections(projectId, question, DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
+    // One the AI can't read (or the media storage failing) leaves the draft to their text, as before images were read.
+    const images = await imagesForAi(keys).catch((error: unknown) => {
+      log.warn("Reading a conversation's images for a drafted reply failed: it's drafted from the text", { projectId, error });
+      return [];
+    });
+    const seen = await imagesText(projectId, "support_draft", question, images);
+    // Only images the model read go with the draft: one that can't read them (a text-only model) drafts from the text.
+    const drafted = seen ? images : [];
+    const sections = question || seen ? await answerSections(projectId, withImages(question, seen), DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
     if (!sections) {
       return { status: "failed" as const, draft: null };
     }
@@ -113,7 +131,7 @@ export const suggestReply = defineOperation({
         prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } }),
       ]);
       const instructions = [settings.instructions, supportDraftInstructions].filter(Boolean).join("\n\n");
-      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, []), timeoutMs: AI_TIMEOUT_MS, ...ai });
+      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: drafted.length }), images: drafted, timeoutMs: AI_TIMEOUT_MS, ...ai });
     } catch (error) {
       log.warn("Drafting a support reply with AI failed", { projectId, error });
       return { status: "failed" as const, draft: null };

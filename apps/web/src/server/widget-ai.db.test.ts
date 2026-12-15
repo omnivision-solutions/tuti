@@ -16,6 +16,8 @@ import { actAs, createProject, signUp } from "@/test/helpers";
 import { runAiTurn } from "./ai-turn";
 import { AI_IMAGE_PIXELS, AI_IMAGE_SIDE, MAX_FILE_BYTES } from "./attachments";
 import { rateDocsAnswer } from "@/test/ask-ai";
+import { SIGNED_OUT } from "@/lib/read-access";
+import { answerTurn } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { listConversations, replyToConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
@@ -31,6 +33,8 @@ import { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMes
 
 const QUESTION = "How do I export my data?";
 const FOLLOW_UP = "And as JSON?";
+/** What the AI reads in a test's screenshot. */
+const SEEN = "An export error.";
 
 let model: ModelFake;
 let s3: S3Fake;
@@ -45,6 +49,8 @@ beforeEach(() => {
   model.embeddings.setVector(QUESTION, [1, 0]);
   // A follow-up is searched with the question before it.
   model.embeddings.setVector(`${QUESTION}\n${FOLLOW_UP}`, [1, 0]);
+  // What the AI reads in a screenshot sent with it (imagesText) is searched beside it.
+  model.embeddings.setVector(`${QUESTION}\n\n${SEEN}`, [1, 0]);
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -188,6 +194,7 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   expect(await conversation()).toMatchObject({ handledBy: "AI" });
   // Read alone, the text needs no reply: with a screenshot, it's still answered.
   model.decide({ person: 0.05, reply: 0.1, feature: 0.05 }, QUESTION);
+  model.reply(SEEN, undefined, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
   const asked = model.requests.at(-1)!;
@@ -214,6 +221,53 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
 });
 
+test("a question whose screenshot shows what's asked is answered from the docs it finds: they're searched with what the AI reads in it", async () => {
+  const { project, auth, turn } = await setup();
+  const asked = "I get this error, please help";
+  const image = await upload(project.slug, auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
+  expect(await widgetStartConversation(project.slug, auth, asked, undefined, [image])).toEqual({ number: 1 });
+  // Alone, their words are far from the article; with what the screenshot says, close.
+  const seen = "Export failed: use Settings → Export.";
+  model.embeddings.setVector(`${asked}\n\n${seen}`, [1, 0]);
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, asked);
+  model.reply(seen, undefined, asked);
+  model.reply(answer("Go to Settings → Export."), undefined, asked);
+  expect(await turn()).toBe("answered");
+  expect(model.requests.map((request) => request.images?.length)).toEqual([1, 1]);
+});
+
+test("a translated question is searched in the team's language with what its screenshot shows too", async () => {
+  const { project } = await setup();
+  // Their words with the screenshot's text are far from the article; the translation with it, close.
+  const asked = "Ich bekomme diesen Fehler";
+  const translation = "I get this error";
+  model.embeddings.setVector(`${translation}\n\n${SEEN}`, [1, 0]);
+  model.reply(SEEN, undefined, asked);
+  model.reply(answer("Gehen Sie zu Einstellungen → Export."), undefined, asked);
+  const turn = await answerTurn(project.id, { askerId: "someone", question: asked, images: ["data:image/jpeg;base64,AA=="], source: "INBOX", reader: SIGNED_OUT, earlier: [], followsId: null, translation });
+  expect(turn.status).toBe("answered");
+});
+
+test("a screenshot showing an off-limits topic is the team's; one the AI can't read is searched by the text alone", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { assistantOffLimits: ["refunds"] } });
+  const png = await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer();
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [await upload(project.slug, auth, "error.png", "image/png", png)])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply("Request refunds", undefined, QUESTION);
+  model.reply("They want a refund.", undefined, QUESTION);
+  expect(await turn()).toBe("handed_over");
+  expect(await handoverReasons(conversation)).toEqual(["off_limits"]);
+
+  // Reading the images failing: their text alone still finds the article, and it's answered.
+  const failing = await setup();
+  expect(await widgetStartConversation(failing.project.slug, failing.auth, QUESTION, undefined, [await upload(failing.project.slug, failing.auth, "error.png", "image/png", png)])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.fail(500);
+  model.reply(answer("Go to Settings → Export."));
+  expect(await failing.turn()).toBe("answered");
+});
+
 test("the AI reads a question's latest 4 images, not one over the widget's cap on a file (an email's), and hands over where one is too big to decode or isn't one it reads", async () => {
   const { project, auth, conversation, turn } = await setup();
   const images = [];
@@ -227,6 +281,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
     data: { projectId: project.id, messageId: message!.id, key: `attachments/${project.id}/big`, filename: "photo.jpg", contentType: "image/jpeg", size: MAX_FILE_BYTES + 1 },
   });
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply(SEEN, undefined, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
   const widths = await Promise.all(model.requests.at(-1)!.images!.map(async (url) => (await sharp(Buffer.from(url.split(",")[1]!, "base64")).metadata()).width));
@@ -244,8 +299,8 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   expect(await turn()).toBe("handed_over");
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
   expect(await handoverReasons(conversation)).toEqual(["unreadable_file"]);
-  // Never sent to the model: only the first question's images were.
-  expect(model.requests.filter((request) => request.images)).toHaveLength(1);
+  // Never sent to the model: only the first question's images were (read for the search, then with the question).
+  expect(model.requests.filter((request) => request.images)).toHaveLength(2);
 
   // An SVG sent as a PNG: never rendered, handed over as well.
   const svg = await setup();
@@ -266,7 +321,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   model.reply("They sent an image.", undefined, QUESTION);
   expect(await lost.turn()).toBe("handed_over");
   expect(await handoverReasons(lost.conversation)).toEqual(["answer_failed"]);
-  expect(model.requests.filter((request) => request.images)).toHaveLength(1);
+  expect(model.requests.filter((request) => request.images)).toHaveLength(2);
 });
 
 test("thanks with a screenshot the docs can't be searched for is handed over, not logged as a gap in the docs; a question with one is a gap", async () => {
@@ -274,6 +329,7 @@ test("thanks with a screenshot the docs can't be searched for is handed over, no
   const screenshot = await upload(project.slug, auth, "fixed.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
   expect(await widgetStartConversation(project.slug, auth, "Thanks, see attached", undefined, [screenshot])).toEqual({ number: 1 });
   model.decide({ person: 0.05, reply: 0.1, feature: 0.05 }, "Thanks, see attached");
+  model.reply("A black image.", undefined, "Thanks, see attached");
   model.reply("They sent a screenshot.", undefined, "Thanks, see attached");
   expect(await turn()).toBe("handed_over");
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
@@ -287,6 +343,7 @@ test("thanks with a screenshot the docs can't be searched for is handed over, no
   const image = await upload(asked.project.slug, asked.auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
   expect(await widgetStartConversation(asked.project.slug, asked.auth, "How do I invite my team?", undefined, [image])).toEqual({ number: 1 });
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, "How do I invite my team?");
+  model.reply("A black image.", undefined, "How do I invite my team?");
   model.reply("They asked about invites.", undefined, "How do I invite my team?");
   expect(await asked.turn()).toBe("handed_over");
   expect(await prisma.docsQuestion.findMany({ where: { projectId: asked.project.id }, select: { status: true, cause: true } })).toEqual([{ status: "NO_ANSWER", cause: "NO_RELEVANT_SECTION" }]);

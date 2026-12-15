@@ -5,7 +5,7 @@ import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
-import { IMAGE_TYPES, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
+import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
@@ -336,9 +336,6 @@ type Message = {
   pageLanguage: string | null;
   attachments: { key: string }[];
 };
-
-/** The images of a question the AI reads with it: its latest, as each is paid for in tokens. */
-const IMAGES_READ = 4;
 
 /** What a turn reads of each message (a Message): its images too, up to the widget's cap on a file. */
 const MESSAGE_FIELDS = {

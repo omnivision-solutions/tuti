@@ -90,6 +90,9 @@ const AI_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
  */
 export class UnreadableImage extends Error {}
 
+/** The images of a question the AI reads with it: its latest, as each is paid for in tokens. */
+export const IMAGES_READ = 4;
+
 export async function imagesForAi(keys: string[]): Promise<string[]> {
   if (keys.length === 0) {
     return [];
