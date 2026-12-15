@@ -192,3 +192,14 @@ test("a set reply added starts translated where the server has AI, and one turne
   await submit(document.body);
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ actions: [{ kind: "reply_text", text: "Hi", translate: false }] }));
 });
+
+test("a set reply added and removed again leaves nothing to save", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["dont_hand_over" as const], reply: "", translate: false, enabled: true };
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation: TRANSLATES })));
+  await click(box.querySelector("#workflow-add-action")!);
+  await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
+  await click(box.querySelector("#workflow-remove-reply_text")!);
+  await submit(box);
+  expect(update).toHaveBeenCalledWith({ project: "acme", id: "w1" });
+});

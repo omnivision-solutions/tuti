@@ -362,7 +362,8 @@ export function WorkflowEditor({
                       onClick={() => {
                         const next = actions[at + 1] ?? actions[at - 1];
                         refocus.current = next ? `#workflow-remove-${next}` : "#workflow-add-action";
-                        set({ actions: actions.filter((other) => other !== kind) });
+                        // A set reply removed takes the switch adding one turned on with it.
+                        set({ actions: actions.filter((other) => other !== kind), ...(kind === "reply_text" && { translate: saved.translate }) });
                       }}
                     >
                       <XIcon />
