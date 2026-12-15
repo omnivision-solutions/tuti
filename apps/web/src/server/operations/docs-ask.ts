@@ -20,7 +20,7 @@ import { projectSlug } from "./read";
  * AI answers on the docs (Phase 11): a question is answered from the project's
  * published article sections closest to it, citing them, or not at all ("I don't know").
  * Nothing goes to the model when no section is close enough, or when the question names one
- * of the team's off-limits topics. Every question is logged (docs_question) with why it got
+ * of the team's off-limits topics (but the user's images, which it reads first to search with: imagesText). Every question is logged (docs_question) with why it got
  * "I don't know"; the log is also what the hourly rate limits count.
  */
 

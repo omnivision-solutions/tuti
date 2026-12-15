@@ -69,7 +69,7 @@ export const suggestReply = defineOperation({
   name: "conversations.suggestReply",
   title: "Suggest a reply",
   summary:
-    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it: otherwise `no_answer`, without asking the AI",
+    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it: otherwise `no_answer`, without asking the AI for a draft (images they sent are read first, to search the docs with what they show)",
   method: "POST",
   path: "/conversations/{number}/suggested-reply",
   scope: "write",
