@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type ConversationOwner, type ConversationStatus, type MessageAuthor, type MessageChannel, Prisma, prisma } from "@tuti/db";
-import { enqueue, historySince, inSomePlansHistory, replyTranslation, translationComing, translationFailed, translationSettings, visibleConversations } from "@tuti/jobs";
+import { enqueue, historySince, inSomePlansHistory, replyTranslation, translationFailed, translationSettings, translationState, visibleConversations } from "@tuti/jobs";
 import { aiEnabled, log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { z } from "zod";
 
@@ -1051,17 +1051,19 @@ export const createConversation = defineOperation({
 /**
  * Emails the team about the user's message (packages/jobs, conversation-message) and pushes it to their phones
  * (conversation-push); never fails or holds up the request. Where its translation is still to come, the translate-message
- * job queues both once it's settled, so they show it.
+ * job queues both once it's settled, so they show it. One settled already (translated in its request, for a set reply:
+ * translateBeforeSetReply) is told at once and needs no job.
  */
 export async function tellTeam(projectId: string, messageId: string) {
   const { translateConversations } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { translateConversations: true } });
   // Without AI on the server (translation is on by default) there's nothing to queue.
   const translates = translateConversations && aiEnabled();
+  // Not read: queued, as the job reads it again.
+  const state = translates ? await translationState(messageId).catch(() => ({ coming: false, settled: false })) : null;
   // Left to the translation job, marked so (`noticesDeferredAt`): the notices cron pushes it if that job is lost. Where
   // the mark can't be written, told at once.
   const afterTranslation =
-    translates &&
-    (await translationComing(messageId).catch(() => false)) &&
+    !!state?.coming &&
     (await prisma.conversationMessage.update({ where: { id: messageId }, data: { noticesDeferredAt: new Date() } }).then(
       () => true,
       () => false,
@@ -1081,6 +1083,7 @@ export async function tellTeam(projectId: string, messageId: string) {
   await Promise.all([
     // Translated into the team's language in the background (docs/plan.md L22): the message is already in.
     translates &&
+      !state?.settled &&
       enqueue("translateMessage", { messageId, projectId, ...(afterTranslation && { tellTeam: true }) }).catch(async (error: unknown) => {
         // Shown as written, and marked so the team can try again (L22b): never left looking untranslatable.
         log.error("Enqueueing a message's translation failed", { error, messageId });

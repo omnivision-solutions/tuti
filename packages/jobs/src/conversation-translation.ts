@@ -64,7 +64,8 @@ const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Ma
 const REPLY_TIMEOUT_MS = 45_000;
 /**
  * A workflow's set reply is translated while the user's message is handed over, which their request (the widget's send)
- * waits for: a provider that's slow or down holds it up for two of these at most, then the reply goes as written.
+ * waits for: a provider that's slow or down holds it up for two of these at most, then the reply goes as written. A new
+ * conversation's first message is translated first, to learn the user's language, within one more (translateBeforeSetReply).
  */
 const SET_REPLY_TIMEOUT_MS = 10_000;
 
@@ -114,7 +115,7 @@ type Check = { translate: boolean; ownWords: boolean };
  * the server can't ask one (no OpenRouter), or it fails, the message is translated, as before: a foreign message is
  * never left untranslated to save a request.
  */
-async function checkMessage(projectId: string, body: string, teamLanguage: string): Promise<Check> {
+async function checkMessage(projectId: string, body: string, teamLanguage: string, until = Infinity): Promise<Check> {
   const model = config().ai.translationCheck;
   if (model === "off" || !decisionsAvailable()) {
     return { translate: true, ownWords: true };
@@ -122,7 +123,7 @@ async function checkMessage(projectId: string, body: string, teamLanguage: strin
   const team = languageName(teamLanguage);
   try {
     const { meter } = await aiFor(projectId, "translation");
-    const answers = await decide({ team_language: team, customer_message: gateText(body) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
+    const answers = await decide({ team_language: team, customer_message: gateText(body) }, gateQuestion(team), { meter, model, timeoutMs: Math.max(Math.min(15_000, until - Date.now()), 1) });
     const [needs, own] = [answers.needs_translation, answers.own_words];
     return { translate: needs?.type !== "noul" || needs.noul >= GATE_CUT, ownWords: own?.type !== "noul" || own.noul >= 0.5 };
   } catch (error) {
@@ -131,12 +132,12 @@ async function checkMessage(projectId: string, body: string, teamLanguage: strin
   }
 }
 
-/** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
-async function asker(projectId: string, maxMs = Infinity) {
+/** The model, for translateText: one request in the `translation` role, given up to `maxMs`, and none past `until`. */
+async function asker(projectId: string, maxMs = Infinity, until = Infinity) {
   const ai = await aiFor(projectId, "translation");
   return async (system: string, user: string) => {
     // One time limit for the request and the smaller ask after it, so a refusal that came slowly doesn't double it.
-    const deadline = Date.now() + Math.min(translationTimeout(user), maxMs);
+    const deadline = Math.min(Date.now() + Math.min(translationTimeout(user), maxMs), until);
     const ask = (maxTokens: number) => complete({ system, user, timeoutMs: Math.max(deadline - Date.now(), 1), maxTokens, ...ai });
     const maxTokens = translationTokens(user);
     try {
@@ -333,7 +334,39 @@ const PENDING_SELECT = {
  * it to the translate-message job then.
  */
 export async function translationComing(messageId: string) {
-  return translationPending(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: PENDING_SELECT }));
+  return (await translationState(messageId)).coming;
+}
+
+/**
+ * translationComing, and whether the message is settled already (translated, its language known, or why it failed kept):
+ * one translated in its request (translateBeforeSetReply) needs no translate-message job.
+ */
+export async function translationState(messageId: string) {
+  const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: PENDING_SELECT });
+  return { coming: translationPending(message), settled: message.teamText !== null || message.language !== null || message.translationError !== null };
+}
+
+/**
+ * A user's message translated in the request that handed it over, where a set reply translated into their language waits
+ * on it (setReplyTranslations in apps/web inbox-path.ts): a new conversation's language isn't known before its first
+ * message is translated. The translate-message job's work, all of it within SET_REPLY_TIMEOUT_MS. Only a message whose
+ * translation is still to come (translationPending) and that nobody was told of yet (no job left with its notices,
+ * `noticesDeferredAt`): tellTeam then finds it settled, tells the team at once, translated, and queues no job for it.
+ * Not settled in time (the provider slow or not answering): nothing kept, and the job translates it as before. The
+ * conversation's language after, null where it's still not known. Never throws.
+ */
+export async function translateBeforeSetReply(messageId: string): Promise<string | null> {
+  try {
+    const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { ...PENDING_SELECT, projectId: true, conversationId: true, noticesDeferredAt: true } });
+    if (message.noticesDeferredAt !== null || !translationPending(message)) {
+      return null;
+    }
+    await translateOne({ messageId, projectId: message.projectId }, serverLog, { lastTry: false }, Date.now() + SET_REPLY_TIMEOUT_MS);
+    return (await prisma.conversation.findUniqueOrThrow({ where: { id: message.conversationId }, select: { language: true } })).language;
+  } catch (error) {
+    serverLog.warn("Translating a message for its set reply failed: its job translates it", { messageId, error });
+    return null;
+  }
 }
 
 /**
@@ -425,7 +458,7 @@ export async function translationFailed(messageId: string, why: string) {
     .catch((error: unknown) => serverLog.error("Saving a message's translation failure failed", { messageId, error }));
 }
 
-async function translateOne({ messageId }: JobInput<"translateMessage">, log: JobLogger, { lastTry }: JobRun): Promise<JobResult> {
+async function translateOne({ messageId }: JobInput<"translateMessage">, log: JobLogger, { lastTry }: JobRun, until = Infinity): Promise<JobResult> {
   const message = await prisma.conversationMessage.findUnique({
     where: { id: messageId },
     select: {
@@ -479,7 +512,7 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   };
   let ask;
   try {
-    ask = await asker(message.projectId);
+    ask = await asker(message.projectId, Infinity, until);
   } catch (error) {
     if (error instanceof OutOfCredits) {
       // Even one whose language isn't known (the decision model would say): it says why, so Try again can translate it
@@ -491,7 +524,7 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     throw error;
   }
   // Its language unknown (long enough to tell): the decision model says first whether there's anything to translate.
-  const check = from ? null : await checkMessage(message.projectId, message.body, teamLanguage);
+  const check = from ? null : await checkMessage(message.projectId, message.body, teamLanguage, until);
   if (check?.ownWords && !check.translate) {
     // Written in the team's language: the customer's language is the team's now, so replies go out as written.
     await settle({ language: teamLanguage, translationError: null }, teamLanguage);

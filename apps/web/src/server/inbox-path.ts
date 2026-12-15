@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
-import { sameLanguage, setReplyTranslation } from "@tuti/jobs";
+import { sameLanguage, setReplyTranslation, translateBeforeSetReply } from "@tuti/jobs";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
@@ -304,10 +304,11 @@ export async function runWorkflows(projectId: string, conversationId: string, me
 
 /**
  * The set replies "About to go to a person" may send translated (Reply with set text, "Translate into the user's
- * language"), in the user's language, by their text: the conversation's, else (not known yet: a new conversation's first
- * message is translated after its handover) the widget page's the message was written on, as the AI's own handover line
- * goes. None where no set reply can go: the team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads
- * both again, and the rest). Each translated once per language and kept
+ * language"), in the user's language, by their text: the conversation's; not known yet (a new conversation's first
+ * message), the message is translated first (translateBeforeSetReply) to learn it, and where that can't be done in time,
+ * the widget page's the message was written on, as the AI's own handover line goes. None where no set reply can go: the
+ * team's (`onlyFromAi`), or it's had its set reply (handOver's transaction reads both again, and the rest). Each
+ * translated once per language and kept
  * (setReplyTranslation), so this asks the model only for a text and language it hasn't seen.
  * ponytail: translates every enabled workflow's set reply before the list says which runs (its conditions are read in the
  * transaction), so a workflow whose conditions then don't match can cost one translation per language, once.
@@ -324,8 +325,11 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
       prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { pageLanguage: true } }),
       prisma.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
     ]);
-    const language = conversation.language ?? message.pageLanguage;
-    if (!language || (onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
+    if ((onlyFromAi && conversation.handledBy !== "AI") || replied > 0) {
+      return undefined;
+    }
+    const language = conversation.language ?? (await translateBeforeSetReply(messageId)) ?? message.pageLanguage;
+    if (!language) {
       return undefined;
     }
     const translated = await Promise.all(texts.map((text) => setReplyTranslation(projectId, text, language)));
