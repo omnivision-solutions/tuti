@@ -34,6 +34,21 @@ const ESCALATE_WITHIN_MS = 60 * 60 * 1000;
 export const SUMMARY_TIMEOUT_MS = 8000;
 const MAX_SUMMARY = 500;
 
+/** `text` within `max` characters: the whole sentences that fit, else its words that fit and "…"; never cut mid-word. */
+function clipped(text: string, max: number): string {
+  if (text.length <= max) {
+    return text;
+  }
+  let kept = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text)) {
+    if ((kept + segment).trimEnd().length > max) {
+      break;
+    }
+    kept += segment;
+  }
+  return kept.trimEnd() || `${Array.from(text).slice(0, max - 1).join("").replace(/\s+\S*$/, "")}…`;
+}
+
 export const escalateFields = z.object({
   questionId: z
     .string()
@@ -127,8 +142,16 @@ export async function summarize(
   try {
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { teamLanguage: true, language: true } });
     const language = languageName(project.teamLanguage ?? project.language ?? DEFAULT_TEAM_LANGUAGE);
-    const reply = await complete({ system: summarySystem(language), user: JSON.stringify(data, null, 2), maxTokens: 200, timeoutMs: SUMMARY_TIMEOUT_MS, ...(await aiFor(projectId, "escalations")) });
-    return reply.replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY) || null;
+    // Room to finish, thinking kept low: at 200 tokens, replies (a model's thinking counts too) stopped mid-sentence.
+    const reply = await complete({
+      system: summarySystem(language),
+      user: JSON.stringify(data, null, 2),
+      maxTokens: 1000,
+      reasoning: "low",
+      timeoutMs: SUMMARY_TIMEOUT_MS,
+      ...(await aiFor(projectId, "escalations")),
+    });
+    return clipped(reply.replace(/\s+/g, " ").trim(), MAX_SUMMARY) || null;
   } catch (error) {
     log.warn("Escalation summary failed; sending without it", { projectId, error });
     return null;
