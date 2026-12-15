@@ -114,22 +114,18 @@ export async function conversationMessage({ messageId, only }: JobInput<"convers
     // Its project's row on Account's notifications.
     settingsUrl: `${app}/app/account#new-conversations-${conversation.project.slug}`,
   });
-  const textOf = (waitMs?: number) => noticeText(messageId, waitMs).catch(() => ({ text: message.body, translated: false, translatedFrom: null }));
+  const email = emailOf(await noticeText(messageId).catch(() => ({ text: message.body, translated: false, translatedFrom: null })));
   if (only) {
-    // A retry for the addresses the first run couldn't reach (not waited for: its first run did): each failure fails the job, for another try.
-    const email = emailOf(await textOf(0));
+    // A retry for the addresses the first run couldn't reach: each failure fails the job, for another try.
     await Promise.all(recipients.map((member) => sendEmail({ to: member.user.email, ...email })));
     return { emailed: recipients.length };
   }
-  // Told recently: nothing to wait for (most messages in a chat), so no slot is held for a translation it won't send.
+  // Told recently (most messages in a chat).
   if (conversation.notifiedAt && conversation.notifiedAt.getTime() > Date.now() - NOTIFY_EVERY_MS) {
     return { skipped: "told recently" };
   }
-  // Its translation waited for first, nothing claimed meanwhile: a run stopped while it waits leaves the conversation's turn
-  // as it was, for conversation-notices-resubmit to find.
-  const email = emailOf(await textOf());
   // An earlier message of theirs still being translated, whose email can claim the turn (sent once the last email's
-  // NOTIFY_EVERY_MS was over) and is on its way (a recent one: STEP_ASIDE_MS): it tells them once its wait is over; this
+  // NOTIFY_EVERY_MS was over) and is on its way (a recent one: STEP_ASIDE_MS): it tells them once it's translated; this
   // one, a quick "hallo?" after it, doesn't take its place.
   const claimable = conversation.notifiedAt && new Date(conversation.notifiedAt.getTime() + NOTIFY_EVERY_MS);
   if (await translationsPendingBefore(conversation.id, { id: messageId, createdAt: message.createdAt }, claimable)) {

@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type ConversationOwner, type ConversationStatus, type MessageAuthor, type MessageChannel, Prisma, prisma } from "@tuti/db";
-import { enqueue, historySince, inSomePlansHistory, replyTranslation, translationFailed, translationSettings, visibleConversations } from "@tuti/jobs";
+import { enqueue, historySince, inSomePlansHistory, replyTranslation, translationComing, translationFailed, translationSettings, visibleConversations } from "@tuti/jobs";
 import { aiEnabled, log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { z } from "zod";
 
@@ -1050,29 +1050,38 @@ export const createConversation = defineOperation({
 
 /**
  * Emails the team about the user's message (packages/jobs, conversation-message) and pushes it to their phones
- * (conversation-push); never fails or holds up the request.
+ * (conversation-push); never fails or holds up the request. Where its translation is still to come, the translate-message
+ * job queues both once it's settled, so they show it.
  */
 export async function tellTeam(projectId: string, messageId: string) {
   const { translateConversations } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { translateConversations: true } });
+  // Without AI on the server (translation is on by default) there's nothing to queue.
+  const translates = translateConversations && aiEnabled();
+  const afterTranslation = translates && (await translationComing(messageId).catch(() => false));
   // Side by side: with jobs inline (JOBS_DRIVER=inline) each runs as it's queued, so the push doesn't wait on the email.
+  const notices = () =>
+    Promise.all([
+      enqueue("conversationMessage", { messageId }).catch((error: unknown) => {
+        // The message is saved: the conversation-notices-resubmit cron finds it and queues it again.
+        log.error("Enqueueing the team's email about a message failed", { error, messageId });
+      }),
+      enqueue("conversationPush", { messageId }).catch((error: unknown) => {
+        // Not queued again: a notification is for now, and the email still tells them.
+        log.error("Enqueueing the team's push about a message failed", { error, messageId });
+      }),
+    ]);
   await Promise.all([
-    // Translated into the team's language in the background (docs/plan.md L22): the message is already in. Without AI on
-    // the server (translation is on by default) there's nothing to queue.
-    translateConversations &&
-      aiEnabled() &&
-      enqueue("translateMessage", { messageId, projectId }).catch(async (error: unknown) => {
+    // Translated into the team's language in the background (docs/plan.md L22): the message is already in.
+    translates &&
+      enqueue("translateMessage", { messageId, projectId, ...(afterTranslation && { tellTeam: true }) }).catch(async (error: unknown) => {
         // Shown as written, and marked so the team can try again (L22b): never left looking untranslatable.
         log.error("Enqueueing a message's translation failed", { error, messageId });
         await translationFailed(messageId, "Couldn't queue its translation");
+        if (afterTranslation) {
+          await notices();
+        }
       }),
-    enqueue("conversationMessage", { messageId }).catch((error: unknown) => {
-      // The message is saved: the conversation-notices-resubmit cron finds it and queues it again.
-      log.error("Enqueueing the team's email about a message failed", { error, messageId });
-    }),
-    enqueue("conversationPush", { messageId }).catch((error: unknown) => {
-      // Not queued again: a notification is for now, and the email still tells them.
-      log.error("Enqueueing the team's push about a message failed", { error, messageId });
-    }),
+    !afterTranslation && notices(),
   ]);
 }
 

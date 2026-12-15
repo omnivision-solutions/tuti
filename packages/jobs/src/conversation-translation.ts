@@ -7,7 +7,7 @@ import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQ
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
 import { AI_TURN_TRANSLATION_WAIT_MS, AI_TURN_WAIT_MS, inboxDue } from "./inbox-due";
-import type { JobLogger, JobResult, JobRun } from "./index";
+import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 
 /**
  * Inbox in the team's language (docs/plan.md L22): with "Translate conversations" on, a customer's message in another
@@ -174,6 +174,8 @@ export async function translationSettings(projectId: string) {
  * A customer's message into the team's language (the translate-message job): its language from the model, or, too
  * short to tell, the conversation's last known one, else its widget page's (else it isn't translated). The conversation keeps the customer's
  * language. A failure is kept on the message (`translationError`), never thrown past the last try: the message is in.
+ * With `tellTeam` (tellTeam in apps/web conversations.ts, for a message whose translation was still to come), the team's
+ * email and push are queued once it's settled, so they show it.
  */
 export async function translateMessage(input: JobInput<"translateMessage">, log: JobLogger, run: JobRun = { lastTry: true }): Promise<JobResult> {
   let result: JobResult;
@@ -193,7 +195,22 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
     result = { failed: "error" };
   }
   await startAiTurn(input.messageId);
+  if (input.tellTeam) {
+    await tellTeamAfter(input.messageId);
+  }
   return result;
+}
+
+/**
+ * The team's email and push about a message the job just settled (translateMessage's `tellTeam`). Never throws: an email
+ * not queued is found by conversation-notices-resubmit; a push isn't queued again (a notification is for now).
+ */
+async function tellTeamAfter(messageId: string) {
+  await Promise.all(
+    (["conversationMessage", "conversationPush"] as const).map((key) =>
+      enqueue(key, { messageId }).catch((error: unknown) => serverLog.error("Queuing the team's notice about a translated message failed", { key, messageId, error })),
+    ),
+  );
 }
 
 /**
@@ -249,8 +266,7 @@ async function startAiTurn(messageId: string) {
  * it, and the job starts the turn once none is. Older ones aren't counted on: one written before translation was on, or
  * whose job was dropped, would never settle.
  * ponytail: a translation the job leaves unchanged with no language (the model gave the text back as it was, rare) stores
- * nothing, so its turn waits out AI_TURN_TRANSLATION_WAIT_MS as the team's email waits out noticeWait; mark such messages
- * settled if it's seen.
+ * nothing, so its turn waits out AI_TURN_TRANSLATION_WAIT_MS; mark such messages settled if it's seen.
  */
 export async function questionTranslating(conversationId: string): Promise<boolean> {
   // As the turn reads its messages: not notes, nor the AI's line saying a card was done.
@@ -284,41 +300,27 @@ const PENDING_SELECT = {
 } as const;
 
 /**
- * How the team's email and push about a message wait for its translation: up to `ms`, looking every `every`, by `pause`
- * (a timer). Tests replace `pause` to drive a wait without real time.
+ * Whether a message's translation is still to come (translationPending): tellTeam leaves the team's email and push about
+ * it to the translate-message job then.
  */
-export const noticeWait = { ms: 10_000, every: 1_000, pause: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
-
-/**
- * A customer's message as the team's email and push tell it (docs/plan.md L22): its translation into the team's language,
- * where it gets one (the AI's turn searches the docs with it too, read as it is: `waitMs` 0). Both are queued beside the translate-message job, so while it's on its way they wait for it, a
- * little: a translation the job is still to settle (`translationPending`), up to `noticeWait.ms`. Then the text as it is.
- * ponytail: polls the message while waiting, in the notice job's worker slot (at most ~10 s, ending as the translation
- * lands; capped per job on the worker, apps/worker tasks.ts); the job telling the notices when it's done frees the slots,
- * once a release can rely on the worker running it. A translation the job leaves unchanged (the model gave it back as it
- * was) isn't foreseen: that wait runs its course.
- */
-export async function noticeText(messageId: string, waitMs = noticeWait.ms): Promise<{ text: string; translated: boolean; translatedFrom: string | null }> {
-  // Counted in pauses, not read off the clock: a wait is as long as its looks.
-  for (let waited = 0; ; waited += noticeWait.every) {
-    const message = await prisma.conversationMessage.findUniqueOrThrow({
-      where: { id: messageId },
-      select: PENDING_SELECT,
-    });
-    // Translated: as the Inbox shows it, its language named where it's known.
-    if (message.teamText !== null) {
-      return { text: message.teamText, translated: true, translatedFrom: message.language };
-    }
-    if (!translationPending(message) || waited >= waitMs) {
-      return { text: message.body, translated: false, translatedFrom: null };
-    }
-    await noticeWait.pause(noticeWait.every);
-  }
+export async function translationComing(messageId: string) {
+  return translationPending(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: PENDING_SELECT }));
 }
 
 /**
- * How recent an earlier message must be for a later one's email to step aside for it: its email's wait (noticeWait.ms)
- * and a margin for its queue. Older, it isn't counted on: a translation that never settles (the model gave the text back
+ * A customer's message as the team's email and push tell it (docs/plan.md L22): its translation into the team's language,
+ * where it has one, else the text as it is. Read as it is: where a translation was still to come, the translate-message
+ * job queued them once it was in (tellTeam).
+ */
+export async function noticeText(messageId: string): Promise<{ text: string; translated: boolean; translatedFrom: string | null }> {
+  const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { body: true, teamText: true, language: true } });
+  // Translated: as the Inbox shows it, its language named where it's known.
+  return message.teamText !== null ? { text: message.teamText, translated: true, translatedFrom: message.language } : { text: message.body, translated: false, translatedFrom: null };
+}
+
+/**
+ * How recent an earlier message must be for a later one's email to step aside for it (its email is queued once its
+ * translation is in). Older, it isn't counted on: a translation that never settles (the model gave the text back
  * as it was) or history from before translation was on would hold the team's emails back for good.
  */
 export const STEP_ASIDE_MS = 60_000;
@@ -326,7 +328,7 @@ export const STEP_ASIDE_MS = 60_000;
 /**
  * Whether one of a conversation's customer messages before `before`, sent since `since` (when an email about it could
  * claim the conversation's turn) and within STEP_ASIDE_MS, is still to be translated (translationPending): its email is
- * on its way.
+ * on its way, queued by the translate-message job (or, its job lost, by conversation-notices-resubmit).
  */
 export async function translationsPendingBefore(conversationId: string, before: { id: string; createdAt: Date }, since: Date | null) {
   // Written shortly before this message (not before now: a queue backed up past STEP_ASIDE_MS mustn't change the order).
