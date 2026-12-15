@@ -127,6 +127,8 @@ test("signed in through the widget, the AI answers for their own case: their app
   const asked = model.requests.at(-1)!;
   expect((JSON.parse(asked.user.slice(asked.user.indexOf("{"))) as { customer?: unknown }).customer).toEqual({ Plan: "Tier 1", Seats: "3" });
   expect(asked.system).toContain("never repeat a property they didn't ask about");
+  // Unread by any teammate: what the team's app keeps about them for itself is never said, even asked.
+  expect(asked.system).toContain("never state it, even when they ask");
 });
 
 test("a first message in Messages starts a conversation the AI has: answered in the thread with its sources and thumbs, a follow-up too, then Ask a person hands it to the team", async () => {
