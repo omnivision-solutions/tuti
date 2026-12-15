@@ -26,6 +26,7 @@ import { replyToConversation, updateConversation } from "./operations/conversati
 import { updateAiFirst } from "./operations/ai-first";
 import { aiReport } from "./operations/reports";
 import { createWorkflow } from "./operations/workflows";
+import { upsertProjectUser } from "./project-users";
 import { runDueInbox, runSpamChecks } from "./spam-models";
 
 /**
@@ -155,6 +156,27 @@ async function onWorker<T>(job: () => Promise<T>): Promise<T> {
 
 /** The emails a teammate got. */
 const teamEmails = (address: string) => mailbox.emails.filter((email) => email.to.includes(address)).length;
+
+test("an email from a customer's address gets their app's properties only where its domain proved it (DMARC): anyone can type an address", async () => {
+  const { projectId, mail, turn } = await setup();
+  await upsertProjectUser(projectId, "user-7", { name: "Sam", email: SENDER, properties: { plan: "Tier 1" } });
+  const customerSent = () => {
+    const user = model.requests.at(-1)!.user;
+    return (JSON.parse(user.slice(user.indexOf("{"))) as { customer?: unknown }).customer;
+  };
+  // Not proven (its domain has no DMARC): linked to nobody, so no properties. (It's the team's too: the AI never emails an
+  // automated reply to mail it can't prove came from that address, whoever it claims to be.)
+  await mail(QUESTION, "spf=pass dkim=none dmarc=none");
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId, number: 1 } }, select: { userId: true, handledBy: true } })).toEqual({ userId: null, handledBy: "TEAM" });
+  expect(await turn(1)).toBe("nothing");
+  expect(model.requests).toEqual([]);
+
+  await mail(QUESTION);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("On Tier 1, go to Settings → Export."), undefined, QUESTION);
+  expect(await turn(2)).toBe("answered");
+  expect(customerSent()).toEqual({ Plan: "Tier 1" });
+});
 
 test("a new email conversation starts with the AI, which answers from the docs once the request has answered; its answer is emailed and the team hears nothing", async () => {
   const { owner, mail, turn, state, told, questions, conversation } = await setup();

@@ -1,10 +1,8 @@
 import { prisma } from "@tuti/db";
 import { aiFor, OutOfCredits, translationSettings } from "@tuti/jobs";
 import { aiEnabled, answersEnabled, complete, log } from "@tuti/shared";
-import { storedProperties } from "@tuti/shared/user-properties";
 import { z } from "zod";
 
-import { formatProperty, propertyHeadings, storedPropertyFormats } from "@/lib/property-formats";
 import { SIGNED_OUT } from "@/lib/read-access";
 
 import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES } from "../attachments";
@@ -12,7 +10,7 @@ import { portalAddress } from "../custom-domains";
 import { answerSections } from "../docs-search";
 import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
-import { appUserOf } from "./conversation-person";
+import { customerOf } from "../app-user";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
 import { answeringSections, answerPrompt, imagesText, readAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
@@ -66,30 +64,6 @@ async function openQuestion(conversationId: string, translated: boolean) {
     // Their images too (a screenshot of the error they ask about), the latest, as the AI's turn reads them.
     images: asked.flatMap((m) => m.attachments.map((attachment) => attachment.key)).slice(-IMAGES_READ),
   };
-}
-
-/**
- * What the team's app says about the conversation's person, for a draft about their case: their app user's properties,
- * labelled and formatted as the Inbox's person panel shows them. Only for someone Tuti knows is them (the conversation's
- * user: signed in through the app, or emailing from an address whose domain proved it, inbound.ts), never for a writer
- * who only has the address of one (the panel's "Not signed in"). Null when there's nothing.
- */
-async function customerOf(projectId: string, userId: string | null): Promise<Record<string, string> | null> {
-  if (!userId) {
-    return null;
-  }
-  const [user, project] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { ssoIdentity: { select: { projectId: true, properties: true } } } }),
-    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { propertyFormats: true } }),
-  ]);
-  const identity = user?.ssoIdentity?.projectId === projectId ? user.ssoIdentity : await appUserOf(projectId, userId);
-  const properties = Object.entries(storedProperties(identity?.properties ?? {}));
-  if (properties.length === 0) {
-    return null;
-  }
-  const formats = storedPropertyFormats(project.propertyFormats);
-  const headings = propertyHeadings(formats, properties.map(([key]) => key));
-  return Object.fromEntries(properties.map(([key, value]) => [headings.get(key)!, formatProperty(formats, key, value)]));
 }
 
 export const suggestReply = defineOperation({
@@ -159,8 +133,8 @@ export const suggestReply = defineOperation({
         prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } }),
       ]);
       const instructions = [settings.instructions, supportDraftInstructions].filter(Boolean).join("\n\n");
-      const draft = { customer: await customerOf(projectId, conversation.userId) };
-      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: drafted.length, draft }), images: drafted, timeoutMs: AI_TIMEOUT_MS, ...ai });
+      const customer = await customerOf(projectId, conversation.userId);
+      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: drafted.length, draft: true, customer }), images: drafted, timeoutMs: AI_TIMEOUT_MS, ...ai });
     } catch (error) {
       log.warn("Drafting a support reply with AI failed", { projectId, error });
       return { status: "failed" as const, draft: null };

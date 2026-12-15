@@ -5,6 +5,7 @@ import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
+import { customerOf } from "./app-user";
 import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
@@ -560,6 +561,8 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     conversationId,
     askPerson,
     translation: await translation,
+    // What the team's app says about them, only where Tuti knows it's them (signed in, or emailing from their address).
+    customer: await customerOf(projectId, conversation.userId),
   }).catch((error: unknown) => {
     // Past the hourly limits (429): the AI is off for now. The database: its answer failed.
     log.warn("The AI's answer in a conversation failed", { projectId, conversationId, error });
