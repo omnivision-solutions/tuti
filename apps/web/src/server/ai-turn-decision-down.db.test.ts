@@ -56,3 +56,21 @@ test("a request for a person while the decision model is down is still handed ov
   expect(model.requests[0]!.messages[0]!.content).toContain('"person": true');
   expect(await prisma.conversationEvent.findMany({ where: { conversationId: conversation.id, kind: "handed_over" }, select: { details: true } })).toEqual([{ details: { reason: "user_asked" } }]);
 });
+
+test("a question while the decision model is down is answered from the sections found: the answer model decides whether they answer it", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, emailAiFirst: true } });
+  const admin = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const text = "Settings → Export downloads everything as CSV.";
+  model.embeddings.setVector(articleChunkText("Exporting", { heading: "", text }), [ANSWER_MIN_SIMILARITY + 0.1, Math.sqrt(1 - (ANSWER_MIN_SIMILARITY + 0.1) ** 2)]);
+  await call(publishArticle, admin, { slug: (await call(createArticle, admin, { title: "Exporting", body: text })).slug });
+  const to = supportAddress(await mailSubdomain(project.id), DOMAIN);
+  actAs(null);
+  model.embeddings.setVector("How do I export?", [1, 0]);
+  await postEmail(rawEmail({ from: "e2e-sender@example.com", to, body: "How do I export?" }), { recipient: to });
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+
+  model.reply(JSON.stringify({ answer: "Use Settings → Export.", sources: ["s1"] }), undefined, "Answer the question from these sections");
+  expect(await runAiTurn(conversation.id)).toBe("answered");
+});

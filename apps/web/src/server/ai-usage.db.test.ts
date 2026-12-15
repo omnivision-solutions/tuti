@@ -25,6 +25,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close()]));
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env })) {
     vi.stubEnv(name, value);
   }
@@ -64,9 +66,10 @@ test("every answered request is recorded for its project: the feature, the model
   // Publishing indexed the article and the question was embedded, but embeddings aren't recorded (they cost less than the rows): only the model's answer is.
   expect(openai.inputs).toContain(QUESTION);
   const rows = await usage();
-  expect(rows.map(({ feature, kind }) => `${feature} ${kind}`)).toEqual(["answers chat"]);
+  // The decision model's check that the sections answer it, then the answer.
+  expect(rows.map(({ feature, kind }) => `${feature} ${kind}`)).toEqual(["answers decision", "answers chat"]);
   // The model fake's usage: a token per character, a millionth of a dollar each.
-  const chat = rows[0]!;
+  const chat = rows[1]!;
   expect(chat.inputTokens).toBe(model.requests.at(-1)!.system.length + model.requests.at(-1)!.user.length);
   expect(chat.outputTokens).toBe(JSON.stringify({ answer: "From the Team page.", sources: ["s1"] }).length);
   expect(Number(chat.cost)).toBeCloseTo((chat.inputTokens + chat.outputTokens) / 1e6, 12);

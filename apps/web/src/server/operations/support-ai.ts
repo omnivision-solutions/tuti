@@ -12,7 +12,7 @@ import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answerPrompt, imagesText, readAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
+import { answerPrompt, imagesText, readAnswer, sectionsAnswer, sourcesOf, stillUsable, withImages } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /**
@@ -109,8 +109,8 @@ export const suggestReply = defineOperation({
     if (!sections) {
       return { status: "failed" as const, draft: null };
     }
-    // Nothing in the docs close enough: no draft, and the AI isn't asked.
-    if (sections.length === 0) {
+    // Nothing in the docs close enough, or nothing that answers it in the decision model's view: no draft, and the draft model isn't asked.
+    if (sections.length === 0 || !(await sectionsAnswer(projectId, "support_draft", withImages(question, seen), sections))) {
       return { status: "no_answer" as const, draft: null };
     }
     let ai;

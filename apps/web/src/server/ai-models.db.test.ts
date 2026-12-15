@@ -48,6 +48,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close()]));
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env })) {
     vi.stubEnv(name, value);
   }

@@ -1,6 +1,6 @@
 import { type ArticleListing, Prisma, prisma } from "@tuti/db";
 import { FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, embed, embeddingsEnabled, type Language, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, ANSWERABLE_MIN_SIMILARITY, decisionsAvailable, embed, embeddingsEnabled, type Language, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
 
 import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
@@ -355,13 +355,19 @@ export type AnswerSection = {
    * (one citation a page), `slug` the page's address or the file's name.
    */
   knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
-  /** The open article's section below the cutoff (answerSections' `reading`): there only because the reader has it open. */
+  /** The open article's section below answerFloor (answerSections' `reading`): there only because the reader has it open. */
   far?: boolean;
 };
 
 /**
- * The published sections closest to a question, at least ANSWER_MIN_SIMILARITY alike, best
- * first: what AI answers may use (docs.ask). Every listing but hidden: unlisted articles are
+ * How alike a section must be to what's asked to go further: where the server has a decision model, which then reads the
+ * sections and says whether they answer it (sectionsAnswer), ANSWERABLE_MIN_SIMILARITY; else the cutoff, ANSWER_MIN_SIMILARITY.
+ */
+export const answerFloor = () => (decisionsAvailable() ? ANSWERABLE_MIN_SIMILARITY : ANSWER_MIN_SIMILARITY);
+
+/**
+ * The published sections closest to a question, at least answerFloor() alike, best
+ * first: what AI answers may use (docs.ask), once the decision model says they answer it where the server has one. Every listing but hidden: unlisted articles are
  * public at their link anyway, and AI-only ones are there for this. Only articles the asker,
  * `reader` may read. API references' operations on the help center too, by the same measure, from references they may
  * read. Null if the question couldn't be embedded in time.
@@ -377,6 +383,7 @@ export async function answerSections(
   /** The article the reader has open as they ask (its id): its sections closest to the question count however far they are, after those close enough. */
   reading?: string | null,
 ): Promise<AnswerSection[] | null> {
+  const floor = answerFloor();
   let vector: string;
   try {
     const [embedding] = await embed([question], AbortSignal.timeout(timeoutMs));
@@ -387,7 +394,7 @@ export async function answerSections(
   }
   // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
   if ((await productsOff(projectId)).includes("HELP_CENTER")) {
-    return knowledgeSections(projectId, vector, limit);
+    return knowledgeSections(projectId, vector, limit, floor);
   }
   // ponytail: scans all of the project's chunks, like meaningMatches.
   // In the reader's language: an article whose current translation there has sections close enough answers from them (never
@@ -396,23 +403,23 @@ export async function answerSections(
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
   // The open article (`reading`) counts as answering from its translation only where that's close enough; else its English below.
-  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
+  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader, floor) : [];
   const there = new Set(translated.map((section) => section.articleId));
   const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance,
-      c.embedding <=> ${vector}::vector > ${1 - ANSWER_MIN_SIMILARITY} AS far
+      c.embedding <=> ${vector}::vector > ${1 - floor} AS far
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
     WHERE c."projectId" = ${projectId} AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
       AND a.id <> ALL(${[...there]}::text[])
-      AND (c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY} OR a.id = ${reading ?? null}::text)
+      AND (c.embedding <=> ${vector}::vector <= ${1 - floor} OR a.id = ${reading ?? null}::text)
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
   const [articles, operations, knowledge] = await Promise.all([
     sections,
-    operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
-    knowledgeSections(projectId, vector, limit),
+    operationsByMeaning(projectId, vector, floor, limit, reader),
+    knowledgeSections(projectId, vector, limit, floor),
   ]);
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
   // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
@@ -436,13 +443,13 @@ const SOURCE_SLOTS = 2;
  * The project's knowledge sources' sections (websites' pages and files) closest to the question's `vector`, as answerSections's.
  * Every reader's: the team added them for the AI to answer from. ponytail: scans all of the project's chunks, like meaningMatches.
  */
-async function knowledgeSections(projectId: string, vector: string, limit: number): Promise<AnswerSection[]> {
+async function knowledgeSections(projectId: string, vector: string, limit: number, floor: number): Promise<AnswerSection[]> {
   const rows = await prisma.$queryRaw<{ sourceId: string; kind: "WEBSITE" | "FILE"; page: string; title: string; heading: string; text: string; distance: number }[]>`
     SELECT c."sourceId", s.kind, c.page, c.title, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
     FROM knowledge_chunk c
     JOIN knowledge_source s ON s.id = c."sourceId"
     WHERE c."projectId" = ${projectId} AND s."projectId" = ${projectId}
-      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+      AND c.embedding <=> ${vector}::vector <= ${1 - floor}
     ORDER BY c.embedding <=> ${vector}::vector, c.title, c.position
     LIMIT ${limit * 2}`;
   // A website's page two sources both read (a site and a page of it) takes one slot: the closest source's section. Not a
@@ -466,7 +473,7 @@ async function knowledgeSections(projectId: string, vector: string, limit: numbe
  * The sections of a language's current translations (currentVersionSql: never a version made from an older English text)
  * closest to the question's `vector`, as answerSections's: the same articles.
  */
-async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader): Promise<(AnswerSection & { distance: number })[]> {
+async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader, floor: number): Promise<(AnswerSection & { distance: number })[]> {
   return prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", coalesce(t.slug, a.slug) AS slug, t.title, a.listing, c.heading, c.text, ${language}::text AS language,
       c.embedding <=> ${vector}::vector AS distance
@@ -476,7 +483,7 @@ async function translatedSections(projectId: string, language: string, vector: s
     WHERE c."projectId" = ${projectId} AND c.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}
       AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
       AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
-      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+      AND c.embedding <=> ${vector}::vector <= ${1 - floor}
     ORDER BY c.embedding <=> ${vector}::vector, t.title, c.position
     LIMIT ${limit}`;
 }

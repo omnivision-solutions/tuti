@@ -69,6 +69,8 @@ async function article(title: string, body: string, german?: { title: string; sl
 }
 
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   owner = await signUp("Owner");
   project = await createProject(owner);
   request.headers = {};
@@ -332,7 +334,7 @@ test("the English matching a question its German translation doesn't (not close 
   withAi();
   model.embeddings.setVector("How do I pay?", along(1));
   model.embeddings.setVector(articleChunkText("Billing", { heading: "", text: "Pay by card." }, []), along(0.9));
-  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.2));
+  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.1));
   const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
   await embedTranslation(billing.versionId!, log);
   model.reply(JSON.stringify({ answer: "By card.", sources: ["s1"] }));

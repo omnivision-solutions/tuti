@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { apiReferenceChanged } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, ANSWERABLE_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
 import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -11,6 +11,7 @@ import { createConversation } from "@/server/operations/conversations";
 import { createArticle, publishArticle } from "@/server/operations/docs";
 import { suggestReply } from "@/server/operations/support-ai";
 import {
+  ANSWERABLE_AT,
   answerQuestion,
   ASKS_PER_ASKER_PER_HOUR,
   ASKS_PER_PROJECT_PER_HOUR,
@@ -45,6 +46,8 @@ beforeAll(async () => {
 });
 afterAll(() => Promise.all([openai.close(), model.close()]));
 beforeEach(async () => {
+  // The decision model says the sections found answer it (docs-ask.db.test.ts owns when it says they don't).
+  model.otherwiseDecide({ answerable: 0.9 }, "");
   for (const [name, value] of Object.entries({ ...model.env })) {
     vi.stubEnv(name, value);
   }
@@ -102,7 +105,7 @@ describe("answers", () => {
   test("from the closest published sections, citing them; the model is told to use only those, in the asker's language", async () => {
     const inviting = await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
     const roles = await write("Roles", "Admins manage boards and invite people.", 0.6);
-    await write("Exports", "Download a CSV of your posts.", ANSWER_MIN_SIMILARITY - 0.05);
+    await write("Exports", "Download a CSV of your posts.", ANSWERABLE_MIN_SIMILARITY - 0.05);
     model.reply(reply("Owners and admins invite people from the Team page.\n\n- Open Team\n- Click Invite", ["s1", "s2"]));
 
     const answer = await ask();
@@ -188,8 +191,22 @@ describe("answers", () => {
     expect(JSON.stringify(model.requests)).not.toMatch(/Drafts say|other project|Unpublished/);
   });
 
+  test("the decision model reads what's found: a section below the cutoff answers when it says the sections answer it; when it says they don't, nothing does and the answer model isn't asked", async () => {
+    const text = "Files up to 10 hours long are transcribed.";
+    const slug = await write("Limits", text, ANSWER_MIN_SIMILARITY - 0.05);
+    model.decide({ answerable: ANSWERABLE_AT }, QUESTION);
+    model.reply(reply(text, ["s1"]));
+    expect(await ask()).toMatchObject({ status: "answered", sources: [{ slug }] });
+    expect(model.decisions.at(-1)!.state).toEqual({ message: QUESTION, sections: [{ title: "Limits", heading: "", text }] });
+
+    model.decide({ answerable: ANSWERABLE_AT - 0.01 }, QUESTION);
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+    expect(model.requests).toHaveLength(1);
+    expect((await prisma.docsQuestion.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { cause: true } })).map((row) => row.cause)).toEqual([null, "NO_RELEVANT_SECTION"]);
+  });
+
   test("asked on an article (“how does it work?”), its closest sections reach the model however far, with its title; a draft's slug is ignored", async () => {
-    const far = ANSWER_MIN_SIMILARITY - 0.2;
+    const far = ANSWERABLE_MIN_SIMILARITY - 0.1;
     const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", far);
     const draft = await write("Dropbox integration (draft)", "Drafts say Dropbox is coming.", far, { draft: true });
     const onArticle = (article: string) => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article });
@@ -223,7 +240,7 @@ describe("answers", () => {
   });
 
   test("asked on an article, with nothing else close, it's a gap in the docs as before when the model has no answer, fails, or credits are out", async () => {
-    const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", ANSWER_MIN_SIMILARITY - 0.2);
+    const box = await write("Box integration", "Open Integrations in your settings and click Set up Box.", ANSWERABLE_MIN_SIMILARITY - 0.1);
     const onArticle = () => answerQuestion(project.id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT, { article: box });
 
     model.reply(reply("", []));
