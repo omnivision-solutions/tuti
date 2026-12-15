@@ -171,3 +171,15 @@ test("a workflow this release can't read isn't there for its API, and keeps its 
   ]);
   expect(await lists()).toEqual(["conversation_started: B"]);
 });
+
+test("a set reply given without `translate` (an editor from before, still open; the API) is stored and read as off", async () => {
+  const { admin } = await setup();
+  const reply = (text: string, translate?: boolean) => ({ kind: "reply_text" as const, text, ...(translate !== undefined && { translate }) });
+  const hold = await call(createWorkflow, admin, { name: "Hold", trigger: "about_to_hand_over", actions: [reply("Hi")] });
+  expect(hold.actions).toEqual([reply("Hi", false)]);
+  expect((await call(updateWorkflow, admin, { id: hold.id, actions: [reply("Hello", true)] })).actions).toEqual([reply("Hello", true)]);
+  // Stored without it: read as off.
+  await prisma.workflow.update({ where: { id: hold.id }, data: { actions: [reply("Hi")] } });
+  expect((await call(getWorkflow, admin, { id: hold.id })).actions).toEqual([reply("Hi", false)]);
+  expect((await call(listWorkflows, admin, {})).workflows.find((w) => w.id === hold.id)!.actions).toEqual([reply("Hi", false)]);
+});

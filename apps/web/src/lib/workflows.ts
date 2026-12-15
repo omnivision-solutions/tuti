@@ -156,7 +156,7 @@ const ACTION_SCHEMAS = {
       .boolean()
       .optional()
       .describe(
-        "Sent in the user's language where the project translates conversations and theirs is known and isn't the team's (translated once per language and kept; as written if the translation fails). Off unless set",
+        "Sent in the user's language where the project translates conversations and theirs is known and isn't the team's (translated once per language and kept; as written if the translation fails). Off unless set (the app's editor sets it on for a new set reply)",
       )
       .meta({ examples: [true] }),
   }),

@@ -167,3 +167,49 @@ test("the set reply's translate switch says when it can't translate, and what it
   expect(await note({ ai: true, on: true, credits: true })).toEqual({ text: null, disabled: false });
   expect(await note(TRANSLATES, true)).toEqual({ text: null, disabled: false });
 });
+
+test("a set reply added starts translated where the server has AI, and one turned off is saved off", async () => {
+  const added = async (translation: typeof TRANSLATES) => {
+    const box = document.body.appendChild(document.createElement("div"));
+    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: [], reply: "Hi", translate: false, enabled: true };
+    await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: null, workflow, groups: {}, translation })));
+    await click(box.querySelector("#workflow-add-action")!);
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
+    return box.querySelector<HTMLInputElement>("#workflow-reply-translate")!;
+  };
+  expect((await added(TRANSLATES)).checked).toBe(true);
+  document.body.replaceChildren();
+  // Without Translate conversations it's on too: it translates once that's turned on.
+  expect((await added({ ai: true, on: false, credits: false })).checked).toBe(true);
+  document.body.replaceChildren();
+  // Without AI it can't translate: off.
+  expect((await added({ ai: false, on: false, credits: false })).checked).toBe(false);
+  document.body.replaceChildren();
+
+  // Turned off, it's sent off, as on is sent on: always said, never left out.
+  const toggle = await added(TRANSLATES);
+  await click(toggle);
+  await submit(document.body);
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ actions: [{ kind: "reply_text", text: "Hi", translate: false }] }));
+});
+
+test("a set reply added and removed again leaves nothing to save", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["dont_hand_over" as const], reply: "", translate: false, enabled: true };
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation: TRANSLATES })));
+  await click(box.querySelector("#workflow-add-action")!);
+  await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
+  await click(box.querySelector("#workflow-remove-reply_text")!);
+  await submit(box);
+  expect(update).toHaveBeenCalledWith({ project: "acme", id: "w1" });
+});
+
+test("a saved set reply removed and added back is as it was saved: its switch off stays off", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate: false, enabled: true };
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation: TRANSLATES })));
+  await click(box.querySelector("#workflow-remove-reply_text")!);
+  await click(box.querySelector("#workflow-add-action")!);
+  await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
+  expect(box.querySelector<HTMLInputElement>("#workflow-reply-translate")!.checked).toBe(false);
+});

@@ -275,7 +275,8 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   const { id } = (await api("/workflows", {
     name: "Say hello",
     trigger: "about_to_hand_over",
-    actions: [{ kind: "reply_text", text: "Hello!" }, { kind: "dont_hand_over" }],
+    // Off, as this journey starts it.
+    actions: [{ kind: "reply_text", text: "Hello!", translate: false }, { kind: "dont_hand_over" }],
   })) as unknown as { id: string };
 
   await owner.goto(`/app/${slug}/settings/workflows/${id}`);
@@ -293,7 +294,7 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   await expect(owner.getByText("Saved Say hello")).toBeVisible();
   await expect(save).toBeDisabled();
   const stored = (await api(`/workflows/${id}`, undefined, "GET")) as unknown as { actions: { kind: string; text?: string }[] };
-  expect(stored.actions).toEqual([{ kind: "reply_text", text: written }, { kind: "dont_hand_over" }]);
+  expect(stored.actions).toEqual([{ kind: "reply_text", text: written, translate: false }, { kind: "dont_hand_over" }]);
   await owner.reload();
   await expect(reply).toHaveValue(written);
 

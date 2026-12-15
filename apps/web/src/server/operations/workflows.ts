@@ -52,7 +52,7 @@ const fields = {
     .meta({ examples: [[{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }]] }),
   actions: workflowActions
     .describe(
-      "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven; with `translate`, in the user's language where the conversation is translated), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
+      "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven; with `translate`, in the user's language where the conversation is translated; the app's editor sets it on for a new one), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
     )
     .meta({ examples: [[{ kind: "mark_priority" }]] }),
   enabled: z.boolean().describe("Whether it's on: one that's off never runs").meta({ examples: [true] }),
@@ -88,8 +88,14 @@ type View = Omit<Row, "trigger" | "conditions" | "actions"> & { trigger: Workflo
  */
 function view(row: Row): View | null {
   const stored = storedWorkflow(row);
-  return stored && { ...row, trigger: row.trigger as WorkflowTrigger, ...stored };
+  if (!stored) {
+    return null;
+  }
+  // A set reply stored without `translate` is sent as written: it says so.
+  const actions = stored.actions.map((action) => (action.kind === "reply_text" ? { ...action, translate: action.translate ?? false } : action));
+  return { ...row, trigger: row.trigger as WorkflowTrigger, conditions: stored.conditions, actions };
 }
+
 
 const notFound = () => new OperationError(404, "not_found", "There's no workflow with that id");
 
