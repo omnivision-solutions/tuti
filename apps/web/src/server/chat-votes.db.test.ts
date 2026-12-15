@@ -529,6 +529,27 @@ test("a feature request on a topic the team put off-limits gets no card: it's ha
   expect((await thread()).every((m) => m.card === null)).toBe(true);
 });
 
+test("a feature request in another language whose translation names an off-limits topic gets no card either", async () => {
+  const { project, auth, conversation, thread } = await setup();
+  // Only the translation names the team's topic, written in its own language.
+  const GERMAN = "Ich hätte gern einen Dunkelmodus.";
+  model.embeddings.setVector(GERMAN, along(1));
+  await prisma.project.update({ where: { id: project.id }, data: { assistantOffLimits: ["dark mode"] } });
+  expect(await widgetStartConversation(project.slug, auth, GERMAN)).toMatchObject({ number: 1 });
+  // Translation on once the message is in, and its job run by hand before the turn.
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  model.decide({ needs_translation: 0.99, own_words: 0.99 });
+  model.reply(JSON.stringify({ language: "de", segments: { "1": "I'd like a dark mode." } }));
+  await handlers.translateMessage({ messageId: message.id, projectId: project.id }, { info: () => {}, warn: () => {} });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.9 }, GERMAN);
+  model.reply("They want a dark mode.", undefined, GERMAN);
+  expect(await runAiTurn(id)).toBe("handed_over");
+  expect(await handovers(project.id)).toEqual(["off_limits"]);
+  expect((await thread()).every((m) => m.card === null)).toBe(true);
+});
+
 test("past the hourly limits on questions, a feature request gets no card", async () => {
   const { project, userId, ask, thread } = await setup();
   await prisma.docsQuestion.createMany({
