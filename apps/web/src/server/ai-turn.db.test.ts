@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { grantCredits, handlers } from "@tuti/jobs";
+import { AI_TURN_TRANSLATION_WAIT_MS, grantCredits, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -18,7 +18,7 @@ import { mailbox } from "@/test/mailbox";
 
 import { reportRange } from "@/lib/report-range";
 
-import { AI_TURN_GIVE_UP_MS, AI_TURN_TRANSLATION_WAIT_MS, runAiTurn } from "./ai-turn";
+import { AI_TURN_GIVE_UP_MS, runAiTurn } from "./ai-turn";
 import { ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
@@ -226,6 +226,10 @@ test("a message the translation job settles within the turn's wait for more (one
   const { id, pathDueAt } = await conversation();
   onWorker();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
+  // Settled a second after it's written, whatever the test's own pace.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(message.createdAt.getTime() + 1000);
+  onTestFinished(() => void vi.useRealTimers());
   model.decide({ needs_translation: 0.01, own_words: 0.99 });
   const queued = later.length;
   await handlers.translateMessage({ messageId: message.id, projectId }, log);
@@ -247,6 +251,22 @@ test("a translation that never starts the turn (the job lost, or slow past a min
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await later.at(-1)!()).toBe(1);
   expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
+});
+
+test("a message written before translation was on, which no translation will settle, holds up no later message's turn", async () => {
+  const { projectId, mail, reply, turn, conversation } = await setup();
+  await mail();
+  const { id } = await conversation();
+  await prisma.conversationMessage.updateMany({ where: { conversationId: id }, data: { createdAt: new Date(Date.now() - 2 * AI_TURN_TRANSLATION_WAIT_MS) } });
+  await prisma.project.update({ where: { id: projectId }, data: { translateConversations: true } });
+  // The follow-up's translation, in its request: in the team's language.
+  const FOLLOW_UP = "I also need the comments exported.";
+  model.decide({ needs_translation: 0.01, own_words: 0.99 });
+  await reply(FOLLOW_UP);
+  model.embeddings.setVector(`${QUESTION}\n\n${FOLLOW_UP}`, [1, 0]);
+  model.decide({ person: 0.05, reply: 0.9 });
+  model.reply(answer("Go to Settings → Export."));
+  expect(await turn()).toBe("answered");
 });
 
 test("a question in another language whose translation names an off-limits topic is handed over as off-limits, not answered from the docs", async () => {

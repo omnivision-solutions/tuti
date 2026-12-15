@@ -40,13 +40,6 @@ export const AI_TURN_DUE_MS = 60_000;
  * turn takes it meanwhile). A turn that crashed is picked up after it, and handed over if its message is 10 minutes old.
  */
 const AI_TURN_LEASE_MS = 5 * 60_000;
-/**
- * How long a turn steps aside for a translation still coming of what it answers (the docs are searched with it), leaving
- * the turn due: the translate-message job starts it once it's in. Past this (a long message, a backlog of translations,
- * a start that was lost), the inbox's minute runs it without, as where the translation failed: the user's answer waits
- * at most about a minute more for it.
- */
-export const AI_TURN_TRANSLATION_WAIT_MS = 60_000;
 /** A user's message the AI still hasn't answered this long after it's written is handed over. */
 export const AI_TURN_GIVE_UP_MS = 10 * 60_000;
 /** Characters of the user's messages a turn asks about. */
@@ -442,10 +435,9 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return "nothing";
   }
   const { projectId } = conversation;
-  // A translation of what it answers still coming, for a while (AI_TURN_TRANSLATION_WAIT_MS): stepped aside before it's
-  // claimed, left due, for the translate-message job to start once it's in (or the inbox's minute).
-  const written = conversation.messages[0];
-  if (written?.author === "USER" && Date.now() - written.createdAt.getTime() < AI_TURN_TRANSLATION_WAIT_MS && (await questionTranslating(conversationId))) {
+  // A translation of what it answers still coming, for a while (questionTranslating): stepped aside before it's claimed,
+  // left due, for the translate-message job to start once it's in (or the inbox's minute).
+  if (await questionTranslating(conversationId)) {
     return "nothing";
   }
   // Only a turn that's due or about to be (a message's), never a running turn's lease: that turn has it.

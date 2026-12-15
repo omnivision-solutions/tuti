@@ -6,7 +6,7 @@ import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQ
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
-import { AI_TURN_WAIT_MS, inboxDue } from "./inbox-due";
+import { AI_TURN_TRANSLATION_WAIT_MS, AI_TURN_WAIT_MS, inboxDue } from "./inbox-due";
 import type { JobLogger, JobResult, JobRun } from "./index";
 
 /**
@@ -244,8 +244,10 @@ async function startAiTurn(messageId: string) {
 }
 
 /**
- * Whether a message the AI's turn answers (the user's since the conversation's latest reply, the team's or the AI's) is
- * still to be translated (translationPending): the turn steps aside for it, and the job starts the turn once none is.
+ * Whether a message the AI's turn answers (the user's since the conversation's latest reply, the team's or the AI's),
+ * written within AI_TURN_TRANSLATION_WAIT_MS, is still to be translated (translationPending): the turn steps aside for
+ * it, and the job starts the turn once none is. Older ones aren't counted on: one written before translation was on, or
+ * whose job was dropped, would never settle.
  */
 export async function questionTranslating(conversationId: string): Promise<boolean> {
   // As the turn reads its messages: not notes, nor the AI's line saying a card was done.
@@ -255,7 +257,12 @@ export async function questionTranslating(conversationId: string): Promise<boole
     select: { createdAt: true },
   });
   const asked = await prisma.conversationMessage.findMany({
-    where: { conversationId, author: "USER", note: false, ...(reply && { createdAt: { gt: reply.createdAt } }) },
+    where: {
+      conversationId,
+      author: "USER",
+      note: false,
+      AND: [{ createdAt: { gt: new Date(Date.now() - AI_TURN_TRANSLATION_WAIT_MS) } }, ...(reply ? [{ createdAt: { gt: reply.createdAt } }] : [])],
+    },
     select: PENDING_SELECT,
   });
   return asked.some(translationPending);
