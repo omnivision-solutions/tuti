@@ -533,7 +533,8 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
   for (const { id, createdAt } of due) {
     try {
       const translating = createdAt.getTime() > now - PUSH_RESEND_FOR_MS && (await translationComing(id));
-      if (translating && createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS) {
+      // Left to its translation; or, without email, nothing to send (only a lost job's push is).
+      if ((translating && createdAt.getTime() > now - NOTICE_TRANSLATION_WAIT_MS) || (!translating && !email)) {
         continue;
       }
       // The push first, whatever becomes of the email: only for a translate-message job lost before it told the team
