@@ -183,7 +183,8 @@ test("a set reply goes in the user's language unless `translate` is false; one r
   expect((await call(updateWorkflow, admin, { id: off.id, actions: [reply("Hello")] })).actions).toEqual([reply("Hello", false)]);
   // Stored before it was on unless set: off, read and changed so.
   await prisma.workflow.update({ where: { id: off.id }, data: { actions: [reply("Hi")] } });
-  expect((await call(getWorkflow, admin, { id: off.id })).actions).toEqual([reply("Hi")]);
+  expect((await call(getWorkflow, admin, { id: off.id })).actions).toEqual([reply("Hi", false)]);
+  expect((await call(listWorkflows, admin, {})).workflows.find((w) => w.id === off.id)!.actions).toEqual([reply("Hi", false)]);
   expect((await call(updateWorkflow, admin, { id: off.id, actions: [reply("Hello")] })).actions).toEqual([reply("Hello", false)]);
   // Added to a workflow that had none: on.
   const kept = await call(createWorkflow, admin, { name: "Keep", trigger: "about_to_hand_over", actions: [{ kind: "dont_hand_over" }] });
