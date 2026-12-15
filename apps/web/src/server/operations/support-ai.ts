@@ -103,6 +103,8 @@ export const suggestReply = defineOperation({
       return [];
     });
     const seen = await imagesText(projectId, "support_draft", question, images);
+    // Only images the model read go with the draft: one that can't read them (a text-only model) drafts from the text.
+    const drafted = seen ? images : [];
     const sections = question || seen ? await answerSections(projectId, withImages(question, seen), DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
     if (!sections) {
       return { status: "failed" as const, draft: null };
@@ -129,7 +131,7 @@ export const suggestReply = defineOperation({
         prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } }),
       ]);
       const instructions = [settings.instructions, supportDraftInstructions].filter(Boolean).join("\n\n");
-      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: images.length }), images, timeoutMs: AI_TIMEOUT_MS, ...ai });
+      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: drafted.length }), images: drafted, timeoutMs: AI_TIMEOUT_MS, ...ai });
     } catch (error) {
       log.warn("Drafting a support reply with AI failed", { projectId, error });
       return { status: "failed" as const, draft: null };

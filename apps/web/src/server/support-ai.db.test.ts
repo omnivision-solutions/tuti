@@ -123,6 +123,22 @@ test("an image that can't be read leaves the draft to their text", async () => {
   expect(model.requests.map((request) => request.images)).toEqual([undefined]);
 });
 
+test("a model that can't read the images drafts from the text, without them", async () => {
+  const { project, team } = await setup();
+  await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" } });
+  const png = await sharp({ create: { width: 100, height: 50, channels: 3, background: "#ffffff" } }).png().toBuffer();
+  const key = `attachments/${project.id}/error.png`;
+  s3.objects.set(key, { body: png, contentType: "image/png" });
+  await prisma.conversationAttachment.create({ data: { projectId: project.id, messageId: message.id, key, filename: "error.png", contentType: "image/png", size: png.byteLength } });
+  openai.setVector(QUESTION, along(1));
+  model.fail(400);
+  model.reply(JSON.stringify({ answer: "Owners and admins invite people from the Team page.", sources: ["s1"] }));
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  expect(model.requests.at(-1)!.images).toBeUndefined();
+});
+
 test("an article unpublished while the AI wrote isn't in a draft: no draft then", async () => {
   const { team } = await setup();
   const slug = await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
