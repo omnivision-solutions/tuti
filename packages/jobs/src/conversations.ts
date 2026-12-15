@@ -550,6 +550,11 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
       author: "USER",
       note: false,
       pushedAt: null,
+      // Its translation still to come (translationPending's first checks), so settled ones (the previous release's,
+      // translated or in the team's language) don't fill the batch.
+      teamText: null,
+      translationError: null,
+      language: null,
       createdAt: { gt: new Date(now - PUSH_RESEND_FOR_MS), lte: new Date(now - NOTICE_TRANSLATION_WAIT_MS) },
       conversation: { handledBy: "TEAM", spam: false, sample: false },
     },
