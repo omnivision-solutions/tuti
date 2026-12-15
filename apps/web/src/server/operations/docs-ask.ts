@@ -415,7 +415,7 @@ export async function answerTurn(
   if (seen && offLimitsTopic(seen, settings.offLimits)) {
     return (await asksPerson()) ? person() : finish("off_limits");
   }
-  const [own, translated] = await Promise.all([search(withImages(question, seen)), translation ? search(withImages(translation, seen)) : null]);
+  const [own, translated] = await Promise.all([search(withImages(question, seen)), translation ? search(translation) : null]);
   const sections = own && translated ? eitherOf(own, translated, ANSWER_SECTIONS) : (own ?? translated);
   if (!sections) {
     return finish("failed");
