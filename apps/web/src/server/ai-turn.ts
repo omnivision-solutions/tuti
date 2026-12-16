@@ -652,9 +652,9 @@ export async function askPerson(projectId: string, conversation: { id: string; n
 async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard; language: string }): Promise<boolean> {
   const posted = await prisma.$transaction(async (tx): Promise<string | null> => {
     const [conversation] = await tx.$queryRaw<
-      { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null }[]
+      { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null; language: string | null }[]
     >`
-      SELECT "spam", "spamHeldAt", "handledBy", "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
+      SELECT "spam", "spamHeldAt", "handledBy", "number", "userId", "visitorHash", "email", "language" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
     if (!conversation || conversation.spamHeldAt) {
       return null;
     }
@@ -672,7 +672,9 @@ async function post(projectId: string, conversationId: string, latest: Message, 
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
     // As the set reply is written: it answers nobody on the team's side, so the conversation's status and wait stay.
     const { id } = await tx.conversationMessage.create({
-      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, ...extra, requestId: latest.id, createdAt: at },
+      // Its language: a card offer's own, else the conversation's, which the AI answers in, as it is now (it may change
+      // before its translation for the team runs).
+      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, language: conversation.language, ...extra, requestId: latest.id, createdAt: at },
       select: { id: true },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at, pathDueAt: null } });

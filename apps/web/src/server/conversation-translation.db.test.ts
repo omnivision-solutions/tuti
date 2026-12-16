@@ -594,6 +594,13 @@ test("on its last try, any error marks the message as failed; earlier, it's thro
   model.reply(translated(ENGLISH, "de"));
   expect(await translateMessage({ messageId: id }, log, { lastTry: true })).toEqual({ failed: "error" });
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "Couldn't translate it" });
+
+  // The AI's reply stays as written, with no reason kept: there's no Try again for it.
+  const reply = await prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: (await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).id, author: "AI", channel: "API", body: "Gehen Sie zu Einstellungen.", language: "de" } });
+  vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("The database went away"));
+  model.reply(translated("Go to Settings."));
+  expect(await translateMessage({ messageId: reply.id, projectId: project.id, ai: true }, log, { lastTry: true })).toEqual({ failed: "error" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: reply.id } })).toMatchObject({ teamText: null, translationError: null });
 });
 
 test("a provider's refusal (its terms, a budget) is kept on the first try with what it said, not retried as no answer", async () => {

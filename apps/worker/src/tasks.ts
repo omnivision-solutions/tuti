@@ -136,10 +136,14 @@ export function taskOptions(key: JobKey) {
     // A long message's request may take up to 5 minutes (translationTimeout), and one that failed its checks is asked
     // again: past Hatchet's default 60 seconds. A few at once on the whole server, so a burst of long messages (or a slow
     // provider) can't hold every worker slot that long; the rest wait their turn, up to a day, rather than Hatchet's 5 minutes.
+    // The AI's replies (`ai`, for the team to read) have slots of their own: customers' messages never wait behind them.
     ...(key === "translateMessage" && {
       executionTimeout: "15m" as const,
       scheduleTimeout: "24h" as const,
-      concurrency: [...(own ? [own] : []), { expression: "'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+      concurrency: [
+        ...(own ? [own] : []),
+        { expression: "has(input.ai) && input.ai ? 'translate-message:ai' : 'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
+      ],
     }),
     // No page is asked for after 8 minutes (@tuti/jobs linkCheck.budgetMs), and each has 10 seconds for HEAD and 10 for GET. A few
     // at once on the whole server; one still queued once its project's check could be taken again (CHECK_STALE_MS, an hour) is dropped.

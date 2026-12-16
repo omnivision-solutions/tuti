@@ -749,7 +749,7 @@
                 ]
               },
               "language": {
-                "description": "The language `body` is in (a BCP 47 code), where it was translated, the user's message was checked for it, or it's one of the AI's set lines (in the language it was written in); null otherwise",
+                "description": "The language `body` is in (a BCP 47 code), where it was translated, the user's message was checked for it, or the AI wrote it (the language it wrote in, where known); null otherwise",
                 "examples": [
                   null
                 ],
@@ -2392,7 +2392,7 @@
           ]
         },
         "language": {
-          "description": "The language `body` is in (a BCP 47 code), where it was translated, the user's message was checked for it, or it's one of the AI's set lines (in the language it was written in); null otherwise",
+          "description": "The language `body` is in (a BCP 47 code), where it was translated, the user's message was checked for it, or the AI wrote it (the language it wrote in, where known); null otherwise",
           "examples": [
             null
           ],

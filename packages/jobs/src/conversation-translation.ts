@@ -206,8 +206,11 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
       throw error;
     }
     // Out of tries, whatever went wrong: the message says so, so the team can try again (L22b), never left looking untranslatable.
+    // Not the AI's reply: it stays as written, with nothing for the team to try again.
     log.warn(`Translating message ${input.messageId} failed: ${String(error).slice(0, 300)}`);
-    await translationFailed(input.messageId, "Couldn't translate it");
+    if (!input.ai) {
+      await translationFailed(input.messageId, "Couldn't translate it");
+    }
     result = { failed: "error" };
   }
   await startAiTurn(input.messageId);
@@ -593,8 +596,8 @@ const inboxNotice = (projectId: string, conversation: { id: string; number: numb
 
 /**
  * The AI's reply into the team's language (translateOne for author AI), from the language it's in: its own where it was
- * written in one of the widget's (a line, a card's offer: `language`, as messagesLanguage picked it), else the
- * conversation's, which the AI answers in. Not known (their messages too short to tell, or not translated), or the team's,
+ * written in one of the widget's (a line, a card's offer: `language`, as messagesLanguage picked it), or the
+ * conversation's as it was when the AI answered (kept on the answer), else the conversation's now. Not known (their messages too short to tell, or not translated), or the team's,
  * it's not asked: no request on every reply in a conversation that may be in the team's language anyway. One not translated (no credits, the
  * provider, the checks) stays as written, with no reason kept (Try again is for customers' messages).
  */
