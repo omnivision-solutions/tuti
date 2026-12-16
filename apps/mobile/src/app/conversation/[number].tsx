@@ -826,7 +826,18 @@ function Bubble({
             <Text style={[styles.meta, { color: line }]}>{fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·</Text>
             <Pressable onPress={() => setOther(!other)} accessibilityRole="button" hitSlop={8}>
               <Text style={[styles.meta, styles.toggle, { color: line }]}>
-                {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
+                {/* The AI's reply (or a workflow's set reply): no "yours" to show, as on the web. */}
+                {message.author === "ai"
+                  ? other
+                    ? "Show in your language"
+                    : "Show as sent"
+                  : other
+                    ? fromTeam
+                      ? "Show yours"
+                      : "Show translation"
+                    : fromTeam
+                      ? "Show translation"
+                      : "Show original"}
               </Text>
             </Pressable>
           </View>
