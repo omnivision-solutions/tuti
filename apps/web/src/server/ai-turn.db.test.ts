@@ -434,6 +434,10 @@ test("the team's summary keeps whole sentences: thinking kept low with room to f
   // Cut right before a space: the last word is whole, so it's kept.
   model.reply(`${"x".repeat(494)} word and more.`, undefined, "askedBefore");
   expect(await summarize(projectId, asked)).toBe(`${"x".repeat(494)} word…`);
+  // A short sentence, then a long one: the long one's words that fit, not the short one alone.
+  model.reply(`They need billing help. They asked ${"about the invoice and the plan ".repeat(20)}today.`, undefined, "askedBefore");
+  const both = (await summarize(projectId, asked))!;
+  expect(both).toBe(`They need billing help. They asked ${"about the invoice and the plan ".repeat(15).trimEnd()}…`);
   // A short word, then a long link: the link is cut, not thrown away.
   model.reply(`See https://example.com/${"x".repeat(600)}`, undefined, "askedBefore");
   expect(await summarize(projectId, asked)).toBe(`See https://example.com/${"x".repeat(475)}…`);

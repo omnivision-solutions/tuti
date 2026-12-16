@@ -35,8 +35,8 @@ export const SUMMARY_TIMEOUT_MS = 8000;
 const MAX_SUMMARY = 500;
 
 /**
- * `text` within `max` characters (UTF-16 units, as `length` counts): the whole sentences that fit, else the whole words that
- * fit and "…" (a long link or other unbroken run is cut instead, never through a character).
+ * `text` within `max` characters (UTF-16 units, as `length` counts): the whole sentences that fit where they keep most of it,
+ * else the whole words that fit and "…" (a long link or other unbroken run is cut instead, never through a character).
  */
 function clipped(text: string, max: number): string {
   if (text.length <= max) {
@@ -49,7 +49,8 @@ function clipped(text: string, max: number): string {
     }
     kept += segment;
   }
-  if (kept.trim()) {
+  // Whole sentences where they keep most of it; not a short first sentence that drops a long second one.
+  if (kept.trimEnd().length >= max * 0.8) {
     return kept.trimEnd();
   }
   // Whole characters as people see them (a flag, an emoji with its skin tone, a letter with its accent).
