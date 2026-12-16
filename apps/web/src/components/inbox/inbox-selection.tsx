@@ -82,7 +82,8 @@ export function InboxSelection({ place, listed, children }: { place: string; lis
   if (!kept) {
     throw new Error("InboxSelection is for inside InboxPicks");
   }
-  const { picks, setPicks, anchorRef, pending, startTransition } = kept;
+  const { picks, setPicks, anchorRef } = kept;
+  const [pending, startTransition] = useTransition();
   const chosen = picks.place === place ? picks.chosen : [];
   const setChosen = (update: (now: number[]) => number[]) => setPicks((now) => ({ place, chosen: update(now.place === place ? now.chosen : []) }));
   // Another view's picks are let go (coming back to it starts with none), with Shift+click's other end; and those no
