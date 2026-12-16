@@ -237,7 +237,7 @@ export function ReplyForm({
                 draft: null,
                 reason:
                   suggested.status === "no_answer"
-                    ? "Your docs don't cover this. Write what to say, then Draft with AI"
+                    ? "Your docs don't cover this. Write what to say in the reply, then Draft with AI"
                     : suggested.status === "unavailable"
                       ? "This project is out of credits"
                       : "The AI couldn't draft a reply: try again",
