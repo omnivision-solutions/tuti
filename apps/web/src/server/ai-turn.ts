@@ -9,7 +9,7 @@ import { customerOf } from "./app-user";
 import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
-import { handOverAndTell } from "./inbox-path";
+import { handOverAndTell, translateAiReply } from "./inbox-path";
 import { logEvents } from "./conversation-events";
 import { notifyInbox } from "./live";
 import { OperationError } from "./operations/define";
@@ -537,7 +537,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
         return null;
       });
       if (offer) {
-        return (await post(projectId, conversationId, latest, offer.body, { aiCard: offer.card })) ? "answered" : "dropped";
+        return (await post(projectId, conversationId, latest, offer.body, { aiCard: offer.card, language: offer.language })) ? "answered" : "dropped";
       }
     }
     askPerson = read === null;
@@ -648,35 +648,44 @@ export async function askPerson(projectId: string, conversation: { id: string; n
  * Writes the AI's answer to `latest`, checked again under the conversation's lock: only while the AI has it, `latest` is
  * still the user's newest message (a newer one's turn answers both) and nothing answered or handed it over meanwhile.
  */
-async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard }): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
+/** `language`: a card's offer is written in one of the widget's languages, which may not be the conversation's (sayer). */
+async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard; language: string }): Promise<boolean> {
+  const posted = await prisma.$transaction(async (tx): Promise<string | null> => {
     const [conversation] = await tx.$queryRaw<
-      { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null }[]
+      { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null; language: string | null }[]
     >`
-      SELECT "spam", "spamHeldAt", "handledBy", "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
+      SELECT "spam", "spamHeldAt", "handledBy", "number", "userId", "visitorHash", "email", "language" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
     if (!conversation || conversation.spamHeldAt) {
-      return false;
+      return null;
     }
     const newest = await newestFromUser(tx, conversationId);
     if (newest?.id !== latest.id) {
-      return false;
+      return null;
     }
     const answered = await tx.conversationMessage.count({ where: { conversationId, author: "AI", requestId: latest.id } });
     if (conversation.spam || conversation.handledBy !== "AI" || newest.handedOverAt || answered > 0 || (await teamRepliedSince(tx, conversationId, newest))) {
       await tx.conversation.update({ where: { id: conversationId }, data: { pathDueAt: null } });
-      return false;
+      return null;
     }
     const [{ last }] = await tx.$queryRaw<[{ last: Date | null }]>`
       SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
     // As the set reply is written: it answers nobody on the team's side, so the conversation's status and wait stay.
-    await tx.conversationMessage.create({
-      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, ...extra, requestId: latest.id, createdAt: at },
+    const { id } = await tx.conversationMessage.create({
+      // Its language: a card offer's own, else the conversation's, which the AI answers in, as it is now (it may change
+      // before its translation for the team runs).
+      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, language: conversation.language, ...extra, requestId: latest.id, createdAt: at },
+      select: { id: true },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at, pathDueAt: null } });
     await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
-    return true;
+    return id;
   });
+  // Translated for the team, once it's in (translateAiReply).
+  if (posted) {
+    await translateAiReply(posted, projectId);
+  }
+  return posted !== null;
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];

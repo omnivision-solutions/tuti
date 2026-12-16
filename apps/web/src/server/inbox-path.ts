@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
-import { sameLanguage, setReplyTranslation, translateBeforeSetReply } from "@tuti/jobs";
+import { enqueue, sameLanguage, setReplyTranslation, translateBeforeSetReply } from "@tuti/jobs";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
@@ -417,8 +417,11 @@ export async function handOver(
 ): Promise<Handed | null> {
   // Asked before the transaction: a translation is a request to the model.
   const translations = skipWorkflows ? undefined : await setReplyTranslations(projectId, conversationId, messageId, onlyFromAi);
+  // The AI's line telling the user, once it's in: translated for the team (translateAiReply).
+  let told: string | null = null;
   try {
-    return await prisma.$transaction(async (tx) => {
+    const handed = await prisma.$transaction(async (tx): Promise<Handed | null> => {
+      told = null;
       const [conversation] = await tx.$queryRaw<
         {
           spam: boolean;
@@ -528,7 +531,11 @@ export async function handOver(
           const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
             SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
-          await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, requestId: messageId, createdAt: at } });
+          // Its language kept: the widget's, which may not be the conversation's (translateAiReply translates from it).
+          ({ id: told } = await tx.conversationMessage.create({
+            data: { projectId, conversationId, author: "AI", authorId: null, channel, body, language, requestId: messageId, createdAt: at },
+            select: { id: true },
+          }));
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
           said = true;
         }
@@ -561,6 +568,10 @@ export async function handOver(
       }
       return { handedOver: held.keep ? null : why, changed: { priority: held.priority, handledBy } };
     });
+    if (told) {
+      await translateAiReply(told, projectId);
+    }
+    return handed;
   } catch (error) {
     log.error("Handing a conversation over failed", { projectId, conversationId, messageId, reason, error });
     // To the team all the same, so its user's message is never left with nobody told (nothing answers for the AI). In a
@@ -605,6 +616,15 @@ export async function handOver(
         return onlyFromAi ? { handedOver: null, changed: {} } : { handedOver: reason, changed: { handledBy: "TEAM" } };
       });
   }
+}
+
+/**
+ * The AI's reply (`messageId`, just written: its answer or card offer, its handover line, a card's done line), translated
+ * into the team's language in the background, as a customer's message is, so the team reads what it told them (the
+ * translate-message job). Never throws: one not queued stays as written.
+ */
+export async function translateAiReply(messageId: string, projectId: string) {
+  await enqueue("translateMessage", { messageId, projectId, ai: true }).catch((error: unknown) => log.error("Enqueueing the AI's reply's translation failed", { messageId, error }));
 }
 
 /** The first of `codes` (BCP 47) the portal's messages are written in, by its language where the region isn't ("pt" is pt-BR); else English. */

@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@tuti/db";
-import { replyRecipient, translationSettings } from "@tuti/jobs";
+import { replyRecipient, teamTextIsOriginal, translationSettings } from "@tuti/jobs";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -183,6 +183,8 @@ export async function widgetConversation(who: Person, number: number): Promise<
         body: true,
         teamText: true,
         language: true,
+        requestId: true,
+        conversationId: true,
         createdAt: true,
         authorUser: { select: { name: true } },
         attachments: { orderBy: { createdAt: "asc" }, select: { id: true, key: true, filename: true, contentType: true, size: true } },
@@ -229,8 +231,9 @@ export async function widgetConversation(who: Person, number: number): Promise<
       ai: m.author === "AI",
       answer: answers.has(m.id) ? { questionId: answers.get(m.id)!.questionId, sources: answers.get(m.id)!.sources, helpful: rated.get(answers.get(m.id)!.questionId) ?? null } : null,
       card: cards.get(m.id) ?? null,
-      original: m.author !== "USER" ? m.teamText : null,
-      language: m.author !== "USER" && m.teamText !== null ? m.language : null,
+      // What the team wrote, where they got it translated: not the AI's own reply, whose teamText is the team's translation.
+      original: teamTextIsOriginal(m) ? m.teamText : null,
+      language: teamTextIsOriginal(m) && m.teamText !== null ? m.language : null,
       attachments: m.attachments.map((a) => links.get(a.id)!),
       // A received email's files dropped for want of storage are the team's to know (its server), not the user's.
       dropped: m.importId ? m.attachmentsDropped : 0,

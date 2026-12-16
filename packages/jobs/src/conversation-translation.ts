@@ -44,6 +44,15 @@ const isShort = (text: string) => (text.match(/\p{L}/gu) ?? []).length < SHORT_L
 
 const ABOUT_MESSAGE = "a customer's message to a support team";
 const ABOUT_REPLY = "a support team's reply to a customer";
+const ABOUT_AI_REPLY = "a support AI's reply to a customer";
+
+/**
+ * Whether a message's `teamText` is what its writer wrote, `body` its translation (a teammate's reply, and a workflow's set
+ * reply, which carries its conversation's id as its requestId: inbox-path.ts), rather than a translation of `body` (a
+ * customer's message, the AI's own reply): only that one is the customer's to see as the original.
+ */
+export const teamTextIsOriginal = (message: { author: string; requestId: string | null; conversationId: string }) =>
+  message.author === "TEAM" || (message.author === "AI" && message.requestId === message.conversationId);
 
 /**
  * How long one translation request may take, and how much it may write: a message is one request, and a long one (up
@@ -197,8 +206,11 @@ export async function translateMessage(input: JobInput<"translateMessage">, log:
       throw error;
     }
     // Out of tries, whatever went wrong: the message says so, so the team can try again (L22b), never left looking untranslatable.
+    // Not the AI's reply: it stays as written, with nothing for the team to try again.
     log.warn(`Translating message ${input.messageId} failed: ${String(error).slice(0, 300)}`);
-    await translationFailed(input.messageId, "Couldn't translate it");
+    if (!input.ai) {
+      await translationFailed(input.messageId, "Couldn't translate it");
+    }
     result = { failed: "error" };
   }
   await startAiTurn(input.messageId);
@@ -476,11 +488,14 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
       pageLanguage: true,
       projectId: true,
       createdAt: true,
+      requestId: true,
+      conversationId: true,
+      language: true,
       conversation: { select: { id: true, number: true, language: true, spam: true, userId: true, visitorHash: true, email: true } },
     },
   });
-  // Spam isn't worth credits, as nobody's told about it either.
-  if (!message || message.author !== "USER" || message.note || message.teamText !== null || message.conversation.spam) {
+  // Spam isn't worth credits, as nobody's told about it either. A set reply's teamText is the team's own already.
+  if (!message || (message.author !== "USER" && message.author !== "AI") || message.note || message.teamText !== null || message.conversation.spam || teamTextIsOriginal(message)) {
     return { skipped: "nothing to translate" };
   }
   const { teamLanguage, translate } = await translationSettings(message.projectId);
@@ -492,6 +507,9 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     return { skipped: "AI isn't set up" };
   }
   const { conversation } = message;
+  if (message.author === "AI") {
+    return translateAiOne(messageId, message, teamLanguage, log, lastTry, until);
+  }
   // Too short to tell: the conversation's language, else the widget page's it was written on, said to the model; neither
   // known, it stays as it is.
   const from = isShort(message.body) ? (conversation.language ?? message.pageLanguage) : null;
@@ -513,8 +531,7 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
             }),
           ]
         : []),
-      // Open Inbox pages show it as it is now (apps/web/src/server/live.ts).
-      prisma.$executeRaw`SELECT pg_notify(${INBOX_CHANNEL}, ${JSON.stringify({ projectId: message.projectId, conversationId: conversation.id, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email })})`,
+      inboxNotice(message.projectId, conversation),
     ]);
   };
   let ask;
@@ -571,6 +588,58 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   }
   await settle({ teamText: result.text, language, translationError: null, ...notTheirs }, theirs(language));
   return { translated: language ?? "unknown" };
+}
+
+/** Open Inbox pages show a conversation as it is now (apps/web/src/server/live.ts). */
+const inboxNotice = (projectId: string, conversation: { id: string; number: number; userId: string | null; visitorHash: string | null; email: string | null }) =>
+  prisma.$executeRaw`SELECT pg_notify(${INBOX_CHANNEL}, ${JSON.stringify({ projectId, conversationId: conversation.id, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email })})`;
+
+/**
+ * The AI's reply into the team's language (translateOne for author AI), from the language it's in: its own where it was
+ * written in one of the widget's (a line, a card's offer: `language`, as messagesLanguage picked it), or the
+ * conversation's as it was when the AI answered (kept on the answer), else the conversation's now. Not known (their messages too short to tell, or not translated), or the team's,
+ * it's not asked: no request on every reply in a conversation that may be in the team's language anyway. One not translated (no credits, the
+ * provider, the checks) stays as written, with no reason kept (Try again is for customers' messages).
+ */
+async function translateAiOne(
+  messageId: string,
+  message: { body: string; projectId: string; language: string | null; conversation: Parameters<typeof inboxNotice>[1] & { language: string | null } },
+  teamLanguage: string,
+  log: JobLogger,
+  lastTry: boolean,
+  until: number,
+): Promise<JobResult> {
+  const from = message.language ?? message.conversation.language;
+  if (!from || sameLanguage(from, teamLanguage) || !hasTextToTranslate(message.body)) {
+    return { skipped: "in the team's language, or not known" };
+  }
+  let ask;
+  try {
+    ask = await asker(message.projectId, Infinity, until);
+  } catch (error) {
+    if (error instanceof OutOfCredits) {
+      return { skipped: "out of credits" };
+    }
+    throw error;
+  }
+  const result = await translateText(message.body, { from: languageName(from), to: languageName(teamLanguage), about: ABOUT_AI_REPLY, ask });
+  if (result.providerError && !providerRefused(result.providerError) && !lastTry) {
+    throw new Error(`The translation provider didn't answer: ${result.providerError}`);
+  }
+  if (result.problem || result.providerError) {
+    log.warn(`Translating the AI's reply: ${result.providerError ?? result.problem!.reason}`);
+    return { failed: "not translated" };
+  }
+  // Only links, code or numbers: nothing to show.
+  if (result.text === message.body) {
+    return { skipped: "nothing to translate" };
+  }
+  // `body` stays what they got, in `from`; `teamText` the team's, as a customer's message's translation is.
+  await prisma.$transaction([
+    prisma.conversationMessage.updateMany({ where: { id: messageId, teamText: null }, data: { teamText: result.text, language: from } }),
+    inboxNotice(message.projectId, message.conversation),
+  ]);
+  return { translated: from };
 }
 
 /**

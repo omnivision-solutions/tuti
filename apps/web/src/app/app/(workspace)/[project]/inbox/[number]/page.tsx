@@ -246,6 +246,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                                 language={message.language}
                                 error={message.translationError}
                                 fromTeam={fromTeam}
+                                ai={message.author === "AI"}
                                 // Try again runs only where it can: translation on, and AI on the server.
                                 canRetry={conversation.canRetryTranslation}
                                 projectSlug={slug}

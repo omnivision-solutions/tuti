@@ -436,6 +436,8 @@ test("a new post merged since into one on another board: the AI names that post 
   await ask();
   const [, offer] = await thread();
   expect(offer!.card).toMatchObject({ kind: "post", board: "Feature requests" });
+  // The offer keeps the widget language it's written in (its translation for the team goes from it).
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: offer!.id }, select: { language: true } })).toEqual({ language: "en" });
   await linksRefused((await conversation()).id, async () => expect(await confirm(offer!.id)).toHaveProperty("error"));
   // Their post is #1; the team merges it into #2, on another board (named in German there, the conversation's language).
   const ideas = await prisma.board.create({ data: { projectId: project.id, slug: "ideas", name: "Ideas", translations: { de: { name: "Ideen", auto: false, source: null } } } });
@@ -444,9 +446,17 @@ test("a new post merged since into one on another board: the AI names that post 
   await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { language: "de" } });
   await call(mergePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: 1, into: 2 });
 
+  // Translated for the team once it's in, where the project translates conversations.
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  model.reply(JSON.stringify({ segments: { "1": "Done: “Night theme” is now in Ideas." } }), undefined, "Erledigt");
+
   expect(await confirm(offer!.id)).toEqual({ postNumber: 2 });
   expect(await linked()).toEqual([2]);
   expect((await thread()).at(-1)!.body).toBe("Erledigt: „Night theme“ ist jetzt in Ideen.");
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, followsCard: true }, select: { teamText: true, language: true } })).toEqual({
+    teamText: "Done: “Night theme” is now in Ideas.",
+    language: "de",
+  });
 });
 
 test("the vote card never offers a post the person can't see: private, held, merged, on a board turned off or Team only", async () => {
@@ -543,13 +553,20 @@ test("a feature request in another language whose translation names an off-limit
   const { id } = await conversation();
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "USER" } });
   model.decide({ needs_translation: 0.99, own_words: 0.99 });
-  model.reply(JSON.stringify({ language: "de", segments: { "1": "I'd like a dark mode." } }));
+  // Said to be Swedish, which the widget has no text in.
+  model.reply(JSON.stringify({ language: "sv", segments: { "1": "I'd like a dark mode." } }));
   await handlers.translateMessage({ messageId: message.id, projectId: project.id }, { info: () => {}, warn: () => {} });
   model.decide({ person: 0.05, reply: 0.9, feature: 0.9 }, GERMAN);
   model.reply("They want a dark mode.", undefined, GERMAN);
   expect(await runAiTurn(id)).toBe("handed_over");
   expect(await handovers(project.id)).toEqual(["off_limits"]);
   expect((await thread()).every((m) => m.card === null)).toBe(true);
+  // The AI's line saying it's passed it on, in the project's language (the widget's, not Swedish): in the team's, so its
+  // translation asks nothing (none is scripted).
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "AI", note: false }, select: { teamText: true, language: true } })).toEqual({
+    teamText: null,
+    language: "en",
+  });
 });
 
 test("past the hourly limits on questions, a feature request gets no card", async () => {

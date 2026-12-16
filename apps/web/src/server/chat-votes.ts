@@ -15,7 +15,7 @@ import {
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 
-import { messagesLanguage } from "./inbox-path";
+import { messagesLanguage, translateAiReply } from "./inbox-path";
 import { notifyInbox } from "./live";
 import { boardNames } from "./portal-labels";
 import { createPostAlong, MAX_POST_TITLE } from "./operations/create";
@@ -63,14 +63,15 @@ export const FEATURE = {
  * The card for a feature request (`request`, the person's words) and the AI's message carrying it, or null where there's
  * nothing to offer (no match and no board on the portal). Throws where a model fails: the turn answers as it would have.
  */
-export async function chatCard(projectId: string, request: string, ai: Ai, languages: (string | null)[]): Promise<{ body: string; card: AiCard } | null> {
-  const { say, boardName } = await sayer(projectId, languages);
+export async function chatCard(projectId: string, request: string, ai: Ai, languages: (string | null)[]): Promise<{ body: string; card: AiCard; language: string } | null> {
+  const { say, boardName, language } = await sayer(projectId, languages);
   const match = await matchingPost(projectId, request, ai);
   if (match) {
     const board = boardName(match);
     return {
       body: say("chatVoteOffer", { title: match.title, board }),
       card: { kind: "vote", postId: match.id, title: match.title, board },
+      language,
     };
   }
   const first = await prisma.board.findFirst({
@@ -87,13 +88,14 @@ export async function chatCard(projectId: string, request: string, ai: Ai, langu
   return {
     body: say("chatPostOffer", { title, board: board.name }),
     card: { kind: "post", title, boardId: board.id, board: board.name, tagIds },
+    language,
   };
 }
 
 /**
  * The AI's lines in the widget's messages (`widget.chat…`), in the first of `languages` (the conversation's, the page's) it
  * has, else the project's, as its away message is (inbox-path.ts); and a board's name in that language where the team
- * has it translated, as the portal names it (boardNames).
+ * has it translated, as the portal names it (boardNames). `language`: the one they're in, kept on the AI's message.
  */
 async function sayer(projectId: string, languages: (string | null)[]) {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } });
@@ -104,6 +106,7 @@ async function sayer(projectId: string, languages: (string | null)[]) {
     say: (key: "chatVoteOffer" | "chatPostOffer" | "chatVoted" | "chatPosted" | "chatPostHeld" | "chatVotedQuietly" | "chatPostedQuietly", values?: { title: string; board: string }) =>
       t(key, values),
     boardName: (board: { name: string; description: string | null; translations: unknown }) => named(board).name,
+    language,
   };
 }
 
@@ -280,8 +283,11 @@ export async function confirmCard(context: Context, conversationId: string, mess
 async function finish(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number | null }> {
   const { projectId } = context;
   const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
-  const { say, boardName } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
-  return prisma.$transaction(async (tx) => {
+  const { say, boardName, language } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
+  // The AI's line saying it's done, once it's in: translated for the team (translateAiReply).
+  let line: string | null = null;
+  const shown = await prisma.$transaction(async (tx) => {
+    line = null;
     // The conversation, then the card: one finish at a time.
     const [locked] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
       SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
@@ -323,11 +329,15 @@ async function finish(context: Context, conversationId: string, messageId: strin
     const body = !seen
       ? say(card.kind === "vote" ? "chatVotedQuietly" : "chatPostedQuietly")
       : say(card.kind === "vote" ? "chatVoted" : post!.heldAt ? "chatPostHeld" : "chatPosted", { title: post!.title, board: boardName(board!) });
-    await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, followsCard: true, createdAt: at } });
+    ({ id: line } = await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, language, followsCard: true, createdAt: at }, select: { id: true } }));
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });
     return shown;
   });
+  if (line) {
+    await translateAiReply(line, projectId);
+  }
+  return shown;
 }
 
 /** Merges a finish follows from a card's post, at most. */

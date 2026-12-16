@@ -61,6 +61,7 @@ function translationLine({ teamText, error, fromTeam, retried }: { teamText: str
  * A message's text where the conversation is translated (docs/plan.md L22). The customer's message: its translation into
  * the team's language, "Translated from Deutsch · Show original" under it; one whose translation failed shows as written,
  * with why and Try again. The team's reply: as they wrote it, "Sent in Deutsch · Show translation" (what the customer got).
+ * The AI's: in the team's language, "Sent in Deutsch · Show as sent".
  * Always one wrapper around the text, so the text (and the keyboard's focus on it) stays as the line under it changes.
  */
 export function MessageTranslation({
@@ -70,6 +71,7 @@ export function MessageTranslation({
   language,
   error,
   fromTeam,
+  ai = false,
   canRetry,
   projectSlug,
   number,
@@ -84,6 +86,8 @@ export function MessageTranslation({
   /** Why the customer's message couldn't be translated. */
   error: string | null;
   fromTeam: boolean;
+  /** The AI wrote it (a teammate didn't): there's no "yours" to show. */
+  ai?: boolean;
   /** Try again can run: the project translates conversations and the server has AI. */
   canRetry: boolean;
   projectSlug: string;
@@ -120,7 +124,7 @@ export function MessageTranslation({
           <LanguagesIcon aria-hidden />
           <span>{fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·</span>
           <button type="button" className={TOGGLE} onClick={() => setOther(!other)}>
-            {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
+            {ai ? (other ? "Show in your language" : "Show as sent") : other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
           </button>
         </p>
       )}

@@ -190,10 +190,10 @@ const messageOutput = z
       .string()
       .nullable()
       .describe(
-        "Translated (Translate conversations): the text in the team's language, the user's message translated or the team's reply as it was written; `body` is then the user's side (what they wrote, or the translation they got). Null when it wasn't translated",
+        "Translated (Translate conversations): the text in the team's language, the user's message or the AI's reply translated, or the team's reply (or a workflow's set reply) as it was written; `body` is then the user's side (what they wrote, or got). Null when it wasn't translated",
       )
       .meta({ examples: [null] }),
-    language: z.string().nullable().describe("The language `body` is in (a BCP 47 code), where it was translated or the user's message was checked for it; null otherwise").meta({ examples: [null] }),
+    language: z.string().nullable().describe("The language `body` is in (a BCP 47 code), where it was translated, the user's message was checked for it, or the AI wrote it (the language it wrote in, where known); null otherwise").meta({ examples: [null] }),
     translationError: z
       .string()
       .nullable()

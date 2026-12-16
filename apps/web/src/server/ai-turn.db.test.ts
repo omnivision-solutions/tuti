@@ -182,6 +182,8 @@ test("an email from a customer's address gets their app's properties only where 
 test("a new email conversation starts with the AI, which answers from the docs once the request has answered; its answer is emailed and the team hears nothing", async () => {
   const { owner, mail, turn, state, told, questions, conversation } = await setup();
   await mail();
+  // In English, as the translation check leaves a message in the team's language.
+  await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { language: "en" } });
   // With the AI, its turn due, nobody on the team told.
   expect(await state()).toEqual({ handledBy: "AI", due: true, thread: [`USER: ${QUESTION}`] });
   expect(later).toHaveLength(1);
@@ -195,6 +197,9 @@ test("a new email conversation starts with the AI, which answers from the docs o
   const { id } = await conversation();
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: QUESTION }]);
   expect(await told()).toEqual(["conversation.created"]);
+  // The answer keeps the conversation's language as it was when written (its translation for the team goes from it,
+  // whatever the customer writes in next).
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "AI" }, select: { language: true } })).toEqual({ language: "en" });
   // With its source, emailed to the sender (DMARC passed) as an automatic reply.
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "conversationId" = ${id}`;
   await handlers.sendConversationReplies({}, log);
@@ -246,8 +251,14 @@ test("a question in another language, far from the docs as written, is searched 
   expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 });
   model.reply(answer("Gehen Sie zu Einstellungen → Export."));
+  // Its answer, translated for the team once it's in.
+  model.reply(JSON.stringify({ segments: { "1": "Go to Settings → Export.<br/><br/>Sources: Both (<x1/>)" } }), undefined, "Gehen Sie zu Einstellungen");
   expect(await later.at(-1)!()).toBe("answered");
-  const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
+  const { body, teamText, language } = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "AI" } });
+  expect({ body: body.split("\n")[0], teamText: teamText?.split("\n")[0], language }).toEqual({ body: "Gehen Sie zu Einstellungen → Export.", teamText: "Go to Settings → Export.", language: "de" });
+  // The answer's request: the last is its translation.
+  const asked = model.requests.at(-2)!.user;
+  const prompt = JSON.parse(asked.slice(asked.indexOf("{"))) as { question: string; sections: { article: string }[] };
   expect(prompt.question).toBe(GERMAN);
   // Each search's closest first, taking turns.
   expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);

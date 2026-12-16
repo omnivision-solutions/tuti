@@ -1,6 +1,6 @@
 import { nativeLanguageName } from "@tuti/shared/languages";
 
-import { noticeText, STEP_ASIDE_MS, translationComing, translationsPendingBefore } from "./conversation-translation";
+import { noticeText, STEP_ASIDE_MS, teamTextIsOriginal, translationComing, translationsPendingBefore } from "./conversation-translation";
 import { randomUUID } from "node:crypto";
 
 import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
@@ -372,6 +372,8 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         author: true,
         body: true,
         teamText: true,
+        requestId: true,
+        conversationId: true,
         authorUser: { select: { name: true } },
         attachments: { orderBy: { createdAt: "asc" }, select: { key: true, filename: true, contentType: true } },
       },
@@ -448,8 +450,9 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
       ...conversationReplyEmail({
         ...brand,
         subject: conversation.subject,
-        // A translated reply quotes the team's own text below the translation (docs/plan.md L22).
-        messages: messages.map((m) => ({ name: nameOf(m) ?? conversation.project.name, body: m.body, original: m.teamText ?? undefined })),
+        // A translated reply quotes the team's own text below the translation (docs/plan.md L22); not the AI's own reply,
+        // whose teamText is the team's translation of it.
+        messages: messages.map((m) => ({ name: nameOf(m) ?? conversation.project.name, body: m.body, original: (teamTextIsOriginal(m) && m.teamText) || undefined })),
       }),
     });
   } catch (error) {
