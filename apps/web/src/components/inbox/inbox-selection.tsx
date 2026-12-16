@@ -90,7 +90,6 @@ export function InboxSelection({ place, listed, children }: { place: string; lis
   const numbers = listed.map((c) => c.number).join(" ");
   useEffect(() => {
     const listedNow = numbers.split(" ").map(Number);
-    if (anchorRef.current && anchorRef.current.place !== place) anchorRef.current = null;
     setPicks((now) =>
       now.place !== place ? { place, chosen: [] } : now.chosen.some((n) => !listedNow.includes(n)) ? { place, chosen: now.chosen.filter((n) => listedNow.includes(n)) } : now,
     );
