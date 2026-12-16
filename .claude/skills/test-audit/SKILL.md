@@ -118,7 +118,7 @@ or deleting the test, mocking real I/O away, weakening an assertion (`toContain`
 - Delete the production seams a deletion frees, and helpers or fakes nothing uses any more.
 - An area mid-migration (docs/plan.md's open items, e.g. "One way in") is about to have its
   tests rewritten: audit it once its item is ticked.
-- Run the owner's tests and their siblings (`pnpm test`, `pnpm test:db <files>`,
-  `pnpm test:e2e <files>`), `pnpm typecheck` and `pnpm lint`.
+- Run the owner's tests and their siblings (`pnpm test`, `pnpm test:db <files>`),
+  `pnpm typecheck` and `pnpm lint`; CI runs the journeys (AGENTS.md, Checks).
 - The PR reports: what was removed and why (by category), the contracts kept and their keepers,
   test lines and production lines removed separately, bugs found, follow-ups.
