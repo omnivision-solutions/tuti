@@ -2563,6 +2563,14 @@
           "examples": [
             12
           ]
+        },
+        "instructions": {
+          "description": "What the reply should say, in the team's words (notes, a rough reply): followed even where the docs don't cover it, and the docs are used where they help",
+          "examples": [
+            "Say sorry, we're looking into it and will write back today"
+          ],
+          "type": "string",
+          "maxLength": 10000
         }
       },
       "required": [
@@ -2587,7 +2595,7 @@
           ]
         },
         "draft": {
-          "description": "The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only); null unless suggested",
+          "description": "The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only; none when it used none); null unless suggested",
           "examples": [
             "Use Export on the reports page.\n\n- Exporting reports: https://acme.example.com/docs/exporting-reports"
           ],

@@ -216,11 +216,14 @@ export function ReplyForm({
     });
   }, [key, drafts, files.uploads, replySeen]);
 
-  // A reply drafted from the docs, into the reply box (below anything already written there), to edit and send.
+  // A reply drafted from the docs, into the reply box, to edit and send. What's written in the reply is the team's notes on what
+  // it should say: the draft takes its place (⌘Z brings them back), unless they've typed since, when it goes below.
   const draft = () =>
     startDrafting(async () => {
       setNotice(undefined);
-      const result = await trpc.conversations.suggestReply.mutate({ project: projectSlug, number }).then(
+      const written = drafts.reply;
+      const notes = written.trim();
+      const result = await trpc.conversations.suggestReply.mutate({ project: projectSlug, number, ...(notes && { instructions: notes }) }).then(
         (suggested) =>
           suggested.status === "suggested"
             ? { draft: suggested.draft! }
@@ -228,7 +231,7 @@ export function ReplyForm({
                 draft: null,
                 reason:
                   suggested.status === "no_answer"
-                    ? "Your docs don't cover what they asked, so there's no draft"
+                    ? "Your docs don't cover this. Write what to say, then Draft with AI"
                     : suggested.status === "unavailable"
                       ? "This project is out of credits"
                       : "The AI couldn't draft a reply: try again",
@@ -242,7 +245,19 @@ export function ReplyForm({
       } else {
         // Into the reply's draft, whichever tab they're on now: they choose what to send (and hear where it went).
         const text = result.draft;
-        setDrafts((drafts) => ({ ...drafts, reply: drafts.reply.trim() ? `${drafts.reply.trimEnd()}\n\n${text}` : text }));
+        const box = textarea.current;
+        // In place of their notes, typed in as if by them so ⌘Z brings the notes back (onChange keeps the draft).
+        if (notes && box && current.current === "reply" && box.value === written) {
+          box.focus();
+          box.select();
+          if (document.activeElement === box && document.execCommand("insertText", false, text)) {
+            return;
+          }
+        }
+        setDrafts((drafts) => ({
+          ...drafts,
+          reply: notes && drafts.reply === written ? text : drafts.reply.trim() ? `${drafts.reply.trimEnd()}\n\n${text}` : text,
+        }));
         if (current.current !== "reply") {
           setNotice("Your draft is ready in the Reply tab");
         }
@@ -408,7 +423,7 @@ export function ReplyForm({
           <Textarea
             ref={textarea}
             aria-label={note ? "Internal note" : "Reply"}
-            placeholder={note ? "Write a note only your team sees…" : "Write a reply…"}
+            placeholder={note ? "Write a note only your team sees…" : draftWithAi === "off" ? "Write a reply…" : "Write a reply, or notes for Draft with AI…"}
             value={drafts[kind]}
             onChange={(event) => setDrafts((current) => ({ ...current, [kind]: event.target.value }))}
             onKeyDown={(event) => {
@@ -541,7 +556,9 @@ export function ReplyForm({
                     </span>
                   )}
                 </TooltipTrigger>
-                <TooltipContent>{draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : "Draft with AI"}</TooltipContent>
+                <TooltipContent>
+                  {draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : drafts.reply.trim() ? "Draft with AI from what you wrote" : "Draft with AI"}
+                </TooltipContent>
               </Tooltip>
             )}
           </div>

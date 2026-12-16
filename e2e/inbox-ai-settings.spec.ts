@@ -20,7 +20,7 @@ async function query(sql: string, values: unknown[]) {
   }
 }
 
-test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills a reply", async ({ browser }, testInfo) => {
+test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills a reply, from the docs or from what they wrote", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -98,5 +98,20 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   const drafting = trpcRequest(owner, "conversations.suggestReply");
   await owner.getByRole("button", { name: "Draft with AI" }).click();
   await drafting;
-  await expect(owner.getByRole("textbox", { name: "Reply" })).toHaveValue(/^Billing → Invoices → Export downloads them\. Did that help\?\n\n- Exporting invoices: /);
+  const reply = owner.getByRole("textbox", { name: "Reply" });
+  await expect(reply).toHaveValue(/^Billing → Invoices → Export downloads them\. Did that help\?\n\n- Exporting invoices: /);
+
+  // What's written in the reply is the team's notes on what it should say: the draft takes their place, whether or not the
+  // docs cover it, and ⌘Z brings the notes back.
+  const notes = `sorry, export bug on our side for ${slug}, fix by friday`;
+  await reply.fill(notes);
+  await expect(reply).toHaveAttribute("placeholder", "Write a reply, or notes for Draft with AI…");
+  await nextModelReply(JSON.stringify({ answer: "Sorry about that! It's a bug on our side, and the fix is due Friday.", sources: [] }), notes);
+  const fromNotes = trpcRequest(owner, "conversations.suggestReply");
+  await owner.getByRole("button", { name: "Draft with AI" }).click();
+  await fromNotes;
+  await expect(reply).toHaveValue("Sorry about that! It's a bug on our side, and the fix is due Friday.");
+  await checkpoint(owner, "inbox-draft-from-notes");
+  await owner.keyboard.press("ControlOrMeta+z");
+  await expect(reply).toHaveValue(notes);
 });
