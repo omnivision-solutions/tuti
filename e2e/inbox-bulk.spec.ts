@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query as db } from "./db";
 import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, callsTrpc, createProject, expectMoreView, moreView, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectMoreView, holdActions, moreView, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 
 // The width the design's mock was drawn at: the Inbox's four panes.
@@ -151,6 +151,21 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await bar.getByRole("button", { name: "Remove priority" }).click();
   await expect(owner.getByText("Priority removed from 2 conversations")).toBeVisible();
   await expect(list.getByRole("link", { name: /priority/ })).toHaveCount(0);
+
+  // An action still running when a conversation opens: there its bar stays off till it's done, then nothing is picked.
+  const release = await holdActions(owner);
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await bar.getByRole("button", { name: "Priority" }).click();
+  await list.getByRole("link", { name: /Cy Park: / }).click();
+  await expect(owner).toHaveURL(new RegExp(`/inbox/3$`));
+  await expect(bar.getByText("2 selected")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Priority" })).toBeDisabled();
+  await release();
+  await expect(owner.getByText("2 conversations marked priority")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await (await moreView(owner, /^Needs reply/)).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
 
   // All of them closed; in Closed, Reopen instead, and no Snooze.
   await selectAll();
