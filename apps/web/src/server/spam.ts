@@ -296,12 +296,13 @@ export async function unblockedBy(db: Db, conversations: Marked[]): Promise<Map<
   if (!projectId) return found;
   const blocked = (await rulesOf(db, projectId)).filter((rule) => rule.field === "sender_address" && rule.matcher === "is");
   if (blocked.length === 0) return found;
-  for (const conversation of conversations) {
-    const sender = await conversationSender(db, conversation);
+  const senders = await Promise.all(conversations.map((conversation) => conversationSender(db, conversation)));
+  conversations.forEach((conversation, i) => {
+    const sender = senders[i];
     if (sender && blocked.some(spamRuleMatcher({ address: sender, domain: sender.slice(sender.lastIndexOf("@") + 1) }))) {
       found.set(conversation.id, sender);
     }
-  }
+  });
   return found;
 }
 
