@@ -5,10 +5,6 @@ import { productSection } from "@/lib/product-sections";
 const InboxSection = productSection("INBOX");
 
 /** Inbox's pages, with the list's picks kept from one to the next (the list, a conversation's page). */
-export default function InboxLayout(props: LayoutProps<"/app/[project]/inbox">) {
-  return (
-    <InboxSection {...props}>
-      <InboxPicks>{props.children}</InboxPicks>
-    </InboxSection>
-  );
+export default async function InboxLayout(props: LayoutProps<"/app/[project]/inbox">) {
+  return <InboxPicks>{await InboxSection(props)}</InboxPicks>;
 }
