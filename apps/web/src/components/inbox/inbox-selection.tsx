@@ -131,10 +131,13 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
   const run = (rows: PickedConversation[], change: Change, done: string, leaves = false) =>
     startTransition(async () => {
       const moved = open !== null && rows.some((c) => c.number === open) ? actOn(open, leaves) : () => {};
+      // Moved on from only once its own change is saved: one that failed stays open, unchanged.
+      let openSaved = false;
       const notices = new Set<string>();
       const failed = await eachPost(rows, (c) =>
         client.conversations.update.mutate({ project: projectSlug, number: c.number, ...change }).then(
           (saved) => {
+            if (c.number === open) openSaved = true;
             if ("notice" in saved && saved.notice) notices.add(saved.notice);
             return {};
           },
@@ -149,7 +152,7 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
       }
       pick([]);
       refreshAfterAction(router);
-      moved();
+      if (openSaved) moved();
     });
 
   const n = picked.length;
