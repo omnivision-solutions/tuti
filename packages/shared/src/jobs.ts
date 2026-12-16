@@ -46,7 +46,9 @@ export const jobs = {
     // update), and those each get their own group (only the server-wide cap) rather than failing on the missing key.
     // `tellTeam`: its translation was still to come, so the team's email and push are queued once it's settled.
     // `ai`: the AI's own reply, for the team to read: in a lane of its own, so customers' messages (which the AI's next
-    // turn and the team's notices wait on) never wait behind it.
+    // turn and the team's notices wait on) never wait behind it. The previous release's worker drops it and skips the
+    // message (not a customer's): an AI reply written while it still runs during an update stays as written, for good.
+    // ponytail: accepted (minutes per deploy, and the reply still reads); a cron catching recent untranslated AI replies if it matters.
     input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
     concurrencyKey: "(has(input.projectId) ? input.projectId : input.messageId) + (has(input.ai) && input.ai ? ':ai' : '')",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
