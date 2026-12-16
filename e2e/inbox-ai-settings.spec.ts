@@ -116,8 +116,10 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   await reply.fill(notes);
   await expect(reply).toHaveAttribute("placeholder", "Write a reply, or notes for Draft with AI…");
   await expect(await tooltipOnFocus()).toHaveText("Draft with AI from what you wrote");
+  await expect(draftButton).toHaveAccessibleDescription("From what you wrote, which it replaces");
   await owner.getByRole("tab", { name: "Internal note" }).click();
   await expect(await tooltipOnFocus()).toHaveText("Draft with AI");
+  await expect(draftButton).toHaveAccessibleDescription("");
   await owner.getByRole("tab", { name: "Reply" }).click();
   await nextModelReply(JSON.stringify({ answer: "Sorry about that! It's a bug on our side, and the fix is due Friday.", sources: [] }), notes);
   const fromNotes = trpcRequest(owner, "conversations.suggestReply");

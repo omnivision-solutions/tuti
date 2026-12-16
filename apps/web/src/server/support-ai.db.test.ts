@@ -166,6 +166,21 @@ test("with the team's notes, the docs are searched for them too, and an article 
   expect(suggested.draft).toMatch(new RegExp(`^Reconnect Dropbox in Settings → Integrations\\. We're checking our side too\\.\\n\\n- Reconnecting Dropbox: .*/help/${slug}$`));
 });
 
+test("with the team's notes, a docs search that fails still drafts from them, and an article unpublished while it wrote fails the draft", async () => {
+  const { team } = await setup();
+  const slug = await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  const notes = "Say we'll add them for you today";
+  openai.setVector(`${QUESTION}\n\n${notes}`, along(1));
+  // The search failing (without notes: `failed`) leaves the draft to the notes.
+  openai.failNext();
+  model.reply(JSON.stringify({ answer: "We'll add them for you today.", sources: [] }));
+  expect(await call(suggestReply, team, { number: 1, instructions: notes })).toEqual({ status: "suggested", draft: "We'll add them for you today." });
+  // The article it cites gone while it wrote: no draft, and it's the AI's try that failed, not the docs.
+  model.reply(JSON.stringify({ answer: "Owners and admins invite people from the Team page.", sources: ["s1"] }), () => call(unpublishArticle, team, { slug }));
+  expect(await call(suggestReply, team, { number: 1, instructions: notes })).toEqual({ status: "failed", draft: null });
+});
+
 test("a screenshot is read with what they asked: the docs are searched with what it shows, and the draft is written seeing it", async () => {
   const { project, team } = await setup();
   await write(team, "Limits", "Files up to 10 hours long are transcribed.", 0.8);
