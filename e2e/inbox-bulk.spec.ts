@@ -121,12 +121,21 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner.getByText("1 of 2 done. #4: There's no conversation #4")).toBeVisible();
   await expect(list.getByRole("link", { name: /Ben Cole: .*, priority/ })).toBeVisible();
 
-  // On a phone the list is alone; a tap on a row's avatar picks it.
-  await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/inbox`);
-  await pick("Ben").check();
-  await expect(bar.getByText("1 selected")).toBeVisible();
-  await checkpoint(owner, "phone-one-picked", { fullPage: false });
+  // On a phone (a touch screen, no hover) the list is alone: the avatars show, a tap on one picks its row, and then
+  // every row shows its box.
+  await api("/conversations", { user: { id: "eve", name: "Eve Lin", email: "e2e-eve@example.com" }, subject: "Dark mode", body: "Dark mode, please help." });
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await owner.context().storageState() })).newPage();
+  await phone.goto(`/app/${slug}/inbox`);
+  const phoneList = phone.getByRole("region", { name: "Conversations" });
+  const box = (who: string) => phoneList.getByRole("checkbox", { name: new RegExp(`^Select ${who} `) });
+  await expect(box("Ben")).toHaveCSS("opacity", "0");
+  await expect(box("Eve")).toHaveCSS("opacity", "0");
+  await box("Ben").tap();
+  await expect(phone.getByRole("toolbar", { name: "Selected conversations" }).getByText("1 selected")).toBeVisible();
+  await expect(box("Ben")).toBeChecked();
+  await expect(box("Eve")).toHaveCSS("opacity", "1");
+  await checkpoint(phone, "phone-one-picked", { fullPage: false });
+  await phone.context().close();
 });
 
 test("Not spam on picked conversations says what stays blocked, as on one conversation", async ({ browser }) => {
