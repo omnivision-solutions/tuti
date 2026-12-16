@@ -102,9 +102,9 @@ export function MarkStatusButton({ projectSlug, number, status }: Props & { stat
 /** Quiet label/value pickers in the conversation details card and sheet. */
 const TRIAGE_VALUE = "inbox-triage-value h-auto min-h-8 w-full min-w-0 justify-start border-0 bg-transparent px-1 py-0.5 text-left text-xs leading-5 whitespace-normal shadow-none [&>svg:first-child]:hidden group-[.inbox-details-sheet]/details:min-h-8.75 group-[.inbox-details-sheet]/details:text-[0.875rem]";
 
-type Teammate = { userId: string; name: string; email: string; image: string | null };
+export type Teammate = { userId: string; name: string; email: string; image: string | null };
 
-function TeammateAvatar({ teammate }: { teammate: Teammate }) {
+export function TeammateAvatar({ teammate }: { teammate: Teammate }) {
   return (
     <Avatar size="sm" className="size-5" aria-hidden>
       {teammate.image && <AvatarImage src={teammate.image} alt="" />}
@@ -184,7 +184,7 @@ export function AssignMenu({ projectSlug, number, assigneeId, me, team }: Props 
 }
 
 /** When a snooze ends, in the team member's own time: "Tue 3 Nov, 09:00" (and its year, when not this one's). */
-const snoozeTime = (at: Date) =>
+export const snoozeTime = (at: Date) =>
   at.toLocaleString("en-GB", {
     weekday: "short",
     day: "numeric",
@@ -195,7 +195,7 @@ const snoozeTime = (at: Date) =>
   });
 
 /** 9:00 `days` from today, in the team member's own time. */
-function morning(days: number) {
+export function morning(days: number) {
   const at = new Date();
   at.setDate(at.getDate() + days);
   at.setHours(9, 0, 0, 0);

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
 import { ConversationMore } from "@/components/inbox/more-actions";
+import { InboxBulk, InboxSelection, PickConversation } from "@/components/inbox/inbox-selection";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ConversationDetails } from "@/components/inbox/conversation-details";
 import { ListKeys } from "@/components/inbox/list-keys";
@@ -122,7 +123,11 @@ export async function InboxPanes({
 }) {
   const trpc = await serverCaller();
   // The team's only (inbox.list's access): anyone else gets a 404.
-  const { counts, total, hidden, conversations, admin, messages: chat, plan, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
+  const [{ counts, total, hidden, conversations, admin, messages: chat, plan, stats }, { assignees }] = await Promise.all([
+    trpc.inbox.list({ project: slug, view, q, pages, overview: open === null }),
+    // Who the selection bar's Assign offers.
+    trpc.conversations.assignees({ project: slug }),
+  ]);
   const views = Object.keys(INBOX_VIEWS) as View[];
   // What its rows say apart from a view's: Needs reply and Closed on those that are, the message found.
   const shown = q ? "search" : view;
@@ -149,6 +154,11 @@ export async function InboxPanes({
         >
           {/* The list's pane: its view and count, a note above the list when there's one, the list scrolling under it. */}
           <Pane className={cn("inbox-list-body col-start-1 row-start-1 @max-[52.5rem]/inbox:flex-1", open !== null && "@max-[52.5rem]/inbox:hidden")}>
+            <InboxSelection
+              place={`${slug}:${q ? `search:${q}` : view}`}
+              listed={conversations.map((c) => ({ number: c.number, label: `${c.name}: ${c.subject}`, closed: c.status === "closed", priority: c.priority, snoozed: c.snoozedUntil !== null }))}
+            >
+            <InboxBulk projectSlug={slug} open={open} spam={!q && view === "spam"} team={assignees.map((a) => ({ ...a, userId: a.email }))}>
             <PaneHeader
               // The page's heading while no conversation is open; beside one, the conversation's is.
               level={open === null ? 1 : 2}
@@ -178,6 +188,7 @@ export async function InboxPanes({
                 </>
               }
             />
+            </InboxBulk>
             {/* Off, the widget offers no way to write in: said above the list (outside it: the list is only its conversations), whatever is in it. */}
             {!chat && (
               <div className="px-4.5 pt-4 pb-1">
@@ -241,13 +252,16 @@ export async function InboxPanes({
                           selected={c.number === open}
                           // Relative: the name's link covers the whole row, so a click anywhere in it opens the conversation.
                           // Isolated: what's raised over the cover stays in the row, under the page's sticky header.
-                          // A dense list: rows a little tighter than other lists', so twice as many fit.
-                          className={cn("inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 data-selected:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read")}
+                          // A dense list: rows a little tighter than other lists', so twice as many fit. Tinted while picked
+                          // (PickConversation), more where it's the one open or under the pointer.
+                          className={cn("group/row has-[[data-pick]:checked]:bg-primary/13 has-[[data-pick]:checked]:hover:bg-primary/18 has-[[data-pick]:checked]:data-selected:bg-primary/18 inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 data-selected:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read")}
                           leading={
-                            <Avatar className="mt-0.5 size-7.5 text-xs">
-                              {c.image && <AvatarImage src={c.image} alt="" />}
-                              <AvatarFallback>{initial(name)}</AvatarFallback>
-                            </Avatar>
+                            <PickConversation number={c.number} label={`${name}: ${c.subject}`}>
+                              <Avatar className="size-7.5 text-xs">
+                                {c.image && <AvatarImage src={c.image} alt="" />}
+                                <AvatarFallback>{initial(name)}</AvatarFallback>
+                              </Avatar>
+                            </PickConversation>
                           }
                           title={
                             // Named for screen readers by whom, what and which: one person's conversations told apart.
@@ -352,6 +366,7 @@ export async function InboxPanes({
                 more={total > conversations.length}
               />
             </ListKeys>
+            </InboxSelection>
             {/* J and K's keys, where there's a conversation beside the list for them to open. */}
             <div className="inbox-list-footer leading-normal mt-auto flex items-center justify-end px-4.5 py-4 text-xs text-muted-foreground @max-[52.5rem]/inbox:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-border [&_kbd]:px-1 [&_kbd]:text-xs [&_kbd]:leading-4">
               <span title="Next and previous conversation">

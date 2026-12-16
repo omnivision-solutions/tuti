@@ -1,0 +1,111 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "./fixtures";
+
+import { checkpoints } from "./checkpoint";
+import { APP_URL } from "./env";
+import { apiFor, createProject, expectMoreView, moreView, signUp } from "./helpers";
+
+// The width the design's mock was drawn at: the Inbox's four panes.
+test.use({ viewport: { width: 1600, height: 1000 } });
+
+test("Conversations picked in the Inbox's list are assigned, marked priority, closed, reopened, snoozed and marked spam together", async ({ browser }, testInfo) => {
+  test.setTimeout(90_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  for (const [id, name, subject] of [
+    ["ana", "Ana Ruiz", "Refund for March"],
+    ["ben", "Ben Cole", "Export is slow"],
+    ["cy", "Cy Park", "Login loop"],
+  ]) {
+    await api("/conversations", { user: { id, name, email: `e2e-${id}@example.com` }, subject, body: `${subject}, please help.` });
+  }
+  await owner.goto(`/app/${slug}/inbox`);
+  await expectMoreView(owner, "Needs reply 3");
+
+  const list = owner.getByRole("region", { name: "Conversations" });
+  const pick = (who: string) => list.getByRole("checkbox", { name: new RegExp(`^Select ${who} `) });
+  const bar = owner.getByRole("toolbar", { name: "Selected conversations" });
+  const selectAll = async () => {
+    await pick("Ana").check();
+    await bar.getByRole("checkbox", { name: "Select all" }).check();
+    await expect(bar.getByText("3 selected")).toBeVisible();
+  };
+
+  // A row's avatar turns into its box on hover. Two picked: the bar covers the list's title, its actions in it.
+  await list.getByRole("listitem").filter({ hasText: "Refund for March" }).hover();
+  await checkpoint(owner, "hover-shows-checkbox", { fullPage: false });
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await expect(bar.getByText("2 selected")).toBeVisible();
+  await expect(bar.getByRole("button")).toHaveText(["Clear", "Close", "Priority", "Assign", "Snooze", "Spam"]);
+  await bar.getByRole("button", { name: "Assign" }).click();
+  await expect(owner.getByRole("menuitem", { name: "Assign to me" })).toBeVisible();
+  await checkpoint(owner, "assign-menu-light", { fullPage: false });
+  await owner.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(owner, "assign-menu-dark", { fullPage: false });
+  await owner.emulateMedia({ colorScheme: "light" });
+  await owner.getByRole("menuitem", { name: "Assign to me" }).click();
+  await expect(owner.getByText("2 conversations assigned to you")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  // The bar gone with the button that had the focus: the Inbox's options, in the header it covered, have it.
+  await expect(owner.getByRole("button", { name: "Inbox options" })).toBeFocused();
+  await expectMoreView(owner, "Mine 2");
+
+  // Priority, then Remove priority once all of them are.
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await bar.getByRole("button", { name: "Priority" }).click();
+  await expect(owner.getByText("2 conversations marked priority")).toBeVisible();
+  await expect(list.getByRole("link", { name: /Ana Ruiz: .*, priority/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /Ben Cole: .*, priority/ })).toBeVisible();
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await bar.getByRole("button", { name: "Remove priority" }).click();
+  await expect(owner.getByText("Priority removed from 2 conversations")).toBeVisible();
+  await expect(list.getByRole("link", { name: /priority/ })).toHaveCount(0);
+
+  // All of them closed; in Closed, Reopen instead, and no Snooze.
+  await selectAll();
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(owner.getByText("3 conversations closed")).toBeVisible();
+  await expect(list.getByText("No replies waiting")).toBeVisible();
+  await (await moreView(owner, "Closed 3")).click();
+  await selectAll();
+  await expect(bar.getByRole("button")).toHaveText(["Clear", "Reopen", "Priority", "Assign", "Spam"]);
+  await bar.getByRole("button", { name: "Reopen" }).click();
+  await expect(owner.getByText("3 conversations reopened")).toBeVisible();
+
+  // Another view starts with none picked.
+  await (await moreView(owner, "Needs reply 3")).click();
+  await pick("Cy").check();
+  await (await moreView(owner, /^Mine/)).click();
+  await expect(bar).toHaveCount(0);
+
+  // Snoozed till a time; marked spam, and in Spam, Not spam (no Snooze there).
+  await (await moreView(owner, "Needs reply 3")).click();
+  await pick("Cy").check();
+  await bar.getByRole("button", { name: "Snooze" }).click();
+  await owner.getByRole("menuitem", { name: "In 3 hours" }).click();
+  await expect(owner.getByText(/^1 conversation snoozed till /)).toBeVisible();
+  await expectMoreView(owner, "Snoozed 1");
+  await pick("Ben").check();
+  await bar.getByRole("button", { name: "Spam" }).click();
+  await expect(owner.getByText("1 conversation marked as spam")).toBeVisible();
+  await (await moreView(owner, "Spam 1")).click();
+  await pick("Ben").check();
+  await expect(bar.getByRole("button")).toHaveText(["Clear", "Close", "Priority", "Assign", "Not spam"]);
+  await bar.getByRole("button", { name: "Not spam" }).click();
+  await expect(owner.getByText("1 conversation moved back to the inbox")).toBeVisible();
+  await expectMoreView(owner, "Needs reply 2");
+
+  // On a phone the list is alone; a tap on a row's avatar picks it.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/inbox`);
+  await pick("Ana").check();
+  await expect(bar.getByText("1 selected")).toBeVisible();
+  await checkpoint(owner, "phone-one-picked", { fullPage: false });
+});
