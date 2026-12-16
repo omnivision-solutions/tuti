@@ -225,7 +225,8 @@ export function ReplyForm({
     startDrafting(async () => {
       setNotice(undefined);
       const written = drafts.reply;
-      const notes = written.trim();
+      // Only from the Reply tab, where they see what it drafts from (fromNotes): on the Note tab, from the docs alone.
+      const notes = fromNotes ? written.trim() : "";
       // Where focus was as they asked (the button; the page, where clicking doesn't focus a button, as in Safari).
       const asked = document.activeElement;
       const result = await trpc.conversations.suggestReply.mutate({ project: projectSlug, number, ...(notes && { instructions: notes }) }).then(

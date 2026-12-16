@@ -120,7 +120,15 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   await owner.getByRole("tab", { name: "Internal note" }).click();
   await expect(await tooltipOnFocus()).toHaveText("Draft with AI");
   await expect(draftButton).toHaveAccessibleDescription("");
+  // And there it drafts from the docs alone, below what the reply has: the reply's text, out of sight, isn't the notes.
+  await nextModelReply(JSON.stringify({ answer: "Billing → Invoices → Export downloads them.", sources: ["s1"] }), question);
+  const fromDocs = trpcRequest(owner, "conversations.suggestReply");
+  await draftButton.click();
+  expect((await fromDocs).postData()).not.toContain("instructions");
+  await expect(owner.getByText("Your draft is ready in the Reply tab")).toBeVisible();
   await owner.getByRole("tab", { name: "Reply" }).click();
+  await expect(reply).toHaveValue(new RegExp(`^${notes}\\n\\nBilling → Invoices → Export downloads them\\.\\n\\n- Exporting invoices: `));
+  await reply.fill(notes);
   await nextModelReply(JSON.stringify({ answer: "Sorry about that! It's a bug on our side, and the fix is due Friday.", sources: [] }), notes);
   const fromNotes = trpcRequest(owner, "conversations.suggestReply");
   await owner.getByRole("button", { name: "Draft with AI" }).click();
