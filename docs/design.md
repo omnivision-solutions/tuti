@@ -969,7 +969,7 @@ Use these instead of hand-rolling layout:
     focus and on every row once one is picked; phones change posts one at a time; the Inbox's rows take it in the
     avatar's place, shown on hover or focus and while picked, and where there's no hover a tap on the avatar picks
     the row and every row shows its box once one is; Shift+click picks or unpicks the rows between it and the box
-    last ticked; opening a conversation keeps the picks; its bar is two rows in the title row's 60px, so its buttons are
+    last ticked; opening a conversation keeps the picks (the Inbox's layout holds them, so leaving the Inbox lets them go); its bar is two rows in the title row's 60px, so its buttons are
     the picked mock's 26px) for what's
     done to many at once, each tinted green while it is (`ItemRow picked`; more
     strongly when it's also the open one; on any highlighted row the meta line

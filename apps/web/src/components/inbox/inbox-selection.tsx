@@ -50,43 +50,59 @@ const useSelection = () => {
   return selection;
 };
 
-/**
- * The picks and the last box ticked or unticked (Shift+click's other end), kept for the view or search they're in
- * (`place`): opening a conversation is another page, whose list starts with them again.
- */
-let kept: { place: string; chosen: number[]; anchor: { place: string; number: number } | null } = { place: "", chosen: [], anchor: null };
+type Picks = { place: string; chosen: number[] };
+
+const Kept = createContext<{
+  picks: Picks;
+  setPicks: (update: (picks: Picks) => Picks) => void;
+  /** The last box ticked or unticked, and in which view: Shift+click's other end. */
+  anchorRef: { current: { place: string; number: number } | null };
+  pending: boolean;
+  startTransition: (run: () => Promise<void>) => void;
+} | null>(null);
 
 /**
- * The Inbox list's conversations picked for what's done to many at once (InboxBulk), as the list has them now (`listed`).
- * One that leaves the list (closed, answered) is let go; another view or search (`place`) starts with none. Opening a
- * conversation keeps them.
+ * The Inbox's picks, held by its layout: the list and a conversation's page are two pages, and the picks (and an action
+ * still running on them) carry from one to the other. Leaving the Inbox lets them go.
+ */
+export function InboxPicks({ children }: { children: ReactNode }) {
+  const [picks, setPicks] = useState<Picks>({ place: "", chosen: [] });
+  const anchorRef = useRef<{ place: string; number: number } | null>(null);
+  const [pending, startTransition] = useTransition();
+  return <Kept value={{ picks, setPicks, anchorRef, pending, startTransition }}>{children}</Kept>;
+}
+
+/**
+ * The Inbox list's conversations picked for what's done to many at once (InboxBulk), as the list has them now (`listed`),
+ * kept by InboxPicks for its view or search (`place`): another starts with none, and opening a conversation keeps them.
+ * One that leaves the list (closed, answered) is let go, so it isn't picked again if it comes back.
  */
 export function InboxSelection({ place, listed, children }: { place: string; listed: PickedConversation[]; children: ReactNode }) {
-  // Those still in the list: one that left it meanwhile isn't picked again if it comes back.
-  const [chosen, setChosen] = useState<number[]>(() => (kept.place === place ? kept.chosen.filter((n) => listed.some((c) => c.number === n)) : []));
-  // Its view's: another view's box isn't one end of a range here.
-  const anchor = useRef(kept.anchor);
-  useEffect(() => {
-    kept = { place, chosen, anchor: anchor.current };
-  });
-  const [pending, startTransition] = useTransition();
-  // The list changed: picks no longer in it are let go (as it renders, React's way to adjust state to props).
-  const numbers = listed.map((c) => c.number).join(" ");
-  const [seen, setSeen] = useState({ place, numbers });
-  if (seen.place !== place || seen.numbers !== numbers) {
-    setSeen({ place, numbers });
-    setChosen((picks) => (seen.place !== place ? [] : picks.filter((n) => listed.some((c) => c.number === n))));
+  const kept = use(Kept);
+  if (!kept) {
+    throw new Error("InboxSelection is for inside InboxPicks");
   }
+  const { picks, setPicks, anchorRef, pending, startTransition } = kept;
+  const chosen = picks.place === place ? picks.chosen : [];
+  const setChosen = (update: (now: number[]) => number[]) => setPicks((now) => ({ place, chosen: update(now.place === place ? now.chosen : []) }));
+  // The list changed: picks no longer in it are let go.
+  const numbers = listed.map((c) => c.number).join(" ");
+  useEffect(() => {
+    const listedNow = numbers.split(" ").map(Number);
+    setPicks((now) => (now.place === place && now.chosen.some((n) => !listedNow.includes(n)) ? { place, chosen: now.chosen.filter((n) => listedNow.includes(n)) } : now));
+  }, [place, numbers, setPicks]);
   const picked = listed.filter((c) => chosen.includes(c.number));
   const toggle = (number: number, on: boolean, range = false) => {
     const order = listed.map((c) => c.number);
-    const end = range && anchor.current?.place === place ? anchor.current.number : number;
+    const end = range && anchorRef.current?.place === place ? anchorRef.current.number : number;
     const [from, to] = [order.indexOf(end), order.indexOf(number)];
     const span = from < 0 || to < 0 ? [number] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
-    anchor.current = { place, number };
+    anchorRef.current = { place, number };
     setChosen((now) => [...now.filter((n) => !span.includes(n)), ...(on ? span : [])]);
   };
-  return <Selection value={{ listed, picked, pick: setChosen, toggle, pending, startTransition }}>{children}</Selection>;
+  // Clearing (Clear, an action done) only this view's: an action that ends after they've moved to another view leaves that one's.
+  const pick = (numbers: number[]) => setPicks((now) => (numbers.length === 0 && now.place !== place ? now : { place, chosen: numbers }));
+  return <Selection value={{ listed, picked, pick, toggle, pending, startTransition }}>{children}</Selection>;
 }
 
 /**
