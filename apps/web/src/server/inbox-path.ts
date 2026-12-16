@@ -531,7 +531,11 @@ export async function handOver(
           const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
             SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
-          ({ id: told } = await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, requestId: messageId, createdAt: at }, select: { id: true } }));
+          // Its language kept: the widget's, which may not be the conversation's (translateAiReply translates from it).
+          ({ id: told } = await tx.conversationMessage.create({
+            data: { projectId, conversationId, author: "AI", authorId: null, channel, body, language, requestId: messageId, createdAt: at },
+            select: { id: true },
+          }));
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
           said = true;
         }

@@ -434,9 +434,20 @@ test("the AI's reply is translated for the team from the customer's language; th
   expect(text).toContain("Gehen Sie zu Einstellungen → Export.");
   expect(text).not.toContain("Go to Settings");
 
-  // A set reply's teamText is the team's own words: left as it is.
+  // A line written in one of the widget's languages, not the conversation's (Swedish has no widget text): from its own,
+  // and in the team's, nothing asked.
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { language: "sv" } });
+  const french = await aiReply("Je l'ai transmis à notre équipe.", { language: "fr" });
+  model.reply(translated("I've passed it on to our team."));
+  expect(await translate(french.id)).toEqual({ translated: "fr" });
+  expect(model.requests.at(-1)!.system).toContain("from French into English");
+  expect(await translate((await aiReply("I've passed it on to our team.", { language: "en" })).id)).toEqual({ skipped: "in the team's language, or not known" });
+
+  // A set reply is the team's own words: left as it is, translated for the customer or sent as written (in the team's
+  // language, its translation not back in time).
   const set = await aiReply("Hallo!", { teamText: "Hello!", language: "de", requestId: conversation.id });
   expect(await translate(set.id)).toEqual({ skipped: "nothing to translate" });
+  expect(await translate((await aiReply("Hello!", { requestId: conversation.id })).id)).toEqual({ skipped: "nothing to translate" });
   // The customer's language not known, or the team's: nothing asked (none is scripted).
   for (const language of [null, "en-GB"]) {
     await prisma.conversation.update({ where: { id: conversation.id }, data: { language } });

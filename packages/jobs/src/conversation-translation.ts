@@ -495,6 +495,7 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
       createdAt: true,
       requestId: true,
       conversationId: true,
+      language: true,
       conversation: { select: { id: true, number: true, language: true, spam: true, userId: true, visitorHash: true, email: true } },
     },
   });
@@ -599,20 +600,21 @@ const inboxNotice = (projectId: string, conversation: { id: string; number: numb
   prisma.$executeRaw`SELECT pg_notify(${INBOX_CHANNEL}, ${JSON.stringify({ projectId, conversationId: conversation.id, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email })})`;
 
 /**
- * The AI's reply into the team's language (translateOne for author AI), from the customer's: the conversation's, which
- * the AI answers in. Not known (their messages too short to tell, or not translated), or the team's, it's not asked: no
- * request on every reply in a conversation that may be in the team's language anyway. One not translated (no credits, the
+ * The AI's reply into the team's language (translateOne for author AI), from the language it's in: its own where it was
+ * written in one of the widget's (a line, a card's offer: `language`, as messagesLanguage picked it), else the
+ * conversation's, which the AI answers in. Not known (their messages too short to tell, or not translated), or the team's,
+ * it's not asked: no request on every reply in a conversation that may be in the team's language anyway. One not translated (no credits, the
  * provider, the checks) stays as written, with no reason kept (Try again is for customers' messages).
  */
 async function translateAiOne(
   messageId: string,
-  message: { body: string; projectId: string; conversation: Parameters<typeof inboxNotice>[1] & { language: string | null } },
+  message: { body: string; projectId: string; language: string | null; conversation: Parameters<typeof inboxNotice>[1] & { language: string | null } },
   teamLanguage: string,
   log: JobLogger,
   lastTry: boolean,
   until: number,
 ): Promise<JobResult> {
-  const from = message.conversation.language;
+  const from = message.language ?? message.conversation.language;
   if (!from || sameLanguage(from, teamLanguage) || !hasTextToTranslate(message.body)) {
     return { skipped: "in the team's language, or not known" };
   }

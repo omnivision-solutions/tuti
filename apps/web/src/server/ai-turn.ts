@@ -537,7 +537,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
         return null;
       });
       if (offer) {
-        return (await post(projectId, conversationId, latest, offer.body, { aiCard: offer.card })) ? "answered" : "dropped";
+        return (await post(projectId, conversationId, latest, offer.body, { aiCard: offer.card, language: offer.language })) ? "answered" : "dropped";
       }
     }
     askPerson = read === null;
@@ -648,7 +648,8 @@ export async function askPerson(projectId: string, conversation: { id: string; n
  * Writes the AI's answer to `latest`, checked again under the conversation's lock: only while the AI has it, `latest` is
  * still the user's newest message (a newer one's turn answers both) and nothing answered or handed it over meanwhile.
  */
-async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard }): Promise<boolean> {
+/** `language`: a card's offer is written in one of the widget's languages, which may not be the conversation's (sayer). */
+async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard; language: string }): Promise<boolean> {
   const posted = await prisma.$transaction(async (tx): Promise<string | null> => {
     const [conversation] = await tx.$queryRaw<
       { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null }[]
