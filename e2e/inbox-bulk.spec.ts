@@ -70,6 +70,7 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner).toHaveURL(new RegExp(`/inbox/2$`));
   await expect(bar.getByText("3 selected")).toBeVisible();
   await expect(pick("Ana")).toBeChecked();
+  await checkpoint(owner, "picks-kept-with-a-conversation-open", { fullPage: false });
   await pick("Ben").click({ modifiers: ["Shift"] });
   await expect(bar.getByText("1 selected")).toBeVisible();
   await expect(pick("Cy")).toBeChecked();
