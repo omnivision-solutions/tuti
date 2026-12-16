@@ -246,8 +246,14 @@ test("a question in another language, far from the docs as written, is searched 
   expect(later).toHaveLength(queued + 1);
   model.decide({ person: 0.05, reply: 0.9 });
   model.reply(answer("Gehen Sie zu Einstellungen → Export."));
+  // Its answer, translated for the team once it's in.
+  model.reply(JSON.stringify({ segments: { "1": "Go to Settings → Export.<br/><br/>Sources: Both (<x1/>)" } }), undefined, "Gehen Sie zu Einstellungen");
   expect(await later.at(-1)!()).toBe("answered");
-  const prompt = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { question: string; sections: { article: string }[] };
+  const { body, teamText, language } = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "AI" } });
+  expect({ body: body.split("\n")[0], teamText: teamText?.split("\n")[0], language }).toEqual({ body: "Gehen Sie zu Einstellungen → Export.", teamText: "Go to Settings → Export.", language: "de" });
+  // The answer's request: the last is its translation.
+  const asked = model.requests.at(-2)!.user;
+  const prompt = JSON.parse(asked.slice(asked.indexOf("{"))) as { question: string; sections: { article: string }[] };
   expect(prompt.question).toBe(GERMAN);
   // Each search's closest first, taking turns.
   expect(prompt.sections.map((section) => section.article)).toEqual(["Both", "Daten", "Exporting"]);

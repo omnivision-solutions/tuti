@@ -123,3 +123,45 @@ test("an automated email that needs no reply: the AI closes it with a note for t
   await expect(closed.getByText("No reply needed · an automated email", { exact: true })).toBeVisible();
   await checkpoint(owner, "closed-by-the-ai");
 });
+
+test("the AI's answer in the customer's language reads in the team's, what they got a click away", async ({ browser }, testInfo) => {
+  // The AI's turn waits a few seconds for more messages.
+  test.setTimeout(90_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const question = `Wie exportiere ich meine Daten aus Acme ${slug}?`;
+  const inEnglish = `How do I export my data from Acme ${slug}?`;
+  const body = "Settings → Export downloads everything as CSV.";
+  await similar(question, `Exporting\n\n${body}`, 0.8);
+  await similar(inEnglish, `Exporting\n\n${body}`, 0.8);
+  const article = await api("/articles", { title: "Exporting", body });
+  await api(`/articles/${article.slug}/publish`, {});
+  await owner.goto(`/app/${slug}/settings/email`);
+  await owner.getByRole("button", { name: "Get a support address" }).click();
+  await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
+  await api("/ai-first", { email: true }, "PATCH");
+
+  // Their question, translated for the team (Translate conversations is on by default); then the AI's answer in German,
+  // translated for the team once it's in.
+  await nextDecision({ needs_translation: 0.99, own_words: 0.99 }, question);
+  await nextModelReply(JSON.stringify({ language: "de", segments: { "1": inEnglish } }), question);
+  await nextDecision({ person: 0.05, reply: 0.9 }, question);
+  await nextModelReply(JSON.stringify({ answer: "Gehen Sie zu Einstellungen → Export.", sources: ["s1"] }), question);
+  await nextModelReply(JSON.stringify({ segments: { "1": "Go to Settings → Export.<br/><br/>Sources: Exporting (<x1/>)" } }), "Gehen Sie zu Einstellungen");
+  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, rawEmail("Kai Kunde <e2e-kai-ai-turn@example.com>", "Export", question));
+
+  const answer = owner.getByRole("list", { name: "Messages" }).getByRole("listitem").nth(1);
+  await expect(async () => {
+    await owner.goto(`/app/${slug}/inbox/1?view=ai`);
+    await expect(answer).toContainText("Sent in Deutsch", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(answer).toContainText("Go to Settings → Export.");
+  await checkpoint(owner, "ai-answer-in-team-language");
+  await answer.getByRole("button", { name: "Show as sent" }).click();
+  await expect(answer).toContainText("Gehen Sie zu Einstellungen → Export.");
+  await answer.getByRole("button", { name: "Show in your language" }).click();
+  await expect(answer).toContainText("Go to Settings → Export.");
+});

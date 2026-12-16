@@ -1,4 +1,5 @@
 import { type PostVisibility, Prisma, prisma } from "@tuti/db";
+import { translateAiReply } from "@tuti/jobs";
 import {
   type Ai,
   complete,
@@ -281,7 +282,10 @@ async function finish(context: Context, conversationId: string, messageId: strin
   const { projectId } = context;
   const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
   const { say, boardName } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
-  return prisma.$transaction(async (tx) => {
+  // The AI's line saying it's done, once it's in: translated for the team (translateAiReply).
+  let line: string | null = null;
+  const shown = await prisma.$transaction(async (tx) => {
+    line = null;
     // The conversation, then the card: one finish at a time.
     const [locked] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
       SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
@@ -323,11 +327,15 @@ async function finish(context: Context, conversationId: string, messageId: strin
     const body = !seen
       ? say(card.kind === "vote" ? "chatVotedQuietly" : "chatPostedQuietly")
       : say(card.kind === "vote" ? "chatVoted" : post!.heldAt ? "chatPostHeld" : "chatPosted", { title: post!.title, board: boardName(board!) });
-    await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, followsCard: true, createdAt: at } });
+    ({ id: line } = await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, followsCard: true, createdAt: at }, select: { id: true } }));
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });
     return shown;
   });
+  if (line) {
+    await translateAiReply(line, projectId);
+  }
+  return shown;
 }
 
 /** Merges a finish follows from a card's post, at most. */

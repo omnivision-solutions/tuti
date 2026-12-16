@@ -406,6 +406,44 @@ test("reply, en → de: previewed, then sent with the preview; the customer gets
   expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(4);
 });
 
+test("the AI's reply is translated for the team from the customer's language; they get it, and its email, as written", async () => {
+  const { project, conversation } = await german();
+  const log = { info: () => {}, warn: () => {} };
+  // An answer to the customer's message, as the AI's turn writes it (emailed: it carries what it answers).
+  const { id: asked } = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id, author: "USER" } });
+  const aiReply = (body: string, data: { teamText?: string; language?: string; requestId?: string } = {}) =>
+    prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: conversation.id, author: "AI", channel: "API", body, requestId: asked, ...data } });
+  const translate = (messageId: string) => handlers.translateMessage({ messageId, projectId: project.id }, log);
+  const reply = await aiReply("Gehen Sie zu Einstellungen → Export.");
+  model.reply(translated("Go to Settings → Export."));
+  expect(await translate(reply.id)).toEqual({ translated: "de" });
+  expect(model.requests.at(-1)!.system).toContain("from German into English");
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: reply.id }, select: { body: true, teamText: true, language: true } })).toEqual({
+    body: "Gehen Sie zu Einstellungen → Export.",
+    teamText: "Go to Settings → Export.",
+    language: "de",
+  });
+
+  // Emailed as written: the team's translation isn't an original to quote.
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  await mailSubdomain(project.id);
+  await prisma.conversation.updateMany({ where: { projectId: project.id }, data: { emailVerified: true } });
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${project.id}`;
+  await handlers.sendConversationReplies({}, log);
+  const { text } = await mailbox.latestTo(`e2e-kai-${project.slug}@example.com`);
+  expect(text).toContain("Gehen Sie zu Einstellungen → Export.");
+  expect(text).not.toContain("Go to Settings");
+
+  // A set reply's teamText is the team's own words: left as it is.
+  const set = await aiReply("Hallo!", { teamText: "Hello!", language: "de", requestId: conversation.id });
+  expect(await translate(set.id)).toEqual({ skipped: "nothing to translate" });
+  // The customer's language not known, or the team's: nothing asked (none is scripted).
+  for (const language of [null, "en-GB"]) {
+    await prisma.conversation.update({ where: { id: conversation.id }, data: { language } });
+    expect(await translate((await aiReply("Go to Settings → Export.")).id)).toEqual({ skipped: "in the team's language, or not known" });
+  }
+});
+
 test("a long message gets minutes and room to translate, and a long reply as long as the team's request can wait", async () => {
   const { team, conversation } = await german();
   const timeouts = vi.spyOn(AbortSignal, "timeout");

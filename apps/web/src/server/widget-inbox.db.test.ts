@@ -515,7 +515,7 @@ test.each(ADDRESS_FORMS)("a signed-out visitor who types someone else's address 
   ]);
 });
 
-test("a translated reply reaches them in their language, with what the team wrote as its original; their own message's translation stays the team's", async () => {
+test("a translated reply reaches them in their language, with what the team wrote as its original; their own message's translation and the AI's reply's stay the team's", async () => {
   const { project, team, auth } = await setup();
   await widgetStartConversation(project.slug, auth, "Wo finde ich meine Rechnung?");
   // As Translate conversations leaves them (docs/plan.md L22): their message translated for the team, the reply for them.
@@ -525,12 +525,23 @@ test("a translated reply reaches them in their language, with what the team wrot
     where: { projectId: project.id, author: "TEAM" },
     data: { body: "Unter Abrechnung → Rechnungen.", teamText: "In Billing → Invoices.", language: "de" },
   });
+  // A workflow's set reply, translated as the team's is; and the AI's own, with its translation for the team.
+  const { id: conversationId } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.conversationMessage.createMany({
+    data: [
+      { projectId: project.id, conversationId, author: "AI", channel: "WIDGET", body: "Danke!", teamText: "Thanks!", language: "de", requestId: conversationId },
+      { projectId: project.id, conversationId, author: "AI", channel: "WIDGET", body: "Sonst noch etwas?", teamText: "Anything else?", language: "de", createdAt: new Date(Date.now() + 1000) },
+    ],
+  });
   expect(await widgetConversation(project.slug, auth, 1)).toMatchObject({
     // The original's language: the team's.
     teamLanguage: "en",
     messages: [
       { fromTeam: false, body: "Wo finde ich meine Rechnung?", original: null, language: null },
       { fromTeam: true, body: "Unter Abrechnung → Rechnungen.", original: "In Billing → Invoices.", language: "de" },
+      { fromTeam: true, body: "Danke!", original: "Thanks!", language: "de" },
+      // Written in their language: there's no original of it to show them.
+      { fromTeam: true, body: "Sonst noch etwas?", original: null, language: null },
     ],
   });
 });

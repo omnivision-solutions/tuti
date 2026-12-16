@@ -444,9 +444,17 @@ test("a new post merged since into one on another board: the AI names that post 
   await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { language: "de" } });
   await call(mergePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: 1, into: 2 });
 
+  // Translated for the team once it's in, where the project translates conversations.
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  model.reply(JSON.stringify({ segments: { "1": "Done: “Night theme” is now in Ideas." } }), undefined, "Erledigt");
+
   expect(await confirm(offer!.id)).toEqual({ postNumber: 2 });
   expect(await linked()).toEqual([2]);
   expect((await thread()).at(-1)!.body).toBe("Erledigt: „Night theme“ ist jetzt in Ideen.");
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, followsCard: true }, select: { teamText: true, language: true } })).toEqual({
+    teamText: "Done: “Night theme” is now in Ideas.",
+    language: "de",
+  });
 });
 
 test("the vote card never offers a post the person can't see: private, held, merged, on a board turned off or Team only", async () => {
@@ -547,9 +555,15 @@ test("a feature request in another language whose translation names an off-limit
   await handlers.translateMessage({ messageId: message.id, projectId: project.id }, { info: () => {}, warn: () => {} });
   model.decide({ person: 0.05, reply: 0.9, feature: 0.9 }, GERMAN);
   model.reply("They want a dark mode.", undefined, GERMAN);
+  // The AI's line saying it's passed it on, in German: translated for the team once it's in.
+  model.reply(JSON.stringify({ segments: { "1": "I've passed this on to our team." } }));
   expect(await runAiTurn(id)).toBe("handed_over");
   expect(await handovers(project.id)).toEqual(["off_limits"]);
   expect((await thread()).every((m) => m.card === null)).toBe(true);
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, author: "AI", note: false }, select: { teamText: true, language: true } })).toEqual({
+    teamText: "I've passed this on to our team.",
+    language: "de",
+  });
 });
 
 test("past the hourly limits on questions, a feature request gets no card", async () => {
