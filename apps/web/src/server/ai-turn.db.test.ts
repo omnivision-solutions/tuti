@@ -438,6 +438,8 @@ test("the team's summary keeps whole sentences: thinking kept low with room to f
   model.reply("🎉".repeat(300), undefined, "askedBefore");
   const emoji = (await summarize(projectId, asked))!;
   expect(emoji).toBe(`${"🎉".repeat(249)}…`);
+  model.reply("🇫🇷".repeat(130), undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe(`${"🇫🇷".repeat(124)}…`);
 });
 
 test("Reporting counts a conversation the AI answered as handled, and one it handed over as passed to the team, each with its conversation", async () => {

@@ -52,7 +52,14 @@ function clipped(text: string, max: number): string {
   if (kept.trim()) {
     return kept.trimEnd();
   }
-  const head = text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "");
+  // Whole characters as people see them (a flag, an emoji with its skin tone, a letter with its accent).
+  let head = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    if (head.length + segment.length > max - 1) {
+      break;
+    }
+    head += segment;
+  }
   // Its last word whole where a space follows it; else back to the space before it, where there is one.
   return `${(/\s/.test(text[head.length] ?? "") ? head : head.replace(/\s+\S*$/, "")).trimEnd()}…`;
 }
