@@ -232,7 +232,7 @@ describe("Draft with AI", () => {
     expect(await draftWithAi(api, 12)).toEqual({ draft: "Use Export." });
     // A POST without a JSON body is refused.
     expect(calls).toEqual([{ path: "/conversations/12/suggested-reply", method: "POST", body: {} }]);
-    expect(await answer(() => ({ status: "no_answer", draft: null }))).toEqual({ notice: "Your docs don't cover what they asked, so there's no draft" });
+    expect(await answer(() => ({ status: "no_answer", draft: null }))).toEqual({ notice: "Your docs don't cover this. Write what to say in the reply, then Draft with AI" });
     expect(
       await answer(() => {
         throw new Error("AI isn't set up on this server");
@@ -240,9 +240,19 @@ describe("Draft with AI", () => {
     ).toEqual({ notice: "AI isn't set up on this server" });
   });
 
-  it("goes below what's already written", () => {
+  it("sends what's written in the reply as the team's notes, trimmed; blank, none", async () => {
+    const { api, calls } = fakeApi({ "/conversations/12/suggested-reply": () => ({ status: "suggested", draft: "Sorry! We're on it." }) });
+    expect(await draftWithAi(api, 12, "  say sorry, we're on it\n")).toEqual({ draft: "Sorry! We're on it." });
+    await draftWithAi(api, 12, "   ");
+    expect(calls.map((call) => call.body)).toEqual([{ instructions: "say sorry, we're on it" }, {}]);
+  });
+
+  it("takes the place of the notes it was drafted from while the reply is still them, else goes below what's written", () => {
     expect(withDraft("", "Use Export.")).toBe("Use Export.");
     expect(withDraft("Hi Maya,  \n", "Use Export.")).toBe("Hi Maya,\n\nUse Export.");
+    expect(withDraft("say sorry", "Sorry!", "say sorry")).toBe("Sorry!");
+    // Typed into while it drafted: their words stay.
+    expect(withDraft("say sorry, and refund", "Sorry!", "say sorry")).toBe("say sorry, and refund\n\nSorry!");
   });
 });
 

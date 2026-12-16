@@ -327,19 +327,22 @@ export async function upload({ trpc, project }: Client, picked: Picked, now = Da
   return { id: started.id, name: picked.name, contentType: started.contentType, size, at: now };
 }
 
-/** Draft with AI (`conversations.suggestReply`): the draft, or why there's none, in the web's words. */
-export const draftWithAi = (client: Client, number: number) => busyWhile(suggestReply(client, number));
+/**
+ * Draft with AI (`conversations.suggestReply`): the draft, or why there's none, in the web's words. `notes`: what's written in
+ * the reply, the team's words on what it should say (drafted whether or not the docs cover it).
+ */
+export const draftWithAi = (client: Client, number: number, notes?: string) => busyWhile(suggestReply(client, number, notes?.trim()));
 
-async function suggestReply({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
+async function suggestReply({ trpc, project }: Client, number: number, notes?: string): Promise<{ draft: string } | { notice: string }> {
   try {
-    const answer = await viaTrpc(trpc.conversations.suggestReply.mutate({ project, number }));
+    const answer = await viaTrpc(trpc.conversations.suggestReply.mutate({ project, number, ...(notes && { instructions: notes }) }));
     if (answer.status === "suggested" && answer.draft) {
       return { draft: answer.draft };
     }
     return {
       notice:
         answer.status === "no_answer"
-          ? "Your docs don't cover what they asked, so there's no draft"
+          ? "Your docs don't cover this. Write what to say in the reply, then Draft with AI"
           : answer.status === "unavailable"
             ? "This project is out of credits"
             : "The AI couldn't draft a reply: try again",
@@ -350,8 +353,12 @@ async function suggestReply({ trpc, project }: Client, number: number): Promise<
   }
 }
 
-/** A draft into the reply, below anything already written there. */
-export const withDraft = (reply: string, draft: string) => (reply.trim() ? `${reply.trimEnd()}\n\n${draft}` : draft);
+/**
+ * A draft into the reply: in place of the notes it was drafted from (`notes`, the reply as it was asked) while the reply is
+ * still them, else below anything written there.
+ */
+export const withDraft = (reply: string, draft: string, notes?: string) =>
+  notes?.trim() && reply === notes ? draft : reply.trim() ? `${reply.trimEnd()}\n\n${draft}` : draft;
 
 /** What's typed in a conversation and not sent yet, kept on the phone: nothing is lost when the app closes or a send fails. */
 /** `keep`: the id an edited reply or note keeps till it's sent (see `editUnsent`), by composer. */

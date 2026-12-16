@@ -846,3 +846,46 @@ describe("a translated conversation", () => {
     });
   });
 });
+
+describe("Draft with AI from what's written in the reply", () => {
+  const open = conversation([message({})]);
+  function serve(draft: () => Promise<unknown>) {
+    mockApi.mockImplementation(async (path) => (path === "/conversations/12/suggested-reply" ? draft() : path === "/conversations/12" ? open : {}));
+  }
+  const drafted = () => mockApi.mock.calls.filter(([path]) => path === "/conversations/12/suggested-reply").map(([, init]) => init!.body);
+  beforeEach(() => updateDraft(key, (draft) => ({ ...draft, unsent: [] })));
+
+  it("drafts from the notes, takes their place, and Undo brings them back while the reply is still the draft", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry, fix by friday" }));
+    serve(async () => ({ status: "suggested", draft: "Sorry! A fix is due Friday." }));
+    await render(<ConversationRoute />);
+
+    const draft = await screen.findByRole("button", { name: "Draft with AI" });
+    expect(draft.props.accessibilityHint).toBe("From what you wrote, which it replaces");
+    await fireEvent.press(draft);
+    expect(await screen.findByText("Drafted from what you wrote")).toBeTruthy();
+    expect(drafted()).toEqual([{ instructions: "say sorry, fix by friday" }]);
+    expect(getDraft(key).reply).toBe("Sorry! A fix is due Friday.");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    expect(getDraft(key).reply).toBe("say sorry, fix by friday");
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+  });
+
+  it("offers no Undo once the draft is edited, and drafts from the docs alone with the box empty", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    serve(async () => ({ status: "suggested", draft: "Sorry!" }));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await screen.findByText("Drafted from what you wrote");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "Sorry! More soon.");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "");
+    expect(screen.getByRole("button", { name: "Draft with AI" }).props.accessibilityHint).toBeUndefined();
+    await fireEvent.press(screen.getByRole("button", { name: "Draft with AI" }));
+    await screen.findByDisplayValue("Sorry!");
+    expect(drafted()).toEqual([{ instructions: "say sorry" }, {}]);
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+  });
+});

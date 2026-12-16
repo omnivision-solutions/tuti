@@ -295,6 +295,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     () => getUploading(draftKey),
   );
   const [drafting, setDrafting] = useState(false);
+  // A draft that took the place of the team's notes, and the notes, to bring back while the reply is still the draft.
+  const [replaced, setReplaced] = useState<{ notes: string; draft: string } | null>(null);
   // Draft with AI's answer, or what a send's answer says (kept open).
   const [aiNotice, setNotice] = useState<string | null>(null);
   // Why the latest upload failed, whichever screen picked the file: said here till the next pick or a send.
@@ -469,11 +471,17 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     }
     setDrafting(true);
     setNotice(null);
+    setReplaced(null);
     const since = draftsGeneration();
-    const result = await draftWithAi(client, number);
+    // What's written in the reply is the team's notes on what it should say (from the Reply tab, where they see it).
+    const notes = kind === "reply" && draft.reply.trim() ? draft.reply : undefined;
+    const result = await draftWithAi(client, number, notes);
     setDrafting(false);
     if ("draft" in result) {
-      setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft) }), since);
+      setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft, notes) }), since);
+      if (notes) {
+        setReplaced({ notes, draft: result.draft });
+      }
       setKind("reply");
     } else {
       setNotice(result.notice);
@@ -641,7 +649,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           ref={replyField}
           value={text}
           onChangeText={(text) => setDraft((now) => typed(now, kind, text))}
-          placeholder={kind === "note" ? "Write a note only your team sees…" : "Write a reply…"}
+          placeholder={kind === "note" ? "Write a note only your team sees…" : "Write a reply, or notes for Draft with AI…"}
           placeholderTextColor={colors.muted}
           accessibilityLabel={kind === "note" ? "Note" : "Reply"}
           multiline
@@ -665,6 +673,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           <Pressable
             onPress={() => void suggest()}
             accessibilityRole="button"
+            accessibilityHint={kind === "reply" && draft.reply.trim() && !drafting ? "From what you wrote, which it replaces" : undefined}
             accessibilityState={{ busy: drafting }}
             style={({ pressed }) => [styles.draft, { backgroundColor: colors.soft, opacity: pressed || drafting ? 0.6 : 1 }]}
           >
@@ -692,6 +701,22 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         <Text style={[styles.meta, styles.notice, { color: colors.muted }]} accessibilityLiveRegion="polite">
           {notice}
         </Text>
+      )}
+      {/* No ⌘Z on a phone: the notes it replaced come back from here, while the reply is still the draft. */}
+      {replaced && draft.reply === replaced.draft && (
+        <View style={[styles.notice, styles.replaced]}>
+          <Text style={[styles.meta, { color: colors.muted }]}>Drafted from what you wrote</Text>
+          <Pressable
+            onPress={() => {
+              setDraft((now) => ({ ...now, reply: now.reply === replaced.draft ? replaced.notes : now.reply }));
+              setReplaced(null);
+            }}
+            accessibilityRole="button"
+            hitSlop={12}
+          >
+            <Text style={[styles.meta, { color: colors.primary, fontWeight: "600" }]}>Undo</Text>
+          </Pressable>
+        </View>
       )}
       </View>
     </KeyboardAvoidingView>
@@ -1075,6 +1100,7 @@ const styles = StyleSheet.create({
   draftText: { fontSize: 13.5, fontWeight: "500" },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   notice: { paddingHorizontal: 20, paddingTop: 6 },
+  replaced: { flexDirection: "row", gap: 12, alignItems: "center" },
   takeOver: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8 },
   answering: { flex: 1 },
   takeOverButton: { height: 36, paddingHorizontal: 16, borderRadius: 18, alignItems: "center", justifyContent: "center" },
