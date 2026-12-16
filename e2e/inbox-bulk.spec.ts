@@ -113,11 +113,13 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await bar.getByRole("button", { name: "Reopen" }).click();
   await expect(owner.getByText("3 conversations reopened")).toBeVisible();
 
-  // Another view starts with none picked.
+  // Another view starts with none picked, even one that lists the same conversation (Ben's is in both).
   await (await moreView(owner, "Needs reply 3")).click();
-  await pick("Cy").check();
+  await pick("Ben").check();
   await (await moreView(owner, /^Mine/)).click();
+  await expect(list.getByRole("link", { name: /Ben Cole: / })).toBeVisible();
   await expect(bar).toHaveCount(0);
+  await expect(pick("Ben")).not.toBeChecked();
 
   // Snoozed till a time; marked spam, and in Spam, Not spam (no Snooze there).
   await (await moreView(owner, "Needs reply 3")).click();
