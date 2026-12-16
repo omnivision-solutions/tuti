@@ -62,8 +62,8 @@ const Kept = createContext<{
 } | null>(null);
 
 /**
- * The Inbox's picks, held by its layout: the list and a conversation's page are two pages, and the picks (and an action
- * still running on them) carry from one to the other. Leaving the Inbox lets them go.
+ * The Inbox's picks, held by its layout: the list and a conversation's page are two pages, and the picks carry from one
+ * to the other. Leaving the Inbox lets them go.
  */
 export function InboxPicks({ children }: { children: ReactNode }) {
   const [picks, setPicks] = useState<Picks>({ place: "", chosen: [] });
@@ -124,11 +124,7 @@ export function PickConversation({ number, label, children }: { number: number; 
     // Over the row's link, which covers the row.
     <span
       className="group/pick relative z-10 mt-0.5 size-7.5 shrink-0"
-      onMouseDown={(event) => {
-        shift.current = event.shiftKey;
-        // Not the text between the two clicks selected as well.
-        if (event.shiftKey) event.preventDefault();
-      }}
+      onMouseDown={(event) => (shift.current = event.shiftKey)}
       onKeyDown={() => (shift.current = false)}
     >
       <span className={cn("block transition-opacity [@media(hover:hover)]:group-hover/row:opacity-0 group-has-[:focus-visible]/pick:opacity-0", on && "opacity-0", any && "[@media(hover:none)]:opacity-0")}>{children}</span>
