@@ -637,6 +637,19 @@ describe("a translated conversation", () => {
     expect(screen.getByText("Sí, hasta 10.000 filas.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show yours" })).toBeTruthy();
   });
+
+  it("shows the AI's reply in the team's language, what the customer got a tap away: nothing of the team's to call yours", async () => {
+    const answer = message({ id: "m1", author: "ai", body: "Sí, hasta 10.000 filas.", teamText: "Yes, up to 10,000 rows.", language: "es" });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([answer])) : Promise.resolve({})));
+    await render(<ConversationRoute />);
+
+    expect(await screen.findByText("Yes, up to 10,000 rows.")).toBeTruthy();
+    expect(screen.getByText("Sent in Español ·")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show as sent" }));
+    expect(screen.getByText("Sí, hasta 10.000 filas.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show in your language" }));
+    expect(screen.getByText("Yes, up to 10,000 rows.")).toBeTruthy();
+  });
   it("names the language on a phone without Intl.DisplayNames (Hermes on Android)", async () => {
     // The phone's Intl lacks it.
     const displayNames = Object.getOwnPropertyDescriptor(Intl, "DisplayNames")!;
