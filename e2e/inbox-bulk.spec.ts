@@ -61,6 +61,20 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(bar).toHaveCount(0);
   await expect(pick("Ana")).not.toBeChecked();
 
+  // Shift+click picks the rows between it and the box last ticked (the list: Cy, Ben, Ana). Opening a conversation keeps
+  // them, and Shift+click there unticks the rows between.
+  await pick("Cy").check();
+  await pick("Ana").click({ modifiers: ["Shift"] });
+  await expect(bar.getByText("3 selected")).toBeVisible();
+  await list.getByRole("link", { name: /Ben Cole: / }).click();
+  await expect(owner).toHaveURL(new RegExp(`/inbox/2$`));
+  await expect(bar.getByText("3 selected")).toBeVisible();
+  await expect(pick("Ana")).toBeChecked();
+  await pick("Cy").click({ modifiers: ["Shift"] });
+  await expect(bar).toHaveCount(0);
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(pick("Ben")).not.toBeChecked();
+
   // Two picked: the bar covers the list's title, its actions in it.
   await pick("Ana").check();
   await pick("Ben").check();
