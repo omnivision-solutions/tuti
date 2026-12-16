@@ -36,7 +36,7 @@ const MAX_SUMMARY = 500;
 
 /**
  * `text` within `max` characters (UTF-16 units, as `length` counts): the whole sentences that fit, else the whole words that
- * fit and "…" (only a word longer than all of that, a long link, is cut, and never through a character).
+ * fit and "…" (a long link or other unbroken run is cut instead, never through a character).
  */
 function clipped(text: string, max: number): string {
   if (text.length <= max) {
@@ -60,8 +60,9 @@ function clipped(text: string, max: number): string {
     }
     head += segment;
   }
-  // Its last word whole where a space follows it; else back to the space before it, where there is one.
-  return `${(/\s/.test(text[head.length] ?? "") ? head : head.replace(/\s+\S*$/, "")).trimEnd()}…`;
+  // Back to the space after its last whole word, unless that loses most of it (a short word, then a long link): then cut there.
+  const space = /\s/.test(text[head.length] ?? "") ? head.length : head.search(/\s+\S*$/);
+  return `${(space >= head.length * 0.8 ? head.slice(0, space) : head).trimEnd()}…`;
 }
 
 export const escalateFields = z.object({
