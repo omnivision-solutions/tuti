@@ -95,8 +95,17 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   // support-ai.db.)
   await nextModelReply(JSON.stringify({ answer: "Billing → Invoices → Export downloads them. Did that help?", sources: ["s1"] }), question);
   await owner.goto(`/app/${slug}/inbox/1`);
+  // Its tooltip says when it drafts from what's written in the reply: not with the box empty, nor on the Note tab.
+  const draftButton = owner.getByRole("button", { name: "Draft with AI" });
+  const tooltip = owner.locator('[data-slot="tooltip-content"]');
+  const tooltipOnFocus = async () => {
+    await owner.keyboard.press("Shift");
+    await draftButton.focus();
+    return tooltip;
+  };
+  await expect(await tooltipOnFocus()).toHaveText("Draft with AI");
   const drafting = trpcRequest(owner, "conversations.suggestReply");
-  await owner.getByRole("button", { name: "Draft with AI" }).click();
+  await draftButton.click();
   await drafting;
   const reply = owner.getByRole("textbox", { name: "Reply" });
   await expect(reply).toHaveValue(/^Billing → Invoices → Export downloads them\. Did that help\?\n\n- Exporting invoices: /);
@@ -106,6 +115,10 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   const notes = `sorry, export bug on our side for ${slug}, fix by friday`;
   await reply.fill(notes);
   await expect(reply).toHaveAttribute("placeholder", "Write a reply, or notes for Draft with AI…");
+  await expect(await tooltipOnFocus()).toHaveText("Draft with AI from what you wrote");
+  await owner.getByRole("tab", { name: "Internal note" }).click();
+  await expect(await tooltipOnFocus()).toHaveText("Draft with AI");
+  await owner.getByRole("tab", { name: "Reply" }).click();
   await nextModelReply(JSON.stringify({ answer: "Sorry about that! It's a bug on our side, and the fix is due Friday.", sources: [] }), notes);
   const fromNotes = trpcRequest(owner, "conversations.suggestReply");
   await owner.getByRole("button", { name: "Draft with AI" }).click();
