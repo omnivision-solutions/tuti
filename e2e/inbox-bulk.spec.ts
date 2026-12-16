@@ -79,11 +79,15 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(list.getByRole("link", { name: /Cy Park: / })).toBeVisible();
   await expect(bar).toHaveCount(0);
   await expect(pick("Cy")).not.toBeChecked();
-  // Back in the view they were made in, still none: another view let them go.
+  // Back in the view they were made in, still none: another view let them go, with Shift+click's other end (Ben's box),
+  // so a Shift+click picks only its own row.
   await (await moreView(owner, "Needs reply 3")).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
   await expect(bar).toHaveCount(0);
   await expect(pick("Cy")).not.toBeChecked();
+  await pick("Ana").click({ modifiers: ["Shift"] });
+  await expect(bar.getByText("1 selected")).toBeVisible();
+  await expect(pick("Ben")).not.toBeChecked();
 
   // A pick whose row leaves the list meanwhile (closed elsewhere) isn't picked again when it comes back.
   await pick("Ana").check();
