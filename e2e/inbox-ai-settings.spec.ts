@@ -114,4 +114,15 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   await checkpoint(owner, "inbox-draft-from-notes");
   await owner.keyboard.press("ControlOrMeta+z");
   await expect(reply).toHaveValue(notes);
+
+  // Typed into while it drafts, the reply keeps what they wrote, and the draft goes below it.
+  const more = `${notes}, and refund the month`;
+  await nextModelReply(JSON.stringify({ answer: "Sorry! A fix is due Friday.", sources: [] }), notes);
+  const release = await holdActions(owner);
+  const typedWhile = trpcRequest(owner, "conversations.suggestReply");
+  await owner.getByRole("button", { name: "Draft with AI" }).click();
+  await typedWhile;
+  await reply.fill(more);
+  await release();
+  await expect(reply).toHaveValue(`${more}\n\nSorry! A fix is due Friday.`);
 });

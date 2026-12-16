@@ -246,18 +246,19 @@ export function ReplyForm({
         // Into the reply's draft, whichever tab they're on now: they choose what to send (and hear where it went).
         const text = result.draft;
         const box = textarea.current;
-        // In place of their notes, typed in as if by them so ⌘Z brings the notes back (onChange keeps the draft).
-        if (notes && box && current.current === "reply" && box.value === written) {
+        // In place of their notes, typed in as if by them so ⌘Z brings the notes back (onChange keeps the draft): only while
+        // the Reply tab shows them unchanged and they're still in the reply box (focus not taken from elsewhere on the page).
+        const focused = document.activeElement;
+        const here = focused === document.body || (focused instanceof Node && !!form.current?.contains(focused));
+        if (notes && box && here && current.current === "reply" && box.value === written) {
           box.focus();
           box.select();
           if (document.activeElement === box && document.execCommand("insertText", false, text)) {
             return;
           }
         }
-        setDrafts((drafts) => ({
-          ...drafts,
-          reply: notes && drafts.reply === written ? text : drafts.reply.trim() ? `${drafts.reply.trimEnd()}\n\n${text}` : text,
-        }));
+        // Anywhere it couldn't be undone, below what's there: nothing they wrote is lost.
+        setDrafts((drafts) => ({ ...drafts, reply: drafts.reply.trim() ? `${drafts.reply.trimEnd()}\n\n${text}` : text }));
         if (current.current !== "reply") {
           setNotice("Your draft is ready in the Reply tab");
         }
