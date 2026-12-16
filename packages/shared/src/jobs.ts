@@ -49,6 +49,9 @@ export const jobs = {
     // turn and the team's notices wait on) never wait behind it. The previous release's worker drops it and skips the
     // message (not a customer's): an AI reply written while it still runs during an update stays as written, for good.
     // ponytail: accepted (minutes per deploy, and the reply still reads); a cron catching recent untranslated AI replies if it matters.
+    // The other way round, the previous release's widget and reply email show any team-side message's teamText to the
+    // customer as its original: while it still runs (or after a rollback), an AI reply translated for the team shows its
+    // translation under it there. Accepted too: it's the same reply, in the team's language.
     input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
     concurrencyKey: "(has(input.projectId) ? input.projectId : input.messageId) + (has(input.ai) && input.ai ? ':ai' : '')",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
