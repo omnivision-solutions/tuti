@@ -46,7 +46,7 @@ function clipped(text: string, max: number): string {
     }
     kept += segment;
   }
-  return kept.trimEnd() || `${Array.from(text).slice(0, max - 1).join("").replace(/\s+\S*$/, "")}…`;
+  return kept.trimEnd() || `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "").replace(/\s+\S*$/, "")}…`;
 }
 
 export const escalateFields = z.object({
