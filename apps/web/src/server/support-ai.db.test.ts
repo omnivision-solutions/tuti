@@ -126,6 +126,61 @@ test("when nothing in the docs is close to what they asked, no draft, and the AI
   expect(model.requests).toEqual([]);
 });
 
+test("with the team's notes, a draft says what they ask for, though the docs don't cover it: no links, and off-limits topics don't stop it", async () => {
+  const { project, team } = await setup();
+  await write(team, "Exports", "Download a CSV of your posts.", 0.1);
+  await prisma.project.update({ where: { id: project.id }, data: { assistantOffLimits: ["outages"] } });
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  openai.setVector(QUESTION, along(1));
+  const notes = "Say sorry, we're looking into it and will write back today";
+  model.reply(JSON.stringify({ answer: "Sorry about this! We're looking into it and will write back today.", sources: [] }));
+
+  expect(await call(suggestReply, team, { number: 1, instructions: `  ${notes}\n` })).toEqual({
+    status: "suggested",
+    draft: "Sorry about this! We're looking into it and will write back today.",
+  });
+  // The notes go to the model as the team's (trimmed), with what they asked, under the notes' rules, not the docs-only ones.
+  const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { question: string; teamNotes: string; sections: unknown[]; teamSettings?: object };
+  expect(sent).toMatchObject({ question: QUESTION, teamNotes: notes, sections: [] });
+  expect(sent.teamSettings).toBeUndefined();
+  expect(model.requests[0]!.system).toContain("state what they state even where the sections don't");
+  expect(model.requests[0]!.system).not.toContain("Answer only with what the sections say");
+  // An empty answer from notes is the model failing, not the docs: try again.
+  model.reply(JSON.stringify({ answer: "", sources: [] }));
+  expect(await call(suggestReply, team, { number: 1, instructions: notes })).toEqual({ status: "failed", draft: null });
+  // Blank notes are no notes: the docs alone, which don't cover it.
+  expect(await call(suggestReply, team, { number: 1, instructions: "   " })).toEqual({ status: "no_answer", draft: null });
+});
+
+test("with the team's notes, the docs are searched for them too, and an article that helps is cited and linked", async () => {
+  const { team } = await setup();
+  const slug = await write(team, "Reconnecting Dropbox", "Open Settings → Integrations and reconnect Dropbox.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  const notes = "Tell them how to reconnect Dropbox, and that we're checking our side too";
+  // What they asked alone is nothing like the article; with the notes, it's close.
+  openai.setVector(QUESTION, [-0.6, 0.8]);
+  openai.setVector(`${QUESTION}\n\n${notes}`, along(1));
+  model.reply(JSON.stringify({ answer: "Reconnect Dropbox in Settings → Integrations. We're checking our side too.", sources: ["s1"] }));
+
+  const suggested = await call(suggestReply, team, { number: 1, instructions: notes });
+  expect(suggested.draft).toMatch(new RegExp(`^Reconnect Dropbox in Settings → Integrations\\. We're checking our side too\\.\\n\\n- Reconnecting Dropbox: .*/help/${slug}$`));
+});
+
+test("with the team's notes, a docs search that fails still drafts from them, and an article unpublished while it wrote fails the draft", async () => {
+  const { team } = await setup();
+  const slug = await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
+  await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
+  const notes = "Say we'll add them for you today";
+  openai.setVector(`${QUESTION}\n\n${notes}`, along(1));
+  // The search failing (without notes: `failed`) leaves the draft to the notes.
+  openai.failNext();
+  model.reply(JSON.stringify({ answer: "We'll add them for you today.", sources: [] }));
+  expect(await call(suggestReply, team, { number: 1, instructions: notes })).toEqual({ status: "suggested", draft: "We'll add them for you today." });
+  // The article it cites gone while it wrote: no draft, and it's the AI's try that failed, not the docs.
+  model.reply(JSON.stringify({ answer: "Owners and admins invite people from the Team page.", sources: ["s1"] }), () => call(unpublishArticle, team, { slug }));
+  expect(await call(suggestReply, team, { number: 1, instructions: notes })).toEqual({ status: "failed", draft: null });
+});
+
 test("a screenshot is read with what they asked: the docs are searched with what it shows, and the draft is written seeing it", async () => {
   const { project, team } = await setup();
   await write(team, "Limits", "Files up to 10 hours long are transcribed.", 0.8);

@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { aiFor, OutOfCredits, translationSettings } from "@tuti/jobs";
-import { aiEnabled, answersEnabled, complete, log } from "@tuti/shared";
+import { aiEnabled, answersEnabled, complete, log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { z } from "zod";
 
 import { SIGNED_OUT } from "@/lib/read-access";
@@ -20,8 +20,9 @@ import { projectSlug } from "./read";
  * The support inbox's AI (docs/plan.md, Support inbox, "AI follows the existing rules"): the `support`
  * feature, metered and charged in credits. A reply drafted from the docs, behind the same gate as AI
  * answers (only when sections close enough to what was asked exist, and only what they say, cited),
- * which the team edits and sends; and a summary of a conversation, as a note. Nothing reaches a user
- * without a teammate sending it.
+ * which the team edits and sends; or, from the team's notes on what to say, that reply, with the docs
+ * only where they help; and a summary of a conversation, as a note. Nothing reaches a user without a
+ * teammate sending it.
  */
 
 /** How much of what they asked is searched and answered: their messages since the team's last reply. */
@@ -70,13 +71,22 @@ export const suggestReply = defineOperation({
   name: "conversations.suggestReply",
   title: "Suggest a reply",
   summary:
-    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it: otherwise `no_answer`, without asking the AI for a draft (images they sent are read first, to search the docs with what they show)",
+    "A reply drafted from your docs to what the user asked, for the team to edit and send (nothing is sent). Only when the docs cover it, otherwise `no_answer` without asking the AI (images they sent are read first). With `instructions`, it says what they ask for, with the docs where they help",
   method: "POST",
   path: "/conversations/{number}/suggested-reply",
   scope: "write",
   access: "team",
   errors: [503],
-  input: z.object({ number: conversationNumber }),
+  input: z.object({
+    number: conversationNumber,
+    instructions: z
+      .string()
+      .trim()
+      .max(MAX_MESSAGE_LENGTH)
+      .optional()
+      .describe("What the reply should say, in the team's words (notes, a rough reply): followed even where the docs don't cover it, and the docs are used where they help")
+      .meta({ examples: ["Say sorry, we're looking into it and will write back today"] }),
+  }),
   output: z
     .object({
       status: z
@@ -86,11 +96,11 @@ export const suggestReply = defineOperation({
       draft: z
         .string()
         .nullable()
-        .describe("The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only); null unless suggested")
+        .describe("The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only; none when it used none); null unless suggested")
         .meta({ examples: ["Use Export on the reports page.\n\n- Exporting reports: https://acme.example.com/docs/exporting-reports"] }),
     })
     .describe("The drafted reply, or why there isn't one"),
-  run: async ({ projectId }, { number }) => {
+  run: async ({ projectId }, { number, instructions }) => {
     if (!answersEnabled()) {
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server");
     }
@@ -106,13 +116,16 @@ export const suggestReply = defineOperation({
     const seen = await imagesText(projectId, "support_draft", question, images);
     // Only images the model read go with the draft: one that can't read them (a text-only model) drafts from the text.
     const drafted = seen ? images : [];
-    const found = question || seen ? await answerSections(projectId, withImages(question, seen), DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
-    if (!found) {
+    // The team's notes on what to say: the docs are searched for them too, and there's a draft whether or not they cover it.
+    const notes = instructions || null;
+    const asked = withImages([question, notes].filter(Boolean).join("\n\n"), seen);
+    const found = asked ? await answerSections(projectId, asked, DRAFT_SECTIONS, reader, EMBED_TIMEOUT_MS) : [];
+    if (!found && !notes) {
       return { status: "failed" as const, draft: null };
     }
-    const sections = found.length === 0 ? found : await answeringSections(projectId, "support_draft", { message: withImages(question, seen) }, found);
+    const sections = !found?.length ? [] : await answeringSections(projectId, "support_draft", { message: asked }, found);
     // Nothing in the docs close enough, or nothing that answers it in the decision model's view: no draft, and the draft model isn't asked.
-    if (sections.length === 0) {
+    if (sections.length === 0 && !notes) {
       return { status: "no_answer" as const, draft: null };
     }
     let ai;
@@ -127,31 +140,38 @@ export const suggestReply = defineOperation({
     let reply: string;
     try {
       // The team's instructions for drafts (Settings → Tuti AI → Answers) go with AI answers' own, as its standing instructions:
-      // the prompt follows them for tone and form, and never over its rule to say only what the sections say.
+      // the prompt follows them for tone and form, and never over its rule to say only what the sections (and the team's notes) say.
       const [settings, { supportDraftInstructions }] = await Promise.all([
         assistantSettings(projectId),
         prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } }),
       ]);
-      const instructions = [settings.instructions, supportDraftInstructions].filter(Boolean).join("\n\n");
+      const standing = [settings.instructions, supportDraftInstructions].filter(Boolean).join("\n\n");
       const customer = await customerOf(projectId, conversation.userId);
-      reply = await complete({ ...answerPrompt(question, sections, { ...settings, instructions }, [], { images: drafted.length, draft: true, customer }), images: drafted, timeoutMs: AI_TIMEOUT_MS, ...ai });
+      reply = await complete({
+        ...answerPrompt(question, sections, { ...settings, instructions: standing }, [], { images: drafted.length, draft: true, customer, notes }),
+        images: drafted,
+        timeoutMs: AI_TIMEOUT_MS,
+        ...ai,
+      });
     } catch (error) {
       log.warn("Drafting a support reply with AI failed", { projectId, error });
       return { status: "failed" as const, draft: null };
     }
-    const answer = readAnswer(reply, sections);
+    // Without an answer from notes, the model failed to write one (the docs don't decide whether there's a draft): try again.
+    const none = { status: notes ? ("failed" as const) : ("no_answer" as const), draft: null };
+    const answer = readAnswer(reply, sections, { uncited: Boolean(notes) });
     if (!answer) {
-      return { status: "no_answer" as const, draft: null };
+      return none;
     }
     // An article unpublished, hidden or restricted from them while the model wrote may be in the draft: no draft then.
     const cited = await stillUsable(projectId, answer.cited, reader);
     if (cited.length !== answer.cited.length) {
-      return { status: "no_answer" as const, draft: null };
+      return none;
     }
     // The articles and sources it used, with their links (none for an AI-only article or a file: they have no page).
     const portal = await portalAddress(await projectSlug(projectId));
     const links = sourcesOf(cited, portal).map((source) => (source.url ? `- ${source.title}: ${source.url}` : `- ${source.title}`));
-    return { status: "suggested" as const, draft: `${answer.answer}\n\n${links.join("\n")}` };
+    return { status: "suggested" as const, draft: [answer.answer, ...(links.length > 0 ? [links.join("\n")] : [])].join("\n\n") };
   },
 });
 

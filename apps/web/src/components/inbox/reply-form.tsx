@@ -194,6 +194,9 @@ export function ReplyForm({
   const errorId = useId();
   const shortcutId = useId();
   const pausedId = useId();
+  // Draft with AI drafts from what's written in the reply (the team's notes), and replaces it.
+  const notesId = useId();
+  const fromNotes = kind === "reply" && Boolean(drafts.reply.trim());
   const waitsId = useId();
   const note = kind === "note";
   // What the team saw as they started this reply: held while it's being written or has files attached (a message arriving
@@ -216,11 +219,17 @@ export function ReplyForm({
     });
   }, [key, drafts, files.uploads, replySeen]);
 
-  // A reply drafted from the docs, into the reply box (below anything already written there), to edit and send.
+  // A reply drafted from the docs, into the reply box, to edit and send. What's written in the reply is the team's notes on what
+  // it should say: the draft takes its place (⌘Z brings them back), unless they've typed since, when it goes below.
   const draft = () =>
     startDrafting(async () => {
       setNotice(undefined);
-      const result = await trpc.conversations.suggestReply.mutate({ project: projectSlug, number }).then(
+      const written = drafts.reply;
+      // Only from the Reply tab, where they see what it drafts from (fromNotes): on the Note tab, from the docs alone.
+      const notes = fromNotes ? written.trim() : "";
+      // Where focus was as they asked (the button; the page, where clicking doesn't focus a button, as in Safari).
+      const asked = document.activeElement;
+      const result = await trpc.conversations.suggestReply.mutate({ project: projectSlug, number, ...(notes && { instructions: notes }) }).then(
         (suggested) =>
           suggested.status === "suggested"
             ? { draft: suggested.draft! }
@@ -228,7 +237,7 @@ export function ReplyForm({
                 draft: null,
                 reason:
                   suggested.status === "no_answer"
-                    ? "Your docs don't cover what they asked, so there's no draft"
+                    ? "Your docs don't cover this. Write what to say in the reply, then Draft with AI"
                     : suggested.status === "unavailable"
                       ? "This project is out of credits"
                       : "The AI couldn't draft a reply: try again",
@@ -242,6 +251,19 @@ export function ReplyForm({
       } else {
         // Into the reply's draft, whichever tab they're on now: they choose what to send (and hear where it went).
         const text = result.draft;
+        const box = textarea.current;
+        // In place of their notes, typed in as if by them so ⌘Z brings the notes back (onChange keeps the draft): only while
+        // the Reply tab shows them unchanged and they're still in the reply box (focus not taken from elsewhere on the page).
+        const focused = document.activeElement;
+        const here = focused === asked || (focused instanceof Node && !!form.current?.contains(focused));
+        if (notes && box && here && current.current === "reply" && box.value === written) {
+          box.focus();
+          box.select();
+          if (document.activeElement === box && document.execCommand("insertText", false, text)) {
+            return;
+          }
+        }
+        // Anywhere it couldn't be undone, below what's there: nothing they wrote is lost.
         setDrafts((drafts) => ({ ...drafts, reply: drafts.reply.trim() ? `${drafts.reply.trimEnd()}\n\n${text}` : text }));
         if (current.current !== "reply") {
           setNotice("Your draft is ready in the Reply tab");
@@ -408,7 +430,7 @@ export function ReplyForm({
           <Textarea
             ref={textarea}
             aria-label={note ? "Internal note" : "Reply"}
-            placeholder={note ? "Write a note only your team sees…" : "Write a reply…"}
+            placeholder={note ? "Write a note only your team sees…" : draftWithAi === "on" ? "Write a reply, or notes for Draft with AI…" : "Write a reply…"}
             value={drafts[kind]}
             onChange={(event) => setDrafts((current) => ({ ...current, [kind]: event.target.value }))}
             onKeyDown={(event) => {
@@ -527,7 +549,7 @@ export function ReplyForm({
                       focusableWhenDisabled
                       aria-label={drafting ? undefined : "Draft with AI"}
                       // Why it's off, to screen readers too, as the tooltip shows it.
-                      aria-describedby={draftWithAi === "paused" ? pausedId : undefined}
+                      aria-describedby={draftWithAi === "paused" ? pausedId : fromNotes && !drafting ? notesId : undefined}
                       onClick={draft}
                     />
                   }
@@ -540,8 +562,17 @@ export function ReplyForm({
                       {PAUSED}
                     </span>
                   )}
+                  {/* That it replaces what's written, to screen readers too, as the tooltip says it drafts from it. Not while it
+                      drafts: the button's name is then its text ("Drafting…"), which this would join. */}
+                  {fromNotes && !drafting && (
+                    <span id={notesId} className="sr-only">
+                      From what you wrote, which it replaces
+                    </span>
+                  )}
                 </TooltipTrigger>
-                <TooltipContent>{draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : "Draft with AI"}</TooltipContent>
+                <TooltipContent>
+                  {draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : fromNotes ? "Draft with AI from what you wrote" : "Draft with AI"}
+                </TooltipContent>
               </Tooltip>
             )}
           </div>
