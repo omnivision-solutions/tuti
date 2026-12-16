@@ -13,6 +13,7 @@ import { mailbox } from "@/test/mailbox";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createConversation, getConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
+import { getInboxList } from "./operations/inbox";
 import { deleteUser } from "./operations/users";
 import { upsertProjectUser } from "./project-users";
 import { addSpamRule, arrivalOf, blockableDomain, lockSpamRules, spamChoices, spamVerdict } from "./spam";
@@ -196,6 +197,25 @@ test("a conversation the team creates over the API skips the filter", async () =
   await list("e2e-kim@example.com", true);
   await call(createConversation, admin, { email: "e2e-kim@example.com", body: "They phoned: the export fails." });
   expect(await filed()).toEqual(["inbox"]);
+});
+
+test("The Inbox's Spam list says, to owners and admins only, which senders an address rule blocks: what Not spam on picked rows unblocks", async () => {
+  const { projectId, mail, list, admin, asMember } = await setup();
+  await list("e2e-kim@spam.example", true);
+  await list("corp.example", true);
+  await mail("e2e-kim@spam.example"); // #1
+  await mail("e2e-lee@corp.example"); // #2
+  const unblocks = async (as: typeof admin, input: { view: "spam"; q?: string }) =>
+    Object.fromEntries((await call(getInboxList, as, input)).conversations.map((c) => [c.number, c.unblocks]));
+  // The address's rule goes with an admin's Not spam; the domain's stays (it's an exception for the sender).
+  expect(await unblocks(admin, { view: "spam" })).toEqual({ 1: "e2e-kim@spam.example", 2: null });
+  // A member's Not spam leaves every rule: nothing to say.
+  expect(await unblocks(asMember, { view: "spam" })).toEqual({ 1: null, 2: null });
+  // Nor in a search (it never lists spam).
+  expect(Object.values(await unblocks(admin, { view: "spam", q: "e2e" })).every((address) => address === null)).toBe(true);
+  // What it says is what Not spam does.
+  await call(updateConversation, admin, { number: 1, spam: false });
+  expect(await prisma.spamRule.count({ where: { projectId, field: "sender_address" } })).toBe(0);
 });
 
 test("Report spam and block domain offers the organisational domain to owners and admins, never a free-mail one, and blocks its subdomains with it", async () => {
