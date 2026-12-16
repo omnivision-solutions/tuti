@@ -968,7 +968,8 @@ Use these instead of hand-rolling layout:
   - Rows can be picked (a checkbox in the row's left padding, "Select <title>", shown on the row's hover or
     focus and on every row once one is picked; phones change posts one at a time; the Inbox's rows take it in the
     avatar's place, shown on hover or focus and while picked, and where there's no hover a tap on the avatar picks
-    the row and every row shows its box once one is) for what's
+    the row and every row shows its box once one is; its bar is two rows in the title row's 60px, so its buttons are
+    the picked mock's 26px) for what's
     done to many at once, each tinted green while it is (`ItemRow picked`; more
     strongly when it's also the open one; on any highlighted row the meta line
     is `text-foreground/70`, as the grey falls under 4.5:1 there); a

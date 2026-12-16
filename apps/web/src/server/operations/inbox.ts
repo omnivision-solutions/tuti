@@ -10,6 +10,7 @@ import { conversationReads } from "../conversation-reads";
 import { conversationCompanies } from "../inbox-companies";
 import { inboxStats } from "../inbox-stats";
 import { searchPosts } from "../post-lists";
+import { unblockedBy } from "../spam";
 import {
   conversationNumber,
   conversationPerson,
@@ -46,6 +47,8 @@ const LISTED = {
   id: true,
   assignee: { select: { name: true, image: true } },
   userId: true,
+  origin: true,
+  visitorHash: true,
   user: { select: { name: true, email: true, emailVerified: true, image: true, deletedAt: true, ssoIdentity: { select: { externalId: true, email: true, properties: true } } } },
 } as const;
 
@@ -92,6 +95,8 @@ export const getInboxList = defineOperation({
         assignee: z.object({ name: z.string(), image: z.string().nullable() }).nullable(),
         line: z.string().nullable(),
         match: z.object({ note: z.boolean(), snippet: z.string() }).nullable(),
+        /** In Spam, for an owner or admin: the blocked address Not spam would unblock; null otherwise. */
+        unblocks: z.string().nullable(),
       }),
     ),
     projectName: z.string(),
@@ -127,6 +132,8 @@ export const getInboxList = defineOperation({
     const companies = await conversationCompanies(projectId, rows);
     const reads = await conversationReads(ids, me);
     const matches = q ? await matchedMessages(ids, q) : null;
+    const admin = isAdminRole(member.role);
+    const unblocks = !q && view === "spam" && admin ? await unblockedBy(prisma, rows.map((c) => ({ ...c, projectId }))) : null;
     // How many the list has in all: the view's count, or the search's.
     const total = q ? await prisma.conversation.count({ where }) : counts[VIEW_NAMES.indexOf(view)]!;
     return {
@@ -158,10 +165,11 @@ export const getInboxList = defineOperation({
           assignee: c.assignee,
           line: (text && (by ? `${by}: ${text}` : text)) || null,
           match: match ? { note: match.note, snippet: match.snippet } : null,
+          unblocks: unblocks?.get(c.id) ?? null,
         };
       }),
       projectName: project.name,
-      admin: isAdminRole(member.role),
+      admin,
       messages: messagesOn(project),
       plan: project.plan,
       emailNewConversations: member.emailNewConversations,

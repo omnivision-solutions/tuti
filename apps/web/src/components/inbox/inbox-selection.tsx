@@ -11,13 +11,23 @@ import { STICKY_PANE_HEADER } from "@/components/pane";
 import { useFadingRow, useToastsBelow } from "@/components/selection-bar";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { eachPost } from "@/lib/each-post";
 import { cn } from "@/lib/utils";
 import { FADE_AT_MORE } from "@tuti/ui/scrolling-row";
 
 /** A conversation as the selection keeps it: enough to name it and to pick which way each action goes. */
-export type PickedConversation = { number: number; label: string; closed: boolean; priority: boolean; snoozed: boolean };
+export type PickedConversation = { number: number; label: string; closed: boolean; priority: boolean; snoozed: boolean; /** The blocked address Not spam unblocks (an owner's or admin's, in Spam). */ unblocks: string | null };
 
 type Trpc = ReturnType<typeof useTRPCClient>;
 type Change = Omit<Parameters<Trpc["conversations"]["update"]["mutate"]>[0], "project" | "number">;
@@ -74,10 +84,13 @@ export function PickConversation({ number, label, children }: { number: number; 
         <input
           type="checkbox"
           data-pick
-          disabled={pending}
+          // Not `disabled`: that would drop the keyboard's focus while an action runs.
+          aria-disabled={pending || undefined}
           aria-label={`Select ${label}`}
           checked={on}
-          onChange={(event) => toggle(number, event.currentTarget.checked)}
+          onChange={(event) => {
+            if (!pending) toggle(number, event.currentTarget.checked);
+          }}
           className={cn("size-4 accent-primary opacity-0 transition-opacity [@media(hover:hover)]:group-hover/row:opacity-100 focus-visible:opacity-100", on && "opacity-100", any && "[@media(hover:none)]:opacity-100")}
         />
       </label>
@@ -104,6 +117,12 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
   // The bar gone (an action done, Clear) with the focus, which went with its button: to the Inbox's options, in the
   // header it covered. Not when the focus is somewhere (a row's box, unticked last).
   const hadBar = useRef(false);
+  // Not spam asking first, where it unblocks addresses (they're rules the team made). A view change can clear the
+  // picks while it's open: closed then, so another selection doesn't show it again.
+  const [unblocking, setUnblocking] = useState(false);
+  if (picked.length === 0 && unblocking) {
+    setUnblocking(false);
+  }
   useEffect(() => {
     if (hadBar.current && picked.length === 0 && document.activeElement === document.body) {
       // Once it's visible: its transitions take `visibility` with them, so it can't take focus until they're done.
@@ -161,6 +180,9 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
   const snoozable = picked.filter((c) => !c.closed);
   const self = team.find((m) => m.you);
   const all = picked.length === listed.length;
+  // One address once, however many of its conversations are picked.
+  const unblocks = [...new Set(picked.flatMap((c) => (c.unblocks ? [c.unblocks] : [])))];
+  const notSpam = () => run(picked, { spam: false }, `${count(n)} moved back to the inbox`, true);
   const snooze = (until: Date) => run(snoozable, { snoozedUntil: until.toISOString() }, `${count(snoozable.length)} snoozed till ${snoozeTime(until)}`, true);
   // The mock's, a little tighter so all five fit the list's narrowest width (no carets): small, with the open menu's button filled (over the outline's own open and hover looks).
   const button = "h-6.5 gap-0.75 px-1.25 text-[0.71875rem] aria-expanded:border-primary! aria-expanded:bg-primary! aria-expanded:text-primary-foreground!";
@@ -175,12 +197,14 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
         <input
           type="checkbox"
           aria-label="Select all"
-          disabled={pending}
+          aria-disabled={pending || undefined}
           checked={all}
           ref={(box) => {
             if (box) box.indeterminate = !all;
           }}
-          onChange={() => pick(all ? [] : listed.map((c) => c.number))}
+          onChange={() => {
+            if (!pending) pick(all ? [] : listed.map((c) => c.number));
+          }}
           className="size-4 accent-primary"
         />
         <span className="font-medium tabular-nums">{n} selected</span>
@@ -267,7 +291,7 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
           </DropdownMenu>
         )}
         {spam ? (
-          <Button variant="outline" size="xs" className={button} disabled={pending} focusableWhenDisabled onClick={() => run(picked, { spam: false }, `${count(n)} moved back to the inbox`, true)}>
+          <Button variant="outline" size="xs" className={button} disabled={pending} focusableWhenDisabled onClick={() => (unblocks.length > 0 ? setUnblocking(true) : notSpam())}>
             <InboxIcon />
             Not spam
           </Button>
@@ -278,6 +302,27 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
           </Button>
         )}
       </div>
+
+      <AlertDialog open={unblocking} onOpenChange={setUnblocking}>
+        <AlertDialogContent closeDisabled={pending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Move {count(n)} out of spam?</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">This unblocks {unblocks.join(", ")}.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={() => {
+                setUnblocking(false);
+                notSpam();
+              }}
+            >
+              Not spam, and unblock
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>,
   );
 }

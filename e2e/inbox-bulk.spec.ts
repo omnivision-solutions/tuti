@@ -12,12 +12,16 @@ import { rawEmail, receive } from "./inbound";
 test.use({ viewport: { width: 1600, height: 1000 } });
 
 test("Conversations picked in the Inbox's list are assigned, marked priority, closed, reopened, snoozed and marked spam together", async ({ browser }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
+  // A teammate to assign to.
+  const member = await signUp(browser, APP_URL, "Mo Member");
+  await db(`INSERT INTO team_member (id, "projectId", "userId", role) SELECT gen_random_uuid()::text, p.id, u.id, 'MEMBER' FROM project p, "user" u WHERE p.slug = $1 AND u.email = $2`, [slug, member.email]);
+  await member.close();
   for (const [id, name, subject] of [
     ["ana", "Ana Ruiz", "Refund for March"],
     ["ben", "Ben Cole", "Export is slow"],
@@ -37,9 +41,25 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
     await expect(bar.getByText("3 selected")).toBeVisible();
   };
 
-  // A row's avatar turns into its box on hover. Two picked: the bar covers the list's title, its actions in it.
+  // A row's avatar turns into its box on hover, and as the keyboard reaches it (Shift+Tab from its row's link).
+  await expect(pick("Ana")).toHaveCSS("opacity", "0");
   await list.getByRole("listitem").filter({ hasText: "Refund for March" }).hover();
+  await expect(pick("Ana")).toHaveCSS("opacity", "1");
   await checkpoint(owner, "hover-shows-checkbox", { fullPage: false });
+  await owner.mouse.move(0, 0);
+  await expect(pick("Ana")).toHaveCSS("opacity", "0");
+  await list.getByRole("link", { name: /Ana Ruiz: / }).focus();
+  await owner.keyboard.press("Shift+Tab");
+  await expect(pick("Ana")).toBeFocused();
+  await expect(pick("Ana")).toHaveCSS("opacity", "1");
+
+  // Clear lets them all go.
+  await pick("Ana").check();
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(pick("Ana")).not.toBeChecked();
+
+  // Two picked: the bar covers the list's title, its actions in it.
   await pick("Ana").check();
   await pick("Ben").check();
   await expect(bar.getByText("2 selected")).toBeVisible();
@@ -56,6 +76,18 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   // The bar gone with the button that had the focus: the Inbox's options, in the header it covered, have it.
   await expect(owner.getByRole("button", { name: "Inbox options" })).toBeFocused();
   await expectMoreView(owner, "Mine 2");
+
+  // To a teammate, then to nobody.
+  await pick("Ana").check();
+  await bar.getByRole("button", { name: "Assign" }).click();
+  await owner.getByRole("menuitem", { name: "Mo Member" }).click();
+  await expect(owner.getByText("1 conversation assigned to Mo Member")).toBeVisible();
+  await expectMoreView(owner, "Mine 1");
+  await pick("Ana").check();
+  await bar.getByRole("button", { name: "Assign" }).click();
+  await owner.getByRole("menuitem", { name: "Unassign" }).click();
+  await expect(owner.getByText("1 conversation unassigned")).toBeVisible();
+  await expectMoreView(owner, "Unassigned 2");
 
   // Priority, then Remove priority once all of them are.
   await pick("Ana").check();
@@ -121,24 +153,47 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner.getByText("1 of 2 done. #4: There's no conversation #4")).toBeVisible();
   await expect(list.getByRole("link", { name: /Ben Cole: .*, priority/ })).toBeVisible();
 
+  // Wake now brings a snoozed one back.
+  await (await moreView(owner, "Snoozed 1")).click();
+  await pick("Cy").check();
+  await bar.getByRole("button", { name: "Snooze" }).click();
+  await owner.getByRole("menuitem", { name: "Wake now" }).click();
+  await expect(owner.getByText("Back in the inbox")).toBeVisible();
+  await expectMoreView(owner, "Snoozed 0");
+
+  // A search mixes closed ones with the rest: Snooze and Close leave the closed ones, and count only the others.
+  await owner.goto(`/app/${slug}/inbox?q=please`);
+  await pick("Ana").check();
+  await pick("Cy").check();
+  await bar.getByRole("button", { name: "Snooze" }).click();
+  await owner.getByRole("menuitem", { name: "In 3 hours" }).click();
+  await expect(owner.getByText(/^1 conversation snoozed till /)).toBeVisible();
+  await expectMoreView(owner, "Snoozed 1");
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(owner.getByText("1 conversation closed")).toBeVisible();
+  await expectMoreView(owner, "Closed 2");
+
   // On a phone (a touch screen, no hover) the list is alone: the avatars show, a tap on one picks its row, and then
   // every row shows its box.
   await api("/conversations", { user: { id: "eve", name: "Eve Lin", email: "e2e-eve@example.com" }, subject: "Dark mode", body: "Dark mode, please help." });
+  await api("/conversations", { user: { id: "fay", name: "Fay Ono", email: "e2e-fay@example.com" }, subject: "Billing date", body: "Billing date, please help." });
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await owner.context().storageState() })).newPage();
   await phone.goto(`/app/${slug}/inbox`);
   const phoneList = phone.getByRole("region", { name: "Conversations" });
   const box = (who: string) => phoneList.getByRole("checkbox", { name: new RegExp(`^Select ${who} `) });
-  await expect(box("Ben")).toHaveCSS("opacity", "0");
+  await expect(box("Fay")).toHaveCSS("opacity", "0");
   await expect(box("Eve")).toHaveCSS("opacity", "0");
-  await box("Ben").tap();
+  await box("Fay").tap();
   await expect(phone.getByRole("toolbar", { name: "Selected conversations" }).getByText("1 selected")).toBeVisible();
-  await expect(box("Ben")).toBeChecked();
+  await expect(box("Fay")).toBeChecked();
   await expect(box("Eve")).toHaveCSS("opacity", "1");
   await checkpoint(phone, "phone-one-picked", { fullPage: false });
   await phone.context().close();
 });
 
-test("Not spam on picked conversations says what stays blocked, as on one conversation", async ({ browser }) => {
+test("Not spam on picked conversations asks first where it unblocks an address, and says what stays blocked, as on one conversation", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -146,12 +201,26 @@ test("Not spam on picked conversations says what stays blocked, as on one conver
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const api = await apiFor(owner, slug);
-  await api("/spam", { block: ["spam-corp.example"] }, "PATCH");
-  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, rawEmail("Lee Roe <e2e-lee@spam-corp.example>", "Followers from Lee", "Ask me about followers."));
+  // A blocked domain, and a blocked address.
+  await api("/spam", { block: ["spam-corp.example", "e2e-kim@other-corp.example"] }, "PATCH");
+  const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  await receive(address, rawEmail("Lee Roe <e2e-lee@spam-corp.example>", "Followers from Lee", "Ask me about followers."));
+  await receive(address, rawEmail("Kim Lee <e2e-kim@other-corp.example>", "Followers from Kim", "Buy followers."));
 
   await owner.goto(`/app/${slug}/inbox?view=spam`);
+  const bar = owner.getByRole("toolbar", { name: "Selected conversations" });
   await owner.getByRole("region", { name: "Conversations" }).getByRole("checkbox", { name: /^Select Lee Roe/ }).check();
-  await owner.getByRole("toolbar", { name: "Selected conversations" }).getByRole("button", { name: "Not spam" }).click();
-  await expect(owner.getByText("1 conversation moved back to the inbox")).toBeVisible();
-  await expect(owner.getByText("spam-corp.example stays blocked. e2e-lee@spam-corp.example is let through from now on.")).toBeVisible();
+  await bar.getByRole("checkbox", { name: "Select all" }).check();
+  await bar.getByRole("button", { name: "Not spam" }).click();
+  // The address's rule goes with it: asked first, naming it. Cancelled, nothing changes.
+  const ask = owner.getByRole("alertdialog", { name: "Move 2 conversations out of spam?" });
+  await expect(ask).toContainText("This unblocks e2e-kim@other-corp.example.");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  await expectMoreView(owner, "Spam 2");
+  await bar.getByRole("button", { name: "Not spam" }).click();
+  await ask.getByRole("button", { name: "Not spam, and unblock" }).click();
+  await expect(owner.getByText("2 conversations moved back to the inbox")).toBeVisible();
+  await expect(owner.getByText(/spam-corp\.example stays blocked\. e2e-lee@spam-corp\.example is let through from now on\./)).toBeVisible();
+  await expectMoreView(owner, "Spam 0");
 });

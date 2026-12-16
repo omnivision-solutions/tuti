@@ -156,7 +156,7 @@ export async function InboxPanes({
           <Pane className={cn("inbox-list-body col-start-1 row-start-1 @max-[52.5rem]/inbox:flex-1", open !== null && "@max-[52.5rem]/inbox:hidden")}>
             <InboxSelection
               place={`${slug}:${q ? `search:${q}` : view}`}
-              listed={conversations.map((c) => ({ number: c.number, label: `${c.name}: ${c.subject}`, closed: c.status === "closed", priority: c.priority, snoozed: c.snoozedUntil !== null }))}
+              listed={conversations.map((c) => ({ number: c.number, label: `${c.name}: ${c.subject}`, closed: c.status === "closed", priority: c.priority, snoozed: c.snoozedUntil !== null, unblocks: c.unblocks }))}
             >
             <InboxBulk projectSlug={slug} open={open} spam={!q && view === "spam"} team={assignees.map((a) => ({ ...a, userId: a.email }))}>
             <PaneHeader
