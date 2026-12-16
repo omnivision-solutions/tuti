@@ -859,3 +859,100 @@ describe("a translated conversation", () => {
     });
   });
 });
+
+describe("Draft with AI from what's written in the reply", () => {
+  const open = conversation([message({})]);
+  function serve(draft: () => Promise<unknown>) {
+    mockApi.mockImplementation(async (path) => (path === "/conversations/12/suggested-reply" ? draft() : path === "/conversations/12" ? open : {}));
+  }
+  const drafted = () => mockApi.mock.calls.filter(([path]) => path === "/conversations/12/suggested-reply").map(([, init]) => init!.body);
+  beforeEach(() => updateDraft(key, (draft) => ({ ...draft, unsent: [] })));
+
+  it("drafts from the notes, takes their place, and Undo brings them back while the reply is still the draft", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry, fix by friday" }));
+    serve(async () => ({ status: "suggested", draft: "Sorry! A fix is due Friday." }));
+    await render(<ConversationRoute />);
+
+    const draft = await screen.findByRole("button", { name: "Draft with AI" });
+    expect(draft.props.accessibilityHint).toBe("From what you wrote, which it replaces");
+    await fireEvent.press(draft);
+    expect(await screen.findByText("Drafted from what you wrote")).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith("Drafted from what you wrote");
+    expect(drafted()).toEqual([{ instructions: "say sorry, fix by friday" }]);
+    // Not offered under the Note tab, where the reply it would change isn't shown.
+    await fireEvent.press(screen.getByRole("tab", { name: "Note" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    await fireEvent.press(screen.getByRole("tab", { name: "Reply" }));
+    expect(getDraft(key).reply).toBe("Sorry! A fix is due Friday.");
+
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    expect(getDraft(key).reply).toBe("say sorry, fix by friday");
+    // A screen reader's focus, on the Undo that's gone, is on the reply with the notes back.
+    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityLabel: "Reply" }) }), "focus");
+    focus.mockRestore();
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+  });
+
+  it("offers no Undo, nor says it replaced the notes, when they typed while it drafted: the draft goes below", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    let answer!: (value: unknown) => void;
+    serve(() => new Promise((resolve) => (answer = resolve)));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "say sorry, and refund");
+    await act(async () => answer({ status: "suggested", draft: "Sorry!" }));
+
+    expect(getDraft(key).reply).toBe("say sorry, and refund\n\nSorry!");
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+    expect(announce).not.toHaveBeenCalledWith("Drafted from what you wrote");
+  });
+
+  it("offers no Undo when the box was cleared while it drafted: the notes are gone already", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    let answer!: (value: unknown) => void;
+    serve(() => new Promise((resolve) => (answer = resolve)));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "");
+    await act(async () => answer({ status: "suggested", draft: "Sorry!" }));
+
+    expect(getDraft(key).reply).toBe("Sorry!");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(announce).not.toHaveBeenCalledWith("Drafted from what you wrote");
+  });
+
+  it("offers no Undo once the draft is sent, though a failed send's Edit brings the same text back", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    mockApi.mockImplementation(async (path, init) => {
+      if (path === "/conversations/12/suggested-reply") return { status: "suggested", draft: "Sorry!" };
+      if (path === "/conversations/12/messages" && init?.method === "POST") throw new ApiError(0, "unreachable", NETWORK);
+      return path === "/conversations/12" ? open : {};
+    });
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await screen.findByRole("button", { name: "Undo" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit" }));
+    expect(getDraft(key).reply).toBe("Sorry!");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("offers no Undo once the draft is edited, and drafts from the docs alone with the box empty", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    serve(async () => ({ status: "suggested", draft: "Sorry!" }));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await screen.findByText("Drafted from what you wrote");
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "Sorry! More soon.");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "");
+    expect(screen.getByRole("button", { name: "Draft with AI" }).props.accessibilityHint).toBeUndefined();
+    await fireEvent.press(screen.getByRole("button", { name: "Draft with AI" }));
+    await screen.findByDisplayValue("Sorry!");
+    expect(drafted()).toEqual([{ instructions: "say sorry" }, {}]);
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+  });
+});

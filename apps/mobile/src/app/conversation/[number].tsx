@@ -85,6 +85,8 @@ const TAKE_OVER_FIRST = "Take over first, then Edit.";
 type Row = { message: Message; index: number } | { unsent: Unsent };
 
 const IOS = Platform.OS === "ios";
+/** Said beside Undo once a draft has taken the place of the notes it was drafted from. */
+const DRAFTED = "Drafted from what you wrote";
 /** How long "Translating…" shows after Try again, at most, as on the web (message-translation.tsx). */
 const RETRY_SHOWN_MS = 45 * 60_000;
 
@@ -295,6 +297,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     () => getUploading(draftKey),
   );
   const [drafting, setDrafting] = useState(false);
+  // A draft that took the place of the team's notes, and the notes, to bring back while the reply is still the draft.
+  const [replaced, setReplaced] = useState<{ notes: string; draft: string } | null>(null);
   // Draft with AI's answer, or what a send's answer says (kept open).
   const [aiNotice, setNotice] = useState<string | null>(null);
   // Why the latest upload failed, whichever screen picked the file: said here till the next pick or a send.
@@ -302,6 +306,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     useCallback((listener: () => void) => subscribeDraft(draftKey, listener), [draftKey]),
     () => getUploadFailure(draftKey),
   );
+  useEffect(() => {
+    if (replaced && IOS) {
+      AccessibilityInfo.announceForAccessibility(DRAFTED);
+    }
+  }, [replaced]);
   // Both said, each on its line: neither hides the other.
   const notice = [uploadFailure, aiNotice].filter(Boolean).join("\n") || null;
   useEffect(() => {
@@ -313,6 +322,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The AI has it: "The AI has this conversation. Take over" in place of the composer, so taking over comes before typing (a
   // teammate's reply would take it over too, and the AI could answer mid-draft). Closed too: it's still the AI's.
   const withAi = !!conversation && triage?.handledBy === "ai";
+  // Undo while the reply, on screen, is still the draft that replaced the notes.
+  const canUndo = !!replaced && kind === "reply" && !withAi && draft.reply === replaced.draft;
   const [taking, setTaking] = useState(false);
   // Taken over here: a screen reader's focus, on the button that's gone, goes to the reply field that took its place,
   // whichever answer brings it back (the change's, or a fetch the stream asked for that beat it).
@@ -412,6 +423,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     if (!canSend) {
       return;
     }
+    // Sent: its Undo is done with (an Edit bringing the same text back mustn't offer the notes again).
+    setReplaced(null);
     const unsent: Unsent = {
       id: unsentId(draft, kind),
       body: text.trim(),
@@ -469,11 +482,23 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     }
     setDrafting(true);
     setNotice(null);
+    setReplaced(null);
     const since = draftsGeneration();
-    const result = await draftWithAi(client, number);
+    // What's written in the reply is the team's notes on what it should say (from the Reply tab, where they see it).
+    const notes = kind === "reply" && draft.reply.trim() ? draft.reply : undefined;
+    const result = await draftWithAi(client, number, notes);
     setDrafting(false);
     if ("draft" in result) {
-      setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft) }), since);
+      // Undo only where it took the notes' place: not below what was typed meanwhile, nor into a box sent or cleared
+      // meanwhile (the notes gone already), nor when the update is dropped as the drafts moved on (the updater doesn't run).
+      let took = false;
+      setDraft((now) => {
+        took = !!notes && now.reply === notes;
+        return { ...now, reply: withDraft(now.reply, result.draft, notes) };
+      }, since);
+      if (notes && took) {
+        setReplaced({ notes, draft: result.draft });
+      }
       setKind("reply");
     } else {
       setNotice(result.notice);
@@ -641,7 +666,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           ref={replyField}
           value={text}
           onChangeText={(text) => setDraft((now) => typed(now, kind, text))}
-          placeholder={kind === "note" ? "Write a note only your team sees…" : "Write a reply…"}
+          placeholder={kind === "note" ? "Write a note only your team sees…" : "Write a reply, or notes for Draft with AI…"}
           placeholderTextColor={colors.muted}
           accessibilityLabel={kind === "note" ? "Note" : "Reply"}
           multiline
@@ -665,6 +690,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           <Pressable
             onPress={() => void suggest()}
             accessibilityRole="button"
+            accessibilityHint={kind === "reply" && draft.reply.trim() && !drafting ? "From what you wrote, which it replaces" : undefined}
             accessibilityState={{ busy: drafting }}
             style={({ pressed }) => [styles.draft, { backgroundColor: colors.soft, opacity: pressed || drafting ? 0.6 : 1 }]}
           >
@@ -692,6 +718,28 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         <Text style={[styles.meta, styles.notice, { color: colors.muted }]} accessibilityLiveRegion="polite">
           {notice}
         </Text>
+      )}
+      {/* No ⌘Z on a phone: the notes it replaced come back from here, while the reply is still the draft. */}
+      {canUndo && (
+        <View style={[styles.notice, styles.replaced]}>
+          <Text style={[styles.meta, { color: colors.muted }]} accessibilityLiveRegion="polite">
+            {DRAFTED}
+          </Text>
+          <Pressable
+            onPress={() => {
+              setDraft((now) => ({ ...now, reply: now.reply === replaced.draft ? replaced.notes : now.reply }));
+              // Undo goes with this press: a screen reader's focus moves to the reply, which has the notes back.
+              if (replyField.current) {
+                AccessibilityInfo.sendAccessibilityEvent(replyField.current, "focus");
+              }
+              setReplaced(null);
+            }}
+            accessibilityRole="button"
+            hitSlop={12}
+          >
+            <Text style={[styles.meta, { color: colors.primary, fontWeight: "600" }]}>Undo</Text>
+          </Pressable>
+        </View>
       )}
       </View>
     </KeyboardAvoidingView>
@@ -1086,6 +1134,7 @@ const styles = StyleSheet.create({
   draftText: { fontSize: 13.5, fontWeight: "500" },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   notice: { paddingHorizontal: 20, paddingTop: 6 },
+  replaced: { flexDirection: "row", gap: 12, alignItems: "center" },
   takeOver: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8 },
   answering: { flex: 1 },
   takeOverButton: { height: 36, paddingHorizontal: 16, borderRadius: 18, alignItems: "center", justifyContent: "center" },
