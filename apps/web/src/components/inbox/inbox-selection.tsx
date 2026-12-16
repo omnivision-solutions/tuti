@@ -85,12 +85,16 @@ export function InboxSelection({ place, listed, children }: { place: string; lis
   const { picks, setPicks, anchorRef, pending, startTransition } = kept;
   const chosen = picks.place === place ? picks.chosen : [];
   const setChosen = (update: (now: number[]) => number[]) => setPicks((now) => ({ place, chosen: update(now.place === place ? now.chosen : []) }));
-  // The list changed: picks no longer in it are let go.
+  // Another view's picks are let go (coming back to it starts with none), with Shift+click's other end; and those no
+  // longer in the list.
   const numbers = listed.map((c) => c.number).join(" ");
   useEffect(() => {
     const listedNow = numbers.split(" ").map(Number);
-    setPicks((now) => (now.place === place && now.chosen.some((n) => !listedNow.includes(n)) ? { place, chosen: now.chosen.filter((n) => listedNow.includes(n)) } : now));
-  }, [place, numbers, setPicks]);
+    if (anchorRef.current && anchorRef.current.place !== place) anchorRef.current = null;
+    setPicks((now) =>
+      now.place !== place ? { place, chosen: [] } : now.chosen.some((n) => !listedNow.includes(n)) ? { place, chosen: now.chosen.filter((n) => listedNow.includes(n)) } : now,
+    );
+  }, [place, numbers, setPicks, anchorRef]);
   const picked = listed.filter((c) => chosen.includes(c.number));
   const toggle = (number: number, on: boolean, range = false) => {
     const order = listed.map((c) => c.number);
