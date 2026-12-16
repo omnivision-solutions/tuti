@@ -872,8 +872,12 @@ describe("Draft with AI from what's written in the reply", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "Reply" }));
     expect(getDraft(key).reply).toBe("Sorry! A fix is due Friday.");
 
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
     await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
     expect(getDraft(key).reply).toBe("say sorry, fix by friday");
+    // A screen reader's focus, on the Undo that's gone, is on the reply with the notes back.
+    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityLabel: "Reply" }) }), "focus");
+    focus.mockRestore();
     expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
   });
 
@@ -888,6 +892,20 @@ describe("Draft with AI from what's written in the reply", () => {
 
     expect(getDraft(key).reply).toBe("say sorry, and refund\n\nSorry!");
     expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+    expect(announce).not.toHaveBeenCalledWith("Drafted from what you wrote");
+  });
+
+  it("offers no Undo when the box was cleared while it drafted: the notes are gone already", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    let answer!: (value: unknown) => void;
+    serve(() => new Promise((resolve) => (answer = resolve)));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "");
+    await act(async () => answer({ status: "suggested", draft: "Sorry!" }));
+
+    expect(getDraft(key).reply).toBe("Sorry!");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     expect(announce).not.toHaveBeenCalledWith("Drafted from what you wrote");
   });
 

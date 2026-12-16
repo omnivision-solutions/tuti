@@ -489,9 +489,14 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     const result = await draftWithAi(client, number, notes);
     setDrafting(false);
     if ("draft" in result) {
-      setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft, notes) }), since);
-      // Only where it took the notes' place (not below what was typed meanwhile, nor dropped as the draft moved on).
-      if (notes && getDraft(draftKey).reply === result.draft) {
+      // Undo only where it took the notes' place: not below what was typed meanwhile, nor into a box sent or cleared
+      // meanwhile (the notes gone already), nor when the update is dropped as the drafts moved on (the updater doesn't run).
+      let took = false;
+      setDraft((now) => {
+        took = !!notes && now.reply === notes;
+        return { ...now, reply: withDraft(now.reply, result.draft, notes) };
+      }, since);
+      if (notes && took) {
         setReplaced({ notes, draft: result.draft });
       }
       setKind("reply");
