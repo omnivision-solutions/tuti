@@ -15,7 +15,7 @@ Open-source feedback, roadmap and changelog tool. The plan and its checklist liv
 | `pnpm lint` | ESLint |
 | `pnpm build` | Production builds |
 
-CI runs all of them on every PR, except that a PR changing only Markdown files runs just the unit tests (some check docs against the code), the secret scan, the workflow audit and the reviews; the Docker images build only for a PR changing their inputs. Before pushing, run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the database tests your change touches. Leave the journeys, new or changed ones too, to CI with the app's production build they need: one build takes 4–6 GB of memory, and parallel builds on one machine stall each other. Run a journey locally only to debug one that failed in CI or to reproduce a flake. The marketing site's build stays local (see Tests).
+CI runs all of them on every PR, except that a PR changing only Markdown files runs just the unit tests (some check docs against the code), the secret scan, the workflow audit and the reviews; the Docker images build only for a PR changing their inputs. Before pushing, run `pnpm typecheck`, `pnpm lint`, `pnpm test` and the database tests your change touches. Leave the journeys, new or changed ones too, to CI with the app's production build they need: one build takes 4–6 GB of memory, and parallel builds on one machine stall each other. Run a journey locally only to debug one that failed in CI, to reproduce a flake, or for an area's test cleanup (`.claude/skills/test-audit/CAMPAIGN.md`). The marketing site's build stays local (see Tests).
 
 ## Tests
 
