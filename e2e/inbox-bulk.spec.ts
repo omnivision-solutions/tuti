@@ -75,11 +75,15 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(bar.getByText("1 selected")).toBeVisible();
   await expect(pick("Cy")).toBeChecked();
   await (await moreView(owner, "Unassigned 3")).click();
+  await expect(owner).toHaveURL(/view=unassigned/);
   await expect(list.getByRole("link", { name: /Cy Park: / })).toBeVisible();
   await expect(bar).toHaveCount(0);
   await expect(pick("Cy")).not.toBeChecked();
+  // Back in the view they were made in, still none: another view let them go.
   await (await moreView(owner, "Needs reply 3")).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
   await expect(bar).toHaveCount(0);
+  await expect(pick("Cy")).not.toBeChecked();
 
   // A pick whose row leaves the list meanwhile (closed elsewhere) isn't picked again when it comes back.
   await pick("Ana").check();
@@ -91,6 +95,7 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(bar.getByText("1 selected")).toBeVisible();
   await api("/conversations/2", { status: "open" }, "PATCH");
   await (await moreView(owner, /^Needs reply/)).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
   await expect(list.getByRole("link", { name: /Ben Cole: / })).toBeVisible();
   await expect(pick("Ben")).not.toBeChecked();
   await expect(bar.getByText("1 selected")).toBeVisible();
@@ -153,21 +158,28 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner.getByText("3 conversations closed")).toBeVisible();
   await expect(list.getByText("No replies waiting")).toBeVisible();
   await (await moreView(owner, "Closed 3")).click();
+  await expect(owner).toHaveURL(/view=closed/);
   await selectAll();
   await expect(bar.getByRole("button")).toHaveText(["Clear", "Reopen", "Priority", "Assign", "Spam"]);
   await bar.getByRole("button", { name: "Reopen" }).click();
   await expect(owner.getByText("3 conversations reopened")).toBeVisible();
 
-  // Another view starts with none picked, even one that lists the same conversation (Ben's is in both).
+  // Another view starts with none picked, even one that lists the same conversation (Ben's is in both), and coming back
+  // to the first does too.
   await (await moreView(owner, "Needs reply 3")).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
   await pick("Ben").check();
   await (await moreView(owner, /^Mine/)).click();
+  await expect(owner).toHaveURL(/view=mine/);
   await expect(list.getByRole("link", { name: /Ben Cole: / })).toBeVisible();
   await expect(bar).toHaveCount(0);
   await expect(pick("Ben")).not.toBeChecked();
 
   // Snoozed till a time; marked spam, and in Spam, Not spam (no Snooze there).
   await (await moreView(owner, "Needs reply 3")).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
+  await expect(bar).toHaveCount(0);
+  await expect(pick("Ben")).not.toBeChecked();
   await pick("Cy").check();
   await bar.getByRole("button", { name: "Snooze" }).click();
   await owner.getByRole("menuitem", { name: "In 3 hours" }).click();
@@ -177,6 +189,7 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await bar.getByRole("button", { name: "Spam" }).click();
   await expect(owner.getByText("1 conversation marked as spam")).toBeVisible();
   await (await moreView(owner, "Spam 1")).click();
+  await expect(owner).toHaveURL(/view=spam/);
   await pick("Ben").check();
   await expect(bar.getByRole("button")).toHaveText(["Clear", "Close", "Priority", "Assign", "Not spam"]);
   await bar.getByRole("button", { name: "Not spam" }).click();
@@ -208,6 +221,7 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
 
   // Wake now brings a snoozed one back.
   await (await moreView(owner, "Snoozed 1")).click();
+  await expect(owner).toHaveURL(/view=snoozed/);
   await pick("Cy").check();
   await bar.getByRole("button", { name: "Snooze" }).click();
   await owner.getByRole("menuitem", { name: "Wake now" }).click();
