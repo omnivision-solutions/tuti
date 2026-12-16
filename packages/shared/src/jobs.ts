@@ -45,8 +45,10 @@ export const jobs = {
     // project's translations. Optional: the previous release queues it without one (its web beside this worker during an
     // update), and those each get their own group (only the server-wide cap) rather than failing on the missing key.
     // `tellTeam`: its translation was still to come, so the team's email and push are queued once it's settled.
-    input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional() }),
-    concurrencyKey: "has(input.projectId) ? input.projectId : input.messageId",
+    // `ai`: the AI's own reply, for the team to read: in a lane of its own, so customers' messages (which the AI's next
+    // turn and the team's notices wait on) never wait behind it.
+    input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
+    concurrencyKey: "has(input.ai) ? input.projectId + ':ai' : (has(input.projectId) ? input.projectId : input.messageId)",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },

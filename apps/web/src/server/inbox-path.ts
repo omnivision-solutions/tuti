@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
-import { sameLanguage, setReplyTranslation, translateAiReply, translateBeforeSetReply } from "@tuti/jobs";
+import { enqueue, sameLanguage, setReplyTranslation, translateBeforeSetReply } from "@tuti/jobs";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
@@ -616,6 +616,15 @@ export async function handOver(
         return onlyFromAi ? { handedOver: null, changed: {} } : { handedOver: reason, changed: { handledBy: "TEAM" } };
       });
   }
+}
+
+/**
+ * The AI's reply (`messageId`, just written: its answer or card offer, its handover line, a card's done line), translated
+ * into the team's language in the background, as a customer's message is, so the team reads what it told them (the
+ * translate-message job). Never throws: one not queued stays as written.
+ */
+export async function translateAiReply(messageId: string, projectId: string) {
+  await enqueue("translateMessage", { messageId, projectId, ai: true }).catch((error: unknown) => log.error("Enqueueing the AI's reply's translation failed", { messageId, error }));
 }
 
 /** The first of `codes` (BCP 47) the portal's messages are written in, by its language where the region isn't ("pt" is pt-BR); else English. */

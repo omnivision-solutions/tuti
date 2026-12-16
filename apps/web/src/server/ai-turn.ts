@@ -1,5 +1,5 @@
 import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
-import { AI_TURN_WAIT_MS, aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating, translateAiReply } from "@tuti/jobs";
+import { AI_TURN_WAIT_MS, aiFor, aiPaused, automatedRepliesEmailed, noticeText, questionTranslating } from "@tuti/jobs";
 import { type Ai, answersEnabled, complete, decide, decisionsAvailable, log, MAX_MESSAGE_LENGTH, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
@@ -9,7 +9,7 @@ import { customerOf } from "./app-user";
 import { IMAGE_TYPES, IMAGES_READ, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
-import { handOverAndTell } from "./inbox-path";
+import { handOverAndTell, translateAiReply } from "./inbox-path";
 import { logEvents } from "./conversation-events";
 import { notifyInbox } from "./live";
 import { OperationError } from "./operations/define";

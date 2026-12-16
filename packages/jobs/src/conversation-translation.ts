@@ -55,14 +55,6 @@ export const teamTextIsOriginal = (message: { author: string; requestId: string 
   message.author === "TEAM" || (message.author === "AI" && message.requestId === message.conversationId);
 
 /**
- * The AI's reply (`messageId`, just written), translated into the team's language in the background, as a customer's
- * message is, so the team reads what it told them. Never throws: one not queued stays as written.
- */
-export async function translateAiReply(messageId: string, projectId: string) {
-  await enqueue("translateMessage", { messageId, projectId }).catch((error: unknown) => serverLog.error("Enqueueing the AI's reply's translation failed", { messageId, error }));
-}
-
-/**
  * How long one translation request may take, and how much it may write: a message is one request, and a long one (up
  * to 10,000 characters, more tokens still in Japanese or Chinese, wrapped in the reply's JSON) takes minutes and more
  * than the usual 4,000 tokens to write out, so both grow with what's sent.

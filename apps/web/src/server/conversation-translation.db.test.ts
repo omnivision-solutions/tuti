@@ -14,7 +14,7 @@ import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { widgetToken } from "@/server/auth/widget-session";
 
 import { mailSubdomain, supportAddress } from "./inbound";
-import { handOver } from "./inbox-path";
+import { handOver, translateAiReply } from "./inbox-path";
 import { upsertProjectUser } from "./project-users";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
 import { OperationError } from "./operations/define";
@@ -416,7 +416,9 @@ test("the AI's reply is translated for the team from the customer's language; th
   const translate = (messageId: string) => handlers.translateMessage({ messageId, projectId: project.id }, log);
   const reply = await aiReply("Gehen Sie zu Einstellungen → Export.");
   model.reply(translated("Go to Settings → Export."));
-  expect(await translate(reply.id)).toEqual({ translated: "de" });
+  await translateAiReply(reply.id, project.id);
+  // Queued in a lane of its own: customers' messages never wait behind it.
+  expect(jobs.inputs.at(-1)).toEqual({ key: "translateMessage", input: { messageId: reply.id, projectId: project.id, ai: true } });
   expect(model.requests.at(-1)!.system).toContain("from German into English");
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: reply.id }, select: { body: true, teamText: true, language: true } })).toEqual({
     body: "Gehen Sie zu Einstellungen → Export.",

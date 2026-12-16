@@ -1,5 +1,4 @@
 import { type PostVisibility, Prisma, prisma } from "@tuti/db";
-import { translateAiReply } from "@tuti/jobs";
 import {
   type Ai,
   complete,
@@ -16,7 +15,7 @@ import {
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 
-import { messagesLanguage } from "./inbox-path";
+import { messagesLanguage, translateAiReply } from "./inbox-path";
 import { notifyInbox } from "./live";
 import { boardNames } from "./portal-labels";
 import { createPostAlong, MAX_POST_TITLE } from "./operations/create";
