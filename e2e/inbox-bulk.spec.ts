@@ -66,6 +66,8 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await pick("Cy").check();
   await pick("Ana").click({ modifiers: ["Shift"] });
   await expect(bar.getByText("3 selected")).toBeVisible();
+  // Not the rows' text between the two clicks selected as well.
+  expect(await owner.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
   await list.getByRole("link", { name: /Ben Cole: / }).click();
   await expect(owner).toHaveURL(new RegExp(`/inbox/2$`));
   await expect(bar.getByText("3 selected")).toBeVisible();
