@@ -81,6 +81,29 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await (await moreView(owner, "Needs reply 3")).click();
   await expect(bar).toHaveCount(0);
 
+  // A pick whose row leaves the list meanwhile (closed elsewhere) isn't picked again when it comes back.
+  await pick("Ana").check();
+  await pick("Ben").check();
+  await api("/conversations/2", { status: "closed" }, "PATCH");
+  await list.getByRole("link", { name: /Ana Ruiz: / }).click();
+  await expect(owner).toHaveURL(new RegExp(`/inbox/1$`));
+  await expect(list.getByRole("link", { name: /Ben Cole: / })).toHaveCount(0);
+  await expect(bar.getByText("1 selected")).toBeVisible();
+  await api("/conversations/2", { status: "open" }, "PATCH");
+  await (await moreView(owner, /^Needs reply/)).click();
+  await expect(list.getByRole("link", { name: /Ben Cole: / })).toBeVisible();
+  await expect(pick("Ben")).not.toBeChecked();
+  await expect(bar.getByText("1 selected")).toBeVisible();
+
+  // Leaving the Inbox lets them go.
+  const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
+  await sidebar.getByRole("link", { name: "Feedback", exact: true }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/feedback`));
+  await sidebar.getByRole("link", { name: /^Inbox/ }).click();
+  await expect(list.getByRole("link", { name: /Ana Ruiz: / })).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await expect(pick("Ana")).not.toBeChecked();
+
   // Two picked: the bar covers the list's title, its actions in it.
   await pick("Ana").check();
   await pick("Ben").check();
