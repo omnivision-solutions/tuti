@@ -60,15 +60,16 @@ export function InboxSelection({ place, listed, children }: { place: string; lis
 
 /**
  * A row's avatar (`children`), which turns into its checkbox on the row's hover or focus, and while it's picked. Where
- * there's no hover (phones, tablets), a tap on the avatar picks it.
+ * there's no hover (phones, tablets), a tap on the avatar picks it, and once one is picked every row shows its box.
  */
 export function PickConversation({ number, label, children }: { number: number; label: string; children: ReactNode }) {
   const { picked, toggle, pending } = useSelection();
   const on = picked.some((c) => c.number === number);
+  const any = picked.length > 0;
   return (
     // Over the row's link, which covers the row.
     <span className="group/pick relative z-10 mt-0.5 size-7.5 shrink-0">
-      <span className={cn("block transition-opacity [@media(hover:hover)]:group-hover/row:opacity-0 group-has-[:focus-visible]/pick:opacity-0", on && "opacity-0")}>{children}</span>
+      <span className={cn("block transition-opacity [@media(hover:hover)]:group-hover/row:opacity-0 group-has-[:focus-visible]/pick:opacity-0", on && "opacity-0", any && "[@media(hover:none)]:opacity-0")}>{children}</span>
       <label className="absolute inset-0 grid cursor-pointer place-items-center">
         <input
           type="checkbox"
@@ -77,7 +78,7 @@ export function PickConversation({ number, label, children }: { number: number; 
           aria-label={`Select ${label}`}
           checked={on}
           onChange={(event) => toggle(number, event.currentTarget.checked)}
-          className={cn("size-4 accent-primary opacity-0 transition-opacity [@media(hover:hover)]:group-hover/row:opacity-100 focus-visible:opacity-100", on && "opacity-100")}
+          className={cn("size-4 accent-primary opacity-0 transition-opacity [@media(hover:hover)]:group-hover/row:opacity-100 focus-visible:opacity-100", on && "opacity-100", any && "[@media(hover:none)]:opacity-100")}
         />
       </label>
     </span>
@@ -125,20 +126,26 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
   }
 
   // Each in turn, then the list again with none picked. The open one, when it's among them and the change takes it out
-  // of the view (`leaves`), makes way for the next, as its own Close does.
+  // of the view (`leaves`), makes way for the next, as its own Close does. What Not spam left in place or undid (a
+  // blocked sender, an address taken off the block list) is said under the toast, as on one conversation.
   const run = (rows: PickedConversation[], change: Change, done: string, leaves = false) =>
     startTransition(async () => {
       const moved = open !== null && rows.some((c) => c.number === open) ? actOn(open, leaves) : () => {};
+      const notices = new Set<string>();
       const failed = await eachPost(rows, (c) =>
         client.conversations.update.mutate({ project: projectSlug, number: c.number, ...change }).then(
-          () => ({}),
+          (saved) => {
+            if ("notice" in saved && saved.notice) notices.add(saved.notice);
+            return {};
+          },
           (error: unknown) => ({ error: errorMessage(error) }),
         ),
       );
+      const description = notices.size > 0 ? [...notices].join(" ") : undefined;
       if (failed.length === 0) {
-        toast.success(done);
+        toast.success(done, { description });
       } else {
-        toast.error(`${rows.length - failed.length} of ${rows.length} done. ${failed.join(" ")}`);
+        toast.error(`${rows.length - failed.length} of ${rows.length} done. ${failed.join(" ")}`, { description });
       }
       pick([]);
       refreshAfterAction(router);

@@ -966,7 +966,9 @@ Use these instead of hand-rolling layout:
     dialog or menu open). On a phone the pane takes the list's place, its
     arrow back to the list.
   - Rows can be picked (a checkbox in the row's left padding, "Select <title>", shown on the row's hover or
-    focus and on every row once one is picked; phones change posts one at a time) for what's
+    focus and on every row once one is picked; phones change posts one at a time; the Inbox's rows take it in the
+    avatar's place, shown on hover or focus and while picked, and where there's no hover a tap on the avatar picks
+    the row and every row shows its box once one is) for what's
     done to many at once, each tinted green while it is (`ItemRow picked`; more
     strongly when it's also the open one; on any highlighted row the meta line
     is `text-foreground/70`, as the grey falls under 4.5:1 there); a

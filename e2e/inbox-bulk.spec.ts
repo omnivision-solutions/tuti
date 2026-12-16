@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL } from "./env";
+import { query as db } from "./db";
+import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, expectMoreView, moreView, signUp } from "./helpers";
+import { rawEmail, receive } from "./inbound";
 
 // The width the design's mock was drawn at: the Inbox's four panes.
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -102,10 +104,45 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner.getByText("1 conversation moved back to the inbox")).toBeVisible();
   await expectMoreView(owner, "Needs reply 2");
 
+  // The open one closed with the rest makes way for the next in the list (Ben's, above it), as its own Close does.
+  await owner.goto(`/app/${slug}/inbox/1`);
+  await pick("Ana").check();
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(owner.getByText("1 conversation closed")).toBeVisible();
+  await expect(owner).toHaveURL(new RegExp(`/inbox/2$`));
+
+  // One that can't be done (gone meanwhile) is said, and the rest still go.
+  await api("/conversations", { user: { id: "dee", name: "Dee Vu", email: "e2e-dee@example.com" }, subject: "Old invoice", body: "Old invoice, please help." });
+  await owner.goto(`/app/${slug}/inbox`);
+  await pick("Dee").check();
+  await pick("Ben").check();
+  await db(`DELETE FROM conversation c USING project p WHERE p.id = c."projectId" AND p.slug = $1 AND c.number = 4`, [slug]);
+  await bar.getByRole("button", { name: "Priority" }).click();
+  await expect(owner.getByText("1 of 2 done. #4: There's no conversation #4")).toBeVisible();
+  await expect(list.getByRole("link", { name: /Ben Cole: .*, priority/ })).toBeVisible();
+
   // On a phone the list is alone; a tap on a row's avatar picks it.
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.goto(`/app/${slug}/inbox`);
-  await pick("Ana").check();
+  await pick("Ben").check();
   await expect(bar.getByText("1 selected")).toBeVisible();
   await checkpoint(owner, "phone-one-picked", { fullPage: false });
+});
+
+test("Not spam on picked conversations says what stays blocked, as on one conversation", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/email`);
+  await owner.getByRole("button", { name: "Get a support address" }).click();
+  await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
+  const api = await apiFor(owner, slug);
+  await api("/spam", { block: ["spam-corp.example"] }, "PATCH");
+  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, rawEmail("Lee Roe <e2e-lee@spam-corp.example>", "Followers from Lee", "Ask me about followers."));
+
+  await owner.goto(`/app/${slug}/inbox?view=spam`);
+  await owner.getByRole("region", { name: "Conversations" }).getByRole("checkbox", { name: /^Select Lee Roe/ }).check();
+  await owner.getByRole("toolbar", { name: "Selected conversations" }).getByRole("button", { name: "Not spam" }).click();
+  await expect(owner.getByText("1 conversation moved back to the inbox")).toBeVisible();
+  await expect(owner.getByText("spam-corp.example stays blocked. e2e-lee@spam-corp.example is let through from now on.")).toBeVisible();
 });
