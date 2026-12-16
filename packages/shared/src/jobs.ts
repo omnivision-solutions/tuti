@@ -48,7 +48,7 @@ export const jobs = {
     // `ai`: the AI's own reply, for the team to read: in a lane of its own, so customers' messages (which the AI's next
     // turn and the team's notices wait on) never wait behind it.
     input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
-    concurrencyKey: "has(input.ai) ? input.projectId + ':ai' : (has(input.projectId) ? input.projectId : input.messageId)",
+    concurrencyKey: "(has(input.projectId) ? input.projectId : input.messageId) + (has(input.ai) && input.ai ? ':ai' : '')",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },
