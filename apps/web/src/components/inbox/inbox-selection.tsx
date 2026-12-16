@@ -36,7 +36,8 @@ const Selection = createContext<{
   listed: PickedConversation[];
   picked: PickedConversation[];
   pick: (numbers: number[]) => void;
-  toggle: (number: number, on: boolean) => void;
+  /** `range`: from the box last ticked or unticked to this one, all set the same way (Shift+click). */
+  toggle: (number: number, on: boolean, range?: boolean) => void;
   pending: boolean;
   startTransition: (run: () => Promise<void>) => void;
 } | null>(null);
@@ -49,23 +50,63 @@ const useSelection = () => {
   return selection;
 };
 
+type Picks = { place: string; chosen: number[] };
+
+const Kept = createContext<{
+  picks: Picks;
+  setPicks: (update: (picks: Picks) => Picks) => void;
+  /** The last box ticked or unticked, and in which view: Shift+click's other end. */
+  anchorRef: { current: { place: string; number: number } | null };
+  pending: boolean;
+  startTransition: (run: () => Promise<void>) => void;
+} | null>(null);
+
 /**
- * The Inbox list's conversations picked for what's done to many at once (InboxBulk), as the list has them now (`listed`).
- * One that leaves the list (closed, answered) is let go; another view or search (`place`) starts with none.
+ * The Inbox's picks, held by its layout: the list and a conversation's page are two pages, and the picks carry from one
+ * to the other. Leaving the Inbox lets them go.
+ */
+export function InboxPicks({ children }: { children: ReactNode }) {
+  const [picks, setPicks] = useState<Picks>({ place: "", chosen: [] });
+  const anchorRef = useRef<{ place: string; number: number } | null>(null);
+  const [pending, startTransition] = useTransition();
+  return <Kept value={{ picks, setPicks, anchorRef, pending, startTransition }}>{children}</Kept>;
+}
+
+/**
+ * The Inbox list's conversations picked for what's done to many at once (InboxBulk), as the list has them now (`listed`),
+ * kept by InboxPicks for its view or search (`place`): another starts with none, and opening a conversation keeps them.
+ * One that leaves the list (closed, answered) is let go, so it isn't picked again if it comes back.
  */
 export function InboxSelection({ place, listed, children }: { place: string; listed: PickedConversation[]; children: ReactNode }) {
-  const [chosen, setChosen] = useState<number[]>([]);
-  const [pending, startTransition] = useTransition();
-  // The list changed: picks no longer in it are let go (as it renders, React's way to adjust state to props).
-  const numbers = listed.map((c) => c.number).join(" ");
-  const [seen, setSeen] = useState({ place, numbers });
-  if (seen.place !== place || seen.numbers !== numbers) {
-    setSeen({ place, numbers });
-    setChosen((picks) => (seen.place !== place ? [] : picks.filter((n) => listed.some((c) => c.number === n))));
+  const kept = use(Kept);
+  if (!kept) {
+    throw new Error("InboxSelection is for inside InboxPicks");
   }
+  const { picks, setPicks, anchorRef, pending, startTransition } = kept;
+  const chosen = picks.place === place ? picks.chosen : [];
+  const setChosen = (update: (now: number[]) => number[]) => setPicks((now) => ({ place, chosen: update(now.place === place ? now.chosen : []) }));
+  // Another view's picks are let go (coming back to it starts with none), with Shift+click's other end; and those no
+  // longer in the list.
+  const numbers = listed.map((c) => c.number).join(" ");
+  useEffect(() => {
+    const listedNow = numbers.split(" ").map(Number);
+    if (anchorRef.current && anchorRef.current.place !== place) anchorRef.current = null;
+    setPicks((now) =>
+      now.place !== place ? { place, chosen: [] } : now.chosen.some((n) => !listedNow.includes(n)) ? { place, chosen: now.chosen.filter((n) => listedNow.includes(n)) } : now,
+    );
+  }, [place, numbers, setPicks, anchorRef]);
   const picked = listed.filter((c) => chosen.includes(c.number));
-  const toggle = (number: number, on: boolean) => setChosen((now) => (on ? [...now.filter((n) => n !== number), number] : now.filter((n) => n !== number)));
-  return <Selection value={{ listed, picked, pick: setChosen, toggle, pending, startTransition }}>{children}</Selection>;
+  const toggle = (number: number, on: boolean, range = false) => {
+    const order = listed.map((c) => c.number);
+    const end = range && anchorRef.current?.place === place ? anchorRef.current.number : number;
+    const [from, to] = [order.indexOf(end), order.indexOf(number)];
+    const span = from < 0 || to < 0 ? [number] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
+    anchorRef.current = { place, number };
+    setChosen((now) => [...now.filter((n) => !span.includes(n)), ...(on ? span : [])]);
+  };
+  // Clearing (Clear, an action done) only this view's: an action that ends after they've moved to another view leaves that one's.
+  const pick = (numbers: number[]) => setPicks((now) => (numbers.length === 0 && now.place !== place ? now : { place, chosen: numbers }));
+  return <Selection value={{ listed, picked, pick, toggle, pending, startTransition }}>{children}</Selection>;
 }
 
 /**
@@ -74,11 +115,18 @@ export function InboxSelection({ place, listed, children }: { place: string; lis
  */
 export function PickConversation({ number, label, children }: { number: number; label: string; children: ReactNode }) {
   const { picked, toggle, pending } = useSelection();
+  // Shift held as the pointer pressed (a click on the label reaches the box as another click, without it); the keyboard's
+  // Space ticks one.
+  const shift = useRef(false);
   const on = picked.some((c) => c.number === number);
   const any = picked.length > 0;
   return (
     // Over the row's link, which covers the row.
-    <span className="group/pick relative z-10 mt-0.5 size-7.5 shrink-0">
+    <span
+      className="group/pick relative z-10 mt-0.5 size-7.5 shrink-0"
+      onMouseDown={(event) => (shift.current = event.shiftKey)}
+      onKeyDown={() => (shift.current = false)}
+    >
       <span className={cn("block transition-opacity [@media(hover:hover)]:group-hover/row:opacity-0 group-has-[:focus-visible]/pick:opacity-0", on && "opacity-0", any && "[@media(hover:none)]:opacity-0")}>{children}</span>
       <label className="absolute inset-0 grid cursor-pointer place-items-center">
         <input
@@ -89,7 +137,8 @@ export function PickConversation({ number, label, children }: { number: number; 
           aria-label={`Select ${label}`}
           checked={on}
           onChange={(event) => {
-            if (!pending) toggle(number, event.currentTarget.checked);
+            if (!pending) toggle(number, event.currentTarget.checked, shift.current);
+            shift.current = false;
           }}
           className={cn("size-4 accent-primary opacity-0 transition-opacity [@media(hover:hover)]:group-hover/row:opacity-100 focus-visible:opacity-100", on && "opacity-100", any && "[@media(hover:none)]:opacity-100")}
         />
