@@ -431,6 +431,9 @@ test("the team's summary keeps whole sentences: thinking kept low with room to f
   const words = (await summarize(projectId, asked))!;
   expect(words.length).toBeLessThanOrEqual(500);
   expect(words.endsWith("…") && long.startsWith(words.slice(0, -1)) && long[words.length - 1]).toBe(" ");
+  // Cut right before a space: the last word is whole, so it's kept.
+  model.reply(`${"x".repeat(494)} word and more.`, undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe(`${"x".repeat(494)} word…`);
   // No spaces to cut back to (emoji): within the limit, never half a character.
   model.reply("🎉".repeat(300), undefined, "askedBefore");
   const emoji = (await summarize(projectId, asked))!;
