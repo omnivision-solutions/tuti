@@ -62,7 +62,8 @@ let kept: { place: string; chosen: number[]; anchor: { place: string; number: nu
  * conversation keeps them.
  */
 export function InboxSelection({ place, listed, children }: { place: string; listed: PickedConversation[]; children: ReactNode }) {
-  const [chosen, setChosen] = useState<number[]>(() => (kept.place === place ? kept.chosen : []));
+  // Those still in the list: one that left it meanwhile isn't picked again if it comes back.
+  const [chosen, setChosen] = useState<number[]>(() => (kept.place === place ? kept.chosen.filter((n) => listed.some((c) => c.number === n)) : []));
   // Its view's: another view's box isn't one end of a range here.
   const anchor = useRef(kept.anchor);
   useEffect(() => {
