@@ -864,7 +864,12 @@ describe("Draft with AI from what's written in the reply", () => {
     expect(draft.props.accessibilityHint).toBe("From what you wrote, which it replaces");
     await fireEvent.press(draft);
     expect(await screen.findByText("Drafted from what you wrote")).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith("Drafted from what you wrote");
     expect(drafted()).toEqual([{ instructions: "say sorry, fix by friday" }]);
+    // Not offered under the Note tab, where the reply it would change isn't shown.
+    await fireEvent.press(screen.getByRole("tab", { name: "Note" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    await fireEvent.press(screen.getByRole("tab", { name: "Reply" }));
     expect(getDraft(key).reply).toBe("Sorry! A fix is due Friday.");
 
     await fireEvent.press(screen.getByRole("button", { name: "Undo" }));

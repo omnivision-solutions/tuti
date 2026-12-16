@@ -85,6 +85,8 @@ const TAKE_OVER_FIRST = "Take over first, then Edit.";
 type Row = { message: Message; index: number } | { unsent: Unsent };
 
 const IOS = Platform.OS === "ios";
+/** Said beside Undo once a draft has taken the place of the notes it was drafted from. */
+const DRAFTED = "Drafted from what you wrote";
 /** How long "Translating…" shows after Try again, at most, as on the web (message-translation.tsx). */
 const RETRY_SHOWN_MS = 45 * 60_000;
 
@@ -304,6 +306,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     useCallback((listener: () => void) => subscribeDraft(draftKey, listener), [draftKey]),
     () => getUploadFailure(draftKey),
   );
+  useEffect(() => {
+    if (replaced && IOS) {
+      AccessibilityInfo.announceForAccessibility(DRAFTED);
+    }
+  }, [replaced]);
   // Both said, each on its line: neither hides the other.
   const notice = [uploadFailure, aiNotice].filter(Boolean).join("\n") || null;
   useEffect(() => {
@@ -315,6 +322,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The AI has it: "The AI has this conversation. Take over" in place of the composer, so taking over comes before typing (a
   // teammate's reply would take it over too, and the AI could answer mid-draft). Closed too: it's still the AI's.
   const withAi = !!conversation && triage?.handledBy === "ai";
+  // Undo while the reply, on screen, is still the draft that replaced the notes.
+  const canUndo = !!replaced && kind === "reply" && !withAi && draft.reply === replaced.draft;
   const [taking, setTaking] = useState(false);
   // Taken over here: a screen reader's focus, on the button that's gone, goes to the reply field that took its place,
   // whichever answer brings it back (the change's, or a fetch the stream asked for that beat it).
@@ -414,6 +423,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     if (!canSend) {
       return;
     }
+    // Sent: its Undo is done with (an Edit bringing the same text back mustn't offer the notes again).
+    setReplaced(null);
     const unsent: Unsent = {
       id: unsentId(draft, kind),
       body: text.trim(),
@@ -703,9 +714,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         </Text>
       )}
       {/* No ⌘Z on a phone: the notes it replaced come back from here, while the reply is still the draft. */}
-      {replaced && draft.reply === replaced.draft && (
+      {canUndo && (
         <View style={[styles.notice, styles.replaced]}>
-          <Text style={[styles.meta, { color: colors.muted }]}>Drafted from what you wrote</Text>
+          <Text style={[styles.meta, { color: colors.muted }]} accessibilityLiveRegion="polite">
+            {DRAFTED}
+          </Text>
           <Pressable
             onPress={() => {
               setDraft((now) => ({ ...now, reply: now.reply === replaced.draft ? replaced.notes : now.reply }));
