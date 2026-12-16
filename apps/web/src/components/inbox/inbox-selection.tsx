@@ -127,7 +127,6 @@ export function PickConversation({ number, label, children }: { number: number; 
       onMouseDown={(event) => {
         shift.current = event.shiftKey;
         // Not the text between the two clicks selected as well.
-        if (event.shiftKey) event.preventDefault();
       }}
       onKeyDown={() => (shift.current = false)}
     >
