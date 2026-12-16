@@ -549,7 +549,7 @@ export function ReplyForm({
                       focusableWhenDisabled
                       aria-label={drafting ? undefined : "Draft with AI"}
                       // Why it's off, to screen readers too, as the tooltip shows it.
-                      aria-describedby={draftWithAi === "paused" ? pausedId : fromNotes ? notesId : undefined}
+                      aria-describedby={draftWithAi === "paused" ? pausedId : fromNotes && !drafting ? notesId : undefined}
                       onClick={draft}
                     />
                   }
@@ -562,8 +562,9 @@ export function ReplyForm({
                       {PAUSED}
                     </span>
                   )}
-                  {/* That it replaces what's written, to screen readers too, as the tooltip says it drafts from it. */}
-                  {fromNotes && (
+                  {/* That it replaces what's written, to screen readers too, as the tooltip says it drafts from it. Not while it
+                      drafts: the button's name is then its text ("Drafting…"), which this would join. */}
+                  {fromNotes && !drafting && (
                     <span id={notesId} className="sr-only">
                       From what you wrote, which it replaces
                     </span>
