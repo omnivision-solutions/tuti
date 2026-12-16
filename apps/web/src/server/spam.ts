@@ -285,6 +285,27 @@ export async function conversationSender(db: Db, conversation: Marked): Promise<
   return first && senderCounts(first.dmarc) && first.sender ? first.sender : null;
 }
 
+/**
+ * For an owner's or admin's Not spam on many at once: the conversations (by id) whose sender a "Sender address is" rule
+ * blocks, which Not spam would take off the blocked list (spamChoices' `unblocks`), with that address. None where the
+ * filter has no such rule.
+ */
+export async function unblockedBy(db: Db, conversations: Marked[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  const projectId = conversations[0]?.projectId;
+  if (!projectId) return found;
+  const blocked = (await rulesOf(db, projectId)).filter((rule) => rule.field === "sender_address" && rule.matcher === "is");
+  if (blocked.length === 0) return found;
+  const senders = await Promise.all(conversations.map((conversation) => conversationSender(db, conversation)));
+  conversations.forEach((conversation, i) => {
+    const sender = senders[i];
+    if (sender && blocked.some(spamRuleMatcher({ address: sender, domain: sender.slice(sender.lastIndexOf("@") + 1) }))) {
+      found.set(conversation.id, sender);
+    }
+  });
+  return found;
+}
+
 /** Where anyone can get an address: blocking one of these domains would block strangers to each other. Never offered. */
 const FREE_MAIL_DOMAINS = new Set(
   `gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com ymail.com yahoo.co.uk yahoo.co.jp yahoo.fr yahoo.de

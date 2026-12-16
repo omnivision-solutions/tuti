@@ -18,7 +18,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { FADE_AT_MORE, focusClearOfFade, showMore, wheelSideways } from "@tuti/ui/scrolling-row";
+import { FADE_AT_MORE } from "@tuti/ui/scrolling-row";
+import { useFadingRow, useToastsBelow } from "@/components/selection-bar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -240,49 +241,10 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
       barHeld.current = false;
     }
   }, [picked.length]);
-  // Which ends of the bar's actions have more past them, for the fade there: as it's shown, scrolled, resized. A
-  // mouse's wheel scrolls them sideways, and a button tabbed to under the fade comes clear of it, as the tabs'.
   const actionsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = actionsRef.current;
-    if (!row) return;
-    const update = () => showMore(row);
-    const wheel = wheelSideways(row);
-    const observer = new ResizeObserver(update);
-    observer.observe(row);
-    row.addEventListener("scroll", update, { passive: true });
-    row.addEventListener("wheel", wheel, { passive: false });
-    row.addEventListener("focusin", focusClearOfFade);
-    return () => {
-      observer.disconnect();
-      row.removeEventListener("scroll", update);
-      row.removeEventListener("wheel", wheel);
-      row.removeEventListener("focusin", focusClearOfFade);
-    };
-  }, [picked.length]);
-  // Toasts appear top-center, where the bar is: while it shows, they go below the pane's header (the bar and the
-  // statuses' pills under it), off its actions (globals.css). The header's bottom edge, kept as the page or its pane
-  // scrolls and the header resizes.
-  const showing = picked.length > 0;
-  useEffect(() => {
-    const header = filtersRef.current;
-    if (!showing || !header) return;
-    const root = document.documentElement;
-    const place = () => root.style.setProperty("--pane-header-bottom", `${header.getBoundingClientRect().bottom}px`);
-    place();
-    root.dataset.selectionBar = "";
-    const observer = new ResizeObserver(place);
-    observer.observe(header);
-    window.addEventListener("scroll", place, { passive: true, capture: true });
-    window.addEventListener("resize", place);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", place, { capture: true });
-      window.removeEventListener("resize", place);
-      delete root.dataset.selectionBar;
-      root.style.removeProperty("--pane-header-bottom");
-    };
-  }, [showing]);
+  useFadingRow(actionsRef, picked.length);
+  // Below the pane's header: the bar and the statuses' pills under it.
+  useToastsBelow(filtersRef, picked.length > 0);
   // The bar over the header's first row (its title, views and actions hidden, out of reach), so the list doesn't move;
   // the views' own row under it (the statuses' pills) stays usable.
   const toolbar = (bar?: ReactNode) => (
