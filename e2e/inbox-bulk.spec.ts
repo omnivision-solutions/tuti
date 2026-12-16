@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { query as db } from "./db";
 import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, moreView, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectMoreView, moreView, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 
 // The width the design's mock was drawn at: the Inbox's four panes.
@@ -145,15 +147,21 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   await expect(owner.getByText("1 conversation closed")).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/inbox/2$`));
 
-  // One that can't be done (gone meanwhile) is said, and the rest still go.
+  // One that can't be done (its save refused) is said, and the rest still go.
   await api("/conversations", { user: { id: "dee", name: "Dee Vu", email: "e2e-dee@example.com" }, subject: "Old invoice", body: "Old invoice, please help." });
   await owner.goto(`/app/${slug}/inbox`);
+  const refuseDee = (route: Route) =>
+    callsTrpc(route.request(), "conversations.update") && /"number":4\b/.test(route.request().postData() ?? "")
+      ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify([{ error: { json: { message: "Dee's can't change", code: -32009, data: { code: "CONFLICT", httpStatus: 409 } } } }]) })
+      : route.fallback();
+  await owner.route("**/api/trpc/**", refuseDee);
   await pick("Dee").check();
   await pick("Ben").check();
-  await db(`DELETE FROM conversation c USING project p WHERE p.id = c."projectId" AND p.slug = $1 AND c.number = 4`, [slug]);
   await bar.getByRole("button", { name: "Priority" }).click();
-  await expect(owner.getByText("1 of 2 done. #4: There's no conversation #4")).toBeVisible();
+  await expect(owner.getByText(/^1 of 2 done\. #4: /)).toBeVisible();
   await expect(list.getByRole("link", { name: /Ben Cole: .*, priority/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /Dee Vu: / })).not.toHaveAccessibleName(/priority/);
+  await owner.unroute("**/api/trpc/**", refuseDee);
 
   // Wake now brings a snoozed one back.
   await (await moreView(owner, "Snoozed 1")).click();

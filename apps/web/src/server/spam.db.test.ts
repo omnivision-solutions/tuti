@@ -211,8 +211,11 @@ test("The Inbox's Spam list says, to owners and admins only, which senders an ad
   expect(await unblocks(admin, { view: "spam" })).toEqual({ 1: "e2e-kim@spam.example", 2: null });
   // A member's Not spam leaves every rule: nothing to say.
   expect(await unblocks(asMember, { view: "spam" })).toEqual({ 1: null, 2: null });
-  // Nor in a search (it never lists spam).
-  expect(Object.values(await unblocks(admin, { view: "spam", q: "e2e" })).every((address) => address === null)).toBe(true);
+  // Nor in a search: there, one a member's Not spam took out of Spam, its address still blocked, says nothing (a
+  // search never lists spam, so there's no Not spam to warn about).
+  await call(updateConversation, asMember, { number: 1, spam: false });
+  expect(await unblocks(admin, { view: "spam", q: "Hello" })).toEqual({ 1: null });
+  await call(updateConversation, admin, { number: 1, spam: true });
   // What it says is what Not spam does.
   await call(updateConversation, admin, { number: 1, spam: false });
   expect(await prisma.spamRule.count({ where: { projectId, field: "sender_address" } })).toBe(0);
