@@ -417,6 +417,38 @@ test("the team's summary is in the team's language, else the project's, whatever
   expect(model.requests.at(-1)!.messages[0]!.content).toContain("in French (the team's language");
 });
 
+test("the team's summary keeps whole sentences: thinking kept low with room to finish, and a long one cut at a sentence's end", async () => {
+  const { projectId } = await setup();
+  const asked = { question: "Here's our newsletter, pasted in full.", askedBefore: [], answer: null, notHelpful: false, note: null };
+  const sentence = (n: number) => `Sentence ${n} says what they pasted and what the team could ask them about it next.`;
+  model.reply(Array.from({ length: 8 }, (_, i) => sentence(i + 1)).join(" "), undefined, "askedBefore");
+  const summary = (await summarize(projectId, asked))!;
+  expect(model.requests.at(-1)).toMatchObject({ maxTokens: 1000, reasoning: { effort: "low" } });
+  expect(summary).toBe(Array.from({ length: 6 }, (_, i) => sentence(i + 1)).join(" "));
+  // One long sentence: its words that fit, never half a word.
+  const long = `They pasted ${"a very long newsletter ".repeat(30)}with no question.`;
+  model.reply(long, undefined, "askedBefore");
+  const words = (await summarize(projectId, asked))!;
+  expect(words.length).toBeLessThanOrEqual(500);
+  expect(words.endsWith("…") && long.startsWith(words.slice(0, -1)) && long[words.length - 1]).toBe(" ");
+  // Cut right before a space: the last word is whole, so it's kept.
+  model.reply(`${"x".repeat(494)} word and more.`, undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe(`${"x".repeat(494)} word…`);
+  // A short sentence, then a long one: the long one's words that fit, not the short one alone.
+  model.reply(`They need billing help. They asked ${"about the invoice and the plan ".repeat(20)}today.`, undefined, "askedBefore");
+  const both = (await summarize(projectId, asked))!;
+  expect(both).toBe(`They need billing help. They asked ${"about the invoice and the plan ".repeat(15).trimEnd()}…`);
+  // A short word, then a long link: the link is cut, not thrown away.
+  model.reply(`See https://example.com/${"x".repeat(600)}`, undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe(`See https://example.com/${"x".repeat(475)}…`);
+  // No spaces to cut back to (emoji): within the limit, never half a character.
+  model.reply("🎉".repeat(300), undefined, "askedBefore");
+  const emoji = (await summarize(projectId, asked))!;
+  expect(emoji).toBe(`${"🎉".repeat(249)}…`);
+  model.reply("🇫🇷".repeat(130), undefined, "askedBefore");
+  expect(await summarize(projectId, asked)).toBe(`${"🇫🇷".repeat(124)}…`);
+});
+
 test("Reporting counts a conversation the AI answered as handled, and one it handed over as passed to the team, each with its conversation", async () => {
   const { projectId, mail, turn } = await setup();
   await mail();

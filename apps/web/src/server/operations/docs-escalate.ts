@@ -34,6 +34,38 @@ const ESCALATE_WITHIN_MS = 60 * 60 * 1000;
 export const SUMMARY_TIMEOUT_MS = 8000;
 const MAX_SUMMARY = 500;
 
+/**
+ * `text` within `max` characters (UTF-16 units, as `length` counts): the whole sentences that fit where they keep most of it,
+ * else the whole words that fit and "…" (a long link or other unbroken run is cut instead, never through a character).
+ */
+function clipped(text: string, max: number): string {
+  if (text.length <= max) {
+    return text;
+  }
+  let kept = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text)) {
+    if ((kept + segment).trimEnd().length > max) {
+      break;
+    }
+    kept += segment;
+  }
+  // Whole sentences where they keep most of it; not a short first sentence that drops a long second one.
+  if (kept.trimEnd().length >= max * 0.8) {
+    return kept.trimEnd();
+  }
+  // Whole characters as people see them (a flag, an emoji with its skin tone, a letter with its accent).
+  let head = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    if (head.length + segment.length > max - 1) {
+      break;
+    }
+    head += segment;
+  }
+  // Back to the space after its last whole word, unless that loses most of it (a short word, then a long link): then cut there.
+  const space = /\s/.test(text[head.length] ?? "") ? head.length : head.search(/\s+\S*$/);
+  return `${(space >= head.length * 0.8 ? head.slice(0, space) : head).trimEnd()}…`;
+}
+
 export const escalateFields = z.object({
   questionId: z
     .string()
@@ -127,8 +159,16 @@ export async function summarize(
   try {
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { teamLanguage: true, language: true } });
     const language = languageName(project.teamLanguage ?? project.language ?? DEFAULT_TEAM_LANGUAGE);
-    const reply = await complete({ system: summarySystem(language), user: JSON.stringify(data, null, 2), maxTokens: 200, timeoutMs: SUMMARY_TIMEOUT_MS, ...(await aiFor(projectId, "escalations")) });
-    return reply.replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY) || null;
+    // Room to finish, thinking kept low: at 200 tokens, replies (a model's thinking counts too) stopped mid-sentence.
+    const reply = await complete({
+      system: summarySystem(language),
+      user: JSON.stringify(data, null, 2),
+      maxTokens: 1000,
+      reasoning: "low",
+      timeoutMs: SUMMARY_TIMEOUT_MS,
+      ...(await aiFor(projectId, "escalations")),
+    });
+    return clipped(reply.replace(/\s+/g, " ").trim(), MAX_SUMMARY) || null;
   } catch (error) {
     log.warn("Escalation summary failed; sending without it", { projectId, error });
     return null;
