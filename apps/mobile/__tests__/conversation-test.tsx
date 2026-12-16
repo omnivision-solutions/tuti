@@ -877,6 +877,37 @@ describe("Draft with AI from what's written in the reply", () => {
     expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
   });
 
+  it("offers no Undo, nor says it replaced the notes, when they typed while it drafted: the draft goes below", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    let answer!: (value: unknown) => void;
+    serve(() => new Promise((resolve) => (answer = resolve)));
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "say sorry, and refund");
+    await act(async () => answer({ status: "suggested", draft: "Sorry!" }));
+
+    expect(getDraft(key).reply).toBe("say sorry, and refund\n\nSorry!");
+    expect(screen.queryByText("Drafted from what you wrote")).toBeNull();
+    expect(announce).not.toHaveBeenCalledWith("Drafted from what you wrote");
+  });
+
+  it("offers no Undo once the draft is sent, though a failed send's Edit brings the same text back", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
+    mockApi.mockImplementation(async (path, init) => {
+      if (path === "/conversations/12/suggested-reply") return { status: "suggested", draft: "Sorry!" };
+      if (path === "/conversations/12/messages" && init?.method === "POST") throw new ApiError(0, "unreachable", NETWORK);
+      return path === "/conversations/12" ? open : {};
+    });
+    await render(<ConversationRoute />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Draft with AI" }));
+    await screen.findByRole("button", { name: "Undo" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit" }));
+    expect(getDraft(key).reply).toBe("Sorry!");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
   it("offers no Undo once the draft is edited, and drafts from the docs alone with the box empty", async () => {
     updateDraft(key, (draft) => ({ ...draft, reply: "say sorry" }));
     serve(async () => ({ status: "suggested", draft: "Sorry!" }));

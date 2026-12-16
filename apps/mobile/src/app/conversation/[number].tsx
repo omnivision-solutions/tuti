@@ -490,7 +490,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     setDrafting(false);
     if ("draft" in result) {
       setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft, notes) }), since);
-      if (notes) {
+      // Only where it took the notes' place (not below what was typed meanwhile, nor dropped as the draft moved on).
+      if (notes && getDraft(draftKey).reply === result.draft) {
         setReplaced({ notes, draft: result.draft });
       }
       setKind("reply");
@@ -722,6 +723,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           <Pressable
             onPress={() => {
               setDraft((now) => ({ ...now, reply: now.reply === replaced.draft ? replaced.notes : now.reply }));
+              // Undo goes with this press: a screen reader's focus moves to the reply, which has the notes back.
+              if (replyField.current) {
+                AccessibilityInfo.sendAccessibilityEvent(replyField.current, "focus");
+              }
               setReplaced(null);
             }}
             accessibilityRole="button"
