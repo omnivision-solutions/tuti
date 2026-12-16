@@ -558,7 +558,7 @@ export function ReplyForm({
                   )}
                 </TooltipTrigger>
                 <TooltipContent>
-                  {draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : drafts.reply.trim() ? "Draft with AI from what you wrote" : "Draft with AI"}
+                  {draftWithAi === "paused" ? "Draft with AI: this project is out of credits" : kind === "reply" && drafts.reply.trim() ? "Draft with AI from what you wrote" : "Draft with AI"}
                 </TooltipContent>
               </Tooltip>
             )}

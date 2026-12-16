@@ -125,4 +125,25 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   await reply.fill(more);
   await release();
   await expect(reply).toHaveValue(`${more}\n\nSorry! A fix is due Friday.`);
+
+  // Where it couldn't be undone, the notes stay and the draft goes below: on the Note tab as it arrives,
+  const heldDraft = async (meanwhile: () => Promise<void>, answer: string) => {
+    await reply.fill(notes);
+    await nextModelReply(JSON.stringify({ answer, sources: [] }), notes);
+    const releaseDraft = await holdActions(owner);
+    const asked = trpcRequest(owner, "conversations.suggestReply");
+    await owner.getByRole("button", { name: "Draft with AI" }).click();
+    await asked;
+    await meanwhile();
+    await releaseDraft();
+  };
+  await heldDraft(() => owner.getByRole("tab", { name: "Internal note" }).click(), "Sorry! It's fixed Friday.");
+  await expect(owner.getByText("Your draft is ready in the Reply tab")).toBeVisible();
+  await owner.getByRole("tab", { name: "Reply" }).click();
+  await expect(reply).toHaveValue(`${notes}\n\nSorry! It's fixed Friday.`);
+  // and with focus moved elsewhere on the page, which it keeps.
+  const search = owner.getByRole("searchbox", { name: "Search conversations" });
+  await heldDraft(() => search.focus(), "Sorry! Fixed Friday.");
+  await expect(reply).toHaveValue(`${notes}\n\nSorry! Fixed Friday.`);
+  await expect(search).toBeFocused();
 });
