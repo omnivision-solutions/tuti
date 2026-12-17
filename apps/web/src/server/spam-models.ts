@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { historySince, visibleConversations } from "@tuti/jobs";
-import { aiEnabled, config, creditsEnabled, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
+import { aiEnabled, config, creditsEnabled, decide, decisionsAvailable, log, type Meter, providerDidNotAnswer } from "@tuti/shared";
 import { after } from "next/server";
 
 import { AI_TURN_DUE_MS, runAiTurn } from "./ai-turn";
@@ -13,8 +13,8 @@ import { settleHold } from "./inbox-path";
  * with its reason; the rest is released to the inbox with the notices a new conversation gets (server/inbox-path.ts,
  * settleHold).
  *
- * It fails open and costs the project nothing: a model down, the day's cap reached (`spam.requestsPerDay`, the config
- * file) or a crash releases it, at the latest when the inbox-due job finds it held for 2 minutes. The requests are
+ * It fails open and costs the project nothing: a model down (asked again a few times within the hold), the day's cap
+ * reached (`spam.requestsPerDay`, the config file) or a crash releases it, at the latest when the inbox-due job finds it held for 2 minutes. The requests are
  * recorded (`spam`), never charged.
  */
 
@@ -27,6 +27,13 @@ export const EXAMPLES = 10;
 export const SPAM_AT = 0.97;
 /** The longest a conversation is held for the models: the inbox-due job releases it then, judged or not. */
 export const SPAM_HOLD_MS = 2 * 60_000;
+/**
+ * A held conversation's check asks again after these waits while the provider doesn't answer (a 429 "Model busy", a
+ * 5xx, a timeout), before it fails open: only where the wait and the request after it end before the hold does.
+ */
+export const SPAM_RETRY_WAITS_MS = [5_000, 15_000, 30_000];
+/** The longest a check's request may take. */
+export const SPAM_ASK_MS = 30_000;
 /** The AI's turns the inbox-due job runs in a minute. */
 const AI_TURNS_AT_ONCE = 3;
 /** The team's guidance for the models (Settings → Spam filter). */
@@ -109,24 +116,37 @@ export type Reserved = { meter: Meter; release: () => Promise<void> };
 export type Reserve = (model: string) => Promise<Reserved | null>;
 
 /**
- * Check 6 on what a conversation says: the decision model, its request reserved first (`reserve`). Never throws: a
- * model that fails, or the day's cap reached, answers null.
+ * Check 6 on what a conversation says: the decision model, each request reserved first (`reserve`). While the provider
+ * doesn't answer it's asked again after each of `retry.waits` where that request too would end by `retry.until` (the
+ * hold's end). Never throws: a model that fails, or the day's cap reached, answers null.
  */
-export async function judgeSpam(input: SpamInput, model: string, reserve: Reserve): Promise<SpamJudgement> {
-  const reserved = await reserve(model);
-  if (!reserved) {
-    return null;
+export async function judgeSpam(input: SpamInput, model: string, reserve: Reserve, retry?: { waits: readonly number[]; until: Date }): Promise<SpamJudgement> {
+  const state = { ...input, text: input.text.slice(0, MESSAGE_CHARS) };
+  const ask = async (): Promise<SpamJudgement> => {
+    const reserved = await reserve(model);
+    if (!reserved) {
+      return null;
+    }
+    try {
+      const { noul } = (await decide(state, DECISION, { meter: reserved.meter, model, timeoutMs: SPAM_ASK_MS })).spam as { noul: number };
+      return { spam: noul >= SPAM_AT, probability: noul };
+    } finally {
+      await reserved.release();
+    }
+  };
+  for (const wait of [...(retry?.waits ?? []), null]) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (wait === null || !providerDidNotAnswer(error) || Date.now() + wait + SPAM_ASK_MS > retry!.until.getTime()) {
+        log.warn("The spam filter's model check failed: the conversation is released", { error });
+        return null;
+      }
+      log.warn("The spam filter's model didn't answer: asking again", { error, wait });
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
   }
-  try {
-    const state = { ...input, text: input.text.slice(0, MESSAGE_CHARS) };
-    const { noul } = (await decide(state, DECISION, { meter: reserved.meter, model })).spam as { noul: number };
-    return { spam: noul >= SPAM_AT, probability: noul };
-  } catch (error) {
-    log.warn("The spam filter's model check failed: the conversation is released", { error });
-    return null;
-  } finally {
-    await reserved.release();
-  }
+  return null;
 }
 
 /** The first message of a conversation, cut to `chars`. */
@@ -173,7 +193,7 @@ async function inputOf(conversationId: string) {
     guidance: conversation.project.spamGuidance,
     examples,
   };
-  return { projectId, input };
+  return { projectId, input, until: conversation.pathDueAt };
 }
 
 /** The latest conversations the team marked each way (but `except`), as the models read them. */
@@ -302,7 +322,7 @@ export async function runSpamChecks(conversationId: string): Promise<boolean> {
       return false;
     }
     const model = spamModel();
-    const judgement = read.input && model ? await judgeSpam(read.input, model, reserveFor(read.projectId)) : null;
+    const judgement = read.input && model ? await judgeSpam(read.input, model, reserveFor(read.projectId), { waits: SPAM_RETRY_WAITS_MS, until: read.until }) : null;
     return await settleHold(conversationId, judgement);
   } catch (error) {
     // Left due: the inbox-due job releases it.
