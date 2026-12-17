@@ -26,7 +26,7 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { listConversations, listInboxViews, replyToConversation, startConversation, updateConversation } from "./operations/conversations";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { createWorkflow, deleteWorkflow } from "./operations/workflows";
-import { runDueInbox, runSpamChecks, SPAM_HOLD_MS, spamSignals } from "./spam-models";
+import { runDueInbox, runSpamChecks, SPAM_ASK_MS, SPAM_HOLD_MS, SPAM_RETRY_WAITS_MS, spamSignals } from "./spam-models";
 
 /**
  * The spam filter's AI check (docs/plan.md, Inbox automation, W4): a new conversation no free check decided is held
@@ -231,6 +231,76 @@ test("it fails open: a model failing, or the day's cap reached, releases it; the
   expect(await state(capped)).toEqual(released);
   expect(model.decisions).toHaveLength(2);
   expect((await told()).webhooks).toEqual(Array(3).fill("conversation.created"));
+});
+
+test("a busy model (429, 5xx) is asked again within the hold before it fails open; an unanswered request is given back to the cap", { timeout: 30_000 }, async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: new Date("2026-11-26T12:00:00Z") });
+  const { projectId, mail, check, state, activity } = await setup();
+  // Its checks, the clock moved over each wait only once the failure is read and the wait started (in the tick it's logged).
+  const asking = vi.spyOn(log, "warn");
+  onTestFinished(() => asking.mockRestore());
+  const askedAgain = () => asking.mock.calls.filter(([message]) => message === "The spam filter's model didn't answer: asking again").length;
+  const checking = async (number: number, requests: number) => {
+    const before = askedAgain();
+    let settled = false;
+    const run = check(number).finally(() => (settled = true));
+    for (let seen = 1; seen < requests && !settled; seen++) {
+      while (askedAgain() - before < seen && !settled) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await vi.advanceTimersByTimeAsync(SPAM_RETRY_WAITS_MS[seen - 1]!);
+    }
+    return run;
+  };
+
+  const busy = await mail("e2e-busy@example.com");
+  model.failDecision(429);
+  model.failDecision(503);
+  model.decide({ spam: 0.99 });
+  expect(await checking(busy, 3)).toBe(true);
+  expect(await state(busy)).toEqual(filedByModel);
+  expect(await activity(busy)).toEqual(["Spam filter filed it as spam: the AI check was 99% sure it's spam"]);
+  expect(await prisma.aiUsage.count({ where: { projectId, feature: "spam" } })).toBe(1);
+
+  // Busy every time: released once the waits are over.
+  model.decisions.length = 0;
+  const down = await mail("e2e-down@example.com");
+  [...SPAM_RETRY_WAITS_MS, null].forEach(() => model.failDecision(429));
+  expect(await checking(down, SPAM_RETRY_WAITS_MS.length + 1)).toBe(true);
+  expect(await state(down)).toEqual(released);
+  expect(await activity(down)).toEqual(["Spam filter let it through: the AI check didn't answer, so it wasn't held any longer"]);
+  expect(await prisma.aiUsage.count({ where: { projectId, feature: "spam" } })).toBe(1);
+
+  // Failing late in the hold (a provider timing out): no retry whose wait and request would end past it.
+  const slow = await mail("e2e-slow@example.com");
+  model.failDecision(429);
+  model.failDecision(429);
+  const before = askedAgain();
+  let settled = false;
+  const run = check(slow).finally(() => (settled = true));
+  while (askedAgain() === before) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  // The second fails with time left for the next wait, not for the wait and a request after it.
+  vi.setSystemTime(Date.now() + SPAM_HOLD_MS - SPAM_ASK_MS - SPAM_RETRY_WAITS_MS[1]!);
+  await vi.advanceTimersByTimeAsync(SPAM_RETRY_WAITS_MS[0]!);
+  while (!settled && askedAgain() - before < 2) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(settled).toBe(true);
+  expect([await run, await state(slow)]).toEqual([true, released]);
+
+  // Its wait ending late (a busy event loop): the request it would send no longer fits in the hold, so none is sent.
+  const woken = await mail("e2e-woken@example.com");
+  model.failDecision(429);
+  const once = askedAgain();
+  const asked = check(woken);
+  while (askedAgain() === once) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  vi.setSystemTime(Date.now() + SPAM_HOLD_MS - SPAM_ASK_MS - SPAM_RETRY_WAITS_MS[0]! + 1000);
+  await vi.advanceTimersByTimeAsync(SPAM_RETRY_WAITS_MS[0]!);
+  expect([await asked, await state(woken)]).toEqual([true, released]);
 });
 
 test("checks at once never all see room under the cap: each request is taken from it before it's sent", { timeout: 30_000 }, async () => {

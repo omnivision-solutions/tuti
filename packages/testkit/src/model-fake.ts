@@ -125,6 +125,8 @@ export type ModelFake = {
    * for them, e.g. a slow answer (the answer is still sent after it, if the request is still there).
    */
   decide(answers: FakeDecision, match?: string, during?: () => Promise<unknown>): void;
+  /** The next decision request (in order with answers) fails with this HTTP status. */
+  failDecision(status: number): void;
   /** Every decision request whose state contains `match` that no scripted answers take gets these, until `done()`; never counted as unused. */
   otherwiseDecide(answers: FakeDecision, match: string): void;
   /** Throws if a step wasn't used or a request came with no step left. */
@@ -157,7 +159,7 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
   const requests: ModelRequest[] = [];
   const images: ImageRequest[] = [];
   const imageFailures: (number | undefined)[] = [];
-  const decisionSteps: { answers: FakeDecision; match?: string; during?: () => Promise<unknown> }[] = [];
+  const decisionSteps: { answers: FakeDecision; match?: string; during?: () => Promise<unknown>; status?: number }[] = [];
   const decisions: DecisionRequest[] = [];
   const standingDecisions: { answers: FakeDecision; match: string }[] = [];
   const unexpected: string[] = [];
@@ -260,6 +262,9 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
         }
         if ("during" in step) {
           await step.during?.();
+        }
+        if ("status" in step && step.status !== undefined) {
+          return send(step.status, { error: { message: "fake failure" } });
         }
         const answers: Record<string, unknown> = {};
         for (const [name, question] of Object.entries(request.questions)) {
@@ -418,6 +423,9 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
     decisions,
     decide(answers, match, during) {
       decisionSteps.push({ answers, match, during });
+    },
+    failDecision(status) {
+      decisionSteps.push({ answers: { "*": 0 }, status });
     },
     otherwiseDecide(answers, match) {
       standingDecisions.push({ answers, match });
