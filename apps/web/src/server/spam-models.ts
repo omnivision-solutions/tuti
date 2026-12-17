@@ -122,28 +122,32 @@ export type Reserve = (model: string) => Promise<Reserved | null>;
  */
 export async function judgeSpam(input: SpamInput, model: string, reserve: Reserve, retry?: { waits: readonly number[]; until: Date }): Promise<SpamJudgement> {
   const state = { ...input, text: input.text.slice(0, MESSAGE_CHARS) };
-  const ask = async (): Promise<SpamJudgement> => {
+  // Whether a request sent after `wait` would still end within the hold.
+  const fits = (wait: number) => Date.now() + wait + SPAM_ASK_MS <= retry!.until.getTime();
+  for (const wait of [...(retry?.waits ?? []), null]) {
     const reserved = await reserve(model);
     if (!reserved) {
       return null;
     }
+    let unanswered: unknown;
     try {
       const { noul } = (await decide(state, DECISION, { meter: reserved.meter, model, timeoutMs: SPAM_ASK_MS })).spam as { noul: number };
       return { spam: noul >= SPAM_AT, probability: noul };
-    } finally {
-      await reserved.release();
-    }
-  };
-  for (const wait of [...(retry?.waits ?? []), null]) {
-    try {
-      return await ask();
     } catch (error) {
-      if (wait === null || !providerDidNotAnswer(error) || Date.now() + wait + SPAM_ASK_MS > retry!.until.getTime()) {
+      if (wait === null || !providerDidNotAnswer(error) || !fits(wait)) {
         log.warn("The spam filter's model check failed: the conversation is released", { error });
         return null;
       }
-      log.warn("The spam filter's model didn't answer: asking again", { error, wait });
-      await new Promise((resolve) => setTimeout(resolve, wait));
+      unanswered = error;
+    } finally {
+      await reserved.release();
+    }
+    log.warn("The spam filter's model didn't answer: asking again", { error: unanswered, wait });
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    // Woken late (a busy event loop): no request that would end past the hold.
+    if (!fits(0)) {
+      log.warn("The spam filter's model didn't answer in time: the conversation is released");
+      return null;
     }
   }
   return null;

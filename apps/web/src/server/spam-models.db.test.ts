@@ -289,6 +289,18 @@ test("a busy model (429, 5xx) is asked again within the hold before it fails ope
   }
   expect(settled).toBe(true);
   expect([await run, await state(slow)]).toEqual([true, released]);
+
+  // Its wait ending late (a busy event loop): the request it would send no longer fits in the hold, so none is sent.
+  const woken = await mail("e2e-woken@example.com");
+  model.failDecision(429);
+  const once = askedAgain();
+  const asked = check(woken);
+  while (askedAgain() === once) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  vi.setSystemTime(Date.now() + SPAM_HOLD_MS - SPAM_ASK_MS - SPAM_RETRY_WAITS_MS[0]! + 1000);
+  await vi.advanceTimersByTimeAsync(SPAM_RETRY_WAITS_MS[0]!);
+  expect([await asked, await state(woken)]).toEqual([true, released]);
 });
 
 test("checks at once never all see room under the cap: each request is taken from it before it's sent", { timeout: 30_000 }, async () => {
