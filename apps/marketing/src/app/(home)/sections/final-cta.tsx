@@ -1,4 +1,5 @@
 import { SIGN_UP } from "../../links";
+import { HOME_TRIAL_DAYS } from "../plan-facts";
 
 /** The home page's final cta section. Converted from the page's design (page.tsx). */
 export function FinalCta() {
@@ -25,7 +26,7 @@ export function FinalCta() {
               <circle cx="12" cy="12" r="9" />
               <polyline points="8.5 12.5 11 15 15.5 9.5" />
             </svg>
-            7 days free, no card
+            {`${HOME_TRIAL_DAYS} days free, no card`}
           </span>
         </div>
       </div>

@@ -87,7 +87,7 @@ tuti.so is two apps on one domain, split by path. The marketing site (`apps/mark
 (`apps/marketing/wrangler.jsonc`, a Worker with no code), so it stays up when the app's server is down. Its Worker has
 the route `tuti.so/*`; routes without a Worker, made once in Cloudflare (Workers Routes on the `tuti.so` zone), send
 `tuti.so/app*`, `/api*`, `/_tuti*`, `/support*` (Tuti's own help center, the config file's `ownPortal.project`) and
-`/help*` (its old path, which redirects there) past it (the site's `/apple-icon.png` has its own route to the Worker, as it starts with `/app`) to the server's proxy (Traefik), where they reach the app
+`/help*` (its old path, which redirects there) past it (the site's apple icons, `/apple-icon*`, have their own route to the Worker, as they start with `/app`) to the server's proxy (Traefik), where they reach the app
 (`apps/web`), whose domains are those paths with the prefix kept (not stripped). A new top-level path in the app needs
 a route there too. Portals (`*.tuti.so`) and customers' domains go to the app. The site's links into the app are plain
 paths on the same domain; its pricing comes from the app's `/api/plans` when it's built, so plans and limits stay the

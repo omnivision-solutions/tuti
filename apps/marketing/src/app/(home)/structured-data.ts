@@ -1,7 +1,7 @@
 import { REPO_URL } from "../links";
 import { SITE_URL } from "../metadata";
 import { FAQ } from "./faq";
-import { HOME_PLANS, HOME_TRIAL_DAYS } from "./plans";
+import { HOME_PLANS, HOME_TRIAL_DAYS } from "./plan-facts";
 
 const offer = (name: string, price: number, unitText: string) => ({
   "@type": "Offer",

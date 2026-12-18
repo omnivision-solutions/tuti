@@ -1,4 +1,5 @@
 import { SIGN_UP } from "../../links";
+import { HOME_PLANS, HOME_TRIAL_DAYS } from "../plan-facts";
 
 /** The home page's pricing section. Converted from the page's design (page.tsx). */
 export function Pricing() {
@@ -27,13 +28,13 @@ export function Pricing() {
               <h3 className="pricing-name">Starter</h3>
               <p className="pricing-price">
                 <span className="pricing-m">
-                  <b>$29</b>
+                  <b>{`$${HOME_PLANS[0].month}`}</b>
                   {" "}
                   <span className="pricing-per">a month</span>
                 </span>
                 {" "}
                 <span className="pricing-y">
-                  <b>$23</b>
+                  <b>{`$${HOME_PLANS[0].year}`}</b>
                   {" "}
                   <span className="pricing-per">
                     {"a month, "}
@@ -55,8 +56,8 @@ export function Pricing() {
                   </i>
                 </span>
                 <span className="pricing-crw">
-                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-starter">1,000 credits a month</span>
-                  <span className="pricing-tip" role="tooltip" id="pricing-tip-starter">About 500 AI answers a month.</span>
+                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-starter">{`${HOME_PLANS[0].credits.toLocaleString("en")} credits a month`}</span>
+                  <span className="pricing-tip" role="tooltip" id="pricing-tip-starter">{`About ${HOME_PLANS[0].answers.toLocaleString("en")} AI answers a month.`}</span>
                 </span>
               </li>
               <li className="pricing-line">
@@ -68,7 +69,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>Up to 50 published articles</span>
+                <span>{`Up to ${HOME_PLANS[0].articles} published articles`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -80,7 +81,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>2 boards</span>
+                <span>{`${HOME_PLANS[0].boards} boards`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -91,7 +92,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>30 days of inbox history</span>
+                <span>{`${HOME_PLANS[0].historyDays} days of inbox history`}</span>
               </li>
             </ul>
           </article>
@@ -100,13 +101,13 @@ export function Pricing() {
               <h3 className="pricing-name">Growth</h3>
               <p className="pricing-price">
                 <span className="pricing-m">
-                  <b>$49</b>
+                  <b>{`$${HOME_PLANS[1].month}`}</b>
                   {" "}
                   <span className="pricing-per">a month</span>
                 </span>
                 {" "}
                 <span className="pricing-y">
-                  <b>$39</b>
+                  <b>{`$${HOME_PLANS[1].year}`}</b>
                   {" "}
                   <span className="pricing-per">
                     {"a month, "}
@@ -128,8 +129,8 @@ export function Pricing() {
                   </i>
                 </span>
                 <span className="pricing-crw">
-                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-growth">3,000 credits a month</span>
-                  <span className="pricing-tip" role="tooltip" id="pricing-tip-growth">About 1,500 AI answers a month.</span>
+                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-growth">{`${HOME_PLANS[1].credits.toLocaleString("en")} credits a month`}</span>
+                  <span className="pricing-tip" role="tooltip" id="pricing-tip-growth">{`About ${HOME_PLANS[1].answers.toLocaleString("en")} AI answers a month.`}</span>
                 </span>
               </li>
               <li className="pricing-line">
@@ -141,7 +142,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>Up to 100 published articles</span>
+                <span>{`Up to ${HOME_PLANS[1].articles} published articles`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -153,7 +154,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>5 boards</span>
+                <span>{`${HOME_PLANS[1].boards} boards`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -164,7 +165,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>90 days of inbox history</span>
+                <span>{`${HOME_PLANS[1].historyDays} days of inbox history`}</span>
               </li>
             </ul>
           </article>
@@ -173,13 +174,13 @@ export function Pricing() {
               <h3 className="pricing-name">Scale</h3>
               <p className="pricing-price">
                 <span className="pricing-m">
-                  <b>$99</b>
+                  <b>{`$${HOME_PLANS[2].month}`}</b>
                   {" "}
                   <span className="pricing-per">a month</span>
                 </span>
                 {" "}
                 <span className="pricing-y">
-                  <b>$79</b>
+                  <b>{`$${HOME_PLANS[2].year}`}</b>
                   {" "}
                   <span className="pricing-per">
                     {"a month, "}
@@ -201,8 +202,8 @@ export function Pricing() {
                   </i>
                 </span>
                 <span className="pricing-crw">
-                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-scale">8,000 credits a month</span>
-                  <span className="pricing-tip" role="tooltip" id="pricing-tip-scale">About 4,000 AI answers a month.</span>
+                  <span className="pricing-cr" tabIndex={0} aria-describedby="pricing-tip-scale">{`${HOME_PLANS[2].credits.toLocaleString("en")} credits a month`}</span>
+                  <span className="pricing-tip" role="tooltip" id="pricing-tip-scale">{`About ${HOME_PLANS[2].answers.toLocaleString("en")} AI answers a month.`}</span>
                 </span>
               </li>
               <li className="pricing-line">
@@ -226,7 +227,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>15 boards</span>
+                <span>{`${HOME_PLANS[2].boards} boards`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -237,7 +238,7 @@ export function Pricing() {
                     </svg>
                   </i>
                 </span>
-                <span>365 days of inbox history</span>
+                <span>{`${HOME_PLANS[2].historyDays} days of inbox history`}</span>
               </li>
               <li className="pricing-line">
                 <span className="pricing-tile">
@@ -274,7 +275,7 @@ export function Pricing() {
                 <circle cx="12" cy="12" r="9" />
                 <polyline points="8.5 12.5 11 15 15.5 9.5" />
               </svg>
-              7 days free, no card
+              {`${HOME_TRIAL_DAYS} days free, no card`}
             </span>
           </div>
         </div>

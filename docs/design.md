@@ -41,6 +41,15 @@ cute at the expense of clarity.
 - **Mark:** the parrot (`TutiMark`, `TutiLogo` in `packages/ui/src/tuti-logo.tsx`;
   favicon `app/icon.svg`, in each app). The current drawing is a placeholder until we have
   a proper illustration.
+- **The home page's own look** (`apps/marketing/src/app/(home)`, tuti.so's `/`): the first page of a newer brand, which
+  the rest follows later. Lime (`#d7ff49`) as a fill with ink (`#1c2119`) on it, never as text; an olive-dark band
+  (`#212b1d`) for the solution, the features and the footer; a pale green-grey paper (`#f6f8f2`). Roboto for text and
+  headlines, Libre Baskerville's italic for one accent phrase in a headline, Urbanist's black for the word "tuti" (files
+  in `(home)/fonts`, cut down to what the page draws, `next/font/local`). The same parrot in lime with an ink outline,
+  which is also that page's tab icon (`(home)/icon.svg`). Its pictures are drawn in HTML and CSS as the products they
+  show (a pull request as GitHub shows one, an article as a Tuti help center does), all of one made-up example. The
+  page has its own document and styles (`home.css`), so nothing here reaches the other pages: they, `/old` (the
+  earlier home page), the app and the emails keep the green brand above.
 - **Corners:** `--radius` 0.5rem → controls (buttons, inputs, selects) 8px (`rounded-lg`), cards and tiles
   ~11px (`rounded-xl`), pills fully round. A search field in a pane's header (`PaneHeader`'s actions, Feedback's)
   is a pill like the filter pills and round icon buttons beside it (32px tall, `rounded-full`). On the public portal `--radius` is 0.625rem: controls 10px,
@@ -517,7 +526,7 @@ grey would cover.
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
-  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
+  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the forest-green sections and final band of the earlier home page at `/old` and of the feature pages, `landing.css`; the home page's olive bands, `(home)/home.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
@@ -1273,16 +1282,22 @@ widths, in light and dark (in development only).
 
 ## Copy
 
-- **Marketing copy** (the home page): short and confident. Headlines and lines sell outcomes with no plan
-  names, limits, thresholds or "with your approval"-style qualifiers; which plan has what lives on /pricing, and
-  the details in the help center. Sell only what's shipped, never hedge it.
+- **Marketing copy**: short and confident. Headlines and lines sell outcomes; sell only what's shipped, never hedge
+  it. The feature pages (and `/old`) have no plan names, limits, thresholds or "with your approval"-style qualifiers:
+  which plan has what lives on /pricing, and the details in the help center. The home page is written for a visitor
+  who has never heard of Tuti, in that visitor's words, so three things differ there. It says "feature request" and
+  "request", which is what that visitor calls a post. It has its own Pricing section, with the plans' names, prices
+  and limits, because a price is what such a visitor looks for before starting a trial (the numbers are checked
+  against the app's plans when the site is built, `(home)/plans.ts`). And it says how an article update is published
+  (the sure ones by themselves, the rest drafted for approval), because "does it publish without asking me?" is that
+  visitor's first question; it gives no time or threshold.
 - Plain, short, friendly. Sentence case everywhere ("Possible duplicates",
   not "Possible Duplicates").
 - Say "project", "board", "post", "team" (the customer's staff) and "users"
   (people on a portal). Avoid "workspace", "members" and "tickets".
 - What users ask for is "a post" one at a time and "Feedback" all together
   (the area, a heading, a count across boards); never "requests" or "feature
-  requests" in the team's words. A board's own name is the team's to pick
+  requests" in the team's words (the home page speaks in a visitor's words: Marketing copy, above). A board's own name is the team's to pick
   (the default is "Feature requests"), and the portal may invite its users to
   "Share an idea".
 - Name the thing: "Merge into #12", not "Confirm".
