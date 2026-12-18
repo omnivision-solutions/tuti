@@ -5,6 +5,8 @@ const nextConfig = (phase: string): NextConfig => ({
   // Static files (out/), served by a Cloudflare Worker (wrangler.jsonc), so tuti.so's pages stay up when the app's
   // server is down. Its redirects are public/_redirects: a static export has no server to send them.
   output: "export",
+  // The 404 page (src/app/global-not-found.tsx): the app has two documents, the home page's and the other pages'.
+  experimental: { globalNotFound: true },
   // As the app's (apps/web/next.config.ts): the dev server used from the dev box's domains.
   allowedDevOrigins:
     process.env.ALLOWED_DEV_ORIGINS?.split(",")

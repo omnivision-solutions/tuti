@@ -1,8 +1,13 @@
 # Cloudflare's headers for the static site (wrangler.jsonc).
-# The share images are files without an extension (opengraph-image.tsx's address), so they need their type named.
-/opengraph-image
+# The share images are files without an extension (each page's opengraph-image.tsx, with the hash Next adds to the
+# names of those under src/app/(site)), so they need their type named. The home page's is a .jpg file.
+/old/opengraph-image-*
   Content-Type: image/png
-/*/opengraph-image
+/pricing/opengraph-image-*
+  Content-Type: image/png
+/privacy/opengraph-image-*
+  Content-Type: image/png
+/terms/opengraph-image-*
   Content-Type: image/png
 # Next's built assets have their content's hash in their names, so they never change.
 /_next/static/*

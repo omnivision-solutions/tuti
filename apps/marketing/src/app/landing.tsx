@@ -49,7 +49,7 @@ import {
 } from "./scenes";
 
 /**
- * The home page (page.tsx; look in landing.css): the promise over a window onto each part of Tuti, the problem,
+ * The earlier home page, kept at /old ((site)/old/page.tsx; look in landing.css): the promise over a window onto each part of Tuti, the problem,
  * Tuti AI's code changes, a grid of the rest, switching, open source, pricing and questions. Copy is short and unqualified:
  * plan details live on /pricing (docs/design.md, Marketing copy). Pictures are scenes in the product's style (scenes.tsx).
  */
