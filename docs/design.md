@@ -1293,6 +1293,10 @@ widths, in light and dark (in development only).
   a small one, and every other one, a larger edit Tuti is sure of too, is drafted for approval; the page calls the
   first kind "the updates it's sure of" and promises no more than that some publish and the rest wait), because "does it publish without asking me?" is that
   visitor's first question; it gives no time or threshold.
+  The home page's words are the maintainer's, approved line by line. They say what Tuti does for a team that has set
+  it up (a request marked complete and its voters emailed, the changelog sent by email, a help center brought over from
+  another tool), not what a new project does before any setting is changed, so a review leaves them as they are: a
+  doubt about a line is a question for the maintainer, never a rewording.
 - Plain, short, friendly. Sentence case everywhere ("Possible duplicates",
   not "Possible Duplicates").
 - Say "project", "board", "post", "team" (the customer's staff) and "users"
