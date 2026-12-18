@@ -254,7 +254,9 @@ export function Features() {
                 </span>
                 <h3 className="features-title">Changelog</h3>
               </div>
-              <p className="features-body">Drafted from your merges. It goes out on your help center, in your widget and by email.</p>
+              <p className="features-body">
+                Drafted from your merges. It goes out on your help center, in your widget, and by email from your own domain.
+              </p>
             </div>
             <div className="features-pic">
               <div className="win vis vis-hc features-visual features-visual-log" role="img" aria-label="Acme's public changelog: What's new, improved and fixed in Acme. The latest entry, 14 Dec 2026, New: Download your invoices. Every invoice is now in Billing, ready to download as a PDF. Built from an idea with 27 votes. Before it: Dark mode, Faster search">
@@ -577,7 +579,7 @@ export function Features() {
               <h3 className="features-title">Feedback board and Roadmap</h3>
             </div>
             <p className="features-body">
-              Customers post and vote. When a merge ships a request, Tuti marks it complete and emails the people who voted.
+              Customers post and vote. When a merge ships a request, Tuti proposes marking it complete, and the people who voted get an email.
             </p>
             <div className="features-pic">
               <div className="win vis vis-hc fxc-map" role="img" aria-label="Acme's public roadmap, with the tabs Feedback, Roadmap, Changelog and Help center. Planned, 3: Export reports to CSV, 22 votes; Slack notifications, 16 votes; Custom roles, 11 votes. In progress, 3: Two-factor login, 31 votes; Bulk edit, 12 votes; Zapier integration, 9 votes. Completed, 3: Download my invoices, 27 votes, in the changelog; Dark mode, 34 votes; Faster search, 18 votes.">
