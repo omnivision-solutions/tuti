@@ -1289,7 +1289,8 @@ widths, in light and dark (in development only).
   "request", which is what that visitor calls a post. It has its own Pricing section, with the plans' names, prices
   and limits, because a price is what such a visitor looks for before starting a trial (the numbers are checked
   against the app's plans when the site is built, `(home)/plans.ts`). And it says how an article update is published
-  (the sure ones by themselves, the rest drafted for approval), because "does it publish without asking me?" is that
+  (as Code changes is set up when a team starts: the updates Tuti is sure of by themselves, the rest drafted for
+  approval), because "does it publish without asking me?" is that
   visitor's first question; it gives no time or threshold.
 - Plain, short, friendly. Sentence case everywhere ("Possible duplicates",
   not "Possible Duplicates").

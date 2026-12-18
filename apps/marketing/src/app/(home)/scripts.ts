@@ -8,7 +8,8 @@ export const MOTION = `/* Animated visuals (the kit, Visuals): each [data-play] 
    in view. Later animated visuals reuse this: give them data-play. Without this script, they play on load. */
 if ("IntersectionObserver" in window) {
   var playWhenSeen = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { e.target.dataset.play = "run"; playWhenSeen.unobserve(e.target); } });
+    // The first report comes at once, however little shows: wait for the third.
+    entries.forEach(function (e) { if (e.isIntersecting && e.intersectionRatio >= 0.3) { e.target.dataset.play = "run"; playWhenSeen.unobserve(e.target); } });
   }, { threshold: 0.33 });
   document.querySelectorAll("[data-play]").forEach(function (el) { el.dataset.play = "wait"; playWhenSeen.observe(el); });
 }
