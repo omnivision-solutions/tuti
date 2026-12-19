@@ -46,7 +46,8 @@ cute at the expense of clarity.
   (`#212b1d`) for the solution, the features and the footer; a pale green-grey paper (`#f6f8f2`). Roboto for text and
   headlines, Libre Baskerville's italic for one accent phrase in a headline, Urbanist's black for the word "tuti" (files
   in `(home)/fonts`, cut down to what the page draws, `next/font/local`). The same parrot in lime with an ink outline,
-  which is also that page's tab icon (`(home)/icon.svg`). Its pictures are drawn in HTML and CSS as the products they
+  which is also that page's tab icon (`(home)/icon.svg`, and `icon1.ico` for browsers that don't draw an SVG one; the
+  other pages name no `.ico`, so those browsers ask for `public/favicon.ico`, the green parrot). Its pictures are drawn in HTML and CSS as the products they
   show (a pull request as GitHub shows one, an article as a Tuti help center does), all of one made-up example. The
   page has its own document and styles (`home.css`), so nothing here reaches the other pages: they, `/old` (the
   earlier home page), the app and the emails keep the green brand above.
