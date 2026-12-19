@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, textLook, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { formatDate, shortDate } from "../apps/web/src/lib/format";
@@ -336,10 +336,11 @@ test("people see a published entry on the portal: they react, follow its feed an
   // Its text in the reading style, a help article's (docs/design.md, Type scale): 24px section headings at 550.
   await expect(section).toHaveCSS("font-size", "24px");
   await expect(section).toHaveCSS("font-weight", "550");
-  // The editor writes it as it reads: its text, heading and list in the page's size, grey and weight.
+  // The editor writes it as it reads: its text, heading and list in the page's size, grey and weight (the grey by its
+  // part in each palette: the app's and the portal's differ).
   await team.goto(`/app/${slug}/changelog/1`);
   const editor = team.getByRole("textbox", { name: "What changed" });
-  const look = (text: Locator) => text.evaluate((el) => ["fontSize", "lineHeight", "color", "fontWeight", "letterSpacing"].map((key) => getComputedStyle(el)[key as "color"]));
+  const look = textLook;
   for (const text of [
     (at: Locator) => at.getByText("Switch to the dark theme from your profile menu."),
     (at: Locator) => at.getByRole("heading", { name: "A darker look" }),

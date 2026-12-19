@@ -55,8 +55,8 @@ cute at the expense of clarity.
   the feature pages (`features.css`; their pictures of the product stay as `landing.css` draws them, in the
   product's own colours and font). Their accent italic is a wider cut of the font, with capitals
   (`(site)/fonts.ts`), since their accent phrases have them. `/old`
-  (the earlier home page, with the frame and tab icon it had, `(old)/`), the app and the emails keep the green brand
-  above. The app's pages for the signed out (sign up, sign in, password reset, invitations) have the home page's look
+  (the earlier home page, with the frame and tab icon it had, `(old)/`) and the emails keep the green brand
+  above; the signed-in app has the home page's palette on its own tokens (Colour tokens → The app's own look). The app's pages for the signed out (sign up, sign in, password reset, invitations) have the home page's look
   too, light and dark (dark is its olive band: an olive page, the card a step darker), since a visitor reaches them
   from it: `apps/web`'s `(account-pages)/account-look.css` sets the app's tokens again for those pages alone.
 - **Corners:** `--radius` 0.5rem → controls (buttons, inputs, selects) 8px (`rounded-lg`), cards and tiles
@@ -85,13 +85,27 @@ All colours are CSS variables in `packages/ui/src/globals.css` (`:root`/`.light`
 and `.dark`), used through Tailwind (`bg-primary`, `text-muted-foreground`, …).
 Never hard-code a colour in a component; add a token if one is missing.
 
+**The app's own look.** The signed-in app sets the same tokens again to the home page's palette, wherever its
+sidebar's shell is (`:root:has([data-slot="sidebar-wrapper"])` in `globals.css`, so its dialogs and menus too; the panes
+gallery's panels take it by `data-app-look`): a pale
+green-grey paper (`#f6f8f2`), white cards, and near-black ink (`#1c2119`) for text and for `primary` (the main button,
+a switch that's on, the project's square, links that need emphasis: underlined at rest in light, where the ink is the
+text's own). Dark is the olive band: an ink page, olive cards
+(`#212b1d`), and lime (`#d7ff49`) as `primary` with ink on it. In light, lime only marks, and is never text or a line
+on paper: `beak` (the count where people wait, ink numerals on it) and the `unread` dot; hovers, open menus and the
+open view stay neutral. `soft` is a pale lime tint with ink text. What says something by its colour keeps it:
+statuses, kinds, `destructive`, the amber `highlight` (pending, unpublished, an internal note) and people's initials.
+Settings' `accent-label` is the text's colour there (`--label-accent`), in both modes. The portals, the widget, the
+account pages and the marketing site have no shell, so they keep their own colours, and "green" below means the
+base palette's. `colours.test.ts` runs its contrast rules on both palettes.
+
 | Token | Use for |
 | --- | --- |
 | `primary` | The one main action on a screen, votes you've cast, active tab, links that need emphasis; the fill of the team's chat bubbles in the Inbox (with `primary-foreground` text at full strength); a changelog draft's Status pill in its editor's sidebar (a label, not a button: Publish stays the one filled button) |
 | `soft` / `soft-foreground` | Quiet green emphasis (on the portal and the widget, the project's accent: Layout → Portals → Accent) |
 | `highlight` / `highlight-foreground` | Things that need the team's attention ("Possible duplicate") |
-| `beak` / `beak-foreground` | The highlight at full strength, filled: a count where people wait on the team (the sidebar's Inbox count) |
-| `unread` | A dot on what's new to the reader (the widget's Messages and What's new) |
+| `beak` / `beak-foreground` | The highlight at full strength, filled: a count where people wait on the team (the sidebar's Inbox count); in the app, lime with ink numerals |
+| `unread` | A dot on what's new to the reader (the widget's Messages and What's new), and beside a number people wait behind (`StatStrip`'s `attention`: ringed in the text's colour in light, as the app's lime is too faint on a card alone) |
 | `muted-foreground` | Secondary text, meta lines, placeholders: 4.5:1 or more on the page, a card, the sidebar and a muted fill, in light and dark (`colours.test.ts`) |
 | `border`, `input` | A card's or divider's edge (1.25:1 on the page), an input's (1.5:1) |
 | `divider`, `card-edge` | A hairline between rows, a card's ring: `border` in the app; on the portal lighter, and no card ring in light (Layout → Portals → Surfaces) |
@@ -181,7 +195,7 @@ the list picks none to approve at once.
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
-| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to "never in a colour": capitals read a size up |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent; in the app, the text's colour): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
@@ -264,7 +278,7 @@ grey would cover.
   its own address (`/inbox/<number>`), the list beside it where it was, its row
   marked; J and K open the next and the previous one. Until one opens, the pane
   beside the list, titled "Overview", has the Inbox's numbers at its top (`StatStrip`, one card): Needs reply
-  and the longest wait (the view's count, opening it; in the highlight colour with its dot when above 0), the
+  and the longest wait (the view's count, opening it; with the `unread` dot beside it when above 0), the
   first reply over the last 30 days (short, as "< 1 h" or "2 h"; the widget's, "—" with "Not enough yet" below before five answers) and
   new this week (those two without sample content); an empty Inbox says under them that new ones show up here,
   rather than in the list's empty state too. The list's foot has only the J and K keys, and only beside that pane.
@@ -531,7 +545,7 @@ grey would cover.
 
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
   pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
-  is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), solid orange (`beak`) where people wait on the
+  is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), filled in `beak` (orange; in the app's own look, lime with ink numerals) where people wait on the
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
@@ -1224,7 +1238,7 @@ widths, in light and dark (in development only).
   another step is shown, then a dot a step and "All steps", which opens the list. Once the first section is done or
   skipped it's one line (a ring with the count, the next step, its button) that opens the rest.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
-  with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
+  with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) with the `unread` dot beside it (ringed in the text's colour in light).
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on
   the page: its dialogs and menus too), and inside `data-pill-buttons`. Elsewhere (the portal, marketing) buttons
   keep their corners.

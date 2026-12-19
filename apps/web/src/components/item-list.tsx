@@ -54,7 +54,7 @@ export function ItemRow({
         wideActions ? "flex-col sm:flex-row sm:items-center sm:gap-4" : "items-center",
         (selected || picked) &&
           "-mx-(--card-spacing) border-transparent px-(--card-spacing) first:-mt-(--card-spacing) first:pt-(--card-spacing) last:-mb-(--card-spacing) last:pb-(--card-spacing)",
-        picked ? (selected ? "bg-primary/15" : "bg-primary/8") : selected && "bg-muted",
+        picked ? (selected ? "bg-primary/15" : "bg-soft dark:bg-primary/8") : selected && "bg-muted",
         className,
       )}
     >

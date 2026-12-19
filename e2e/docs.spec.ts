@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, holdActions, isSave, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, isSave, newPerson, signUp, textLook, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -251,11 +251,15 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByRole("columnheader", { name: "Can invite" })).toBeVisible();
   await expect(article.getByRole("cell", { name: "Admin" })).toBeVisible();
-  // The editor wrote it as it reads: its text and headings in the published page's size, grey and weight.
-  const look = (text: Locator) => text.evaluate((el) => ["fontSize", "lineHeight", "color", "fontWeight", "letterSpacing"].map((key) => getComputedStyle(el)[key as "color"]));
+  // The editor wrote it as it reads: its text and headings in the published page's size, grey and weight (the grey by
+  // its part in each palette: the app's and the portal's differ).
+  const look = textLook;
   for (const text of [(at: Locator) => at.getByText("Owners and admins send invites from the Team page."), (at: Locator) => at.getByRole("heading", { name: "Who can invite" })]) {
     expect(await look(text(editor))).toEqual(await look(text(article)));
   }
+  // Each is one of the two parts, not a colour of its own that happens to match.
+  expect((await look(editor.getByText("Owners and admins send invites from the Team page.")))[2]).toBe("reading");
+  expect((await look(editor.getByRole("heading", { name: "Who can invite" })))[2]).toBe("text");
   // Search engines get its own title and description: one, in the page as its address sends it. (Not the visitor's <head>
   // here: Next.js renders a page's metadata in a Suspense boundary of its own, and a link clicked before that boundary
   // hydrated leaves the last page's server-rendered tags in <head> beside the new page's.)

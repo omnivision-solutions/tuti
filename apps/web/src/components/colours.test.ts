@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { badgeVariants } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { StatStrip } from "@/components/stat-tile";
 import { Switch } from "@/components/ui/switch";
 
 import { TAG_VARIANTS, TagBadge } from "./changelog-tag";
@@ -16,15 +17,28 @@ import { STATUS_STYLES, STATUS_TEXT } from "./post-status-badge";
 import { TargetBadge } from "./target-badge";
 
 const css = readFileSync(new URL("../../../../packages/ui/src/globals.css", import.meta.url), "utf8");
-const themes = [":root", ".dark"] as const;
+/** The base palette's two modes: what portals, the widget and the marketing site build on. */
+const baseThemes = [":root", ".dark"] as const;
+/** The app's own look (globals.css): the same tokens set again wherever the app's shell is, light then dark. */
+const appThemes = [':root:has([data-slot="sidebar-wrapper"])', ':root.dark:has([data-slot="sidebar-wrapper"])'] as const;
+const themes = [...baseThemes, ...appThemes] as const;
+/** Whether a theme is a dark one: its `dark:` classes apply. */
+const isDark = (theme: (typeof themes)[number]) => theme === baseThemes[1] || theme === appThemes[1];
 const statuses = Object.keys(STATUS_STYLES) as PostStatus[];
 
 type Oklch = [number, number, number];
 
-/** A token's colour in a theme, as oklch [lightness, chroma, hue], read from the theme's block in globals.css. */
+/** A token's colour in a theme, as oklch [lightness, chroma, hue], read from the theme's block in globals.css; one the
+    app's look leaves alone (a status, the destructive red) is the base palette's in that mode. */
 function token(theme: (typeof themes)[number], name: string): Oklch {
+  const app = (appThemes as readonly string[]).indexOf(theme);
+  // The first rule starting with it: the app's blocks come before the other rules that start so (the pill buttons').
   const start = css.indexOf(`\n${theme}`);
+  expect(start, theme).toBeGreaterThan(-1);
   const match = css.slice(start, css.indexOf("}", start)).match(new RegExp(`--${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`));
+  if (!match && app >= 0) {
+    return token(baseThemes[app]!, name);
+  }
   expect(match, `--${name} in ${theme}`).not.toBeNull();
   return match!.slice(1).map(Number) as Oklch;
 }
@@ -105,7 +119,7 @@ test.each(themes)("a tag's text reads at its small size (%s): 4.5:1 on its fill,
     const tokenOf = (prefix: string) =>
       classes.map((name) => name.slice(prefix.length)).find((rest, i) => classes[i]!.startsWith(prefix) && css.includes(`--${rest.split("/")[0]}:`))!;
     // In dark mode, its own fill when it has one (dark:bg-destructive/20).
-    const fill = (theme === ".dark" && tokenOf("dark:bg-")) || tokenOf("bg-");
+    const fill = (isDark(theme) && tokenOf("dark:bg-")) || tokenOf("bg-");
     const [fillToken, percent = "100"] = fill.split("/");
     const text = srgb(token(theme, tokenOf("text-")));
     for (const page of ["background", "card"]) {
@@ -154,7 +168,7 @@ test.each(themes)("a destructive button's text reads (%s): 4.5:1 on its fill and
   });
   for (const hover of [false, true]) {
     const options = tints.filter((tint) => tint.hover === hover);
-    const tint = (theme === ".dark" && options.find((option) => option.dark)) || options.find((option) => !option.dark)!;
+    const tint = (isDark(theme) && options.find((option) => option.dark)) || options.find((option) => !option.dark)!;
     const popover = srgb(token(theme, "popover"));
     // A dialog's footer (where its Delete is): bg-muted/50 over the dialog.
     const surfaces = { background: srgb(token(theme, "background")), card: srgb(token(theme, "card")), "a dialog's footer": srgb(token(theme, "muted")).map((v, i) => 0.5 * v + 0.5 * popover[i]!) };
@@ -185,21 +199,46 @@ test.each(themes)("a switch's parts read at 3:1 (%s): off, its track's edge on a
   expect(contrast(of("bg-"), of("checked:bg-")), "off's track and on's").toBeGreaterThanOrEqual(3);
 });
 
+test.each(themes)("the dot beside a number people wait behind shows at 3:1 on its card (%s): its fill, or in light the ring around it", (theme) => {
+  const html = renderToString(createElement(StatStrip, { items: [{ label: "Needs reply", value: 1, attention: true }] }));
+  const dot = classesIn(html).find((classes) => classes.includes("bg-unread"))!;
+  const card = srgb(token(theme, "card"));
+  // Light has the ring; dark drops it (dark:ring-0), where the fill alone has to show.
+  const light = !isDark(theme) && dot.includes("dark:ring-0");
+  const edge = light ? contrast(srgb(token(theme, tokenIn(dot, "ring-"))), card) : 0;
+  // The base palette's is the same in both modes (set once, on :root).
+  const fill = srgb(token(theme === ".dark" ? ":root" : theme, "unread"));
+  expect(Math.max(edge, contrast(fill, card))).toBeGreaterThanOrEqual(3);
+});
+
+test.each(themes)("a link in the main colour is apart from the text around it (%s): a colour, 3:1 from it, or underlined at rest", (theme) => {
+  const classes = buttonVariants({ variant: "link" }).split(" ");
+  const [primary, text] = [token(theme, tokenIn(classes, "text-")), token(theme, "foreground")];
+  // The app's light look underlines at rest what underlines on hover in the main colour (globals.css).
+  const underlined =
+    theme === appThemes[0] &&
+    classes.includes("text-primary") &&
+    classes.includes("hover:underline") &&
+    /:root:not\(\.dark\):has\(\[data-slot="sidebar-wrapper"\]\) \.text-primary\.hover\\:underline,\n\[data-app-look\]\.light \.text-primary\.hover\\:underline \{\n  text-decoration-line: underline;/.test(css);
+  // A colour (not a grey) reads as a link by its hue; a grey or the text's own ink needs the contrast or the line.
+  expect(primary[1] >= 0.05 || contrast(srgb(primary), srgb(text)) >= 3 || underlined).toBe(true);
+});
+
 test.each(themes)("a progress bar's empty track is outlined at 3:1 on a dialog, and its fill reads on the track (%s)", (theme) => {
   const [track, fill] = classesIn(renderToString(createElement(Progress, { value: 0, max: 10 })));
   expect(contrast(srgb(token(theme, tokenIn(track!, "ring-"))), srgb(token(theme, "popover")))).toBeGreaterThanOrEqual(3);
   expect(contrast(srgb(token(theme, tokenIn(fill!, "bg-"))), srgb(token(theme, tokenIn(track!, "bg-"))))).toBeGreaterThanOrEqual(3);
 });
 
-test("in dark mode a popover stands out from the card it opens over by its edge, and the hovers inside it still show", () => {
+test.each([".dark", appThemes[1]] as const)("in dark mode a popover stands out from the card it opens over by its edge, and the hovers inside it still show (%s)", (dark) => {
   const source = readFileSync(new URL("../../../../packages/ui/src/popover.tsx", import.meta.url), "utf8");
   const surface = source.match(/dark:bg-([a-z-]+)/)?.[1] ?? "popover";
   const [, edge, percent] = source.match(/dark:ring-([a-z-]+)\/(\d+)/)!;
-  const ring = blend(srgb(token(".dark", edge!)), srgb(token(".dark", surface)), Number(percent) / 100);
-  expect(contrast(ring, srgb(token(".dark", "card")))).toBeGreaterThanOrEqual(2);
+  const ring = blend(srgb(token(dark, edge!)), srgb(token(dark, surface)), Number(percent) / 100);
+  expect(contrast(ring, srgb(token(dark, "card")))).toBeGreaterThanOrEqual(2);
   // A row's hover in a popover (GitHub's repository picker: hover:bg-muted; the icon picker: hover:bg-accent).
   for (const hover of ["muted", "accent"]) {
-    expect(token(".dark", hover)[0], hover).toBeGreaterThanOrEqual(token(".dark", surface)[0] + 0.03);
+    expect(token(dark, hover)[0], hover).toBeGreaterThanOrEqual(token(dark, surface)[0] + 0.03);
   }
 });
 
@@ -216,14 +255,14 @@ test.each(themes)("Autopilot's badges read at 4.5:1 (%s): on their tint, on the 
 });
 
 /** A token on the public portal (globals.css's `:has([data-portal-top])` blocks), else the app's. */
-function portalToken(theme: (typeof themes)[number], name: string): Oklch {
+function portalToken(theme: (typeof baseThemes)[number], name: string): Oklch {
   const block = theme === ":root" ? ":root:has([data-portal-top], [data-portal-look]) {" : ":root.dark:has([data-portal-top], [data-portal-look]) {";
   const start = css.indexOf(block);
   const match = css.slice(start, css.indexOf("}", start)).match(new RegExp(`--${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`));
   return match ? (match.slice(1).map(Number) as Oklch) : token(theme, name);
 }
 
-test.each(themes)("on the portal a status's label reads at 4.5:1 (%s): its colour on the page, on a card and on its pill's tint", (theme) => {
+test.each(baseThemes)("on the portal a status's label reads at 4.5:1 (%s): its colour on the page, on a card and on its pill's tint", (theme) => {
   for (const status of statuses) {
     const name = STATUS_TEXT[status].replace("text-", "");
     const text = srgb(portalToken(theme, name));
@@ -236,7 +275,7 @@ test.each(themes)("on the portal a status's label reads at 4.5:1 (%s): its colou
   }
 });
 
-test.each(themes)("the Help center tree's page names read at 4.5:1 (%s): on the page and in the phone menu's sheet", (theme) => {
+test.each(baseThemes)("the Help center tree's page names read at 4.5:1 (%s): on the page and in the phone menu's sheet", (theme) => {
   const text = srgb(portalToken(theme, "tree-foreground"));
   for (const under of ["background", "popover"]) {
     expect(contrast(text, srgb(portalToken(theme, under))), under).toBeGreaterThanOrEqual(4.5);

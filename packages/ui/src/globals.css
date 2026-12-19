@@ -290,6 +290,110 @@
 }
 
 /*
+ * The app's own look (docs/design.md → Colour): tuti.so's home page's palette on the signed-in app, wherever its
+ * sidebar's shell is (AppShell; its dialogs and menus too, as the tokens are set on the root). A pale green-grey paper,
+ * near-black ink and an olive dark; the main action is ink in light and lime in dark, and lime in light only marks: the
+ * count where people wait and its dot. What says something by its colour keeps it: statuses, kinds, the
+ * destructive red, the amber `highlight` (pending, unpublished, an internal note) and people's initials.
+ * Portals, the widget, the account pages (account-look.css) and the marketing site have no shell, so they keep theirs.
+ * `data-app-look` on a `.light` or `.dark` panel gives it the same look without a shell (the panes gallery, /app/design/panes).
+ * The dark block is the more specific one, so it wins in dark mode; it names every colour the light one does.
+ */
+:root:has([data-slot="sidebar-wrapper"]),
+[data-app-look].light {
+  --background: oklch(0.976 0.008 121.6);
+  --foreground: oklch(0.24 0.017 133.8);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.017 133.8);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.017 133.8);
+  --primary: oklch(0.24 0.017 133.8);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.949 0.016 121.8);
+  --secondary-foreground: oklch(0.24 0.017 133.8);
+  --muted: oklch(0.949 0.016 121.8);
+  --muted-foreground: oklch(0.422 0.019 130.7);
+  --accent: oklch(0.928 0.024 122.7);
+  --accent-foreground: oklch(0.24 0.017 133.8);
+  --border: oklch(0.896 0.018 124);
+  --input: oklch(0.829 0.024 125.3);
+  --ring: oklch(0.24 0.017 133.8);
+  --soft: oklch(0.939 0.042 121.8);
+  --soft-foreground: oklch(0.24 0.017 133.8);
+  --beak: oklch(0.94 0.202 121.4);
+  --beak-foreground: oklch(0.24 0.017 133.8);
+  --unread: oklch(0.842 0.211 129.1);
+  --inbox-customer: oklch(0.953 0.012 121.7);
+  --chart-1: oklch(0.275 0.029 136.9);
+  --chart-2: oklch(0.842 0.211 129.1);
+  --chart-4: oklch(0.361 0.014 128.9);
+  --series-1: oklch(0.275 0.029 136.9);
+  --sidebar: oklch(0.953 0.014 120.3);
+  --sidebar-foreground: oklch(0.24 0.017 133.8);
+  --sidebar-primary: oklch(0.24 0.017 133.8);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  /* A sidebar link's hover and an open switcher: neutral (`accent`'s), so the lime count on a hovered Inbox keeps its edge. */
+  --sidebar-accent: oklch(0.928 0.024 122.7);
+  --sidebar-accent-foreground: oklch(0.24 0.017 133.8);
+  --sidebar-border: oklch(0.896 0.018 124);
+  --sidebar-ring: oklch(0.24 0.017 133.8);
+  /* Settings' labels (`accent-label`): the text's colour in both modes, so lime stays a mark. */
+  --label-accent: var(--foreground);
+}
+:root.dark:has([data-slot="sidebar-wrapper"]),
+[data-app-look].dark {
+  --background: oklch(0.24 0.017 133.8);
+  --foreground: oklch(1 0 0);
+  --card: oklch(0.275 0.029 136.9);
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0.275 0.029 136.9);
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.94 0.202 121.4);
+  --primary-foreground: oklch(0.24 0.017 133.8);
+  --secondary: oklch(0.311 0.029 135.3);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.311 0.029 135.3);
+  --muted-foreground: oklch(0.826 0.015 128.7);
+  --accent: oklch(0.337 0.032 134.7);
+  --accent-foreground: oklch(1 0 0);
+  /* A step lighter than the base palette's: the olive surfaces are lighter than its dark ones, and a hovered Delete in a
+     dialog's footer has to keep 4.5:1 (colours.test.ts). */
+  --destructive-foreground: oklch(0.81 0.14 22.2);
+  --border: oklch(0.361 0.014 128.9);
+  --input: oklch(0.422 0.019 130.7);
+  --ring: oklch(0.94 0.202 121.4);
+  --soft: oklch(0.337 0.032 134.7);
+  --soft-foreground: oklch(0.939 0.042 121.8);
+  --beak: oklch(0.94 0.202 121.4);
+  --beak-foreground: oklch(0.24 0.017 133.8);
+  --unread: oklch(0.94 0.202 121.4);
+  --inbox-customer: oklch(0.311 0.029 135.3);
+  --chart-1: oklch(0.94 0.202 121.4);
+  --chart-2: oklch(0.842 0.211 129.1);
+  --chart-4: oklch(0.939 0.042 121.8);
+  --series-1: oklch(0.62 0.15 130);
+  --sidebar: oklch(0.223 0.017 133.8);
+  --sidebar-foreground: oklch(1 0 0);
+  --sidebar-primary: oklch(0.94 0.202 121.4);
+  --sidebar-primary-foreground: oklch(0.24 0.017 133.8);
+  --sidebar-accent: oklch(0.311 0.029 135.3);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(0.361 0.014 128.9);
+  --sidebar-ring: oklch(0.94 0.202 121.4);
+  /* Again here: a dark panel on a page without the shell (the panes gallery) has no light block above it. */
+  --label-accent: var(--foreground);
+}
+
+/* In the app's light look the main colour is the text's own ink, so a link in it (whatever underlines on hover:
+   Button's and Badge's link variants, a line's own link) is underlined at rest: nothing else tells it from the text
+   around it for someone who can't hover. In dark it is lime, a colour apart (colours.test.ts). */
+:root:not(.dark):has([data-slot="sidebar-wrapper"]) .text-primary.hover\:underline,
+[data-app-look].light .text-primary.hover\:underline {
+  text-decoration-line: underline;
+  text-underline-offset: 4px;
+}
+
+/*
  * The public portal's own look (docs/design.md, Portal): on every portal page (the header's PortalTop marks them), stronger
  * lines on the paper, a neutral dark mode (no green tint; green stays the accent), one hue per post status (Under review
  * violet, Planned blue, In progress orange), neutral initials, and 14px cards. The app keeps
@@ -388,9 +492,10 @@
   }
 }
 
-/* Settings' group labels (its menu's and its cards'; docs/design.md → Type): the redesign's small capitals in the accent. */
+/* Settings' group labels (its menu's and its cards'; docs/design.md → Type): the redesign's small capitals in the accent
+   (in the app, the text's colour: `--label-accent`, the app's own look above). */
 @utility accent-label {
-  @apply font-sans text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-primary uppercase;
+  @apply font-sans text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-[color:var(--label-accent,var(--primary))] uppercase;
 }
 
 /* A SettingsCard's title: Settings' label inside its sheet (SETTINGS_SHEET: Settings, Portal settings, Account), a
