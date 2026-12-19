@@ -58,7 +58,7 @@ export default async function LicensePage(props: PageProps<"/app/license">) {
   const portal = billingConfig()?.stripePortalLoginUrl;
   const body = `Hi,\n\nI'd like a licence to remove "Powered by tuti".\n\nInstallation ID: ${installation}\nProject ID: ${project}\n`;
   const mailto = `mailto:${LICENSE_EMAIL}?${new URLSearchParams({ subject: "Tuti licence", body }).toString().replaceAll("+", "%20")}`;
-  const email = <a href={mailto} className="font-medium text-primary underline-offset-4 hover:underline">{LICENSE_EMAIL}</a>;
+  const email = <a href={mailto} className="font-medium text-foreground underline underline-offset-4">{LICENSE_EMAIL}</a>;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -89,7 +89,7 @@ export default async function LicensePage(props: PageProps<"/app/license">) {
               {portal ? (
                 <>
                   To cancel it, change the card or get invoices,{" "}
-                  <a href={portal} className="font-medium text-primary underline-offset-4 hover:underline">
+                  <a href={portal} className="font-medium text-foreground underline underline-offset-4">
                     manage your billing
                   </a>{" "}
                   with the email you paid with.

@@ -33,7 +33,7 @@ export default async function RedeemPage(props: PageProps<"/app/licenses/redeem"
       <RedeemLicense claim={claim} />
       <p className="text-sm text-muted-foreground">
         Not your account?{" "}
-        <a href={`/app/auth/sign-in?next=${encodeURIComponent(here)}`} className="font-medium text-primary underline-offset-4 hover:underline">
+        <a href={`/app/auth/sign-in?next=${encodeURIComponent(here)}`} className="font-medium text-foreground underline underline-offset-4">
           Use another account
         </a>
       </p>

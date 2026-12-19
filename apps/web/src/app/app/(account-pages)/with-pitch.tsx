@@ -8,6 +8,7 @@ import { handoffProject } from "@/server/auth/portal-handoff";
  * The team's sign-in and sign-up forms, with what Tuti does beside them (above them on phones), level with the
  * form's middle. On the way back to a portal (`continuingTo`),
  * whose readers came for that portal, not for Tuti, the forms alone. `pitch` replaces the headline alone (sign-up's SignUpPitch).
+ * Their look is account-look.css.
  */
 export function WithPitch({ children, continuingTo, pitch }: { children: ReactNode; continuingTo?: object | null; pitch?: ReactNode }) {
   if (continuingTo) {
@@ -26,8 +27,8 @@ export function WithPitch({ children, continuingTo, pitch }: { children: ReactNo
 /** Tuti in one line, the same on sign-in and sign-up. */
 function Headline() {
   return (
-    <h1 className="font-heading text-3xl font-bold text-balance">
-      Ship code. <span className="text-primary">Your help center keeps up.</span>
+    <h1 className="account-h1">
+      Ship code. <span className="account-accent">Your help center keeps up.</span>
     </h1>
   );
 }
@@ -40,20 +41,22 @@ export function SignUpPitch({ trialDays }: { trialDays?: number }) {
   return (
     <>
       {trialDays ? (
-        <Badge variant="soft" className="h-auto px-3 py-1 text-xs font-semibold">
+        <Badge variant="soft" className="account-label">
           {trialDays}-day free trial · No card needed
         </Badge>
       ) : null}
       <Headline />
-      <ul className="mt-2 flex flex-col gap-2.5 max-md:hidden">
+      <ul className="account-ticks">
         {[
           "Help center and Tuti AI answers from your articles",
           "Tuti AI keeps them current from your pull requests",
           "One inbox for chat and email",
           "Feedback board, roadmap and changelog",
         ].map((item) => (
-          <li key={item} className="flex items-center gap-3">
-            <CheckIcon aria-hidden className="size-4 shrink-0 text-primary" />
+          <li key={item}>
+            <span className="account-tick">
+              <CheckIcon aria-hidden />
+            </span>
             {item}
           </li>
         ))}
