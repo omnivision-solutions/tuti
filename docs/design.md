@@ -91,8 +91,8 @@ gallery's panels take it by `data-app-look`): a pale
 green-grey paper (`#f6f8f2`), white cards, and near-black ink (`#1c2119`) for text and for `primary` (the main button,
 a switch that's on, the project's square, links that need emphasis). Dark is the olive band: an ink page, olive cards
 (`#212b1d`), and lime (`#d7ff49`) as `primary` with ink on it. In light, lime only marks, and is never text or a line
-on paper: `beak` (the count where people wait, ink numerals on it), the `unread` dot, and the open view's tint in a
-section pane (`sidebar-accent`). `soft` is a pale lime tint with ink text. What says something by its colour keeps it:
+on paper: `beak` (the count where people wait, ink numerals on it) and the `unread` dot; hovers, open menus and the
+open view stay neutral. `soft` is a pale lime tint with ink text. What says something by its colour keeps it:
 statuses, kinds, `destructive`, the amber `highlight` (pending, unpublished, an internal note) and people's initials.
 Settings' `accent-label` is the text's colour there (`--label-accent`), in both modes. The portals, the widget, the
 account pages and the marketing site have no shell, so they keep their own colours, and "green" below means the
@@ -1237,7 +1237,7 @@ widths, in light and dark (in development only).
   another step is shown, then a dot a step and "All steps", which opens the list. Once the first section is done or
   skipped it's one line (a ring with the count, the next step, its button) that opens the rest.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
-  with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
+  with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) with the `unread` dot beside it (ringed in the text's colour in light).
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on
   the page: its dialogs and menus too), and inside `data-pill-buttons`. Elsewhere (the portal, marketing) buttons
   keep their corners.
