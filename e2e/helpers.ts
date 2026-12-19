@@ -319,3 +319,13 @@ export const textLook = (text: Locator) =>
     const part = style.color === probe("color-mix(in oklch, var(--foreground) 82%, var(--background))") ? "reading" : style.color === probe("var(--foreground)") ? "text" : style.color;
     return [style.fontSize, style.lineHeight, part, style.fontWeight, style.letterSpacing];
   });
+
+/** A colour token (`--muted`) as the browser resolves it on a page, written as a background's computed colour is. */
+export const tokenFill = (page: Page, name: string) =>
+  page.evaluate((token) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.backgroundColor = `var(${token})`;
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  }, name);

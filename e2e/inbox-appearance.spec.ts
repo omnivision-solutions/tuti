@@ -5,7 +5,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp, tokenFill } from "./helpers";
 
 
 test("Inbox list, composer and views at laptop and phone widths in light and dark", async ({ browser }, testInfo) => {
@@ -61,9 +61,20 @@ test("Inbox list, composer and views at laptop and phone widths in light and dar
       await expect(team.getByRole("list", { name: "Files to send" })).toContainText("Uploading…");
       await expect(send).toHaveAttribute("aria-disabled", "true");
       await expect(dropdown).toHaveAttribute("aria-disabled", "true");
-      await expect(send).toHaveCSS("opacity", "0.5");
-      await expect(dropdown).toHaveCSS("opacity", "0.5");
-      // The fill fades with the buttons: an opaque wrapper would keep the green fully painted underneath.
+      // The app's main button, disabled: a faded neutral pill, not its ink or lime fill at half strength.
+      await expect(send).toHaveCSS("opacity", "0.6");
+      await expect(dropdown).toHaveCSS("opacity", "0.6");
+      const quiet = await tokenFill(team, "--muted");
+      await expect(send).toHaveCSS("background-color", quiet);
+      await expect(dropdown).toHaveCSS("background-color", quiet);
+      // Flat: no edge of its own, and the pair's shadow goes with them.
+      await expect(send).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      // (Tailwind's shadow-none computes to a list of zero-size shadows, not "none": no length in it is above 0.)
+      await expect.poll(() => send.locator("..").evaluate((el) => getComputedStyle(el).boxShadow)).not.toMatch(/[1-9][\d.]*px/);
+      // It stays in reach of the keyboard while it's off, and still shows where focus is.
+      await send.focus();
+      await expect.poll(() => send.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 3px/);
+      // The fill fades with the buttons: an opaque wrapper would keep the main colour fully painted underneath.
       await expect.soft(send.locator("..")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await checkpoint(team, `composer-disabled-laptop-${theme}`, { fullPage: false });
     } finally {

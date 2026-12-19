@@ -5,7 +5,7 @@ import { expect, type Page, type Route, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl } from "./env";
-import { backToPortal, callsTrpc, createProject, newPerson, signInWithPassword, signUp } from "./helpers";
+import { backToPortal, callsTrpc, createProject, newPerson, signInWithPassword, signUp, tokenFill } from "./helpers";
 import { countEmailsTo, emailsTo, latestEmailTo, linkIn } from "./mail";
 
 const PASSWORD = "correct horse battery staple";
@@ -344,8 +344,13 @@ test("an owner renames the project in Settings → General, and the app and its 
   await createProject(olive, "Acme", slug);
   await olive.goto(`/app/${slug}/settings/general`);
   await expect(olive.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
-  // The page's one Save: nothing to save until the name differs.
+  // The page's one Save: nothing to save until the name differs. Off, it's a faded neutral pill, flat, not the main
+  // colour at half strength (which read as a button to press).
   await expect(olive.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(olive.getByRole("button", { name: "Save changes" })).toHaveCSS("opacity", "0.6");
+  await expect(olive.getByRole("button", { name: "Save changes" })).toHaveCSS("background-color", await tokenFill(olive, "--muted"));
+  await expect(olive.getByRole("button", { name: "Save changes" })).toHaveCSS("box-shadow", "none");
+  await expect(olive.getByRole("button", { name: "Save changes" })).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await olive.getByLabel("Project name").fill("A");
   // Leaving with the change not saved asks first.
   await olive.getByRole("link", { name: "Change the portal address" }).click();

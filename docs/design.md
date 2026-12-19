@@ -2,7 +2,9 @@
 
 Tuti's look ("Parrot") and the rules for building screens. See every pattern
 live, in light and dark, at **`/app/design`** (dev only, e.g. https://dev.tuti.so/app/design).
-Check new UI there and at phone width (390px) before shipping it.
+Check new UI there and at phone width (390px) before shipping it. That page is in the base palette (the green one portals
+and the widget build on); the signed-in app's own colours (Colour tokens → The app's own look) are on its panes page,
+`/app/design/panes`.
 
 ## Brand
 
@@ -95,7 +97,9 @@ text's own). Dark is the olive band: an ink page, olive cards
 on paper: `beak` (the count where people wait, ink numerals on it) and the `unread` dot; hovers, open menus and the
 open view stay neutral. `soft` is a pale lime tint with ink text. What says something by its colour keeps it:
 statuses, kinds, `destructive`, the amber `highlight` (pending, unpublished, an internal note) and people's initials.
-Settings' `accent-label` is the text's colour there (`--label-accent`), in both modes. The portals, the widget, the
+Settings' `accent-label` is the text's colour there (`--label-accent`), in both modes. A main button that can't be
+pressed is a faded neutral pill there (`muted` with `muted-foreground` text at 60%, flat): ink or lime at half strength
+still reads as a button to press. The portals, the widget, the
 account pages and the marketing site have no shell, so they keep their own colours, and "green" below means the
 base palette's. `colours.test.ts` runs its contrast rules on both palettes.
 
