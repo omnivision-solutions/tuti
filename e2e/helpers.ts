@@ -299,3 +299,23 @@ export async function holdNavigations(page: Page, what: RegExp) {
     await page.unroute(what);
   };
 }
+
+/**
+ * How a piece of rich text looks, to compare an editor with the published page: its size, line height, colour, weight
+ * and letter spacing. The app and the portal each have a palette of their own, so the colour is named by its part in
+ * the page's: "reading" (the text's colour softened 82% toward the page: globals.css's `reading`), "text" (the text's
+ * colour, a heading's), or the colour itself when it is neither.
+ */
+export const textLook = (text: Locator) =>
+  text.evaluate((el) => {
+    const probe = (colour: string) => {
+      const i = document.body.appendChild(document.createElement("i"));
+      i.style.color = colour;
+      const computed = getComputedStyle(i).color;
+      i.remove();
+      return computed;
+    };
+    const style = getComputedStyle(el);
+    const part = style.color === probe("color-mix(in oklch, var(--foreground) 82%, var(--background))") ? "reading" : style.color === probe("var(--foreground)") ? "text" : style.color;
+    return [style.fontSize, style.lineHeight, part, style.fontWeight, style.letterSpacing];
+  });

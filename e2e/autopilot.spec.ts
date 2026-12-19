@@ -8,7 +8,7 @@ import { APP_URL, portalUrl } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
 import { articlesIn, editStatuses, markUnsure, placeDraft, runAutopilot, joinTeam, scheduledDraft, setAnalysis, setPostUpdate, setPullRequestState } from "./autopilot";
 import { latestEmailTo } from "./mail";
-import { apiFor, callsTrpc, createProject, fillSignUp, holdActions, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, fillSignUp, holdActions, signUp, textLook } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -273,7 +273,8 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(view.getByText("Ask us if the theme doesn't change.")).toBeVisible();
   await expect(view.getByText("Pick Light in Settings.")).toHaveCount(0);
   // In the help center's reading style: the published page's size and grey (compared there, once it's published).
-  const look = (text: Locator) => text.evaluate((element) => ["fontSize", "lineHeight", "color"].map((key) => getComputedStyle(element)[key as "color"]));
+  // The grey by its part in each palette (the app's and the portal's differ): textLook.
+  const look = textLook;
   const previewLook = await look(view.getByText("Themes apply at once."));
   await checkpoint(owner, "autopilot-article-clean");
   await view.getByRole("tab", { name: "Changes" }).click();
