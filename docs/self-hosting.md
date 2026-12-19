@@ -101,7 +101,8 @@ command `pnpm install --frozen-lockfile --filter @tuti/marketing... && printf '{
 deploy`. The build reads its build variables `NODE_VERSION` (`22`), `PLANS_REQUIRED` (`1`: without the app's plans the
 build fails, and the site keeps its last prices), `APP_URL` (`https://tuti.so`), `WIDGET_PROJECT` (`support`: the site
 carries Tuti's own widget; unset, none) and `ANALYTICS_KEY`, written into a config file at `TUTI_CONFIG` as
-`analytics.posthogKey` (page views to PostHog, cookieless, as the app's; without it, none). In
+`analytics.posthogKey` (page views to PostHog, cookieless, as the app's, and the home page's two events: a click on a
+trial button and each section seen; without it, none). In
 development each runs on its own port, and the site's links go to the app's dev server.
 
 ## Self-hosting

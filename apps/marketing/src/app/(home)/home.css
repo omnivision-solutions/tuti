@@ -241,7 +241,7 @@
 .lp .lockup { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
 .lp .wordmark { font: 900 26px/1 var(--font-wordmark); letter-spacing: -1px; }
 .lp .nav-links { display: flex; align-items: center; gap: 28px; font: var(--small); }
-.lp .nav-links a { display: inline-flex; align-items: center; height: 44px; }
+.lp .nav-links a { display: inline-flex; align-items: center; height: 44px; white-space: nowrap; }
 .lp .nav-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 @media (max-width: 800px) {
@@ -249,6 +249,7 @@
   .lp .nav-links { gap: 22px; }
   .lp .lockup { min-height: 44px; } /* responsive: the logo link is 44px tall to tap */
 }
+@media (max-width: 580px) { .lp .nav-links { gap: 14px; } } /* four links beside the button just above the phone layout */
 @media (max-width: 520px) {
   .lp .nav { grid-template-columns: 1fr auto; }
   .lp .nav-links { display: none; }

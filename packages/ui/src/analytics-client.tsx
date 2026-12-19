@@ -199,7 +199,7 @@ function withSafeAddresses(properties: unknown) {
 
 /**
  * Cookieless: memory only, so nothing is stored in the browser and the privacy page's "no analytics cookies" holds (a
- * reload is a new visitor). Page views only: no autocapture (it would read what people type and click), heatmaps,
+ * reload is a new visitor). Page views, and the events a layout names (`listenForPageEvents`), only: no autocapture (it would read what people type and click), heatmaps,
  * recordings, surveys, feature flags, errors or performance, whatever the PostHog project turns on, and no scripts
  * of PostHog's beyond this one. Addresses lose their tokens (safeAddress).
  */
@@ -284,19 +284,49 @@ export function beforeSend(
   return ANALYTICS_CONFIG.before_send(event);
 }
 
+/** A page's own event: its name, its properties, and whether it leaves at once (a click that leaves the page). */
+export type PageEvent = [name: string, properties?: Record<string, string>, atOnce?: boolean];
+
+declare global {
+  interface Window {
+    /** Where a page's script puts its events: an array until analytics has loaded, then `listenForPageEvents`' sender. */
+    tutiEvents?: { push: (event: PageEvent) => unknown };
+  }
+}
+
+/**
+ * Sends a page's own events besides its page views: the ones its script pushed onto `target.tutiEvents` before
+ * analytics loaded (an array till then, so none is lost), then each as it's pushed. Only the names the layout allows
+ * (`allowed`) are sent, so what a site sends is in its layouts, not in whatever script pushes an event. One that
+ * leaves at once goes by beacon, as the page it was on is going away.
+ */
+export function listenForPageEvents(
+  target: Pick<Window, "tutiEvents">,
+  allowed: readonly string[],
+  capture: (name: string, properties?: Record<string, string>, options?: { transport: "sendBeacon"; send_instantly: true }) => unknown,
+) {
+  const waiting = Array.isArray(target.tutiEvents) ? (target.tutiEvents as PageEvent[]) : [];
+  const push = ([name, properties, atOnce]: PageEvent) => {
+    if (allowed.includes(name)) capture(name, properties, atOnce ? { transport: "sendBeacon", send_instantly: true } : undefined);
+  };
+  target.tutiEvents = { push };
+  waiting.forEach(push);
+}
+
 /**
  * Tuti's cloud only: page views to PostHog, when the server sets analytics.posthogKey (a self-hosted server leaves it unset, and
  * sends nothing). PostHog's script is fetched only then. Never on portals: their visitors are customers' visitors.
  */
-export function PostHogAnalytics({ token, host, under }: { token: string; host: string; under?: string }) {
+export function PostHogAnalytics({ token, host, under, events }: { token: string; host: string; under?: string; events?: readonly string[] }) {
   useEffect(() => {
-    void import("posthog-js").then(({ default: posthog }) =>
+    void import("posthog-js").then(({ default: posthog }) => {
       posthog.init(token, {
         ...ANALYTICS_CONFIG,
         api_host: host,
         before_send: (event) => beforeSend(event, window.location, under),
-      }),
-    );
-  }, [token, host, under]);
+      });
+      if (events?.length) listenForPageEvents(window, events, (name, properties, options) => posthog.capture(name, properties, options));
+    });
+  }, [token, host, under, events]);
   return null;
 }

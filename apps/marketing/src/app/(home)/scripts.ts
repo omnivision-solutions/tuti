@@ -31,3 +31,20 @@ if (document.documentElement.classList.contains("js-motion")) {
     document.querySelectorAll("#hero [data-reveal]").forEach(item => item.classList.add("in"));
   }));
 }`;
+
+/** At the end of the page: the page's two events for the site's analytics (@tuti/ui/analytics takes them from window.tutiEvents). */
+export const EVENTS = `/* Measurement: two events besides the page view, which the site's analytics sends when it has loaded (it takes
+   them from window.tutiEvents; a preview of this file sends nothing). cta_click: a "Start free trial" button,
+   with place, the section it is in. section_view: a section, with its id, once each, when it is in the middle
+   half of the screen. */
+var track = function (name, props, atOnce) { (window.tutiEvents = window.tutiEvents || []).push([name, props, atOnce]); };
+document.querySelectorAll('a[href$="/app/auth/sign-up"]').forEach(function (button) {
+  // Sent at once: the click leaves the page.
+  button.addEventListener("click", function () { track("cta_click", { place: button.closest("section, header").id }, true); });
+});
+if ("IntersectionObserver" in window) {
+  var sectionSeen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { track("section_view", { section: e.target.id }); sectionSeen.unobserve(e.target); } });
+  }, { rootMargin: "-25% 0px -25% 0px" });
+  document.querySelectorAll("main > section[id]").forEach(function (section) { sectionSeen.observe(section); });
+}`;

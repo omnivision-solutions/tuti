@@ -5,7 +5,7 @@ import { analyticsSettings } from "./analytics";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { ANALYTICS_CONFIG, APP_ROUTES, beforeSend, isCounted, routeOf, safeAddress, withOwnReferrers } from "./analytics-client";
+import { ANALYTICS_CONFIG, APP_ROUTES, beforeSend, isCounted, listenForPageEvents, type PageEvent, routeOf, safeAddress, withOwnReferrers } from "./analytics-client";
 
 describe("analytics", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -143,6 +143,21 @@ describe("analytics", () => {
     expect(routeOf("/app/acme/help-center/tabs/history")).toBe("/app/[project]/help-center/tabs/[tab]");
     expect(routeOf("/app/acme/help-center/references/public-api")).toBe("/app/[project]/help-center/references/[reference]");
     expect(routeOf("/app/acme/help-center/references/public-api/settings")).toBe("/app/[project]/help-center/references/[reference]/settings");
+  });
+
+  it("sends a page's own events by the names its layout allows: those pushed before it loaded, then each as it comes", () => {
+    const sent: unknown[][] = [];
+    const waiting: PageEvent[] = [
+      ["section_view", { section: "hero" }],
+      ["anything_else", { section: "hero" }],
+    ];
+    const page: Parameters<typeof listenForPageEvents>[0] = { tutiEvents: waiting };
+    listenForPageEvents(page, ["section_view", "cta_click"], (...event) => sent.push(event));
+    expect(sent).toEqual([["section_view", { section: "hero" }, undefined]]);
+    // A click that leaves the page goes at once, by beacon; a name the layout doesn't allow is never sent.
+    page.tutiEvents?.push(["cta_click", { place: "pricing" }, true]);
+    page.tutiEvents?.push(["page_scrolled"]);
+    expect(sent.slice(1)).toEqual([["cta_click", { place: "pricing" }, { transport: "sendBeacon", send_instantly: true }]]);
   });
 
   it("knows every page of the app", () => {
