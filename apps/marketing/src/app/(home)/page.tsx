@@ -3,7 +3,7 @@ import { log } from "@tuti/shared/log";
 import { appPlans } from "../links";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "../metadata";
 import { planDifferences } from "./plans";
-import { MOTION } from "./scripts";
+import { EVENTS, MOTION } from "./scripts";
 import { Comparison } from "./sections/comparison";
 import { Faq } from "./sections/faq";
 import { Features } from "./sections/features";
@@ -59,6 +59,7 @@ export default async function Home() {
       </main>
       <Footer />
       <script dangerouslySetInnerHTML={{ __html: MOTION }} />
+      <script dangerouslySetInnerHTML={{ __html: EVENTS }} />
     </>
   );
 }

@@ -20,6 +20,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#f6f8f2" };
 
+// What the page sends besides its page view (scripts.ts, EVENTS): a click on a "Start free trial" button with where the
+// button is, and each section once when it is seen. Nothing is stored in the browser for them either (the privacy page).
+const HOME_EVENTS = ["cta_click", "section_view"] as const;
+
 /**
  * The home page's own document: its styles and fonts only, with its own header and footer in the page, so it loads none
  * of the other pages' (their layout is (site)/layout.tsx). Going between the two is a full page load.
@@ -35,7 +39,7 @@ export default function HomeLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="lp">
         {children}
-        <Analytics />
+        <Analytics events={HOME_EVENTS} />
         {widgetProject && <TutiWidget project={widgetProject} />}
       </body>
     </html>

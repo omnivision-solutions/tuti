@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Tuti's cloud only: page views of the app's /app pages and the marketing site to PostHog, cookieless (@tuti/ui/analytics). */
+/** Tuti's cloud only: page views of the app's /app pages and the marketing site (and its home page's two events) to PostHog, cookieless (@tuti/ui/analytics). */
 export const analytics = z
   .strictObject({
     posthogKey: z.string().describe("PostHog's project key (a public one). Empty: nothing is sent").default(""),
