@@ -119,8 +119,6 @@
   .pp-line { gap: 10px; font-size: 14px; line-height: 20px; }
   .pp-price b { font-size: 44px; letter-spacing: -1.8px; }
   .pp-foot .site-cta { padding-left: 16px; }
-  /* a plan's column is too narrow for its button here; the cards above have it */
-  .pp-thead .site-button { display: none; }
 }
 /* up to 720px: one card a row */
 @media (max-width: 720px) {
