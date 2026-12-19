@@ -76,10 +76,13 @@ export async function GET(_request: Request, { params }: RouteContext<"/features
   const { slug } = await params;
   const f = feature(slug)!;
   const window = WINDOWS[slug];
+  // The headline in two, as on the page: what comes before its accent phrase, and the phrase.
+  const { headline, accent, sub } = CONTENT[slug];
   return shareImage({
     eyebrow: f.name,
-    headline: CONTENT[slug].headline,
-    line: CONTENT[slug].sub,
+    headline: headline.slice(0, -accent.length).trimEnd(),
+    accent,
+    line: sub,
     visual: window ? <WindowVisual {...window} /> : <MergeVisual />,
   });
 }
