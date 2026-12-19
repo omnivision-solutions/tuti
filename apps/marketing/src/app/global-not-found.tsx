@@ -5,8 +5,8 @@ import { SITE_URL } from "./metadata";
 export const metadata: Metadata = { metadataBase: new URL(SITE_URL), title: "Page not found · Tuti" };
 
 /**
- * An address that's no page of the site (the static site's 404.html). The app has two documents ((home)/layout.tsx
- * and (site)/layout.tsx), so there is no one layout Next could put its 404 page in: this is its own small document.
+ * An address that's no page of the site (the static site's 404.html). The app has three documents ((home)/layout.tsx,
+ * (site)/layout.tsx and (old)/layout.tsx), so there is no one layout Next could put its 404 page in: this is its own small document.
  * No fonts or styles of either: a font a 404 page names is preloaded on every page of the site.
  */
 export default function GlobalNotFound() {

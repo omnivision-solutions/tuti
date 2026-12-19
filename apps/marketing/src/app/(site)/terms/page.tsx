@@ -12,7 +12,7 @@ export default function TermsPage() {
         These terms cover your use of Tuti&apos;s hosted service at tuti.so, including the app, the portals, the widget and the
         API, and licences bought at tuti.so/app/license (the &quot;Service&quot;). By creating an account or using the Service you agree to them. If you use it for an
         organisation, you agree for that organisation and confirm you may do so. Our{" "}
-        <Link href="/privacy" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link href="/privacy">
           Privacy Policy
         </Link>{" "}
         explains how we handle personal data.

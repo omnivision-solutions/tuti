@@ -7,8 +7,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { FEATURES, GROUPS } from "./features";
-import { DOCS, REPO_URL, SIGN_IN, SIGN_UP } from "./links";
+import { FEATURES, GROUPS } from "../features";
+import { DOCS, REPO_URL, SIGN_IN, SIGN_UP } from "../links";
 
 /** The site's links on wide screens (from `lg`), beside the logo: the Features menu and Pricing. Smaller ones get `MobileNav`. */
 export function SiteNav() {
