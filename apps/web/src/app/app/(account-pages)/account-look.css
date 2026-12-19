@@ -53,6 +53,10 @@
   --ring: var(--account-lime);
 }
 
+/* Lime is a fill, never text (docs/design.md): the brand colour as text (a `text-primary` link, the link button) is
+   the page's ink here. Nothing on these pages uses it today; this keeps a later one readable. */
+[data-account-look] .text-primary { color: var(--foreground); }
+
 /* The home page's type: Roboto for text and headings (the layout loads it), read by the app's font utilities */
 [data-account-look] {
   --font-sans: var(--font-account-text);
