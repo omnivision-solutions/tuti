@@ -1,5 +1,6 @@
 /*
- * The home page (page.tsx, landing.tsx, switch.tsx). Everything is scoped to `.lp`. The page's main colours map onto
+ * The earlier home page, kept at /old ((site)/old/page.tsx, landing.tsx, switch.tsx), whose look the feature pages share.
+ * Everything is scoped to `.lp` (the home page's own styles, (home)/home.css, use the same name in another document). The page's main colours map onto
  * the app's tokens; the marketing-only ones (the hero's green frame, the forest cards, the pricing band) are defined here
  * (docs/design.md, Layout: the marketing site is light, with dark brand bands allowed).
  */

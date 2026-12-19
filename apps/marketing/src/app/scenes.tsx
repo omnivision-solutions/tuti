@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { GithubMark } from "@tuti/ui/github-mark";
 
 /*
- * The home page's pictures: one moment each, drawn in the product's style, not screenshots. They read at a glance and
+ * The earlier home page's pictures (/old), and the feature pages': one moment each, drawn in the product's style, not screenshots. They read at a glance and
  * reflow on a phone. One story throughout: the made-up company Lumen merges pull request #230, two-way Google Calendar
  * sync, and everything customers see follows it (landing.css, Scenes).
  */

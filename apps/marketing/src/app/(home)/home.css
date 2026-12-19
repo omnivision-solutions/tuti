@@ -1,0 +1,1449 @@
+/* The home page's styles. Converted from the page's design (page.tsx); brand.md, which the notes below name, is that design's brand sheet, outside this repository too. */
+/* ===== Brand: the :root block of the CSS starter in brand.md ===== */
+:root {
+  --color-background: #f6f8f2;
+  --color-surface: #ffffff;
+  --color-ink: #1c2119;
+  --color-ink-soft: #3b3f37;
+  --color-main-action: #d7ff49;
+  --color-on-main-action: #1c2119;
+  --color-button-dark: #1c2119;
+  --color-dark: #212b1d;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #d7d9d6;
+  --color-lime-deep: #9fe42b;
+  --color-line: #e2e5de;
+  --color-quiet: #e6f0d1;
+  --color-added: #e0f8d5;
+  --color-added-ink: #2b752b;
+  --color-removed: #fbe8e6;
+  --color-removed-ink: #9b1c18;
+
+  --font-display: var(--font-home-text), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-text: var(--font-home-text), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-accent: var(--font-home-accent), Georgia, serif;
+  --font-wordmark: var(--font-home-wordmark), sans-serif;
+
+  --display: 700 78px/83px var(--font-display);
+  --h2: 700 44px/51px var(--font-display);
+  --statement: 700 32px/42px var(--font-display);
+  --card-title: 700 26px/32px var(--font-display);
+  --h3: 700 20px/26px var(--font-display);
+  --lede: 400 20px/28px var(--font-text);
+  --body: 400 16px/24px var(--font-text);
+  --small: 400 14px/20px var(--font-text);
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-window: 14px;
+  --radius-lg: 16px;
+  --radius-button: 20px;
+
+  --content: 1060px;
+  --gutter: 40px;
+  --section: 95px;
+  --button-height: 53px;
+  --shadow-window: 10px 12px 0 var(--color-ink);
+  --shadow-card: 8px 10px 0 var(--color-background);
+}
+
+/* ===== Base: what all sections share. Each selector starts with .lp ===== */
+.lp { margin: 0; background: var(--color-background); color: var(--color-ink); font: var(--body); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.lp *, .lp *::before, .lp *::after { box-sizing: border-box; margin: 0; padding: 0; }
+.lp a { color: inherit; text-decoration: none; }
+.lp ul { list-style: none; }
+.lp img { display: block; }
+.lp .accent { font-family: var(--font-accent); font-style: italic; font-weight: 400; }
+
+/* one space between a section's heading and its content */
+.lp { --head-gap: 56px; }
+/* one 2px focus ring, ink on light sections, lime on the olive bands */
+.lp { --focus-ring: var(--color-ink); }
+.lp .solution, .lp .features, .lp .final-cta, .lp .footer { --focus-ring: var(--color-main-action); }
+
+/* Content width, and the space between sections */
+.lp .wrap { width: 100%; max-width: calc(var(--content) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
+.lp .section { padding-top: var(--section); padding-bottom: var(--section); }
+
+/* Section header: on the left edge (brand.md, Layout); only the hero is centred */
+.lp .head h2 { font: var(--h2); letter-spacing: -1.5px; max-width: 760px; text-wrap: balance; }
+.lp .head p { margin-top: 18px; max-width: 620px; font: var(--lede); color: var(--color-ink-soft); }
+
+/* Buttons and links */
+.lp .btn-small { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 13px 24px; border-radius: var(--radius-sm); background: var(--color-button-dark); color: var(--color-on-dark); font: var(--small); white-space: nowrap; }
+.lp .btn-main { display: inline-flex; align-items: center; gap: 32px; height: var(--button-height); padding: 8px 14px 8px 22px; border-radius: var(--radius-button); background: var(--color-main-action); color: var(--color-on-main-action); font: 500 16px/1 var(--font-text); white-space: nowrap; }
+.lp .btn-main:active { background: var(--color-lime-deep); }
+.lp .btn-arrow { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--color-button-dark); color: var(--color-main-action); flex-shrink: 0; }
+.lp .btn-arrow svg { transition: transform 200ms ease-out; }
+.lp .btn-main:hover .btn-arrow svg { transform: translateX(4px); }
+.lp .meta { display: inline-flex; align-items: center; gap: 6px; font: var(--small); color: var(--color-ink-soft); white-space: nowrap; }
+.lp .link { font: 500 14px/20px var(--font-text); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; white-space: nowrap; }
+/* hover and keyboard focus */
+.lp .btn-small:hover { background: var(--color-ink-soft); }
+.lp .link:hover { text-decoration-thickness: 2px; }
+.lp .btn-main:focus-visible, .lp .btn-small:focus-visible, .lp .link:focus-visible, .lp .nav-links a:focus-visible, .lp .lockup:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* Checklist: an ink circle with a lime tick, the line in medium weight */
+.lp .ticks li { display: flex; align-items: center; gap: 10px; font: 500 16px/24px var(--font-text); }
+.lp .tick { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; /* 26px */ border-radius: 50%; background: var(--color-button-dark); color: var(--color-main-action); flex-shrink: 0; }
+
+.lp .tick svg * { vector-effect: non-scaling-stroke; }
+
+/* Card and badge */
+.lp .card { border-radius: var(--radius-lg); padding: 32px; }
+.lp .badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: var(--color-quiet); color: var(--color-ink); font: 700 11px/1.3 var(--font-text); letter-spacing: 0.045em; text-transform: uppercase; }
+
+@media (max-width: 800px) {
+  .lp { --gutter: 22px; }
+  .lp .head h2 { font-size: 34px; line-height: 40px; letter-spacing: -1px; }
+  .lp .head p { font-size: 18px; line-height: 26px; }
+}
+
+/* Motion: a small rise for reading, a fade for the button so its target stays put. */
+.lp {
+  --motion-duration: 420ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.24, 1);
+  --motion-distance: 10px;
+  --motion-step: 60ms;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* A reload should restore the reading position against a stationary element. */
+  .js-motion .lp :is([data-reveal], [data-reveal-row] > *) { overflow-anchor: none; }
+  .js-motion .lp :is([data-reveal], [data-reveal-row] > *):not(.in) {
+    opacity: var(--start-opacity, 0);
+    transform: translateY(var(--motion-distance));
+  }
+  .js-motion .lp :is([data-reveal], [data-reveal-row] > *).in {
+    transition: opacity var(--motion-duration) var(--motion-ease),
+                transform var(--motion-duration) var(--motion-ease);
+    transition-delay: calc(var(--beat, 0) * var(--motion-step));
+  }
+
+  .lp .hero-h1[data-reveal] { --start-opacity: 0.7; }
+  .lp .hero-sub[data-reveal] { --beat: 1; }
+  .lp .hero-ticks[data-reveal] { --beat: 2; }
+  .lp .hero-actions[data-reveal] { --beat: 3; --motion-distance: 0px; }
+
+  /* Problem has a wide lead then three cards, two pairs, or single cards. */
+  @media (min-width: 1101px) {
+    .lp [data-reveal-row] > :nth-child(3) { --beat: 1; }
+    .lp [data-reveal-row] > :nth-child(4) { --beat: 2; }
+  }
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .lp [data-reveal-row] > :nth-child(even) { --beat: 1; }
+  }
+  @media (max-width: 720px) {
+    .lp { --motion-distance: 6px; }
+  }
+}
+
+/* ===== Visuals: the kit every picture on the page shares (set by the hero) ===== */
+/* The frame: a white window, hairline border, 14px corners (--radius-window), hard ink shadow (--shadow-window) */
+.lp .win { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-window); box-shadow: var(--shadow-window); overflow: hidden; }
+.lp .win img { width: 100%; height: auto; }
+/* on an olive band the ink shadow cannot be seen; the same shape in pale lime */
+.lp .solution .win { box-shadow: 10px 12px 0 var(--color-quiet); }
+/* Hand-drawn ink marks around a window: the bracket, the spark, the curl; a 2px ink line */
+.lp .mark { position: absolute; pointer-events: none; z-index: 4; }
+/* Type sizes: a drawn window sets one size (16px; 13px on phones, 12px under 350px), everything in it is in em */
+.lp .vis { font-size: 16px; line-height: 1.5; }
+/* The label over a window's title, coloured by the product it draws */
+.lp .vis-label { font-weight: 500; }
+/* Skeleton bars: the text that is not the message */
+.lp .vis-bars { display: grid; gap: 0.6em; }
+.lp .vis-bars i { display: block; height: 0.6em; border-radius: 1em; background: var(--color-line); }
+.lp .vis-bars i.is-head { height: 0.85em; margin-bottom: 0.15em; }
+/* Quiet: there, but not the message */
+.lp .vis-quiet { opacity: 0.4; }
+/* A Tuti help center's page in a window (hero, Problem): its off-white page, its font (Inter when the visitor
+   has it, else the system sans), its title ink and its green collection label. Picture-only colours (brand.md). Two classes deep, so it wins over a section's own window font (.pic). */
+.lp .win.vis-hc { background: #fbf9f3; font-family: Inter, "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1c1917; }
+.lp .vis-hc .vis-label { color: #12804a; }
+/* Its top bar: Acme's mark (the green rounded square with a white A), the name, the Help center tab underlined */
+.lp .vis-hc-top { display: flex; align-items: center; gap: 0.5em; padding: 0 1.5em; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+.lp .vis-hc-logo { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border-radius: 0.4em; background: #12804a; color: #ffffff; font-weight: 600; line-height: 1; flex-shrink: 0; }
+.lp .vis-hc-top b { font-weight: 600; }
+.lp .vis-hc-tab { margin-left: 1em; padding: 0.7em 0 calc(0.7em - 2px); border-bottom: 2px solid #12804a; }
+/* The portal's other tabs (Feedback, Roadmap, Changelog), quiet; a window narrower than 420px keeps only the open tab */
+.lp .vis-hc-link { margin-left: 1em; color: #625c58; }
+@container (max-width: 420px) { .lp .vis-hc-link { display: none; } }
+/* A screen of the Tuti app in a window (How it works): its white panel, the help center's font and inks, the green
+   small-caps labels and the serif titles of its settings pages. Picture-only colours (brand.md), plus one
+   pale green (#e8f3ec) for what is picked or connected. A container, so each screen fits its own width. Small text
+   never goes under 10px (max()). */
+.lp .win.vis-app { font-family: Inter, "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1c1917; container-type: inline-size; }
+.lp .vis-app svg { flex-shrink: 0; }
+.lp .vis-app-label { display: flex; align-items: center; gap: 0.4em; color: #12804a; font-size: max(10px, 0.8em); font-weight: 600; line-height: 1.3; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; }
+.lp .vis-app-title { display: flex; align-items: center; gap: 0.35em; font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif; font-size: 1.3em; font-weight: 400; line-height: 1.2; letter-spacing: -0.01em; }
+.lp .vis-app-pill { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.2em 0.65em; border-radius: 2em; font-size: max(10px, 0.85em); font-weight: 500; line-height: 1.35; white-space: nowrap; }
+.lp .vis-app-pill svg { width: 1.1em; height: 1.1em; }
+.lp .vis-app-pill.is-green { background: #e8f3ec; color: #12804a; }
+/* The app's buttons: a white pill with a hairline, and the green main one (Approve) */
+.lp .vis-app-btn { display: inline-flex; align-items: center; padding: 0.4em 0.95em; border: 1px solid var(--color-line); border-radius: 2em; background: var(--color-surface); font-size: 0.92em; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.lp .vis-app-btn.is-green { border-color: #12804a; background: #12804a; color: #ffffff; }
+/* The pull request a proposal comes from: GitHub's mark and the number, in a small pill */
+.lp .vis-app-chip { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.15em 0.6em; border: 1px solid var(--color-line); border-radius: 2em; background: #fbf9f3; font-size: max(10px, 0.85em); font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.lp .vis-app-chip svg { width: 1.05em; height: 1.05em; }
+/* A help article's Copy page button (with its menu arrow) and its Updated line, as the help center shows them */
+.lp .vis-hc-copy { display: inline-flex; flex-shrink: 0; border-radius: 0.55em; background: #f3f0ea; font-size: 0.85em; font-weight: 500; line-height: 1; white-space: nowrap; }
+.lp .vis-hc-copy > span { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.6em 0.75em; }
+.lp .vis-hc-copy > span + span { padding: 0.6em; border-left: 1px solid #fbf9f3; }
+.lp .vis-hc-copy svg { width: 1.1em; height: 1.1em; }
+.lp .vis-hc-meta { display: flex; align-items: center; gap: 0.4em; color: #625c58; }
+.lp .vis-hc-meta svg { width: 1em; height: 1em; flex-shrink: 0; }
+/* A pull request as GitHub shows it (hero): GitHub's system font stack and greys (#1f2328 text, #59636e
+   muted), the title in regular weight with its grey number, the purple Merged badge with the merge icon, "merged 1
+   commit into" and the blue monospace branch chip. Picture-only colours (brand.md). */
+.lp .win.vis-gh { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; color: #1f2328; }
+.lp .vis-gh svg { flex-shrink: 0; }
+.lp .vis-gh-head { padding: 1.3em 1.45em 1.2em; }
+.lp .vis-gh-title { font-size: 1.25em; line-height: 1.25; overflow-wrap: break-word; text-wrap: balance; }
+.lp .vis-gh-num { font-weight: 300; color: #59636e; }
+.lp .vis-gh-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 0.55em; margin-top: 0.75em; font-size: 0.875em; color: #59636e; }
+.lp .vis-gh-meta b { font-weight: 600; color: #1f2328; }
+.lp .vis-gh-merged { display: inline-flex; align-items: center; gap: 0.3em; padding: 0.38em 0.85em; border-radius: 2em; background: #8250df; color: #ffffff; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.lp .vis-gh-merged svg { width: 1.05em; height: 1.05em; }
+.lp .vis-gh-line { white-space: nowrap; }
+.lp .vis-gh-branch { padding: 0.15em 0.45em; border-radius: 6px; background: #ddf4ff; color: #0969da; font: 0.88em/1.4 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+/* Changed words in an article (hero): only the old words are struck, in the removed colours, and the new
+   words follow them in the added colours. Animated, a line grows over the plain words (vis-plain: the article's own
+   page and ink), which then fade to the struck pink, and the new words come in; each section sets the timing. */
+.lp .vis-del, .lp .vis-ins { position: relative; display: inline-block; padding: 0 0.28em; border-radius: var(--radius-xs); line-height: 1.45; white-space: nowrap; text-decoration: none; }
+.lp .vis-del { background: var(--color-removed); color: var(--color-removed-ink); }
+.lp .vis-plain { position: absolute; inset: 0; padding: inherit; border-radius: inherit; background: #fbf9f3; color: #3f3a3b; opacity: 0; }
+.lp .vis-del::after { content: ""; position: absolute; left: 0.2em; right: 0.2em; top: 54%; height: 2px; border-radius: 1px; background: var(--color-removed-ink); transform-origin: 0 50%; }
+.lp .vis-ins { background: var(--color-added); color: var(--color-added-ink); font-weight: 500; }
+/* Animation: a picture with data-play holds its animations at the start until a third of it is in view (the script at
+   the end of the page), then plays them once and keeps the end state. Without the script they play on load; with
+   reduced motion there is no movement, only the end state. Only transform and opacity move. */
+.lp [data-play="wait"] *, .lp [data-play="wait"] *::before, .lp [data-play="wait"] *::after { animation-play-state: paused !important; }
+@keyframes vis-in { from { opacity: 0; transform: translateY(0.6em); } }
+@keyframes vis-pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes vis-strike { from { transform: scaleX(0); } }
+@keyframes vis-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (max-width: 800px) {
+  .lp .vis { font-size: 13px; }
+}
+@media (max-width: 350px) {
+  .lp .vis { font-size: 12px; }
+  /* At 12px the branch chip keeps 10px */
+  .lp .vis-gh-branch { font-size: 0.96em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp [data-play] *, .lp [data-play] *::before, .lp [data-play] *::after { animation: none !important; }
+}
+
+/* ===== nav ===== */
+.lp .nav { display: grid; grid-template-columns: 1fr auto 1fr; /* the links on the page's middle */ align-items: center; gap: 16px; padding-top: 18px; }
+.lp .nav .btn-small { justify-self: end; }
+.lp .lockup { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.lp .wordmark { font: 900 26px/1 var(--font-wordmark); letter-spacing: -1px; }
+.lp .nav-links { display: flex; align-items: center; gap: 28px; font: var(--small); }
+.lp .nav-links a { display: inline-flex; align-items: center; height: 44px; }
+.lp .nav-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 800px) {
+  /* the links stay in the one row between the logo and the button (they never drop to a second row) */
+  .lp .nav-links { gap: 22px; }
+  .lp .lockup { min-height: 44px; } /* responsive: the logo link is 44px tall to tap */
+}
+@media (max-width: 520px) {
+  .lp .nav { grid-template-columns: 1fr auto; }
+  .lp .nav-links { display: none; }
+}
+
+/* ===== hero: centred, the checklist in one row, a wide pale lime stage ===== */
+.lp .hero-top { padding-top: 84px; text-align: center; }
+.lp .hero-h1 { font: var(--display); font-size: clamp(44px, 8.4vw, 78px); line-height: 1.064; letter-spacing: -0.032em; } /* one size that follows the width, 78px/83px from 929px up */
+.lp .hero-h1 > span { display: block; }
+.lp .hero-h1 .accent { letter-spacing: -0.026em; }
+.lp .hero-sub { margin: 26px auto 0; max-width: 640px; font: var(--lede); text-wrap: balance; color: var(--color-ink-soft); }
+.lp .hero-ticks { margin-top: 30px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; }
+.lp .hero-actions { margin-top: 36px; display: flex; flex-direction: column; align-items: center; gap: 14px; } /* the button in the middle, its note under it; no second link, no badge */
+.lp .hero-stage { position: relative; margin-top: 60px; padding: 60px 48px 68px; border-radius: var(--radius-lg); background: var(--color-quiet); display: grid; grid-template-columns: 52fr 40fr; gap: 44px; align-items: start; text-align: left; }
+.lp .hero-bracket-tl { top: 22px; left: 20px; }
+.lp .hero-bracket-br { bottom: 22px; right: 22px; transform: rotate(180deg); }
+.lp .hero-spark { top: 30px; right: 60px; }
+/* The visual: cause above, effect below. The merged pull request at the top left, as GitHub shows it; the page's ink
+   curl comes out of its bottom edge and lands on the help article lower right, as a Tuti help center shows it, where
+   in one sentence the old words are struck and the new words follow them. The two windows use the picture-only
+   colours of brand.md. Plays once in view (data-play, the kit): Merged pops in, the
+   line under it, the curl, then the strike, then the new words. */
+.lp .hero-visual { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.lp .hero-visual-cause { position: relative; width: 50%; }
+.lp .hero-visual-effect { width: 68%; margin: 56px 0 0 auto; }
+/* The pull request is the kit's (vis-gh); the article's changed words are the kit's (vis-del, vis-ins) */
+.lp .hero-visual-art svg { flex-shrink: 0; }
+/* The curl: the page's own (Solution), flipped and turned about its arrowhead's tip, so the tip stays where it
+   is put: on the article's left edge, 30px under its top; its start stays clear of the pull request's shadow */
+.lp .hero-visual-arrow-in { inset: 0; }
+.lp .hero-visual-arrow { left: calc(64% - 11px); top: calc(100% + 46px); width: 104px; height: auto; color: var(--color-ink); transform-origin: 7.3% 83%; transform: rotate(24deg) scaleX(-1); }
+.lp .hero-visual-body { padding: 1.35em 1.55em 1.6em; }
+.lp .hero-visual-h { margin-top: 0.15em; font-size: 1.25em; font-weight: 600; line-height: 1.2; letter-spacing: -0.025em; }
+.lp .hero-visual-updated { display: flex; align-items: center; gap: 0.4em; margin-top: 0.5em; font-size: 0.92em; color: #625c58; }
+.lp .hero-visual-updated svg { width: 1em; height: 1em; }
+.lp .hero-visual-art .vis-bars { margin-top: 1.15em; }
+.lp .hero-visual-art .vis-bars i.is-head { background: #f3f0ea; filter: brightness(0.94); }
+.lp .hero-visual-art .hero-visual-end { margin-top: 1.5em; }
+.lp .hero-visual-sentence { margin-top: 1em; font-size: 1.15em; line-height: 1.75; color: #3f3a3b; }
+.lp .hero-visual .vis-gh-merged { animation: vis-pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) 0.35s both; }
+.lp .hero-visual .vis-gh-line { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.6s both; }
+.lp .hero-visual-arrow-in { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.95s both; }
+.lp .hero-visual .vis-del::after { animation: vis-strike 0.5s cubic-bezier(0.5, 0, 0.3, 1) 1.35s both; }
+.lp .hero-visual .vis-plain { animation: vis-fade-out 0.35s ease-out 1.8s both; }
+.lp .hero-visual .vis-ins { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 2.2s both; }
+
+@media (max-width: 800px) {
+  .lp .hero-top { padding-top: 48px; }
+  .lp .hero-h1 > span { text-wrap: balance; }
+  .lp .hero-sub { font-size: 18px; line-height: 26px; }
+  .lp .hero-ticks { flex-direction: column; align-items: center; gap: 10px; }
+  .lp .hero-ticks li { width: 340px; max-width: 100%; text-align: left; }
+  .lp .hero-stage { margin-top: 44px; padding: 56px 18px 32px; grid-template-columns: 1fr; gap: 0; }
+  .lp .hero-bracket-br { display: none; }
+  .lp .hero-spark { top: 12px; right: 14px; }
+  .lp .hero-bracket-tl { top: 8px; left: 6px; }
+  .lp .hero-visual-cause { width: 94%; }
+  .lp .hero-visual-effect { width: 92%; margin-top: 88px; }
+  .lp .hero-visual .vis-gh-head { padding: 1.1em 1.15em 1em; }
+  .lp .hero-visual .vis-gh-line { white-space: normal; }
+  .lp .hero-visual-body { padding: 1.1em 1.2em 1.3em; }
+  .lp .hero-visual-art .hero-visual-end { display: none; }
+  /* The curl at its full size and the desktop's angle: it starts under Merged, 10px clear of the shadow, and its tip
+     stops 4px over the article's top edge (the article's 88px margin holds the whole loop on lime) */
+  .lp .hero-visual-arrow { left: 108px; top: calc(100% + 47.5px); width: 96px; }
+}
+/* 801 to 1100px, the checklist is the column of 800px and below */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .lp .hero-ticks { flex-direction: column; align-items: center; gap: 10px; }
+  .lp .hero-ticks li { width: 340px; max-width: 100%; text-align: left; }
+}
+/* 801 to 1000px, the pull request 66% wide (as from 521 to 800px), so its header keeps two rows as at
+   1440; the curl moves with it, so its tip stays on the article's left edge (48.5% of 66% = the 32% of the desktop) */
+@media (min-width: 801px) and (max-width: 1000px) {
+  .lp .hero-visual-cause { width: 66%; }
+  .lp .hero-visual-arrow { left: calc(48.5% - 11px); }
+}
+/* 521 to 800px, tablet text, a narrower pull request and the article's last bars back */
+@media (min-width: 521px) and (max-width: 800px) {
+  .lp .hero-visual .vis { font-size: 15px; }
+  .lp .hero-visual-cause { width: 66%; }
+  .lp .hero-visual-art .hero-visual-end { display: grid; }
+}
+/* the phone headline (the 44px values that were in the 800px block) */
+@media (max-width: 520px) {
+  .lp .hero-h1 { font-size: min(44px, calc(10vw - 1px)); line-height: 1.09; letter-spacing: -1.5px; } /* 3 lines at most on phones */
+  .lp .hero-h1 .accent { letter-spacing: -1px; }
+}
+/* responsive: under 381px each checklist line keeps one row (16px left "live" and "merges" alone) */
+@media (max-width: 380px) {
+  .lp .hero-ticks li { font-size: 15px; }
+}
+
+/* ===== trust-line: on paper, inside the hero, between two hairlines ===== */
+.lp .trust-line { padding: 72px var(--gutter) 95px; }
+.lp .trust-line-text { text-wrap: balance; padding: 36px 0; border-top: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); text-align: center; font: var(--statement); letter-spacing: -1px; color: var(--color-ink-soft); }
+.lp .trust-line-text .accent { color: var(--color-ink); }
+
+@media (max-width: 800px) {
+  .lp .trust-line { padding: 56px var(--gutter) 72px; }
+  .lp .trust-line-text { padding: 28px 0; font-size: 24px; line-height: 32px; letter-spacing: -0.6px; }
+}
+
+/* ===== problem: on white. Wide screens: one wide card (words left, picture right), then a row of three.
+   Up to 1100px: four equal cards, picture on top, two columns; up to 720px: one column. ===== */
+.lp .problem { background: var(--color-surface); }
+.lp .problem .head h2 .accent { letter-spacing: -1px; }
+.lp .problem-grid { margin-top: var(--head-gap); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; }
+/* The problem card: pale lime, no outline, a paper-coloured shadow */
+.lp .pain { background: var(--color-quiet); box-shadow: var(--shadow-card); }
+.lp .pain-title { font: var(--h3); letter-spacing: -0.3px; text-wrap: balance; }
+.lp .pain-body { margin-top: 8px; font: var(--body); color: var(--color-ink-soft); text-wrap: pretty; }
+.lp .problem-card { display: flex; flex-direction: column; gap: 28px; padding: 28px 26px 34px; }
+/* the small cards' min-height (72px) is removed */
+.lp .problem-card .pic { font-size: 11px; margin-right: 10px; margin-top: auto; }
+.lp .problem-lead { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 48px; align-items: center; padding: 44px 50px 50px 44px; }
+.lp .problem-lead .pain-title { font: var(--statement); letter-spacing: -1px; }
+.lp .problem-lead .pain-body { margin-top: 14px; min-height: 0; font: var(--lede); }
+.lp .problem-lead .pic { font-size: 15px; margin: 0; }
+/* the row of three, one top line and one height for the three windows (subgrid, 28px under the text) */
+@media (min-width: 1101px) {
+  .lp .problem-card:not(.problem-lead) { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 28px; }
+  .lp .problem-card:not(.problem-lead) .pic { margin-top: 0; display: flex; flex-direction: column; }
+  .lp .problem-visual-rows { flex: 1; }
+  .lp .problem-visual-facts { margin-top: auto; }
+}
+
+/* The small pictures: a window drawn in HTML. Sizes are in em, so a card scales its picture with font-size. */
+.lp .pic { font: 400 12px/1.45 var(--font-text); color: var(--color-ink); text-align: left; }
+.lp .pic p, .lp .pic li { font: inherit; }
+.lp .pic b { font-weight: 700; }
+.lp .pic-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.7em; height: 2.9em; padding: 0 1em; background: var(--color-background); border-bottom: 1px solid var(--color-line); }
+.lp .pic-bar-l { display: flex; align-items: center; gap: 0.7em; min-width: 0; }
+.lp .pic-dots { display: inline-flex; gap: 0.32em; flex-shrink: 0; }
+.lp .pic-dots i { width: 0.6em; height: 0.6em; border-radius: 50%; border: 1.25px solid var(--color-ink); background: var(--color-surface); }
+.lp .pic-crumb { padding: 0.15em 0.6em; border: 1px solid var(--color-ink); border-radius: var(--radius-xs); background: var(--color-surface); font-size: 0.92em; font-weight: 500; white-space: nowrap; }
+.lp .pic-pill { padding: 0.15em 0.7em; border: 1px solid var(--color-ink); border-radius: 9999px; background: var(--color-quiet); font-size: 0.84em; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.lp .pic-body { padding: 1.15em 1.3em 1.3em; }
+/* The four pictures: before Tuti, quiet and a little worn, no alerts. Each has one mark, and nothing in it is lime:
+   the old words under a red wavy line (1 and 2), the same question five times (3), the Planned pill beside
+   "Shipped" (4). 1 is Acme's help center (the kit's vis-hc); 2 to 4 are generic apps in the brand's neutrals.
+   Sizes in em of the card's picture size; no text under 1em, so nothing is under 10px at the smallest (10.5px).
+   No <p> or <li> inside (.pic resets their font), only div and span. */
+.lp .problem-visual-stale { text-decoration: underline wavy var(--color-removed-ink); /* the removed red, so it reads as an error */ text-decoration-thickness: 1.5px; text-underline-offset: 0.3em; text-decoration-skip-ink: none; white-space: nowrap; }
+.lp .problem-visual-ic { width: 1.15em; height: 1.15em; flex-shrink: 0; }
+/* The top bar of a generic app: its name, then a quiet note or count */
+.lp .problem-visual-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.75em 1.1em; border-bottom: 1px solid var(--color-line); }
+.lp .problem-visual-bar-l { display: inline-flex; align-items: center; gap: 0.55em; min-width: 0; font-weight: 700; white-space: nowrap; }
+.lp .problem-visual-av { display: inline-flex; align-items: center; justify-content: center; width: 2.1em; height: 2.1em; border-radius: 50%; border: 1px solid var(--color-line); background: var(--color-background); color: var(--color-ink-soft); font-weight: 500; line-height: 1; flex-shrink: 0; }
+.lp .problem-visual-count { white-space: nowrap; color: var(--color-ink-soft); }
+/* 1. The help article on Acme's help center (its top bar, the kit's vis-hc-top), then the app as it is now:
+   the path to the new Download button */
+.lp .problem-visual-lead { margin-top: 0.85em; font-size: 1.05em; line-height: 1.7; color: #625c58; }
+.lp .problem-visual-page { padding: 1.3em 1.5em 1.35em; }
+.lp .problem-visual-h { margin-top: 0.15em; font-size: 1.3em; font-weight: 600; line-height: 1.2; letter-spacing: -0.025em; }
+.lp .problem-visual-meta { display: flex; align-items: center; gap: 0.4em; margin-top: 0.45em; color: #625c58; }
+.lp .problem-visual-meta svg { width: 1em; height: 1em; flex-shrink: 0; }
+.lp .problem-visual-art .vis-bars { margin-top: 1.1em; }
+.lp .problem-visual-sentence { margin-top: 0.1em; font-size: 1.05em; line-height: 1.7; color: #3f3a3b; }
+.lp .problem-visual-app { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5em 1em; padding: 0.75em 1.5em; border-top: 1px solid var(--color-line); background: var(--color-surface); font-family: var(--font-text); color: var(--color-ink-soft); }
+.lp .problem-visual-path { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
+.lp .problem-visual-btn { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.2em 0.6em; border: 1px solid var(--color-line); border-radius: var(--radius-xs); box-shadow: 0 1px 0 var(--color-line); color: var(--color-ink); font-weight: 500; }
+.lp .problem-visual-btn svg { width: 1.05em; height: 1.05em; }
+/* 2. The chat: the customer's bubbles grey on the right, the bot's answer outlined on the left */
+.lp .problem-visual-thread { display: flex; flex-direction: column; gap: 0.6em; padding: 1em 1.1em 1.15em; }
+.lp .problem-visual-msg { max-width: 88%; padding: 0.55em 0.85em; border-radius: 0.9em; }
+.lp .problem-visual-msg.is-them { align-self: flex-end; background: var(--color-line); border-bottom-right-radius: 0.25em; }
+.lp .problem-visual-msg.is-bot { align-self: flex-start; max-width: 94%; border: 1px solid var(--color-line); border-bottom-left-radius: 0.25em; }
+.lp .problem-visual-who { color: var(--color-ink-soft); }
+.lp .problem-visual-steps { margin-top: 0.15em; line-height: 1.85; }
+.lp .problem-visual-steps .problem-visual-stale { text-underline-offset: 0.2em; }
+.lp .problem-visual-source { display: flex; align-items: center; gap: 0.4em; margin-top: 0.6em; color: var(--color-ink-soft); }
+/* 3. The inbox: five conversations, the newest three unread */
+.lp .problem-visual-rows { padding: 0.3em 0; }
+.lp .problem-visual-row { display: flex; align-items: center; gap: 0.7em; padding: 0.5em 1.1em; }
+.lp .problem-visual-row + .problem-visual-row { border-top: 1px solid var(--color-line); }
+.lp .problem-visual-row .problem-visual-av { width: 2.1em; height: 2.1em; overflow: hidden; border: 0; }
+/* The people who ask: stock portraits (sample people), each filling its circle */
+.lp .problem-visual-row .problem-visual-av img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lp .problem-visual-q { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp .problem-visual-row.is-new .problem-visual-q { font-weight: 500; }
+.lp .problem-visual-t { color: var(--color-ink-soft); white-space: nowrap; }
+/* 4. The request: votes, title and the Planned pill; under it what happened since, quiet */
+.lp .problem-visual-post { display: flex; align-items: flex-start; gap: 0.85em; padding: 1.1em 1.1em 1em; }
+.lp .problem-visual-vote { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 2.9em; padding: 0.35em 0 0.4em; border: 1px solid var(--color-line); border-radius: var(--radius-sm); font-weight: 700; line-height: 1.1; flex-shrink: 0; }
+.lp .problem-visual-vote svg { width: 1.1em; height: 1.1em; color: var(--color-ink-soft); }
+.lp .problem-visual-req { font-size: 1.2em; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+.lp .problem-visual-planned { display: inline-flex; align-items: center; gap: 0.35em; margin-top: 0.5em; padding: 0.2em 0.65em; border: 1px solid var(--color-ink); border-radius: 9999px; font-weight: 700; white-space: nowrap; }
+.lp .problem-visual-post > div { flex: 1; min-width: 0; }
+.lp .problem-visual-post .vis-bars { margin-top: 0.9em; }
+.lp .problem-visual-planned svg { width: 1.05em; height: 1.05em; }
+.lp .problem-visual-facts { padding: 0.15em 0 0.35em; border-top: 1px solid var(--color-line); color: var(--color-ink-soft); }
+.lp .problem-visual-fact { display: flex; align-items: center; gap: 0.5em; padding: 0.5em 1.1em; }
+.lp .problem-visual-fact > span { flex: 1; min-width: 0; }
+.lp .problem-visual-fact b { font-weight: 500; color: var(--color-ink); white-space: nowrap; }
+
+/* Where the row of three gets narrow: four equal cards, the picture on top, the words below (variant B) */
+@media (max-width: 1100px) {
+  .lp .problem-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp .problem-card.problem-lead { grid-column: auto; display: flex; align-items: stretch; }
+  .lp .problem-card, .lp .problem-card.problem-lead { justify-content: space-between; gap: 32px; padding: 28px 28px 32px; }
+  .lp .problem-card .pic, .lp .problem-lead .pic { order: -1; font-size: 12px; margin: 0 10px 0 0; }
+  .lp .problem-card .pain-title, .lp .problem-lead .pain-title { font: var(--card-title); letter-spacing: -0.7px; }
+  .lp .problem-card .pain-body, .lp .problem-lead .pain-body { margin-top: 10px; min-height: 0; font: var(--body); }
+}
+@media (max-width: 900px) {
+  .lp .problem-grid { gap: 24px 20px; }
+  .lp .problem-card, .lp .problem-card.problem-lead { gap: 26px; padding: 22px 22px 28px; }
+  .lp .problem-card .pic, .lp .problem-lead .pic { font-size: 11.5px; }
+  .lp .problem-card .pain-title, .lp .problem-lead .pain-title { font: var(--h3); letter-spacing: -0.3px; }
+}
+@media (max-width: 720px) {
+  .lp .problem-grid { margin-top: 36px; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+}
+/* 721 to 1100px, in each row of two cards the windows have one height and the titles one top line (subgrid) */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .lp .problem-card, .lp .problem-card.problem-lead { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: span 2; grid-template-rows: subgrid; row-gap: 32px; align-items: start; }
+  .lp .problem-card .pic, .lp .problem-lead .pic { align-self: stretch; display: flex; flex-direction: column; }
+  .lp .problem-visual-rows { flex: 1; }
+  .lp .problem-visual-facts, .lp .problem-visual-app { margin-top: auto; }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .lp .problem-card, .lp .problem-card.problem-lead { row-gap: 26px; }
+}
+/* Up to 350px: the pictures one step smaller (10.5px, the smallest text in them), and the inbox rows without their
+   initials, so each question keeps one line */
+@media (max-width: 350px) {
+  .lp .problem-card .pic, .lp .problem-lead .pic { font-size: 10.5px; }
+  .lp .problem-visual-row .problem-visual-av { display: none; }
+}
+/* 351 to 380px: the inbox picture alone one step smaller, so no question is cut short with "…" */
+@media (max-width: 380px) {
+  .lp .problem-card .pic:has(.problem-visual-rows) { font-size: 10.5px; }
+}
+
+/* ===== solution: an olive band. The help center on the left runs 24px past the band's left edge (that cuts
+   only its frame and the empty margin inside it); the words on the right, a small lime curl below.
+   The band clips the window, so the page never scrolls sideways. Up to 1100px (where Problem also switches): words, then the window.
+   Up to 720px: the window's collections become a short list. ===== */
+.lp .solution { background: var(--color-dark); color: var(--color-on-dark); container-type: inline-size; overflow: hidden; }
+.lp .solution-grid { display: grid; grid-template-columns: minmax(0, 1fr) 440px; /* 440px (was 392px), so "Ship as fast as you like." has its own line */ grid-template-areas: "shot text"; gap: 56px; align-items: center; }
+.lp .solution-text { grid-area: text; position: relative; }
+.lp .solution-text h2 { font: var(--h2); letter-spacing: -1.5px; text-wrap: balance; /* no word alone on a line */ }
+.lp .solution-text h2 .accent { letter-spacing: -1px; white-space: nowrap; }
+.lp .solution-line { display: block; }
+.lp .solution-sub { margin-top: 20px; font: var(--lede); color: var(--color-on-dark-muted); text-wrap: balance; }
+.lp .solution-nw { white-space: nowrap; } /* "in sync" stays together */
+.lp .solution-curl { position: static; display: block; margin-top: 30px; margin-left: -38px; color: var(--color-main-action); }
+.lp .solution-shot { grid-area: shot; min-width: 0; }
+.lp .solution-win { --edge: max(var(--gutter), 50cqw - 530px); width: calc(100% + var(--edge) + 24px); margin-left: calc(-1 * (var(--edge) + 24px)); }
+/* The picture: Acme's help center home, drawn after help-center-home.png in the kit's help center look (vis-hc): the
+   top bar, "How can we help?", the search with Ask AI, three article chips and the four collections. Calm: no mark,
+   "Get an invoice" is one chip among three. The popular articles, Sign in, the other tabs and the chat button are left
+   out. The left 24px are cut by the band, so the content starts 24px further in. */
+.lp .solution-visual { container-type: inline-size; }
+.lp .solution-visual svg { flex-shrink: 0; }
+.lp .solution-visual-in { padding-left: 24px; }
+.lp .solution-visual-page { max-width: 46em; margin: 0 auto; padding: 2.1em 1.75em 1.9em; text-align: center; }
+.lp .solution-visual-h { font-size: 1.25em; font-weight: 600; line-height: 1.2; letter-spacing: -0.025em; }
+.lp .solution-visual-sub { margin-top: 0.35em; font-size: 0.92em; color: #625c58; }
+.lp .solution-visual-search { display: flex; align-items: center; gap: 0.55em; max-width: 30em; margin: 1.15em auto 0; padding: 0.35em 0.35em 0.35em 0.9em; border: 1px solid var(--color-line); border-radius: 0.7em; background: var(--color-surface); box-shadow: 0 1px 0 var(--color-line); color: #625c58; }
+.lp .solution-visual-search > svg { width: 1.1em; height: 1.1em; }
+.lp .solution-visual-ph { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; }
+.lp .solution-visual-key { padding: 0.1em 0.45em; border: 1px solid var(--color-line); border-radius: 0.35em; background: #f3f0ea; font-size: max(10px, 0.75em); white-space: nowrap; }
+.lp .solution-visual-ask { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.4em 0.8em; border-radius: 0.5em; background: #12804a; color: #ffffff; font-size: 0.9em; font-weight: 600; white-space: nowrap; }
+.lp .solution-visual-ask svg { width: 1.05em; height: 1.05em; }
+.lp .solution-visual-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em; margin-top: 0.9em; }
+.lp .solution-visual-chips span { padding: 0.3em 0.85em; border-radius: 2em; background: #f3f0ea; color: #3f3a3b; font-size: 0.88em; white-space: nowrap; }
+.lp .solution-visual-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85em; margin-top: 1.9em; text-align: left; }
+.lp .solution-visual-col { display: flex; align-items: flex-start; gap: 0.85em; padding: 1em 1.1em 1.05em; border: 1px solid var(--color-line); border-radius: 0.75em; background: var(--color-surface); }
+.lp .solution-visual-ic { display: inline-flex; align-items: center; justify-content: center; width: 2.1em; height: 2.1em; border-radius: 0.5em; background: #f3f0ea; color: #3f3a3b; flex-shrink: 0; }
+.lp .solution-visual-ic svg { width: 1.15em; height: 1.15em; }
+.lp .solution-visual-col > span:last-child { display: flex; flex-direction: column; min-width: 0; align-self: stretch; }
+.lp .solution-visual-col b { font-weight: 600; line-height: 1.35; }
+.lp .solution-visual-desc { flex: 1; /* the count at the card's bottom */ margin-top: 0.15em; font-size: 0.88em; line-height: 1.45; color: #625c58; text-wrap: pretty; }
+.lp .solution-visual-n { margin-top: 0.45em; font-size: 0.85em; font-weight: 500; color: #3f3a3b; }
+/* Where the window is narrow (phones): no Ctrl K, and the collections a list of one line each, title and count */
+@container (max-width: 560px) {
+  .lp .solution-visual-page { padding: 1.6em 1.1em 1.2em; }
+  .lp .solution-visual-key { display: none; }
+  .lp .solution-visual-cols { grid-template-columns: minmax(0, 1fr); gap: 0.5em; margin-top: 1.4em; }
+  .lp .solution-visual-col { align-items: center; padding: 0.6em 0.8em; }
+  .lp .solution-visual-col > span:last-child { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 0.6em; align-self: auto; }
+  .lp .solution-visual-desc { display: none; }
+  .lp .solution-visual-n { margin-top: 0; font-weight: 400; color: #625c58; white-space: nowrap; }
+}
+
+@media (max-width: 1100px) {
+  .lp .solution-grid { grid-template-columns: 1fr; grid-template-areas: "text" "shot"; gap: var(--head-gap); /* was 44px */ }
+  .lp .solution-win { width: 100%; margin-left: 0; }
+  .lp .solution-curl { display: none; }
+  .lp .solution-visual-in { padding-left: 0; }
+}
+@media (max-width: 800px) {
+  .lp .solution-text h2 { font-size: 34px; line-height: 40px; letter-spacing: -1px; }
+  .lp .solution-sub { margin-top: 18px; font-size: 18px; line-height: 26px; }
+}
+@media (max-width: 720px) {
+  .lp .solution-grid { gap: 36px; }
+}
+/* 721 to 800px, the picture keeps tablet text (15px) instead of the 13px phone size */
+@media (min-width: 721px) and (max-width: 800px) {
+  .lp .solution .solution-visual { font-size: 15px; }
+}
+/* responsive: up to 380px, "Ship as fast as you like." still fits one line, so the headline has 3 lines, not 4 */
+@media (max-width: 380px) {
+  .lp .solution-text h2 { font-size: 31px; line-height: 36px; }
+}
+
+/* ===== how-it-works: on paper. Steps 1 and 2 small on the left, each with its screen in a window; step 3 large on
+   the right, its picture on a pale lime stage with the bracket and spark. Up to 1100px (where Problem and Solution
+   also switch): steps 1 and 2 side by side, step 3 full width below. Up to 800px: one column. ===== */
+.lp .how-it-works { background: var(--color-background); }
+.lp .how-it-works ol { list-style: none; }
+.lp .how-it-works .head h2 .accent { letter-spacing: -1px; }
+.lp .how-it-works-grid { margin-top: var(--head-gap); /* was 60px */ display: grid; grid-template-columns: 372px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 48px 64px; }
+.lp .how-it-works-step { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; align-content: start; }
+.lp .how-it-works-step .how-it-works-shot { grid-column: 1 / -1; margin: 22px 10px 0 0; }
+.lp .how-it-works-grid > .how-it-works-step:nth-child(2) { grid-row: 2; }
+.lp .how-it-works-num { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--color-button-dark); color: var(--color-main-action); font: 700 16px/1 var(--font-text); }
+.lp .how-it-works-title { margin-top: 5px; font: var(--h3); letter-spacing: -0.3px; text-wrap: balance; }
+.lp .how-it-works-body { margin-top: 8px; font: var(--body); color: var(--color-ink-soft); text-wrap: pretty; }
+.lp .how-it-works-main { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
+.lp .how-it-works-main-head { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 0 16px; }
+.lp .how-it-works-main .how-it-works-num { width: 48px; height: 48px; font-size: 20px; }
+.lp .how-it-works-title.is-main { margin-top: 6px; font: var(--card-title); letter-spacing: -0.7px; }
+.lp .how-it-works-body.is-main { margin-top: 10px; max-width: 520px; font: var(--lede); }
+.lp .how-it-works-word { white-space: nowrap; }
+.lp .how-it-works-stage { position: relative; margin-top: 30px; padding: 52px 52px 60px 44px; border-radius: var(--radius-lg); background: var(--color-quiet); }
+.lp .how-it-works-bracket { top: 18px; left: 16px; }
+.lp .how-it-works-spark { top: 14px; right: 18px; }
+/* wide screens, the stage runs down to the bottom of step 2, its window centred in it */
+@media (min-width: 1101px) {
+  .lp .how-it-works-main { display: flex; flex-direction: column; }
+  .lp .how-it-works-stage { flex: 1; display: grid; align-content: center; }
+}
+/* The three pictures: screens of the Tuti app (the kit's vis-app), drawn after import.png, github-connected.png and
+   code-changes-activity.png, with Acme's data. The side menus are left out; each keeps one focal point: the picked
+   source with its address, the connected repository, the count over the list. Steps 1 and 2 are 13px (12px up to
+   350px), step 3 15px and smaller on phones; sizes inside are in em. */
+.lp .how-it-works-shot .vis { font-size: 13px; }
+.lp .how-it-works-stage .vis { font-size: 15px; }
+.lp .how-it-works-visual-head { padding: 1em 1.15em 0.95em; border-bottom: 1px solid var(--color-line); }
+.lp .how-it-works-visual-head .vis-app-title { margin-top: 0.15em; }
+.lp .how-it-works-visual-body { padding: 0.95em 1.15em 1.15em; }
+.lp .how-it-works-visual-i { width: 1.1em; height: 1.1em; color: #625c58; }
+/* 1. Import: the nine sources as tiles (the seven tools each with its own logo, Your help center and CSV files with an
+   icon; this comment said no logo is drawn), Your help center picked,
+   its address filled in. Two columns, three where the window is wider, four as in the app */
+.lp .how-it-works-visual-box { margin-top: 0.6em; border: 1px solid var(--color-line); border-radius: 0.7em; }
+.lp .how-it-works-visual-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45em; padding: 0.65em; }
+.lp .how-it-works-visual-tools li { display: flex; align-items: center; gap: 0.5em; min-width: 0; padding: 0.4em 0.5em; border: 1px solid var(--color-line); border-radius: 0.55em; font-size: 0.92em; white-space: nowrap; }
+.lp .how-it-works-visual-tools li.is-picked { border-color: #12804a; box-shadow: inset 0 0 0 1px #12804a; background: #e8f3ec; }
+.lp .how-it-works-visual-tile { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border-radius: 0.4em; background: #f3f0ea; color: #625c58; font-weight: 600; line-height: 1; flex-shrink: 0; }
+.lp .is-picked .how-it-works-visual-tile { background: var(--color-surface); color: #12804a; }
+.lp .how-it-works-visual-tile svg { width: 1.05em; height: 1.05em; }
+/* Each tool's own mark, as Tuti's import picker shows it: the mark fills the tile, in the tool's own colours */
+.lp .how-it-works-visual-tile.is-logo { overflow: hidden; background: none; }
+.lp .how-it-works-visual-tile.is-logo svg { width: 100%; height: 100%; }
+.lp .how-it-works-visual-address { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.6em 0.65em 0.65em; border-top: 1px solid var(--color-line); font-size: 0.92em; }
+.lp .how-it-works-visual-address > span:first-child { display: inline-flex; align-items: center; gap: 0.3em; font-weight: 600; }
+.lp .how-it-works-visual-field { flex: 1; min-width: 0; max-width: 12em; padding: 0.3em 0.6em; border: 1px solid var(--color-line); border-radius: 0.45em; background: var(--color-surface); white-space: nowrap; }
+/* The narrowest windows (phones up to about 360px): tighter tiles, so "Your help center" keeps one line in its tile */
+@container (max-width: 300px) {
+  .lp .how-it-works-visual-body { padding-left: 0.9em; padding-right: 0.9em; }
+  .lp .how-it-works-visual-tools { gap: 0.35em; padding: 0.5em; }
+  .lp .how-it-works-visual-tools li { gap: 0.35em; padding: 0.35em 0.4em; font-size: max(10px, 0.85em); }
+  .lp .how-it-works-visual-tile { width: 1.45em; height: 1.45em; }
+}
+@container (min-width: 440px) { .lp .how-it-works-visual-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 600px) { .lp .how-it-works-visual-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* 2. GitHub: the back link, the title with GitHub's mark, Connected; then the one repository */
+.lp .how-it-works-visual-head.is-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6em; }
+.lp .how-it-works-visual-back { display: flex; align-items: center; gap: 0.15em; color: #625c58; font-size: 0.92em; }
+.lp .how-it-works-visual-back svg { width: 1.05em; height: 1.05em; }
+.lp .how-it-works-visual-mark { width: 0.85em; height: 0.85em; }
+.lp .how-it-works-visual-head .vis-app-pill { margin-top: 1.35em; }
+.lp .how-it-works-visual-reporow { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
+.lp .how-it-works-visual-btn { display: inline-flex; align-items: center; gap: 0.3em; padding: 0.3em 0.75em; border: 1px solid var(--color-line); border-radius: 2em; font-size: 0.9em; font-weight: 500; white-space: nowrap; }
+.lp .how-it-works-visual-btn svg { width: 1em; height: 1em; }
+.lp .how-it-works-visual-repo { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; margin-top: 0.7em; padding: 0.8em 0.9em; border: 1px solid var(--color-line); border-radius: 0.7em; }
+.lp .how-it-works-visual-repo code { font: 0.95em/1.3 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; white-space: nowrap; }
+.lp .how-it-works-visual-repo svg { width: 1.15em; height: 1.15em; color: #625c58; }
+/* 3. Code changes, Activity: the count (each kind with its own icon), then merged pull requests, each with what it
+   updates and its status: Auto-published (globe), Waiting for approval (clock), Nothing to update (circle-minus) */
+.lp .how-it-works-visual-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6em 1em; padding: 0.85em 1.1em; border-bottom: 1px solid var(--color-line); }
+.lp .how-it-works-visual-top b { font-size: 1.2em; font-weight: 600; letter-spacing: -0.02em; }
+.lp .how-it-works-visual-tabs { display: flex; gap: 0.35em; }
+.lp .how-it-works-visual-tabs span { padding: 0.2em 0.7em; border: 1px solid var(--color-line); border-radius: 2em; font-size: 0.88em; white-space: nowrap; }
+.lp .how-it-works-visual-tabs span.is-on { background: #f3f0ea; }
+.lp .how-it-works-visual-tabs small { margin-left: 0.3em; font-size: 1em; color: #625c58; }
+.lp .how-it-works-visual-count { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6em; padding: 0.9em 1.1em 0; }
+.lp .how-it-works-visual-stat { display: flex; align-items: center; gap: 0.55em; padding: 0.65em 0.85em; border-radius: 0.7em; background: #f3f0ea; color: #3f3a3b; line-height: 1.3; }
+.lp .how-it-works-visual-stat svg { width: 1.15em; height: 1.15em; }
+.lp .how-it-works-visual-stat b { margin-right: 0.15em; font-size: 1.3em; font-weight: 700; letter-spacing: -0.02em; color: #1c1917; }
+.lp .how-it-works-visual-stat.is-auto { background: #e8f3ec; }
+.lp .how-it-works-visual-stat.is-auto b, .lp .how-it-works-visual-stat.is-auto svg { color: #12804a; }
+.lp .how-it-works-visual-rows { margin: 0.75em 1.1em 1.1em; border: 1px solid var(--color-line); border-radius: 0.7em; overflow: hidden; }
+.lp .how-it-works-visual-row { display: flex; align-items: center; justify-content: space-between; gap: 0.4em 0.8em; padding: 0.65em 0.85em; border-bottom: 1px solid var(--color-line); }
+.lp .how-it-works-visual-row:last-child { border-bottom: 0; }
+.lp .how-it-works-visual-row.is-open { background: #fbf9f3; }
+.lp .how-it-works-visual-pr { display: flex; flex-direction: column; min-width: 0; }
+.lp .how-it-works-visual-pr b { font-weight: 500; line-height: 1.35; }
+.lp .how-it-works-visual-pr b span { font-weight: 400; color: #625c58; }
+.lp .how-it-works-visual-pr > span { display: flex; align-items: center; gap: 0.35em; margin-top: 0.15em; font-size: 0.88em; line-height: 1.35; color: #625c58; }
+.lp .how-it-works-visual-pr > span svg { width: 1.05em; height: 1.05em; }
+.lp .vis-app-pill.is-wait { background: #f3f0ea; color: #3f3a3b; }
+.lp .vis-app-pill.is-none { border: 1px solid var(--color-line); color: #625c58; }
+/* A narrow window: the count one above the other, each row's status under its title */
+@container (max-width: 380px) {
+  .lp .how-it-works-visual-row { flex-direction: column; align-items: flex-start; }
+}
+@container (max-width: 330px) {
+  .lp .how-it-works-visual-count { grid-template-columns: minmax(0, 1fr); gap: 0.45em; }
+}
+
+@media (max-width: 1100px) {
+  .lp .how-it-works-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: none; gap: 48px 40px; }
+  .lp .how-it-works-main { grid-column: 1 / -1; grid-row: auto; }
+  .lp .how-it-works-grid > .how-it-works-step:nth-child(2) { grid-row: auto; }
+  /* The full-width stage keeps the list at a reading width, so a title and its status stay close */
+  .lp .how-it-works-stage .vis { max-width: 600px; margin: 0 auto; }
+}
+/* 681 to 1100px, steps 1 and 2 side by side share a header row, so both windows start and end on one line */
+@media (min-width: 681px) and (max-width: 1100px) {
+  .lp .how-it-works-grid > .how-it-works-step { grid-row: span 2; grid-template-rows: subgrid; }
+  .lp .how-it-works-grid > .how-it-works-step:nth-child(2) { grid-row: span 2; }
+  .lp .how-it-works-step .how-it-works-shot { display: flex; }
+  .lp .how-it-works-shot .win { flex: 1; }
+}
+@media (max-width: 800px) {
+  .lp .how-it-works-grid { gap: 44px 28px; } /* the 40px margin-top is gone, so 56px (--head-gap) from 721px */
+  .lp .how-it-works-main-head { grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; }
+  .lp .how-it-works-main .how-it-works-num { width: 36px; height: 36px; font-size: 16px; }
+  .lp .how-it-works-title.is-main { margin-top: 5px; font: var(--h3); font-size: 22px; letter-spacing: -0.4px; }
+  .lp .how-it-works-body.is-main { font: var(--body); }
+  .lp .how-it-works-stage { margin-top: 24px; padding: 56px 24px 28px 18px; } /* responsive: the spark and bracket clear the window, its shadow clears the stage edge */
+  .lp .how-it-works-stage .vis { font-size: 13px; }
+  .lp .how-it-works-bracket { top: 10px; left: 8px; }
+  .lp .how-it-works-spark { top: 8px; right: 10px; }
+}
+@media (max-width: 720px) {
+  .lp .how-it-works-grid { margin-top: 36px; } /* 36px up to 720px */
+}
+/* Up to 680px: one column (wider, steps 1 and 2 stay side by side so their screens do not outgrow step 3's) */
+@media (max-width: 680px) {
+  .lp .how-it-works-grid { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+}
+@media (max-width: 440px) {
+  .lp .how-it-works-stage .vis { font-size: 12px; }
+}
+/* Up to 380px: a narrower stage, so the list keeps its width */
+@media (max-width: 380px) {
+  .lp .how-it-works-stage { padding: 56px 16px 24px 10px; } /* responsive: as at 800px */
+}
+@media (max-width: 350px) {
+  .lp .how-it-works-shot .vis { font-size: 12px; }
+}
+/* ===== promise-strip: on paper, one pale lime bar with 16px corners and no outline; a lime Lucide icon in an ink
+   circle before each promise (one fitting icon each, never the same tick), every promise on two even lines, short
+   paper-coloured cuts between them. Up to 1100px: three, then two, in the same bar; up to 600px one column (each
+   promise on one line); up to 388px two even lines again. Each half (.promise-strip-half) is markup only. ===== */
+.lp .promise-strip { padding-bottom: var(--section); }
+.lp .promise-strip-bar { display: flex; padding: 26px 8px; border-radius: var(--radius-lg); background: var(--color-quiet); }
+.lp .promise-strip-item { position: relative; flex: 1 1 auto; display: flex; justify-content: center; align-items: center; gap: 12px; padding: 0 16px; font: 500 16px/22px var(--font-text); letter-spacing: -0.1px; }
+.lp .promise-strip-item + .promise-strip-item::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--color-background); }
+.lp .promise-strip-dot { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-button-dark); color: var(--color-main-action); flex-shrink: 0; }
+.lp .promise-strip-half { display: block; white-space: nowrap; }
+/* Lucide icons: a 1.75px line at every size (brand.md) */
+.lp .promise-strip-ic { display: block; flex-shrink: 0; width: 20px; height: 20px; }
+.lp .promise-strip-ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lp .promise-strip-ic svg * { vector-effect: non-scaling-stroke; }
+
+@media (max-width: 1100px) {
+  /* a wrapping row (was a 6-column grid), so each top-row cut has the same space on both sides */
+  .lp .promise-strip-bar { display: flex; flex-wrap: wrap; padding: 6px 10px; }
+  .lp .promise-strip-item { flex: 1 1 auto; min-width: 26%; padding: 22px 14px; }
+  .lp .promise-strip-item:nth-child(n+4) { flex: 1 1 40%; } /* the two below still split the bar in halves */
+  .lp .promise-strip-item:nth-child(4)::before { display: none; }
+  /* One cut between the two rows */
+  .lp .promise-strip-item:nth-child(n+4)::after { content: ""; position: absolute; top: -1px; left: 14px; right: 0; height: 2px; border-radius: 1px; background: var(--color-background); }
+  .lp .promise-strip-item:nth-child(5)::after { left: 0; right: 14px; }
+  .lp .promise-strip-item + .promise-strip-item::before { top: 22px; bottom: 22px; }
+}
+@media (max-width: 600px) {
+  .lp .promise-strip-bar { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 18px; }
+  .lp .promise-strip-item, .lp .promise-strip-item:nth-child(n+4) { grid-column: auto; min-width: 0; justify-content: flex-start; padding: 14px 0; gap: 14px; }
+  .lp .promise-strip-item + .promise-strip-item::before { display: none; }
+  .lp .promise-strip-item + .promise-strip-item::after { content: ""; position: absolute; top: -1px; left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--color-background); }
+  .lp .promise-strip-half { display: inline; white-space: normal; }
+  .lp .promise-strip-dot { width: 38px; height: 38px; }
+}
+/* Up to 388px: each promise on two even lines again, so no promise breaks alone (the clock one does up to 384px) */
+@media (max-width: 388px) {
+  .lp .promise-strip-half { display: block; white-space: nowrap; }
+}
+
+/* ===== features: an olive band, the headline on the left edge, a bento of five cards. Lime only for Code changes
+   (the feature the page is about); the other four are pale lime. Each card: its Lucide icon in a white rounded square
+   beside the title, the text, a drawn screen of the product in a window. Rows 7 + 5, then 5 + 7, then Help center across.
+   Up to 1100px: one card a row, all five with words left, picture right (equal columns up to 900px);
+   up to 720px: words, then the picture. ===== */
+.lp .features { background: var(--color-dark); color: var(--color-on-dark); }
+.lp .features .head h2 { max-width: none; }
+.lp .features .head h2 .accent { letter-spacing: -1px; white-space: nowrap; }
+.lp .features-line { display: block; }
+.lp .features-grid { margin-top: var(--head-gap); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; }
+.lp .features-card { display: flex; flex-direction: column; padding: 28px 28px 32px; background: var(--color-quiet); color: var(--color-ink); }
+.lp .features-card.is-lime { background: var(--color-main-action); }
+.lp .features-ai, .lp .features-hc { grid-column: span 7; }
+.lp .features-cc, .lp .features-cl { grid-column: span 5; }
+.lp .features-fb { grid-column: span 12; }
+@media (min-width: 1101px) {
+  .lp .features-fb { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr); column-gap: 40px; }
+  .lp .features-fb .features-top { grid-column: 1; grid-row: 1; align-self: end; }
+  .lp .features-fb .features-body { grid-column: 1; grid-row: 2; align-self: start; }
+  .lp .features-fb .features-pic { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding-top: 0; }
+}
+.lp .features-top { display: flex; align-items: center; gap: 14px; }
+.lp .features-tile { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: var(--radius-md); background: var(--color-surface); border: 1.5px solid var(--color-ink); color: var(--color-ink); flex-shrink: 0; }
+.lp .features-title { font: 700 24px/30px var(--font-display); letter-spacing: -0.6px; text-wrap: balance; }
+.lp .features-body { margin-top: 14px; max-width: 520px; color: var(--color-ink-soft); text-wrap: pretty; }
+.lp .features-pic { margin-top: auto; padding: 28px 10px 12px 0; }
+.lp .features-cta { margin-top: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+/* On olive the note beside the button is the pale grey (brand.md: band-note) */
+.lp .features .meta { color: var(--color-on-dark-muted); }
+/* Lucide icons: a 1.75px line at every size (brand.md) */
+.lp .features-ic { display: block; width: 20px; height: 20px; flex-shrink: 0; }
+.lp .features-ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lp .features-ic svg * { vector-effect: non-scaling-stroke; }
+/* The five pictures, drawn in the product's own look after the real screens, with Acme's one story (proof.md):
+   Code changes' review of the edit to "Get an invoice" (code-changes-article-edit.png); the widget's conversation
+   (widget-conversation.png); the public changelog (changelog-public.png); the review of the request it completes
+   (code-changes-request-completing.png); the top of the help center's home with the widget's button
+   (help-center-home.png; Solution shows its collections). 13px, Code changes 14px (it leads); 12px up to 350px.
+   Each window is a container, so it fits its own width; sizes inside are in em, small text never under 10px. */
+.lp .features-pic .vis { font-size: 13px; }
+.lp .features-cc .features-pic .vis { font-size: 14px; }
+@media (min-width: 1101px) { .lp .features-cc .features-pic .vis, .lp .features-cl .features-pic .vis { font-size: 15px; } } /* Changelog too: it sits under Code changes in the same narrow column */ /* 15px, not the report's 16px (16px left a 31px gap and made the row taller) */
+.lp .features-visual { container-type: inline-size; }
+.lp .features-visual svg { flex-shrink: 0; }
+.lp .features-visual-h { font-size: 1.14em; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+.lp .features-visual-meta { margin-top: 0.2em; font-size: 0.92em; color: #625c58; }
+/* 1 and 4, a review in Code changes: the crumb, the title, what it belongs to, the pull request; then the buttons */
+.lp .features-visual-crumb { display: flex; align-items: center; gap: 0.3em; padding: 0.75em 1.25em; border-bottom: 1px solid var(--color-line); font-size: 0.92em; color: #625c58; white-space: nowrap; }
+.lp .features-visual-crumb svg { width: 1em; height: 1em; }
+.lp .features-visual-crumb b { font-weight: 500; color: #1c1917; }
+.lp .features-visual-body { padding: 1.05em 1.25em 1.15em; }
+.lp .features-visual-body .vis-app-chip { margin-top: 0.7em; }
+.lp .features-visual-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5em; padding: 0.75em 1.25em; border-top: 1px solid var(--color-line); }
+.lp .features-visual-editlink { margin-right: auto; font-size: 0.92em; font-weight: 500; white-space: nowrap; }
+/* 1. The edit: the Changes tab, the old line struck out on pink, the new line on green (the real screen's look) */
+.lp .features-visual-box { margin-top: 0.95em; border: 1px solid var(--color-line); border-radius: 0.75em; }
+.lp .features-visual-tabs { padding: 0.45em; border-bottom: 1px solid var(--color-line); }
+.lp .features-visual-tabs > span { display: inline-flex; gap: 0.15em; padding: 0.2em; border-radius: 0.6em; background: #f3f0ea; font-size: 0.92em; }
+.lp .features-visual-tabs i { padding: 0.15em 0.75em; border-radius: 0.45em; font-style: normal; color: #625c58; }
+.lp .features-visual-tabs i.is-on { background: var(--color-surface); color: #1c1917; box-shadow: 0 1px 0 var(--color-line); }
+.lp .features-visual-diff { display: grid; gap: 0.35em; padding: 0.85em; }
+.lp .features-visual-diff > div { padding: 0.4em 0.65em; border-radius: var(--radius-xs); line-height: 1.5; }
+.lp .features-visual-diff .is-del { background: var(--color-removed); color: var(--color-removed-ink); text-decoration: line-through; text-decoration-thickness: 1px; }
+.lp .features-visual-diff .is-ins { background: var(--color-added); color: #1c1917; }
+.lp .features-visual-diff b { font-weight: 600; }
+/* 4. The request: Open → Completed and whom it emails, beside Open the post */
+/* a narrow window puts "emails up to 27 people" on its own line, without its dot */
+@container (max-width: 300px) { .lp .features-visual-dot { display: none; } .lp .features-visual-nw { display: block; } }
+/* What they asked: the request in the customer's words and who voted, quiet beside the status (neutral initials,
+   where the real screen colours each one) */
+/* The voters' faces: stock portraits (sample people), each filling its circle */
+/* 2. The widget's Messages: the customer's bubble on the right, the AI's answer with its source, then the teammate */
+/* 3. The public changelog: the newest entry on the timeline in full, two older ones quiet. Up to 280px the date
+   goes above its entry */
+.lp .features-visual-cl { padding: 1.05em 1.3em 1.2em; }
+.lp .features-visual-entries { position: relative; margin-top: 1.05em; padding-left: 1.2em; }
+.lp .features-visual-entries::before { content: ""; position: absolute; left: 0.3em; top: 0.5em; bottom: 0.5em; width: 1px; background: var(--color-line); }
+.lp .features-visual-entry { position: relative; display: grid; grid-template-columns: 3.8em minmax(0, 1fr); gap: 0.25em 0.8em; }
+.lp .features-visual-entry + .features-visual-entry { margin-top: 0.85em; }
+.lp .features-visual-entry::before { content: ""; position: absolute; left: -1.23em; top: 0.3em; width: 0.65em; height: 0.65em; border: 1.5px solid #625c58; border-radius: 50%; background: #fbf9f3; }
+.lp .features-visual-date { font-size: max(10px, 0.85em); line-height: 1.45; color: #625c58; }
+.lp .features-visual-kind { display: inline-block; padding: 0.05em 0.5em; border-radius: 0.4em; background: #f3f0ea; font-size: max(10px, 0.82em); font-weight: 500; }
+.lp .features-visual-title { margin-top: 0.2em; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+.lp .features-visual-text { margin-top: 0.25em; font-size: 0.92em; line-height: 1.5; color: #3f3a3b; text-wrap: pretty; }
+.lp .features-visual-idea { display: inline-flex; align-items: center; gap: 0.35em; margin-top: 0.55em; padding: 0.2em 0.65em; border-radius: 2em; background: #f3f0ea; font-size: max(10px, 0.85em); font-weight: 500; white-space: nowrap; }
+.lp .features-visual-idea svg { width: 1.05em; height: 1.05em; }
+@container (max-width: 280px) {
+  .lp .features-visual-entry { grid-template-columns: minmax(0, 1fr); }
+}
+/* 5. The help center's home, its top: every tab of the portal, the title, the search with Ask AI (Solution's own
+   classes) and three articles; the widget's chat button in the corner */
+/* A narrow window: the chat button under the articles, at the right, so it never covers one */
+@container (max-width: 480px) {
+}
+/* Narrow review windows: "Edit before publishing" goes, the buttons keep one line */
+@container (max-width: 400px) { /* was 330px */
+  .lp .features-visual-editlink { display: none; }
+  .lp .features-visual-crumb, .lp .features-visual-body, .lp .features-visual-foot { padding-left: 1em; padding-right: 1em; }
+}
+
+/* Up to 1100px every card goes across. Side by side, AI answers (a tall widget) left a gap above Changelog's picture;
+   across, AI answers and Changelog put their words left and the picture right, like Help center */
+@media (max-width: 1100px) {
+  .lp .features-grid { grid-template-columns: minmax(0, 1fr); }
+  .lp .features-grid > .features-card { grid-column: auto; }
+  .lp .features-ai, .lp .features-cl, .lp .features-hc { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr); gap: 40px; align-items: center; padding: 32px 32px 36px; }
+  .lp .features-ai .features-pic, .lp .features-cl .features-pic, .lp .features-hc .features-pic { margin: 0; padding-top: 0; }
+}
+/* Code changes and Feedback too put their words left and the picture right (title above the text,
+   the picture across both rows); equal columns up to 900px */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .lp .features-cc, .lp .features-fb { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr); column-gap: 40px; padding: 32px 32px 36px; }
+  .lp .features-cc .features-top, .lp .features-fb .features-top { grid-column: 1; grid-row: 1; align-self: end; }
+  .lp .features-cc .features-body, .lp .features-fb .features-body { grid-column: 1; grid-row: 2; align-self: start; }
+  .lp .features-cc .features-pic, .lp .features-fb .features-pic { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; padding-top: 0; }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .lp .features-cc, .lp .features-fb, .lp .features-ai, .lp .features-cl, .lp .features-hc { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
+}
+@media (max-width: 720px) {
+  .lp .features-grid { margin-top: 36px; gap: 20px; }
+  .lp .features-card, .lp .features-hc, .lp .features-ai, .lp .features-cl { padding: 24px 22px 26px; }
+  .lp .features-hc, .lp .features-ai, .lp .features-cl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lp .features-hc .features-pic, .lp .features-ai .features-pic, .lp .features-cl .features-pic { padding-top: 22px; }
+  .lp .features-title { font-size: 21px; line-height: 26px; letter-spacing: -0.4px; }
+  .lp .features-pic { padding-top: 22px; }
+  .lp .features-cta { margin-top: 36px; }
+}
+@media (max-width: 350px) {
+  .lp .features-pic .vis, .lp .features-cc .features-pic .vis { font-size: 12px; }
+}
+/* features, row 1 (Tracks code changes + AI answers and Inbox) */
+/* AI answers and Inbox: one conversation in two reduced windows, side by side. Left, Acme's widget (Messages) as
+   Mateo sees it, in Spanish; right, the team's Inbox in Tuti, in English (a short list, the open conversation, its
+   Assignee). Each window has a caption with its product's mark. Plays once in view (data-play, the kit): Mateo asks,
+   the Inbox gets it translated, the AI answers on both sides, Mateo presses Ask a person, Maya Chen takes it, her
+   reply lands in Spanish. Every plain style is the end state. Up to 1100px the words go on top and the picture across;
+   up to 560px the two windows stack. */
+.lp .fxa-pic { padding-top: 26px; }
+.lp .fxa-ai { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr); gap: 22px; } /* the widget gets the wider half since the Inbox lost its side list: both windows fill */
+.lp .fxa-side { display: flex; flex-direction: column; min-width: 0; }
+.lp .fxa-side > .win { flex: 1; }
+.lp .fxa-cap { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; font: 500 13px/18px var(--font-text); color: var(--color-ink-soft); white-space: nowrap; }
+.lp .fxa-cap .vis-hc-logo { width: 18px; height: 18px; border-radius: 5px; font-size: 11px; }
+.lp .fxa-cap svg { width: 19px; height: 19px; flex-shrink: 0; }
+.lp .fxa-ai .vis { font-size: 12px; line-height: 1.4; }
+.lp .fxa-ai svg { flex-shrink: 0; }
+.lp .fxa-ai .fxa-av { display: inline-flex; align-items: center; justify-content: center; width: 1.85em; height: 1.85em; border-radius: 50%; background: var(--color-line); object-fit: cover; flex-shrink: 0; }
+.lp .fxa-av.is-ai { background: #625c58; color: #ffffff; }
+.lp .fxa-av.is-ai svg { width: 1em; height: 1em; }
+.lp .fxa-who { font-size: max(10px, 0.85em); color: #625c58; }
+/* The widget: its bar, the thread, Ask a person under the AI's answer, the reply box */
+.lp .fxa-wg { display: flex; flex-direction: column; }
+.lp .fxa-wg-bar { display: flex; align-items: center; gap: 0.45em; padding: 0.65em 0.8em; border-bottom: 1px solid var(--color-line); }
+.lp .fxa-wg-bar b { flex: 1; font-weight: 600; }
+.lp .fxa-wg-bar svg { width: 1.1em; height: 1.1em; color: #3f3a3b; }
+.lp .fxa-wg-thread { flex: 1; display: flex; flex-direction: column; gap: 0.5em; padding: 0.75em 0.7em 0.8em; }
+.lp .fxa-wg-msg { align-self: flex-start; max-width: 92%; padding: 0.45em 0.65em 0.55em; border: 1px solid var(--color-line); border-radius: 0.85em; }
+.lp .fxa-wg-msg.is-you { align-self: flex-end; background: #f3f0ea; }
+.lp .fxa-wg-src { margin-top: 0.4em; font-weight: 600; }
+.lp .fxa-wg-link { color: #12804a; }
+.lp .fxa-wg-orig { margin-top: 0.2em; font-size: max(10px, 0.85em); font-weight: 500; color: #625c58; text-decoration: underline; text-underline-offset: 2px; }
+.lp .fxa-wg-ask { position: relative; align-self: flex-start; }
+.lp .fxa-wg-btn { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.35em 0.7em; border-radius: 0.55em; background: #f3f0ea; font-size: 0.92em; font-weight: 500; white-space: nowrap; }
+.lp .fxa-wg-btn svg { width: 1.1em; height: 1.1em; }
+.lp .fxa-cursor { position: absolute; left: 66%; top: 40%; width: 2.2em; height: 2.2em; opacity: 0; }
+/* The Inbox: only the open conversation, with its Assignee (no side list: the student's note) */
+.lp .fxa-ib { display: flex; }
+.lp .fxa-ib-conv { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.lp .fxa-ib-top { padding: 0.65em 0.8em 0.6em; border-bottom: 1px solid var(--color-line); }
+.lp .fxa-ib-title { display: block; font-size: 1.05em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp .fxa-ib-tri { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; margin-top: 0.45em; padding: 0.25em 0.4em 0.25em 0.65em; border: 1px solid var(--color-line); border-radius: 0.6em; background: #fbf9f3; font-size: max(10px, 0.9em); }
+.lp .fxa-ib-tri > span:first-child { color: #625c58; }
+.lp .fxa-ib-pick { display: inline-flex; align-items: center; gap: 0.3em; min-width: 0; }
+.lp .fxa-ib-pick > svg { width: 1.05em; height: 1.05em; color: #625c58; }
+.lp .fxa-ib-val { display: grid; justify-items: end; }
+.lp .fxa-ib-val > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 0.35em; white-space: nowrap; }
+.lp .fxa-ib-un svg { width: 1.15em; height: 1.15em; }
+.lp .fxa-ib-un { opacity: 0; }
+.lp .fxa-ib-maya { font-weight: 500; }
+.lp .fxa-ai .fxa-ib-maya img { width: 1.55em; height: 1.55em; border-radius: 50%; object-fit: cover; }
+.lp .fxa-ib-thread { display: flex; flex-direction: column; gap: 0.6em; padding: 0.75em 0.7em 0.85em; }
+.lp .fxa-ib-msg { display: flex; align-items: flex-end; gap: 0.4em; }
+.lp .fxa-ib-msg.is-us { justify-content: flex-end; }
+.lp .fxa-ib-bub { max-width: 86%; padding: 0.5em 0.7em 0.55em; border-radius: 0.9em; background: #f3f0ea; }
+.lp .fxa-ib-msg.is-us .fxa-ib-bub { background: #12804a; color: #ffffff; }
+.lp .fxa-tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3em; margin-top: 0.3em; font-size: max(10px, 0.8em); line-height: 1.35; color: #625c58; }
+.lp .is-us .fxa-tr { color: #ffffff; opacity: 0.85; }
+.lp .fxa-tr svg { width: 1.05em; height: 1.05em; }
+.lp .fxa-tr u { font-weight: 500; text-underline-offset: 2px; }
+/* The story, about 8.5 seconds */
+@keyframes fxa-cursor {
+  0% { opacity: 0; transform: translate(1.6em, 1.4em); }
+  35% { opacity: 1; transform: none; }
+  55% { opacity: 1; transform: scale(0.82); }
+  72% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@keyframes fxa-press { 50% { transform: scale(0.92); } }
+.lp .fxa-ai .fxa-s1 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.3s both; }
+.lp .fxa-ai .fxa-s2 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 1.3s both; }
+.lp .fxa-ai .fxa-s3 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 2.5s both; }
+.lp .fxa-ai .fxa-s4 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 3.1s both; }
+.lp .fxa-ai .fxa-s5 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 3.5s both; }
+.lp .fxa-ai .fxa-cursor { animation: fxa-cursor 2s ease-in-out 4.1s both; }
+.lp .fxa-ai .fxa-wg-btn { animation: fxa-press 0.4s ease-in-out 5.05s both; }
+.lp .fxa-ai .fxa-ib-un { animation: vis-fade-out 0.35s ease-out 5.6s both; }
+.lp .fxa-ai .fxa-ib-maya { animation: vis-pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) 5.75s both; }
+.lp .fxa-ai .fxa-s8 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 6.9s both; }
+.lp .fxa-ai .fxa-s9 { animation: vis-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 8s both; }
+@media (max-width: 1100px) {
+  .lp .features-ai { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .lp .features-ai .fxa-pic { padding-top: 28px; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .lp .fxa-ai .vis { font-size: 13px; }
+}
+/* 861 to 1100px: the Inbox, as wide as the widget's 1.14 share, ended 65 to 83px above its window's bottom; a
+   narrower Inbox wraps its bubbles and fills the window */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .lp .fxa-ai { grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr); }
+}
+@media (max-width: 560px) {
+  .lp .fxa-ai { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .lp .fxa-side:first-child { margin-right: 7%; }
+  .lp .fxa-side:last-child { margin-left: 7%; }
+  .lp .features-ai .fxa-pic { padding-top: 22px; }
+}
+
+/* features, Help center and Widget */
+/* A browser window at app.acme.com: Acme's Billing page, drawn simply and blurred, and Acme's widget over it, built
+   after the real one (widget-ref 4-open-page.png, 5-home.png; widget-home.tsx): its header, Home's greeting and cards,
+   the tab bar and Powered by tuti, in Acme's green (#12804a) where the reference is blue. Plays once (data-play): the
+   round button is pressed, the panel opens from that corner (bottom right, as the loader does), then Home's parts rise
+   one after another (widget-rise) and the tabs last. Sizes in em (16px in the real widget = 1em); small text never
+   under 10px. Narrow windows keep the panel at its size and show less of the page beside it. */
+.lp .fxb { display: flex; flex-direction: column; font-family: Inter, "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1c1917; }
+.lp .fxb svg { flex-shrink: 0; }
+.lp .fxb-bar { position: relative; display: flex; align-items: center; justify-content: center; height: 2.3em; padding: 0 0.85em; border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+.lp .fxb-dots { position: absolute; left: 0.85em; display: flex; gap: 0.35em; }
+.lp .fxb-dots i { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--color-line); }
+.lp .fxb-url { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.2em 0.9em; border-radius: 0.5em; background: #f3f0ea; color: #625c58; font-size: max(10px, 0.8em); line-height: 1.4; }
+.lp .fxb-url svg { width: 0.95em; height: 0.95em; }
+/* The page: what fills the window behind the widget, so it never sets the window's size */
+.lp .fxb-view { position: relative; flex: 1; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 0.75em; padding: 1em 0.9em 0.9em; overflow: hidden; }
+.lp .fxb-app { position: absolute; inset: 0; display: grid; grid-template-columns: 8.5em minmax(0, 1fr); background: var(--color-surface); filter: blur(0.3em); }
+.lp .fxb-logo { display: inline-flex; align-items: center; justify-content: center; width: 1.75em; height: 1.75em; border-radius: 0.45em; background: #12804a; color: #ffffff; font-weight: 600; line-height: 1; flex-shrink: 0; }
+.lp .fxb-side { display: flex; flex-direction: column; gap: 0.85em; padding: 1.1em 0.9em; border-right: 1px solid var(--color-line); background: #fbf9f3; }
+.lp .fxb-side .fxb-logo { margin-bottom: 0.4em; }
+.lp .fxb-side i, .lp .fxb-app-plan i, .lp .fxb-app-rows i { display: block; height: 0.6em; border-radius: 1em; background: var(--color-line); }
+.lp .fxb-side i.is-on { background: #e8f3ec; height: 1.3em; margin: -0.35em 0; border-radius: 0.4em; }
+.lp .fxb-main { padding: 1.3em 1.5em; }
+.lp .fxb-app-h { font-size: 1.5em; font-weight: 600; letter-spacing: -0.02em; }
+.lp .fxb-app-plan { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-top: 1em; padding: 1em; border: 1px solid var(--color-line); border-radius: 0.75em; }
+.lp .fxb-app-plan b { display: block; margin-bottom: 0.5em; font-weight: 600; }
+.lp .fxb-app-plan span, .lp .fxb-app-rows span { padding: 0.3em 0.8em; border: 1px solid var(--color-line); border-radius: 2em; font-size: 0.85em; white-space: nowrap; }
+.lp .fxb-app-sub { margin-top: 1.4em; font-weight: 600; }
+.lp .fxb-app-rows > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; align-items: center; gap: 1em; padding: 0.7em 0; border-bottom: 1px solid var(--color-line); }
+.lp .fxb-app-rows b { font-weight: 500; white-space: nowrap; }
+.lp .fxb-app-rows i { max-width: 6em; }
+/* The widget's panel: its page colour, 14px corners, the one soft shadow of a window over another (brand.md) */
+.lp .fxb-panel { position: relative; display: flex; flex-direction: column; width: min(25em, 100%); flex-shrink: 0; border: 1px solid var(--color-line); border-radius: 0.875em; background: #fbf9f3; box-shadow: 0 18px 40px rgba(28, 33, 25, 0.12); overflow: hidden; transform-origin: 100% 100%; }
+.lp .fxb-head { display: flex; align-items: center; gap: 0.6em; padding: 0.65em 1em 0; }
+.lp .fxb-head b { flex: 1; font-weight: 500; }
+.lp .fxb-head svg { width: 1.2em; height: 1.2em; color: #3f3a3b; }
+.lp .fxb-home { display: flex; flex-direction: column; gap: 0.55em; padding: 0 1em 0.7em; }
+.lp .fxb-hi { margin: 0.5em 0 0.2em; font-size: 1.3em; font-weight: 700; line-height: 1.22; letter-spacing: -0.02em; }
+.lp .fxb-hi p + p { color: #625c58; }
+.lp .fxb-card { padding: 0.75em 0.95em 0.8em; border-radius: 0.75em; background: var(--color-surface); box-shadow: 0 1px 3px rgba(28, 33, 25, 0.07); }
+.lp .fxb-card > b, .lp .fxb-msg b { display: block; font-weight: 600; line-height: 1.3; }
+.lp .fxb-msg { display: flex; align-items: center; justify-content: space-between; gap: 0.75em; }
+.lp .fxb-msg span { display: block; margin-top: 0.1em; color: #625c58; font-size: max(10px, 0.82em); line-height: 1.35; }
+.lp .fxb-msg img { width: 2.1em; height: 2.1em; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.lp .fxb-field { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; margin-top: 0.55em; padding: 0.45em 0.8em; border: 1px solid rgba(98, 92, 88, 0.35); border-radius: 0.55em; color: #625c58; font-size: max(10px, 0.875em); line-height: 1.3; white-space: nowrap; }
+.lp .fxb-field svg { width: 1.15em; height: 1.15em; color: #3f3a3b; }
+.lp .fxb-docs { display: grid; gap: 0.1em; margin-top: 0.5em; }
+.lp .fxb-docs span { display: flex; align-items: center; gap: 0.6em; padding: 0.2em 0; font-size: max(10px, 0.875em); line-height: 1.4; white-space: nowrap; }
+.lp .fxb-docs svg { width: 1.15em; height: 1.15em; color: #625c58; }
+.lp .fxb-share { display: flex; align-items: center; gap: 0.75em; padding: 0.6em 1em 0.6em 0.75em; }
+.lp .fxb-share b { flex: 1; font-weight: 600; }
+.lp .fxb-share-ic { display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 2em; border-radius: 0.5em; background: #f3f0ea; flex-shrink: 0; }
+.lp .fxb-share svg { width: 1.1em; height: 1.1em; color: #3f3a3b; }
+.lp .fxb-foot { margin-top: auto; padding: 0.4em 0.25em 0.5em; border-top: 1px solid var(--color-line); }
+.lp .fxb-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lp .fxb-tabs span { display: flex; flex-direction: column; align-items: center; gap: 0.15em; color: #625c58; font-size: max(10px, 0.8em); line-height: 1.3; white-space: nowrap; }
+.lp .fxb-tabs i { display: inline-flex; align-items: center; justify-content: center; width: 3.2em; height: 1.95em; border-radius: 2em; }
+.lp .fxb-tabs svg { width: 1.45em; height: 1.45em; }
+.lp .fxb-tabs .is-on { color: #12804a; font-weight: 500; }
+.lp .fxb-tabs .is-on i { background: #e8f3ec; }
+.lp .fxb-powered { display: flex; align-items: center; justify-content: center; gap: 0.35em; margin-top: 0.35em; color: #625c58; font-size: max(10px, 0.8em); line-height: 1.3; }
+.lp .fxb-powered svg { width: 1.25em; height: 1.25em; margin-left: 0.15em; }
+.lp .fxb-powered b { font: 900 1.1em/1 var(--font-wordmark); letter-spacing: -0.038em; color: var(--color-ink); }
+/* The round button, as the loader draws it (56px, the chat icon), in Acme's green */
+.lp .fxb-launch { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 3.3em; height: 3.3em; border-radius: 50%; background: #12804a; color: #ffffff; box-shadow: 0 4px 14px rgba(28, 33, 25, 0.2); flex-shrink: 0; }
+.lp .fxb-launch svg { width: 1.6em; height: 1.6em; }
+/* The motion: pressed at 0.5s, the panel opens at 0.85s, Home's parts from 1.35s, the tabs and Powered by last (3.1s) */
+@keyframes fxb-press { 45% { transform: scale(0.86); } }
+@keyframes fxb-open { from { opacity: 0; transform: translateY(1em) scale(0.82); } }
+.lp .fxb-launch { animation: fxb-press 0.4s ease-in-out 0.5s both; }
+.lp .fxb-panel { animation: fxb-open 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.85s both; }
+.lp .fxb-home > *, .lp .fxb-tabs, .lp .fxb-powered { animation: vis-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 1.35s both; }
+.lp .fxb-home > :nth-child(2) { animation-delay: 1.6s; }
+.lp .fxb-home > :nth-child(3) { animation-delay: 1.85s; }
+.lp .fxb-home > :nth-child(4) { animation-delay: 2.1s; }
+.lp .fxb-tabs { animation-delay: 2.4s; }
+.lp .fxb-powered { animation-delay: 2.6s; }
+/* Desktop, beside Changelog: the words on top, the window across the card (as from 721 to 900px), so the blurred page
+   shows beside the open widget; 12px and the panel over the button keep the row low (a 620px card at 1440) */
+@media (min-width: 1101px) {
+  .lp .features-hc .fxb-pic { flex: 1; display: flex; padding-top: 20px; }
+  .lp .features-hc .fxb { flex: 1; font-size: 12px; }
+  /* No room under the panel here: it opens from the button and covers it, as the real panel does on a phone */
+  .lp .fxb-bar { height: 2.15em; }
+  .lp .fxb-view { padding: 0.5em 0.75em 0.65em; }
+  .lp .fxb-panel { z-index: 1; width: min(25em, 100% - 1.5em); height: 29.5em; }
+  /* A lower panel, as on a short screen: Home scrolls, so the tab bar cuts Share feedback (5-home.png) */
+  .lp .fxb-home { flex: 1; min-height: 0; overflow: hidden; }
+  .lp .fxb-launch { position: absolute; right: 0.75em; bottom: 0.65em; }
+}
+/* 721 to 900px: half the card left the window no wider than the panel; the words on top, the window across, so the
+   blurred page shows beside the widget */
+@media (min-width: 721px) and (max-width: 900px) {
+  .lp .features-hc { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lp .features-hc .fxb-pic { padding-top: 26px; }
+}
+/* A narrow window: the panel keeps its width, the page beside it gives way */
+.lp .fxb { container-type: inline-size; }
+@container (max-width: 300px) {
+  .lp .fxb-view { padding-left: 0.5em; padding-right: 0.5em; }
+  .lp .fxb-foot { padding-left: 0; padding-right: 0; }
+}
+
+/* features, Feedback board and Roadmap */
+/* Acme's public roadmap (roadmap.png, the portal's roadmap page): the help center's top bar with Roadmap open, then a
+   column per status, its icon, name and count, and request cards with the title, who asked and the vote chip
+   (VoteButton "chip"; Completed's is the green check count, VoteCount). Static. The status icons' blue and orange
+   stay out (brand.md: no blue or orange): Planned and In progress muted, Completed green. A window narrower than
+   470px drops Planned, so Completed (the story) stays in view; a column narrower than 170px drops the names. */
+.lp .fxc-map { container-type: inline-size; }
+.lp .fxc-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85em; align-items: start; padding: 1.25em 1.3em 1.4em; }
+.lp .fxc-col { display: flex; flex-direction: column; gap: 0.55em; min-width: 0; container: fxc-col / inline-size; }
+.lp .fxc-head { display: flex; align-items: center; gap: 0.45em; padding: 0 0.15em 0.15em; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.lp .fxc-ic { width: 1.15em; height: 1.15em; flex-shrink: 0; color: #625c58; }
+.lp .fxc-ic.fxc-done { color: #12804a; }
+.lp .fxc-n { font-weight: 500; color: #625c58; }
+.lp .fxc-card { display: flex; flex-direction: column; padding: 0.75em 0.85em 0.8em; border: 1px solid var(--color-line); border-radius: 0.85em; background: var(--color-surface); }
+.lp .fxc-title { font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: break-word; }
+.lp .fxc-foot { display: flex; align-items: center; gap: 0.45em; margin-top: 0.6em; }
+.lp .fxc-av { display: inline-flex; align-items: center; justify-content: center; width: 1.55em; height: 1.55em; flex-shrink: 0; border: 1px solid var(--color-line); border-radius: 50%; background: #f3f0ea; color: #3f3a3b; font-size: max(10px, 0.78em); font-style: normal; font-weight: 600; }
+.lp .fxc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(10px, 0.85em); color: #3f3a3b; }
+.lp .fxc-vote { display: inline-flex; align-items: center; gap: 0.2em; flex-shrink: 0; margin-left: auto; padding: 0.3em 0.55em; border-radius: 0.6em; background: #f3f0ea; font-size: 0.92em; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.lp .fxc-vote svg { width: 1em; height: 1em; color: #625c58; }
+.lp .fxc-vote-done { background: #e8f3ec; }
+.lp .fxc-vote-done svg { color: #12804a; }
+.lp .fxc-shipped { display: inline-flex; align-items: center; gap: 0.3em; margin-top: 0.6em; color: #12804a; font-size: max(10px, 0.85em); font-weight: 600; white-space: nowrap; }
+.lp .fxc-shipped svg { width: 1em; height: 1em; flex-shrink: 0; }
+@container fxc-col (max-width: 170px) { .lp .fxc-name, .lp .fxc-arrow { display: none; } .lp .fxc-shipped { white-space: normal; } }
+@container (max-width: 470px) {
+  .lp .fxc-board { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1.1em 1em 1.2em; }
+  .lp .fxc-col-planned { display: none; }
+}
+/* Up to 900px the words go on top and the roadmap across the card, so its three columns keep their size */
+@media (min-width: 721px) and (max-width: 900px) {
+  .lp .features-fb { display: flex; flex-direction: column; }
+  .lp .features-fb .features-top, .lp .features-fb .features-body, .lp .features-fb .features-pic { align-self: stretch; }
+  .lp .features-fb .features-pic { margin: 0; padding-top: 26px; }
+}
+
+/* ===== integrations: on paper, left-aligned, in ink. The lead line in the statement type, then the five tools, each
+   name in a small white chip with its own mark (variant C's chips), on the same line and wrapping after it. No
+   headline, box or hairlines, and no punctuation between the chips: the chips separate the names. The marks are the
+   real files of proof/logos/ (github, slack, claude, cursor, chatgpt.svg), inlined in one colour, ink, each scaled a
+   little to look the same size. The lines are balanced, so no chip ends alone on a last line. ===== */
+.lp .integrations { padding: 72px 0 0; }
+/* Comparison now follows on the same paper: a hairline under the strip, as wide as the content, divides them */
+.lp .integrations > .wrap::after { content: ""; display: block; margin-top: 72px; border-top: 1px solid var(--color-line); }
+.lp .integrations-text { max-width: 980px; font: var(--statement); line-height: 58px; letter-spacing: -1px; text-wrap: balance; }
+/* A little more room after the lead than between the chips, so the line reads as the lead, then the list */
+.lp .integrations-lead { margin-right: 8px; white-space: nowrap; }
+.lp .integrations-list { display: inline; }
+.lp .integrations-chip { display: inline-block; margin-right: 4px; padding: 3px 14px 3px 9px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); line-height: 40px; white-space: nowrap; --mk: 24px; }
+.lp .integrations-mk { position: relative; display: inline-block; width: var(--mk); height: var(--mk); margin-right: 10px; vertical-align: -4px; color: var(--color-ink); }
+.lp .integrations-mk svg { display: block; width: 100%; height: 100%; }
+.lp .integrations-mk-github svg { transform: scale(0.98); }
+.lp .integrations-mk-claude svg { transform: scale(1.04); }
+.lp .integrations-mk-cursor svg { transform: scale(0.96); }
+.lp .integrations-mk-chatgpt svg { transform: scale(0.97); }
+.lp .integrations-mk-slack svg { transform: scale(0.92); }
+/* polish #25. From 681px the tools use the width: the lead on its own line and the tools in one row under it from the
+   left edge (681 to 1139px, a little smaller up to 900px so that all five stay on one row); from 1140px one row
+   across the full width, the lead on the left edge and the tools up to the right edge. */
+@media (min-width: 681px) {
+  .lp .integrations-text { max-width: none; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  .lp .integrations-lead { margin-right: 0; }
+  .lp .integrations-list { display: flex; flex-wrap: wrap; gap: 8px; font-size: 24px; letter-spacing: -0.6px; }
+  .lp .integrations-chip { margin-right: 0; line-height: 36px; --mk: 20px; }
+}
+@media (min-width: 681px) and (max-width: 900px) {
+  .lp .integrations-list { font-size: 21px; }
+  .lp .integrations-chip { line-height: 34px; --mk: 18px; }
+}
+@media (min-width: 1140px) {
+  .lp .integrations-text { flex-direction: row; align-items: center; justify-content: space-between; gap: 32px; }
+}
+@media (max-width: 800px) {
+  .lp .integrations { padding: 56px 0 0; }
+  .lp .integrations > .wrap::after { margin-top: 56px; }
+  .lp .integrations-text { font-size: 24px; line-height: 42px; letter-spacing: -0.6px; }
+  .lp .integrations-lead { margin-right: 2px; }
+  .lp .integrations-chip { margin-right: 2px;padding: 1px 9px 1px 6px; border-radius: 10px; line-height: 32px; --mk: 18px; }
+  .lp .integrations-mk { margin-right: 8px; vertical-align: -3px; }
+}
+@media (max-width: 360px) {
+  .lp .integrations-text { font-size: 22px; line-height: 40px; }
+}
+
+/* ===== comparison: on paper, under the tools strip's hairline. An open table, no box: hairline rules, the "With Tuti"
+   column a pale lime strip with 16px corners, in medium weight, headed by the Tuti mark; "Without" in ink-soft. Each
+   row's Lucide icon in the Features tile. Row 1's two sentences on two lines, the second smaller and quieter.
+   Up to 900px (was 800px) each row is a block: the name, then the two lines side by side, each labelled with its column name;
+   up to 560px stacked. The column headers stay in the table for screen readers, hidden from view. ===== */
+.lp .comparison { background: var(--color-background); }
+.lp .comparison .head h2 .accent { letter-spacing: -1px; }
+.lp .comparison table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.lp .comparison th { font-weight: inherit; text-align: left; }
+.lp .comparison-tile { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: var(--radius-md); background: var(--color-surface); border: 1.5px solid var(--color-ink); color: var(--color-ink); flex-shrink: 0; }
+.lp .comparison-ic { display: block; width: 20px; height: 20px; flex-shrink: 0; }
+.lp .comparison-ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lp .comparison-ic svg * { vector-effect: non-scaling-stroke; }
+.lp .comparison-mark { display: block; width: 24px; height: 24px; flex-shrink: 0; }
+.lp .comparison-nw { white-space: nowrap; }
+.lp .comparison-table { margin-top: var(--head-gap); /* was 48px */ table-layout: fixed; }
+.lp .comparison-c-name { width: 27%; }
+.lp .comparison-c-with { width: 42%; }
+.lp .comparison-table th, .lp .comparison-table td { padding: 26px 28px; vertical-align: middle; border-bottom: 1px solid var(--color-line); }
+.lp .comparison-table thead th { padding-top: 24px; padding-bottom: 20px; font: 700 17px/24px var(--font-display); letter-spacing: -0.2px; border-bottom-color: var(--color-ink); }
+.lp .comparison-table thead td { border-bottom-color: var(--color-ink); }
+.lp .comparison-table tbody tr:last-child > * { border-bottom: 0; }
+.lp .comparison-head-with { display: flex; align-items: center; gap: 10px; }
+.lp .comparison-table thead .comparison-without { color: var(--color-ink-soft); }
+.lp .comparison-with { background: var(--color-quiet); }
+.lp .comparison-table thead .comparison-with { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.lp .comparison-table tbody tr:last-child .comparison-with { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+/* In the lime strip the rule is a paper-coloured cut, like the promise bar's */
+.lp .comparison-table tbody .comparison-with { border-bottom: 2px solid var(--color-background); }
+.lp .comparison-name { display: flex; align-items: center; gap: 16px; font: 700 18px/24px var(--font-display); letter-spacing: -0.2px; }
+.lp .comparison-with-text { font: 500 18px/27px var(--font-text); letter-spacing: -0.1px; text-wrap: balance; }
+.lp .comparison-line { display: block; text-wrap: balance; }
+.lp .comparison-line + .comparison-line { margin-top: 6px; font: 400 15px/22px var(--font-text); letter-spacing: 0; color: var(--color-ink-soft); text-wrap: balance; }
+/* The names line up with the headline's left edge */
+.lp .comparison-table tbody th { padding-left: 0; }
+.lp .comparison-without-text { font: 400 16px/24px var(--font-text); color: var(--color-ink-soft); text-wrap: balance; /* was pretty */ }
+
+@media (max-width: 1100px) {
+  .lp .comparison-c-name { width: 30%; }
+  .lp .comparison-c-with { width: 40%; }
+  .lp .comparison-table th, .lp .comparison-table td { padding: 24px 22px; }
+}
+/* 36px under the headline only up to 720px; 56px (--head-gap) from 721px */
+@media (max-width: 720px) {
+  .lp .comparison-table { margin-top: 36px; }
+}
+@media (max-width: 900px) { /* the block layout from 900px down (was 800px) */
+  .lp .comparison-table colgroup { display: none; }
+  .lp .comparison-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lp .comparison-table, .lp .comparison-table tbody { display: block; }
+  .lp .comparison-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; padding: 24px 0; border-bottom: 1px solid var(--color-line); }
+  .lp .comparison-table tbody tr:last-child { border-bottom: 0; padding-bottom: 0; }
+  .lp .comparison-table tbody tr:first-child { padding-top: 0; }
+  .lp .comparison-table tbody th, .lp .comparison-table tbody td, .lp .comparison-table tbody .comparison-with { display: block; padding: 0; border: 0; }
+  .lp .comparison-table tbody th { grid-column: 1 / -1; }
+  .lp .comparison-table tbody .comparison-with, .lp .comparison-table tbody tr:last-child .comparison-with { padding: 16px 18px 18px; border-radius: var(--radius-md); }
+  .lp .comparison-table tbody .comparison-without { padding: 16px 4px 0; }
+  /* The column name above each line; screen readers already hear it from the column header, so its alt text is empty */
+  .lp .comparison-table td::before { content: attr(data-label); content: attr(data-label) / ""; display: block; margin-bottom: 6px; font: 700 13px/18px var(--font-text); letter-spacing: 0.1px; color: var(--color-ink); }
+  .lp .comparison-table td.comparison-without::before { color: var(--color-ink-soft); }
+  .lp .comparison-with-text { font-size: 17px; line-height: 25px; }
+}
+@media (max-width: 560px) {
+  .lp .comparison-table tbody tr { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 22px 0; }
+  .lp .comparison-table tbody .comparison-without { padding: 4px 18px 0; }
+  .lp .comparison-name { font-size: 17px; gap: 14px; }
+}
+/* the 360px balance rule is now on every width */
+/* responsive: up to 800px the strip's hairline is 56px under the chips, so 72px (not 95px) above the headline keeps the desktop's 72:95 */
+@media (max-width: 800px) {
+  .lp .comparison { padding-top: 72px; }
+}
+
+/* ===== pricing: on white (Comparison above is on paper). The headline and subhead on the left edge; the Monthly and
+   Annual pill at the right end of the headline's row, level with the subhead, the chosen half in ink. Three cards in
+   a row: a head (name, a very large price, "a month" beside it) and under a hairline the limits, each with its Lucide
+   icon in a small rounded square, the same kind of limit on the same row in every card (subgrid). Growth: a pale lime
+   head under an ink rule, the ink outline and the hard ink shadow. The note and the one lime button under the cards.
+   No JavaScript: two radios in a fieldset; :has() shows the prices chosen, the others are display: none. The credits
+   line is focusable (a tap and the keyboard open the hint too) and tied to its bubble with aria-describedby.
+   On touch screens the halves of the pill are 44px tall. Up to 860px the pill drops under the subhead, closer to the
+   cards than to the subhead, so it reads as theirs. Three cards in a row down to 721px; up to 720px one card a row
+   at full width (its limits in two columns from 561px). ===== */
+.lp .pricing { background: var(--color-surface); }
+.lp .pricing .head h2 .accent { letter-spacing: -1px; }
+.lp .pricing-nw { white-space: nowrap; } /* also keeps "Plans differ only by limits." in one piece */
+.lp .pricing-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.lp .pricing-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px 40px; }
+.lp .pricing-row .head { min-width: 0; }
+/* The switch: two radios, both sets of prices in the page; the one not chosen is display: none */
+.lp .pricing-switch { position: relative; flex: none; display: inline-flex; gap: 4px; min-width: 0; padding: 4px; background: var(--color-background); border: 1px solid var(--color-line); border-radius: 999px; }
+.lp .pricing-switch { margin-bottom: -9px; } /* the pill's middle level with the subhead's */
+.lp .pricing-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.lp .pricing-switch label { display: inline-flex; align-items: center; min-height: 36px; padding: 0 20px; border-radius: 999px; font: 500 14px/1 var(--font-text); letter-spacing: -0.1px; color: var(--color-ink-soft); cursor: pointer; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease; }
+.lp .pricing-switch label:hover { color: var(--color-ink); }
+.lp .pricing-switch input:not(:checked) + label:hover { background: var(--color-quiet); color: var(--color-ink); }
+.lp .pricing-switch input:checked + label { background: var(--color-ink); color: var(--color-on-dark); }
+.lp .pricing-switch input:focus-visible + label { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.lp .pricing-y { display: none !important; }
+.lp .pricing:has(#pricing-annual:checked) .pricing-y { display: flex !important; }
+.lp .pricing:has(#pricing-annual:checked) .pricing-m { display: none !important; }
+/* The cards */
+.lp .pricing-plans { margin-top: var(--head-gap); /* was 48px */ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto repeat(5, auto); column-gap: 24px; }
+.lp .pricing-card { grid-row: 1 / span 6; display: grid; grid-template-rows: subgrid; row-gap: 0; background: var(--color-surface); border: 1.5px solid var(--color-line); border-radius: var(--radius-lg); }
+.lp .pricing-card.is-up { border-color: var(--color-ink); box-shadow: 8px 10px 0 var(--color-ink); }
+.lp .pricing-top { padding: 26px 28px 24px; border-bottom: 1px solid var(--color-line); border-radius: calc(var(--radius-lg) - 1.5px) calc(var(--radius-lg) - 1.5px) 0 0; }
+.lp .pricing-card.is-up .pricing-top { background: var(--color-quiet); border-bottom: 1.5px solid var(--color-ink); padding-bottom: 23.5px; }
+.lp .pricing-name { font: 700 16px/22px var(--font-display); letter-spacing: -0.2px; }
+.lp .pricing-price { margin-top: 12px; }
+.lp .pricing-m, .lp .pricing-y { display: flex; align-items: last baseline; gap: 8px; }
+.lp .pricing-price b { font: 700 64px/1 var(--font-display); letter-spacing: -2.8px; }
+.lp .pricing-per { display: inline-block; font: var(--small); color: var(--color-ink-soft); }
+.lp .pricing-card.is-up .pricing-per { color: var(--color-ink); }
+.lp .pricing-per2 { display: block; }
+.lp .pricing-list { grid-row: 2 / span 5; display: grid; grid-template-rows: subgrid; row-gap: 14px; padding: 26px 28px 28px; }
+.lp .pricing-line { position: relative; display: flex; align-items: center; gap: 14px; font: 500 15px/22px var(--font-text); text-wrap: balance; }
+.lp .pricing-tile { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--radius-md); background: var(--color-surface); border: 1.5px solid var(--color-ink); flex-shrink: 0; }
+.lp .pricing-card.is-up .pricing-tile { background: var(--color-quiet); border-color: var(--color-ink); }
+.lp .pricing-ic { display: block; width: 18px; height: 18px; color: var(--color-ink); }
+.lp .pricing-ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lp .pricing-ic svg * { vector-effect: non-scaling-stroke; }
+/* The credits line: a dotted underline says it can be hovered. The ink bubble is centred over the dotted words,
+   in the gap between the price and the list, so it never covers a price */
+.lp .pricing-crw { position: relative; display: inline-block; }
+.lp .pricing-cr { cursor: help; border-radius: 2px; text-decoration: underline dotted var(--color-ink-soft); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.lp .pricing-cr:focus { outline: none; }
+.lp .pricing-cr:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.lp .pricing-tip { position: absolute; z-index: 5; left: 50%; bottom: calc(100% + 10px); width: max-content; padding: 8px 12px; border-radius: var(--radius-md); background: var(--color-ink); color: var(--color-on-dark); font: 400 13px/18px var(--font-text); text-align: center; white-space: nowrap; visibility: hidden; opacity: 0; pointer-events: none; transform: translate(-50%, 4px); transition: opacity 150ms ease, visibility 150ms ease, transform 150ms ease; }
+.lp .pricing-tip::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-width: 5px 6px; border-top-color: var(--color-ink); }
+.lp .pricing-cr:hover ~ .pricing-tip, .lp .pricing-cr:focus ~ .pricing-tip { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
+.lp .pricing-foot { margin-top: 48px; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; }
+.lp .pricing-body { max-width: 640px; font: var(--small); /* was 400 15px/23px */ color: var(--color-ink-soft); text-wrap: pretty; }
+.lp .pricing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+
+/* Touch screens: each half of the pill is a 44px target (brand.md, Switch) */
+@media (max-width: 1100px), (pointer: coarse) {
+  .lp .pricing-switch label { min-height: 44px; }
+  .lp .pricing-switch { margin-bottom: -13px; }
+}
+@media (max-width: 1100px) {
+  .lp .pricing-top { padding: 24px 22px 22px; }
+  .lp .pricing-card.is-up .pricing-top { padding-bottom: 21.5px; }
+  .lp .pricing-list { padding: 24px 22px 26px; }
+  .lp .pricing-price b { font-size: 54px; letter-spacing: -2.2px; }
+}
+@media (max-width: 860px) {
+  .lp .pricing-row { flex-direction: column; align-items: flex-start; row-gap: 32px; }
+  .lp .pricing-switch { margin-bottom: 0; }
+  .lp .pricing-plans { margin-top: 20px; }
+  .lp .pricing-foot { margin-top: 40px; }
+}
+/* polish #32. Tablets, 721 to 860px: still three cards in a row, a little tighter, so the plans compare side by side
+   and no strip stays empty */
+@media (min-width: 721px) and (max-width: 860px) {
+  .lp .pricing-plans { column-gap: 14px; }
+  .lp .pricing-top { padding: 20px 16px 18px; }
+  .lp .pricing-card.is-up .pricing-top { padding-bottom: 17.5px; }
+  .lp .pricing-card.is-up { box-shadow: 6px 8px 0 var(--color-ink); }
+  .lp .pricing-list { padding: 20px 16px 22px; row-gap: 12px; }
+  .lp .pricing-line { gap: 10px; font-size: 14px; line-height: 20px; }
+  .lp .pricing-tile { width: 30px; height: 30px; }
+  .lp .pricing-price b { font-size: 44px; letter-spacing: -1.8px; }
+  /* The hint a size smaller, so it stays on one line inside the page over the last card and never covers a price */
+  .lp .pricing-tip { padding: 6px 8px; font-size: 12px; }
+  .lp .pricing-card:last-child .pricing-tip { left: 38%; }
+}
+/* Up to 720px: one card a row, each as wide as the page */
+@media (max-width: 720px) {
+  .lp .pricing-plans { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 22px; }
+  .lp .pricing-card { grid-row: auto; display: block; }
+  .lp .pricing-list { display: grid; grid-template-rows: none; }
+  .lp .pricing-card.is-up { margin-bottom: 10px; } /* room for Growth's 10px shadow */
+}
+/* 561 to 720px: the card is wide, so its limits sit in two columns */
+@media (min-width: 561px) and (max-width: 720px) {
+  .lp .pricing-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+}
+@media (max-width: 720px) { /* was 800px, so 721 to 860px keeps 44px */
+  .lp .pricing-price b { font-size: 50px; letter-spacing: -2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .pricing-tip, .lp .pricing-switch label { transition: none; }
+}
+
+/* ===== faq: on paper (Pricing above is on white). The headline on the left edge, "start" in the accent font; one
+   white card with a hairline border and 16px corners, no shadow (the hard ink shadow is for product windows and the
+   one plan right above). Ten rows divided by hairlines, each a <details> with its question in the <summary>: the whole
+   row is the click target, no JavaScript. The question bold, a chevron (Lucide chevron-down) in a small paper circle
+   at the right; the open row is pale lime, its chevron lime on an ink circle, turned up. No numbers. The first row is
+   open on load. Answers in ink at about 66 characters a line; the answer is never animated. ===== */
+.lp .faq { background: var(--color-background); }
+.lp .faq .head h2 { text-wrap: balance; }
+.lp .faq .head h2 .accent { letter-spacing: -1px; }
+.lp .faq-card { margin-top: var(--head-gap); /* was 48px */ background: var(--color-surface); border: 1.5px solid var(--color-line); border-radius: var(--radius-lg); overflow: hidden; }
+.lp .faq-item + .faq-item { border-top: 1px solid var(--color-line); }
+.lp .faq-item[open] { background: var(--color-quiet); }
+/* one question open at a time (name="faq"); where a browser ignores it, a visible line between two open */
+.lp .faq-item[open] + .faq-item[open] { border-top-color: color-mix(in srgb, var(--color-ink) 14%, transparent); }
+.lp .faq-q { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 28px; list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 150ms ease; }
+.lp .faq-q::-webkit-details-marker { display: none; }
+.lp .faq-item[open] .faq-q { padding-bottom: 16px; }
+.lp .faq-item:not([open]) .faq-q:hover { background: var(--color-background); }
+.lp .faq-q:focus { outline: none; }
+.lp .faq-q:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -4px; border-radius: 12px; }
+.lp .faq-qt { font: 700 18px/26px var(--font-display); letter-spacing: -0.05px; text-wrap: balance; }
+.lp .faq-sign { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-background); border: 1px solid var(--color-line); color: var(--color-ink); transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+.lp .faq-sign svg { display: block; width: 18px; height: 18px; transition: transform 200ms ease; }
+.lp .faq-q:hover .faq-sign { border-color: var(--color-ink); }
+.lp .faq-item[open] .faq-sign { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-main-action); }
+.lp .faq-item[open] .faq-sign svg { transform: rotate(180deg); }
+.lp .faq-a { max-width: calc(33em + 28px); padding: 0 28px 26px; margin-top: 0; /* was -6px */ font: 400 17px/28px var(--font-text); color: var(--color-ink); text-wrap: pretty; }
+
+@media (max-width: 720px) { .lp .faq-card { margin-top: 36px; } } /* was up to 800px; 56px from 721px */
+@media (max-width: 800px) {
+  .lp .faq-card { border-radius: var(--radius-window); }
+  .lp .faq-q { padding: 18px 18px 18px 20px; gap: 16px; }
+  .lp .faq-item[open] .faq-q { padding-bottom: 12px; }
+  .lp .faq-qt { font-size: 17px; line-height: 24px; }
+  .lp .faq-a { padding: 0 20px 22px; font-size: 16px; line-height: 26px; }
+  .lp .faq-sign { width: 32px; height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .faq-q, .lp .faq-sign, .lp .faq-sign svg { transition: none; }
+}
+
+/* ===== final-cta: the olive band, all centred like the hero (it echoes it). The headline in white, "support worse."
+   in the accent font (white italic: lime is never text on olive); the lime button and "7 days free, no card" under
+   it. No picture (polish #30): the band ends with the button. ===== */
+.lp .final-cta { background: var(--color-dark); color: var(--color-on-dark); padding: 104px 0 96px; text-align: center; }
+.lp .final-cta h2 { margin: 0 auto; max-width: 900px; font: 700 64px/70px var(--font-display); letter-spacing: -2.4px; text-wrap: balance; }
+.lp .final-cta h2 .accent { letter-spacing: -1.4px; }
+.lp .final-cta .meta { color: var(--color-on-dark-muted); }
+.lp .final-cta-act { margin-top: 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; } /* as the hero (#24), the button in the middle and its note under it */
+@media (max-width: 800px) {
+  .lp .final-cta { padding: 95px 0 88px; } /* responsive: the sections' space on phones too */
+  .lp .final-cta h2 { font-size: min(36px, 8.9vw); line-height: 1.17; letter-spacing: -1.2px; } /* responsive: three lines down to 320px */
+  .lp .final-cta h2 .accent { letter-spacing: -0.8px; }
+  .lp .final-cta-act { margin-top: 30px; }
+}
+/* tablets keep a closing statement bigger than a section heading, and the sections' space */
+@media (min-width: 521px) and (max-width: 800px) {
+  .lp .final-cta { padding: 95px 0 88px; }
+  .lp .final-cta h2 { font-size: 40px; line-height: 46px; letter-spacing: -1.4px; }
+  .lp .final-cta h2 .accent { letter-spacing: -0.9px; }
+}
+
+/* ===== footer: olive, in the same band as the final call, under a full-width hairline. The thirteen links in the
+   prototype's order: eleven in one row in pale grey (four columns up to 1100px, three up to 800px, two on phones up to
+   520px: polish2 #26, #27), then the
+   nav's lockup very large on the left (the same parrot; on olive the body is lime without the outline and the beak
+   is white) with Privacy and Terms at the right end of its row. No copyright line, no labels ===== */
+.lp .footer { background: var(--color-dark); border-top: 1px solid var(--color-ink-soft); }
+.lp .footer-in { padding: 52px var(--gutter) 64px; }
+.lp .footer-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; }
+.lp .footer li a { display: inline-flex; align-items: center; min-height: 32px; font: var(--small); /* was 15px/22px */ color: var(--color-on-dark-muted); }
+.lp .footer li a:hover { color: var(--color-on-dark); text-decoration: underline; text-underline-offset: 4px; }
+.lp .footer li a:focus-visible, .lp .footer-lockup:focus-visible { outline: 2px solid var(--focus-ring); /* the band's ring */ outline-offset: 3px; border-radius: 4px; }
+.lp .footer-end { margin-top: 64px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px; }
+.lp .footer-lockup { display: inline-flex; align-items: center; gap: 0.23em; color: var(--color-on-dark); line-height: 1; font-size: 150px; margin-left: -0.125em; /* was -4px */ }
+.lp .footer-lockup svg { width: 1em; height: 1em; flex-shrink: 0; }
+.lp .footer-lockup span { font: 900 1em/1 var(--font-wordmark); letter-spacing: -0.038em; }
+.lp .footer-legal { display: flex; gap: 28px; padding-bottom: 14px; }
+@media (max-width: 1100px) {
+  .lp .footer-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; } /* four columns, 4 + 4 + 3 */
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  .lp .footer li a { min-height: 44px; min-width: 44px; } /* responsive: short links ("Inbox", "Terms") tap 44px wide too */
+  .lp .footer-legal a { justify-content: flex-end; } /* responsive: "Terms" still ends on the right edge */
+}
+/* tablets, three columns of links and the desktop's lockup row */
+@media (min-width: 521px) and (max-width: 800px) {
+  .lp .footer-in { padding: 44px var(--gutter) 56px; }
+  .lp .footer-links { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
+  .lp .footer-end { margin-top: 40px; }
+  .lp .footer-lockup { font-size: 120px; }
+  .lp .footer-legal { padding-bottom: 4px; }
+}
+@media (max-width: 520px) { /* the phone layout only up to 520px (was 800px), as the nav */
+  .lp .footer-in { padding: 36px var(--gutter) 48px; }
+  .lp .footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+  .lp .footer-end { margin-top: 36px; gap: 16px; } /* responsive: Privacy and Terms at the end of the lockup's row, as on wider screens */
+  .lp .footer-lockup { font-size: 72px; }
+  .lp .footer-legal { padding: 0 0 2px; gap: 20px; }
+}
+  

@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 /** The site's public address: the app's (APP_URL, the same domain in production; README, "Production routing"). */
 export const SITE_URL = new URL(process.env.APP_URL || "https://tuti.so").origin;
 
-export const HOME_TITLE = "Tuti: the open-source help center that stays in sync with your code";
+export const HOME_TITLE = "Tuti: AI customer support software, in sync with your code";
 export const HOME_DESCRIPTION =
-  "Tuti is an open-source knowledge base, inbox, feedback board, roadmap and changelog. Tuti AI answers customers and keeps your help center, feedback and changelog in sync with the code you ship.";
+  "Tuti is AI customer support software for small SaaS teams. When you merge, it rewrites your help articles, tells the people who asked and drafts the changelog.";
 
 /**
  * A page's title, description and canonical address, for search results and for share cards (Open Graph, X). The
