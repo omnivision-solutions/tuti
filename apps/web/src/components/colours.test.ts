@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { badgeVariants } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { StatStrip } from "@/components/stat-tile";
 import { Switch } from "@/components/ui/switch";
@@ -228,6 +228,14 @@ test.each(themes)("a link in the main colour is apart from the text around it (%
     /:root:not\(\.dark\):has\(\[data-slot="sidebar-wrapper"\]\) \.text-primary\.hover\\:underline(:not\(:disabled, \[data-disabled\], \[aria-disabled="true"\]\)),\n\[data-app-look\]\.light \.text-primary\.hover\\:underline\1 \{\n  text-decoration-line: underline;/.test(css);
   // A colour (not a grey) reads as a link by its hue; a grey or the text's own ink needs the contrast or the line.
   expect(primary[1] >= 0.05 || contrast(srgb(primary), srgb(text)) >= 3 || underlined).toBe(true);
+});
+
+test("the app's main button is drawn as off however it is off: disabled, or only said to be (focusableWhenDisabled)", () => {
+  const off = ':is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"])';
+  // Its fill and fade, and its flat edge while it isn't focused.
+  expect(css).toContain(`\n${off} {\n  background-color: var(--muted);`);
+  expect(css).toContain(`\n${off}:not(:focus-visible) {\n  border-color: transparent;\n  box-shadow: none;`);
+  expect(renderToString(createElement("div", null, createElement(Button, { disabled: true }, "Save")))).toContain('data-variant="default"');
 });
 
 test.each(themes)("a progress bar's empty track is outlined at 3:1 on a dialog, and its fill reads on the track (%s)", (theme) => {
