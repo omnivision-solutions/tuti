@@ -1257,7 +1257,7 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   await expect(tile("Needs reply")).toHaveText(/^Needs reply\s*Longest \d+ minutes?\s*1$/);
   await expect(tile("New this week")).toHaveText(/^New this week\s*2$/);
   await expect(pane).not.toContainText("Open a conversation");
-  // People wait on the team: Needs reply's number in the highlight colour with its dot, as on Home.
+  // People wait on the team: Needs reply's number with its dot, as on Home.
   await expect(tile("Needs reply").locator("dd span[aria-hidden]")).toHaveCount(1);
   await expect(tile("First reply").locator("dd span[aria-hidden]")).toHaveCount(0);
   // One card, the numbers side by side, with the list as wide as it goes (the pane at its narrowest).

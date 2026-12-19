@@ -20,7 +20,7 @@ const ROW = {
  * between lines (from 40rem for four, 26rem for up to three); narrower, tiles two to a row. With `href`, the whole number (label and all) opens its list.
  * `spoken`: how screen readers hear a value shown short ("< 5 min" as "a few minutes"), for a number that isn't a link
  * (a link's name keeps what it shows, so voice control finds it by its words).
- * `attention`: people wait on the team (Needs reply above 0), the number in the highlight colour with its dot.
+ * `attention`: people wait on the team (Needs reply above 0), its dot (`unread`, ringed in the text's colour in light) beside the number.
  */
 export function StatStrip({ items, className }: { items: { label: string; value: string | number; spoken?: string; detail?: ReactNode; href?: string; attention?: boolean }[]; className?: string }) {
   const row = ROW[items.length > 3 ? "four" : "three"];
@@ -33,7 +33,7 @@ export function StatStrip({ items, className }: { items: { label: string; value:
               {item.label}
               {item.detail && <span className="block text-xs">{item.detail}</span>}
             </dt>
-            <dd className={cn("flex items-center gap-2 font-heading text-2xl font-semibold tracking-tight tabular-nums", item.attention && "text-highlight-foreground")}>
+            <dd className="flex items-center gap-2 font-heading text-2xl font-semibold tracking-tight tabular-nums">
               {item.href ? (
                 <Link href={item.href} aria-label={`${item.label}: ${item.value}`} className="hover:underline after:absolute after:inset-0 after:rounded-[inherit]">
                   {item.value}
@@ -46,7 +46,8 @@ export function StatStrip({ items, className }: { items: { label: string; value:
               ) : (
                 item.value
               )}
-              {item.attention && <span aria-hidden className="size-2 rounded-full bg-unread" />}
+              {/* Ringed in the text's colour in light: a pale `unread` (the app's lime) alone is too faint on a card. */}
+              {item.attention && <span aria-hidden className="size-2 rounded-full bg-unread ring-1 ring-foreground dark:ring-0" />}
             </dd>
           </div>
         ))}

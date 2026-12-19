@@ -40,7 +40,7 @@ export default function PanesPage() {
 
 function Mode({ mode }: { mode: "light" | "dark" }) {
   return (
-    <div className={`${mode} flex flex-wrap items-start gap-6 bg-background p-6 text-foreground`}>
+    <div data-app-look className={`${mode} flex flex-wrap items-start gap-6 bg-background p-6 text-foreground`}>
       <Frame width="72rem">
         <Feedback />
       </Frame>
