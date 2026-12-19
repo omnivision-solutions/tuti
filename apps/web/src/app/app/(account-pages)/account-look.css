@@ -53,7 +53,7 @@
   --ring: var(--account-lime);
 }
 
-/* Lime is a fill, never text (docs/design.md): the brand colour as text (a `text-primary` link, the link button) is
+/* Lime is a fill, never text (docs/design.md): the brand colour as text (a `text-primary` link, the shared button's `link` variant) is
    the page's ink here. Nothing on these pages uses it today; this keeps a later one readable. */
 [data-account-look] .text-primary { color: var(--foreground); }
 
@@ -92,7 +92,9 @@
 [data-account-look] [data-slot="card"] { border: 1.5px solid var(--account-edge); border-radius: 16px; box-shadow: 8px 10px 0 var(--account-edge); }
 [data-account-look] [data-slot="card-title"] { font-size: 26px; line-height: 32px; letter-spacing: -0.7px; }
 [data-account-look] [data-slot="card-description"] { font-size: 16px; line-height: 24px; }
-[data-account-look] [data-slot="card-footer"] { background: transparent; }
+/* Two actions side by side (an invitation's Create account and Sign in) go one under the other where the card is
+   too narrow for both: the lime button is wider than the app's */
+[data-account-look] [data-slot="card-footer"] { background: transparent; flex-wrap: wrap; align-items: center; }
 @media (max-width: 767px) {
   [data-account-look] [data-slot="card"] { box-shadow: 6px 8px 0 var(--account-edge); }
 }
@@ -101,15 +103,16 @@
    marks them): 42px, a 1.5px hairline, the focused field's edge in ink */
 [data-account-look] [data-slot="card"] [data-slot="input"] { height: 42px; border-width: 1.5px; border-radius: 10px; font-size: 16px; }
 [data-account-look] [data-slot="card"] [data-slot="input"]:focus-visible { box-shadow: none; }
-[data-account-look] [data-slot="card"] :is(a, button).border-input { height: 42px; border-width: 1.5px; border-radius: 10px; font-size: 15px; font-weight: 500; }
+[data-account-look] main :is(a, button).border-input { height: 42px; border-width: 1.5px; border-radius: 10px; font-size: 15px; font-weight: 500; }
 
-/* The card's main action, whatever it is (a form's submit, Accept invitation, a link drawn as a button: the default
-   variant, which its lime fill's class marks): the home page's lime button, its arrow in an ink circle at its end */
+/* A page's main action, whatever it is and wherever it sits (a form's submit, Accept invitation, the licence page's
+   Buy, a link drawn as a button: the default variant, which its lime fill's class marks): the home page's lime
+   button, its arrow in an ink circle at its end */
 /* A long label ("Email me a sign-up link") wraps beside the circle on a narrow phone; it never runs under it */
-[data-account-look] [data-slot="card"] :is(a, button).bg-primary { position: relative; justify-content: flex-start; height: auto; min-height: 53px; padding: 8px 64px 8px 22px; border-radius: 20px; font-size: 16px; line-height: 20px; font-weight: 500; text-align: left; white-space: normal; }
-[data-account-look] [data-slot="card"] :is(a, button).bg-primary::after { content: ""; position: absolute; top: 50%; right: 14px; width: 38px; height: 38px; margin-top: -19px; border-radius: 50%; background: var(--account-ink); }
-[data-account-look] [data-slot="card"] :is(a, button).bg-primary::before { content: ""; position: absolute; z-index: 1; top: 50%; right: 25px; width: 16px; height: 16px; margin-top: -8px; background: var(--account-lime); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform 200ms ease-out; }
-[data-account-look] [data-slot="card"] :is(a, button).bg-primary:hover::before { transform: translateX(4px); }
+[data-account-look] main :is(a, button).bg-primary { position: relative; justify-content: flex-start; height: auto; min-height: 53px; padding: 8px 64px 8px 22px; border-radius: 20px; font-size: 16px; line-height: 20px; font-weight: 500; text-align: left; white-space: normal; }
+[data-account-look] main :is(a, button).bg-primary::after { content: ""; position: absolute; top: 50%; right: 14px; width: 38px; height: 38px; margin-top: -19px; border-radius: 50%; background: var(--account-ink); }
+[data-account-look] main :is(a, button).bg-primary::before { content: ""; position: absolute; z-index: 1; top: 50%; right: 25px; width: 16px; height: 16px; margin-top: -8px; background: var(--account-lime); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform 200ms ease-out; }
+[data-account-look] main :is(a, button).bg-primary:hover::before { transform: translateX(4px); }
 @media (prefers-reduced-motion: reduce) {
-  [data-account-look] [data-slot="card"] :is(a, button).bg-primary::before { transition: none; }
+  [data-account-look] main :is(a, button).bg-primary::before { transition: none; }
 }
