@@ -251,8 +251,8 @@
 }
 @media (max-width: 580px) { .lp .nav-links { gap: 14px; } } /* four links beside the button just above the phone layout */
 @media (max-width: 520px) {
-  .lp .nav { grid-template-columns: 1fr auto; }
-  .lp .nav-links { display: none; }
+  .lp .nav { grid-template-columns: 1fr auto auto; }
+  .lp .nav-links a:not(:last-child) { display: none; } /* phones: only Sign in stays, beside the button */
 }
 
 /* ===== hero: centred, the checklist in one row, a wide pale lime stage ===== */
