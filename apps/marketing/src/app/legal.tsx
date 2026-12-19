@@ -2,20 +2,21 @@
 export const CONTACT_EMAIL = "hello@tuti.so";
 
 export const contact = (
+  // Its own link look for the pricing page's line; on the text pages site.css's wins.
   <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-primary underline-offset-4 hover:underline">
     {CONTACT_EMAIL}
   </a>
 );
 
-/** tuti.so's terms and privacy policy (a self-hosted server's operator writes their own). */
+/** tuti.so's terms and privacy policy (a self-hosted server's operator writes their own): one column of text on the page's left edge (site.css). */
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: React.ReactNode }) {
   return (
-    <article className="flex flex-col gap-4 leading-relaxed [&_h2]:mt-6 [&_h2]:font-heading [&_h2]:text-xl [&_h2]:font-bold [&_li]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl font-bold tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground">Last updated {updated}</p>
-      </header>
-      {children}
-    </article>
+    <div data-full className="site-wrap">
+      <article className="site-legal">
+        <h1>{title}</h1>
+        <p>Last updated {updated}</p>
+        {children}
+      </article>
+    </div>
   );
 }

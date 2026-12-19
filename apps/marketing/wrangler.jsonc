@@ -12,7 +12,7 @@
   },
   // Every tuti.so path but the app's: routes without a Worker for tuti.so/app*, /api*, /_tuti*, /support* and /help*
   // (made once in Cloudflare, docs/self-hosting.md "Production routing") send those to the app's server. The site's
-  // apple icons (apple-icon.png, and the home page's own, whose name Next ends with a hash) start with /app, so they
+  // apple icons (apple-icon.png, and /old's own, whose name Next ends with a hash) start with /app, so they
   // have their own route here, more specific than /app*.
   "routes": [
     { "pattern": "tuti.so/*", "zone_name": "tuti.so" },

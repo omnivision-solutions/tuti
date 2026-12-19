@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <p>
         This policy explains what personal data Tuti&apos;s hosted service at tuti.so (the &quot;Service&quot;) handles,
         why, and your choices. It sits alongside our{" "}
-        <Link href="/terms" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link href="/terms">
           Terms of Service
         </Link>
         . It doesn&apos;t cover servers that others run with Tuti&apos;s open-source code.
