@@ -209,9 +209,9 @@ function Tip({ label, title, children }: { label: string; title: string; childre
         {label}
       </PopoverTrigger>
       {/* A white card with the ink outline and the hard ink shadow, as the Features menu's. */}
-      <PopoverContent side="top" sideOffset={10} className="w-[280px] rounded-[14px] border-[1.5px] border-[#1c2119] bg-white px-4 py-3.5 text-left font-[family-name:var(--site-text)] text-[#1c2119] shadow-[6px_8px_0_#1c2119] ring-0">
+      <PopoverContent side="top" sideOffset={10} className="w-[280px] rounded-[14px] border-[1.5px] border-[color:var(--site-ink)] bg-[var(--site-surface)] px-4 py-3.5 text-left font-[family-name:var(--site-text)] text-[color:var(--site-ink)] shadow-[6px_8px_0_var(--site-ink)] ring-0">
         {/* A square turned 45° with the card's fill and two edges, half hidden under the card. */}
-        <PopoverArrow className="size-3 rotate-45 border-[1.5px] border-[#1c2119] bg-white data-[side=bottom]:-top-[7px] data-[side=bottom]:border-r-0 data-[side=bottom]:border-b-0 data-[side=top]:-bottom-[7px] data-[side=top]:border-t-0 data-[side=top]:border-l-0" />
+        <PopoverArrow className="size-3 rotate-45 border-[1.5px] border-[color:var(--site-ink)] bg-[var(--site-surface)] data-[side=bottom]:-top-[7px] data-[side=bottom]:border-r-0 data-[side=bottom]:border-b-0 data-[side=top]:-bottom-[7px] data-[side=top]:border-t-0 data-[side=top]:border-l-0" />
         <PopoverTitle className="mb-2.5 font-[family-name:var(--site-text)] text-[15px] font-bold">{title}</PopoverTitle>
         {children}
       </PopoverContent>
@@ -233,15 +233,15 @@ function CreditsTip({ buy, credits, emails, label = "Credits a month" }: { buy: 
           <dl className="grid gap-2 text-sm">
             {rows.map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3">
-                <dt className="text-[#3b3f37]">{label}</dt>
+                <dt className="text-[color:var(--site-ink-soft)]">{label}</dt>
                 <dd className="font-bold tabular-nums">{number(value)}</dd>
               </div>
             ))}
           </dl>
-          <p className="mt-2.5 border-t border-[#e2e5de] pt-2.5 text-xs text-[#3b3f37]">Estimates. They vary by question and model. Credits also pay for summaries, duplicate detection, {also}.</p>
+          <p className="mt-2.5 border-t border-[color:var(--site-line)] pt-2.5 text-xs text-[color:var(--site-ink-soft)]">Estimates. They vary by question and model. Credits also pay for summaries, duplicate detection, {also}.</p>
         </>
       ) : (
-        <p className="text-sm text-[#3b3f37]">Credits pay for Tuti AI&apos;s answers and its checks of the code you ship, summaries, duplicate detection, {also}.</p>
+        <p className="text-sm text-[color:var(--site-ink-soft)]">Credits pay for Tuti AI&apos;s answers and its checks of the code you ship, summaries, duplicate detection, {also}.</p>
       )}
     </Tip>
   );
@@ -249,7 +249,7 @@ function CreditsTip({ buy, credits, emails, label = "Credits a month" }: { buy: 
 
 const PrivateTip = () => (
   <Tip label="Private help center" title="Private help center">
-    <p className="text-sm leading-snug text-[#3b3f37]">Show articles only to groups you choose, like paying customers.</p>
+    <p className="text-sm leading-snug text-[color:var(--site-ink-soft)]">Show articles only to groups you choose, like paying customers.</p>
   </Tip>
 );
 
