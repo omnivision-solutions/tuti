@@ -211,6 +211,19 @@ test.each(themes)("the dot beside a number people wait behind shows at 3:1 on it
   expect(Math.max(edge, contrast(fill, card))).toBeGreaterThanOrEqual(3);
 });
 
+test.each(themes)("a link in the main colour is apart from the text around it (%s): a colour, 3:1 from it, or underlined at rest", (theme) => {
+  const classes = buttonVariants({ variant: "link" }).split(" ");
+  const [primary, text] = [token(theme, tokenIn(classes, "text-")), token(theme, "foreground")];
+  // The app's light look underlines at rest what underlines on hover in the main colour (globals.css).
+  const underlined =
+    theme === appThemes[0] &&
+    classes.includes("text-primary") &&
+    classes.includes("hover:underline") &&
+    /:root:not\(\.dark\):has\(\[data-slot="sidebar-wrapper"\]\) \.text-primary\.hover\\:underline,\n\[data-app-look\]\.light \.text-primary\.hover\\:underline \{\n  text-decoration-line: underline;/.test(css);
+  // A colour (not a grey) reads as a link by its hue; a grey or the text's own ink needs the contrast or the line.
+  expect(primary[1] >= 0.05 || contrast(srgb(primary), srgb(text)) >= 3 || underlined).toBe(true);
+});
+
 test.each(themes)("a progress bar's empty track is outlined at 3:1 on a dialog, and its fill reads on the track (%s)", (theme) => {
   const [track, fill] = classesIn(renderToString(createElement(Progress, { value: 0, max: 10 })));
   expect(contrast(srgb(token(theme, tokenIn(track!, "ring-"))), srgb(token(theme, "popover")))).toBeGreaterThanOrEqual(3);

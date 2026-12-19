@@ -89,7 +89,8 @@ Never hard-code a colour in a component; add a token if one is missing.
 sidebar's shell is (`:root:has([data-slot="sidebar-wrapper"])` in `globals.css`, so its dialogs and menus too; the panes
 gallery's panels take it by `data-app-look`): a pale
 green-grey paper (`#f6f8f2`), white cards, and near-black ink (`#1c2119`) for text and for `primary` (the main button,
-a switch that's on, the project's square, links that need emphasis). Dark is the olive band: an ink page, olive cards
+a switch that's on, the project's square, links that need emphasis: underlined at rest in light, where the ink is the
+text's own). Dark is the olive band: an ink page, olive cards
 (`#212b1d`), and lime (`#d7ff49`) as `primary` with ink on it. In light, lime only marks, and is never text or a line
 on paper: `beak` (the count where people wait, ink numerals on it) and the `unread` dot; hovers, open menus and the
 open view stay neutral. `soft` is a pale lime tint with ink text. What says something by its colour keeps it:
