@@ -12,7 +12,7 @@
 .pp-switch { flex: none; display: inline-flex; gap: 4px; margin-bottom: -9px; padding: 4px; background: var(--background); border: 1px solid var(--site-line); border-radius: 999px; }
 .pp-switch label { display: inline-flex; align-items: center; min-height: 36px; padding: 0 20px; border-radius: 999px; font-size: 14px; line-height: 1; font-weight: 500; letter-spacing: -0.1px; color: var(--site-ink-soft); cursor: pointer; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease; }
 .pp-switch label:not(:has(:checked)):hover { background: var(--site-quiet); color: var(--site-ink); }
-.pp-switch label:has(:checked) { background: var(--site-ink); color: #ffffff; }
+.pp-switch label:has(:checked) { background: var(--site-ink); color: var(--site-on-dark); }
 .pp-switch label:has(:focus-visible) { outline: 2px solid var(--site-ink); outline-offset: 3px; }
 .pp-save { margin-left: 8px; padding: 3px 7px; border-radius: 6px; background: var(--site-quiet); color: var(--site-ink); font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.02em; }
 
@@ -24,7 +24,7 @@
 .pp-card.is-up .pp-top { background: var(--site-quiet); border-bottom: 1.5px solid var(--site-ink); padding-bottom: 23.5px; }
 .pp-name-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
 .pp-name { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.2px; }
-.pp-card.is-up .site-badge { background: var(--site-ink); color: #ffffff; }
+.pp-card.is-up .site-badge { background: var(--site-ink); color: var(--site-on-dark); }
 .pp-price { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: last baseline; gap: 0 8px; }
 .pp-price b { font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -2.8px; }
 /* words in the price's place ("By quote") */
