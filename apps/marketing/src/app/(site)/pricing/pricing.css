@@ -1,0 +1,145 @@
+/* The pricing page in the home page's look (docs/design.md): its plan cards (a head with the name and a very large
+   price, the limits each with its icon in a small ink-outlined square, Growth with the pale lime head, the ink
+   outline and the hard ink shadow), its Monthly and Yearly pill at the right end of the headline's row, and its
+   comparison as an open table with hairline rules and Growth's column a pale lime strip. Colours and the shared
+   pieces (the headline, the lime button, the tick) are site.css's. */
+.pp { padding: 72px 0 95px; font-family: var(--site-text); font-size: 16px; line-height: 24px; color: var(--site-ink); -webkit-font-smoothing: antialiased; }
+.pp :is(h1, h2, h3, b) { font-family: var(--site-text); }
+.pp-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px 40px; }
+.pp-row > :first-child { min-width: 0; }
+
+/* The switch: two radios in a pill, the chosen half in ink */
+.pp-switch { flex: none; display: inline-flex; gap: 4px; margin-bottom: -9px; padding: 4px; background: var(--background); border: 1px solid var(--site-line); border-radius: 999px; }
+.pp-switch label { display: inline-flex; align-items: center; min-height: 36px; padding: 0 20px; border-radius: 999px; font-size: 14px; line-height: 1; font-weight: 500; letter-spacing: -0.1px; color: var(--site-ink-soft); cursor: pointer; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease; }
+.pp-switch label:not(:has(:checked)):hover { background: var(--site-quiet); color: var(--site-ink); }
+.pp-switch label:has(:checked) { background: var(--site-ink); color: var(--site-on-dark); }
+.pp-switch label:has(:focus-visible) { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.pp-save { margin-left: 8px; padding: 3px 7px; border-radius: 6px; background: var(--site-quiet); color: var(--site-ink); font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.02em; }
+
+/* The cards */
+.pp-plans { margin-top: 56px; display: grid; grid-template-columns: repeat(var(--plans), minmax(0, 1fr)); gap: 22px 24px; }
+.pp-card { display: flex; flex-direction: column; background: var(--site-surface); border: 1.5px solid var(--site-line); border-radius: 16px; }
+.pp-card.is-up { border-color: var(--site-ink); box-shadow: 8px 10px 0 var(--site-ink); }
+.pp-top { padding: 26px 28px 24px; border-bottom: 1px solid var(--site-line); border-radius: 14.5px 14.5px 0 0; }
+.pp-card.is-up .pp-top { background: var(--site-quiet); border-bottom: 1.5px solid var(--site-ink); padding-bottom: 23.5px; }
+.pp-name-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
+.pp-name { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.2px; }
+.pp-card.is-up .site-badge { background: var(--site-ink); color: var(--site-on-dark); }
+.pp-price { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: last baseline; gap: 0 8px; }
+.pp-price b { font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -2.8px; }
+/* words in the price's place ("By quote") */
+.pp-price b.is-words { font-size: 40px; line-height: 64px; letter-spacing: -1.4px; }
+.pp-per, .pp-billed { font-size: 14px; line-height: 20px; color: var(--site-ink-soft); }
+.pp-billed { margin-top: 10px; min-height: 20px; }
+.pp-card.is-up :is(.pp-per, .pp-billed) { color: var(--site-ink); }
+.pp-list { display: grid; row-gap: 14px; padding: 26px 28px 0; }
+.pp-line { display: flex; align-items: center; gap: 14px; font-size: 15px; line-height: 22px; font-weight: 500; }
+.pp-line b { font-weight: 700; }
+.pp-card.is-up .site-tile { background: var(--site-quiet); }
+.pp-tip { cursor: help; border-radius: 2px; text-decoration: underline dotted var(--site-ink-soft); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.pp-tip:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.pp-plus { flex: 1; padding: 24px 28px 0; font-size: 15px; line-height: 22px; }
+.pp-plus-h { font-weight: 700; }
+.pp-plus-p { margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--site-ink-soft); }
+.pp-ticks { margin-top: 10px; display: grid; row-gap: 8px; font-weight: 500; }
+.pp-ticks li { display: flex; align-items: center; gap: 10px; }
+.pp-foot { padding: 28px; }
+/* the label and the arrow at the button's two ends; a narrow card may bring them this close */
+.pp-foot .site-cta { gap: 12px; }
+
+/* Under the cards */
+.pp-after { margin-top: 48px; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; }
+.pp-every { max-width: 640px; font-size: 14px; line-height: 20px; color: var(--site-ink-soft); text-wrap: pretty; }
+.pp-every b { font-weight: 700; color: var(--site-ink); }
+.pp-details { width: 100%; }
+.pp-toggle { display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--site-surface); border: 1px solid var(--site-line); font-size: 14px; line-height: 1; font-weight: 500; cursor: pointer; list-style: none; }
+.pp-toggle::-webkit-details-marker { display: none; }
+.pp-toggle:hover { background: var(--site-quiet); }
+.pp-toggle:focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.pp-toggle svg { width: 16px; height: 16px; transition: transform 150ms ease; }
+.pp-details[open] .pp-toggle svg { transform: rotate(180deg); }
+
+/* The comparison: open, hairline rules, the featured plan's column a pale lime strip */
+.pp-table { margin-top: 40px; }
+.pp-tr { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(var(--plans), minmax(0, 1fr)); }
+.pp-tr > * { display: flex; align-items: center; min-width: 0; min-height: 53px; padding: 14px 20px; border-bottom: 1px solid var(--site-line); }
+.pp-tr > :first-child { padding-left: 0; }
+.pp-thead { position: sticky; top: 0; z-index: 10; background: var(--background); }
+.pp-thead > * { flex-direction: column; align-items: flex-start; justify-content: flex-end; padding-top: 22px; padding-bottom: 20px; border-bottom-color: var(--site-ink); }
+.pp-th-name { font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.2px; }
+.pp-th-price { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--site-ink-soft); }
+.pp-thead .site-button { margin-top: 12px; min-height: 36px; padding: 8px 16px; }
+.pp-tr > .is-up { background: var(--site-quiet); border-bottom-color: var(--background); }
+.pp-thead > .is-up { border-radius: 16px 16px 0 0; border-bottom-color: var(--site-ink); }
+.pp-thead > .is-up .pp-th-price { color: var(--site-ink); }
+.pp-table > :last-child > .pp-tr:last-child > * { border-bottom: 0; }
+.pp-table > :last-child > .pp-tr:last-child > .is-up { border-radius: 0 0 16px 16px; }
+.pp-group > * { padding-top: 30px; padding-bottom: 10px; }
+.pp-example { display: block; font-size: 14px; line-height: 20px; color: var(--site-ink-soft); }
+.pp-no { color: var(--site-ink-soft); }
+
+/* Beside the plans: the badge add-on, self-hosting, Enterprise */
+.pp-extras { margin-top: 72px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; }
+.pp-extra { padding-top: 22px; border-top: 1px solid var(--site-ink); }
+.pp-extra h3 { font-size: 20px; line-height: 26px; font-weight: 700; }
+.pp-extra p { margin-top: 6px; color: var(--site-ink-soft); }
+.pp-extra .site-link { display: inline-block; margin-top: 14px; }
+/* Built without the app's plans: the trial button and where to ask */
+.pp-noplans { margin-top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; color: var(--site-ink-soft); }
+
+@media (max-width: 1100px), (pointer: coarse) {
+  .pp-switch label { min-height: 44px; }
+  .pp-switch { margin-bottom: -13px; }
+}
+@media (max-width: 1100px) {
+  .pp-top { padding: 24px 22px 22px; }
+  .pp-card.is-up .pp-top { padding-bottom: 21.5px; }
+  .pp-list { padding: 24px 22px 0; }
+  .pp-plus { padding: 22px 22px 0; }
+  .pp-foot { padding: 26px 22px; }
+  .pp-foot .site-cta { padding-left: 18px; }
+  .pp-tr > * { padding-left: 14px; padding-right: 14px; }
+  .pp-price b { font-size: 54px; letter-spacing: -2.2px; }
+}
+@media (max-width: 860px) {
+  .pp-row { flex-direction: column; align-items: flex-start; row-gap: 32px; }
+  .pp-switch { margin-bottom: 0; }
+  .pp-plans { margin-top: 20px; }
+  .pp-after { margin-top: 40px; }
+}
+/* 721 to 860px: still the plans in a row, a little tighter */
+@media (min-width: 721px) and (max-width: 860px) {
+  .pp-plans { column-gap: 14px; }
+  .pp-top { padding: 20px 16px 18px; }
+  .pp-card.is-up .pp-top { padding-bottom: 17.5px; }
+  .pp-card.is-up { box-shadow: 6px 8px 0 var(--site-ink); }
+  .pp-list { padding: 20px 16px 0; row-gap: 12px; }
+  .pp-plus { padding: 20px 16px 0; }
+  .pp-foot { padding: 22px 16px; }
+  .pp-line { gap: 10px; font-size: 14px; line-height: 20px; }
+  .pp-price b { font-size: 44px; letter-spacing: -1.8px; }
+  .pp-foot .site-cta { padding-left: 16px; }
+}
+/* up to 720px: one card a row */
+@media (max-width: 720px) {
+  .pp { padding-top: 44px; }
+  .pp-plans { grid-template-columns: minmax(0, 1fr); }
+  .pp-card.is-up { margin-bottom: 10px; }
+  .pp-price b { font-size: 50px; letter-spacing: -2px; }
+  .pp-extras { grid-template-columns: minmax(0, 1fr); margin-top: 56px; }
+}
+/* phones: a row's name on its own line over its values, so the plans keep the full width */
+@media (max-width: 640px) {
+  .pp-tr { grid-template-columns: repeat(var(--plans), minmax(0, 1fr)); }
+  .pp-tr > * { min-height: 0; padding: 6px 12px 14px; font-size: 14px; line-height: 20px; }
+  .pp-tr > [role="rowheader"] { grid-column: 1 / -1; padding: 14px 0 2px; border-bottom: 0; font-weight: 500; }
+  .pp-thead > [role="columnheader"]:first-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  .pp-thead > * { padding-top: 14px; padding-bottom: 12px; }
+  .pp-thead .site-button { display: none; }
+  .pp-thead > .is-up, .pp-table > :last-child > .pp-tr:last-child > .is-up { border-radius: 0; }
+  .pp-group > [role="cell"] { display: none; }
+  .pp-group > [role="rowheader"] { padding-top: 26px; padding-bottom: 6px; border-bottom: 1px solid var(--site-line); font-size: 11px; line-height: 1.3; font-weight: 700; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-switch label, .pp-toggle svg { transition: none; }
+}
