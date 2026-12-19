@@ -231,7 +231,7 @@ test.each(themes)("a link in the main colour is apart from the text around it (%
 });
 
 test("the app's main button is drawn as off however it is off: disabled, or only said to be (focusableWhenDisabled)", () => {
-  const off = ':is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"])';
+  const off = ':is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"])';
   // Its fill and fade, and its flat edge while it isn't focused.
   expect(css).toContain(`\n${off} {\n  background-color: var(--muted);`);
   expect(css).toContain(`\n${off}:not(:focus-visible) {\n  border-color: transparent;\n  box-shadow: none;`);

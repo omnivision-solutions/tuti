@@ -397,13 +397,14 @@
 /* In the app's own look a main button that can't be pressed is a faded neutral pill, flat: its ink (or lime) fill at
    half strength still reads as a button to press. Portals keep the faded accent (Button). Its edge and shadow go only
    while it isn't focused: one that stays in reach (focusableWhenDisabled: Send while a file uploads) keeps the focus
-   ring, which is drawn with them. */
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
+   ring, which is drawn with them. By its variant, not its slot: a button that opens a menu or has a tooltip carries
+   that part's slot (Send's "More ways to send"). Menu items have a variant too, and aren't buttons. */
+:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
   background-color: var(--muted);
   color: var(--muted-foreground);
   opacity: 0.6;
 }
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
+:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
   border-color: transparent;
   box-shadow: none;
 }
