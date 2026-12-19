@@ -4,31 +4,41 @@ import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
 /*
- * The site's share images (each page's opengraph-image.tsx): one look, the page's own words beside a picture of the
- * product in the home page's style (scenes.tsx). Brand type from fonts/: static cuts of the brand fonts
- * (packages/ui/src/fonts), since the image renderer reads neither woff2 nor variable fonts. Every page's twitter:image
- * follows its og:image.
+ * The site's share images (each page's opengraph-image.tsx): one look, the home page's (docs/design.md): the page's
+ * own words on paper, the headline's accent phrase in the italic, beside a picture of the product on a pale lime
+ * stage, in a white window with the hard ink shadow. The picture keeps the product's own colours and type
+ * (scenes.tsx). Fonts from fonts/: static cuts (basic Latin), since the image renderer reads neither woff2 nor
+ * variable fonts; the page's are Roboto, Libre Baskerville's italic and Urbanist's black, the product's is Figtree.
+ * Every page's twitter:image follows its og:image. (The home page's own share image is a
+ * file, (home)/opengraph-image.jpg.)
  */
 
 export const size = { width: 1200, height: 630 };
 
+// The page's colours (the home page's; an image can't read (site)/site.css's variables).
+const PAPER = "#f6f8f2";
+const PAGE_INK = "#1c2119";
+const PAGE_INK_SOFT = "#3b3f37";
+const LIME = "#d7ff49";
+const QUIET = "#e6f0d1";
+const HAIRLINE = "#e2e5de";
+// The product's, inside its picture.
 const GREEN = "#12804a";
-const ORANGE = "#f26b1d";
 const INK = "#1c1917";
 const MUTED = "#57534e";
 const LINE = "#e7e2d9";
 
 const font = (file: string) => readFile(join(process.cwd(), "src/og/fonts", file));
-const fonts = Promise.all([font("bricolage-grotesque-800.ttf"), font("figtree-500.ttf"), font("figtree-700.ttf")]);
+const fonts = Promise.all(["roboto-400.ttf", "roboto-700.ttf", "libre-baskerville-italic.ttf", "urbanist-900.ttf", "figtree-500.ttf", "figtree-700.ttf"].map(font));
 
-/** The parrot (icon.svg). */
+/** The parrot (icon.svg): lime with an ink outline. */
 function Mark({ px }: { px: number }) {
   return (
-    <svg width={px} height={px} viewBox="0 0 32 32">
-      <path d="M16 3C9 3 4 8.5 4 15.5S9 29 15 29c1.5 0 2-1 2-2v-6c4 0 9-2.5 9-9C26 7 21.5 3 16 3Z" fill={GREEN} />
-      <path d="M24 10.5c3 .5 5 2.5 5 5.5-2.2-1.2-3.8-1.4-5.6-1.1Z" fill={ORANGE} />
-      <circle cx="18.5" cy="10.5" r="2.2" fill="#fff" />
-      <circle cx="19" cy="10.5" r="1.1" fill={INK} />
+    <svg width={px} height={px} viewBox="0 0 32 32" fill="none">
+      <path d="M16 3C9 3 4 8.5 4 15.5S9 29 15 29c1.5 0 2-1 2-2v-6c4 0 9-2.5 9-9C26 7 21.5 3 16 3Z" fill={LIME} stroke={PAGE_INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M24 10.5c3 .5 5 2.5 5 5.5-2.2-1.2-3.8-1.4-5.6-1.1Z" fill={PAGE_INK} />
+      <circle cx="18.5" cy="10.5" r="2.2" fill={PAGE_INK} />
+      <circle cx="19" cy="10.5" r="1.1" fill="#fff" />
     </svg>
   );
 }
@@ -57,7 +67,8 @@ function Check() {
   );
 }
 
-const card = { display: "flex", flexDirection: "column", background: "#fff", border: `2px solid ${LINE}`, borderRadius: 22, boxShadow: "0 18px 40px -16px rgba(28,25,23,0.22)" } as const;
+// A window of the product: white, a hairline, the hard ink shadow; the product's own type inside.
+const card = { display: "flex", flexDirection: "column", background: "#fff", border: `2px solid ${HAIRLINE}`, borderRadius: 18, boxShadow: `12px 14px 0 ${PAGE_INK}`, fontFamily: "Figtree" } as const;
 
 /** A merged pull request and what it changed for customers: the home page's hero (HeroCodeChanges). */
 export function MergeVisual() {
@@ -148,30 +159,31 @@ export function WindowVisual({ url, query, answer, rows }: { url: string; query?
 }
 
 /**
- * A page's share image: the logo, an eyebrow, the headline and a line on the left, `visual` on the right (without one,
- * the words take the width).
+ * A page's share image: the logo, the page's name in a small label, the headline (with `accent`, its last line, in the
+ * italic) and a line on the left, `visual` on a pale lime stage on the right (without one, the words take the width).
  */
 export async function shareImage({ eyebrow, headline, accent, line, visual }: { eyebrow?: string; headline: string; accent?: string; line?: string; visual?: ReactNode }) {
-  const [heading, regular, bold] = await fonts;
+  const [regular, bold, italic, wordmark, productRegular, productBold] = await fonts;
   const wide = !visual;
   const length = Math.max(headline.length, accent?.length ?? 0);
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%", padding: "56px 55px 56px 64px", alignItems: "center", background: "#faf8f3", fontFamily: "Figtree", position: "relative" }}>
-        {visual && <div style={{ display: "flex", position: "absolute", top: 0, bottom: 0, right: 0, width: 590, background: "#e4f1e8" }} />}
-        <div style={{ display: "flex", position: "absolute", left: 0, right: 0, bottom: 0, height: 10, background: `linear-gradient(90deg, ${GREEN} 0%, ${GREEN} 78%, ${ORANGE} 78%)` }} />
+      <div style={{ display: "flex", width: "100%", height: "100%", padding: "56px 55px 56px 64px", alignItems: "center", background: PAPER, fontFamily: "Roboto", position: "relative" }}>
+        {visual && <div style={{ display: "flex", position: "absolute", top: 0, bottom: 0, right: 0, width: 590, background: QUIET }} />}
         <div style={{ display: "flex", flexDirection: "column", height: "100%", width: wide ? 1072 : 516, flexShrink: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, fontFamily: "Bricolage Grotesque", fontSize: 40, color: INK }}>
-            <Mark px={50} />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "Urbanist", fontSize: 44, letterSpacing: -1.6, color: PAGE_INK }}>
+            <Mark px={46} />
             tuti
           </div>
-          <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "center", gap: 22 }}>
-            {eyebrow && <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: GREEN, letterSpacing: 0.5 }}>{eyebrow}</div>}
-            <div style={{ display: "flex", flexDirection: "column", fontFamily: "Bricolage Grotesque", fontSize: wide ? 96 : length > 40 ? 58 : length > 20 ? 68 : 76, lineHeight: 1.02, letterSpacing: -1.5, color: INK }}>
+          <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "center", alignItems: "flex-start", gap: 22 }}>
+            {eyebrow && (
+              <div style={{ display: "flex", padding: "7px 13px", borderRadius: 9, background: QUIET, fontSize: 19, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: PAGE_INK }}>{eyebrow}</div>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", fontSize: wide ? 96 : length > 40 ? 54 : length > 20 ? 64 : 76, fontWeight: 700, lineHeight: 1.06, letterSpacing: -2.2, color: PAGE_INK }}>
               <div style={{ display: "flex" }}>{headline}</div>
-              {accent && <div style={{ display: "flex", color: GREEN }}>{accent}</div>}
+              {accent && <div style={{ display: "flex", fontFamily: "Libre Baskerville", fontStyle: "italic", fontWeight: 400, letterSpacing: -1.6 }}>{accent}</div>}
             </div>
-            {line && <div style={{ display: "flex", fontSize: wide ? 34 : 26, lineHeight: 1.3, color: MUTED, maxWidth: 900 }}>{line}</div>}
+            {line && <div style={{ display: "flex", fontSize: wide ? 34 : 26, lineHeight: 1.3, color: PAGE_INK_SOFT, maxWidth: 900 }}>{line}</div>}
           </div>
         </div>
         {visual && <div style={{ display: "flex", marginLeft: "auto" }}>{visual}</div>}
@@ -180,9 +192,12 @@ export async function shareImage({ eyebrow, headline, accent, line, visual }: { 
     {
       ...size,
       fonts: [
-        { name: "Bricolage Grotesque", data: heading, weight: 800, style: "normal" },
-        { name: "Figtree", data: regular, weight: 500, style: "normal" },
-        { name: "Figtree", data: bold, weight: 700, style: "normal" },
+        { name: "Roboto", data: regular, weight: 400, style: "normal" },
+        { name: "Roboto", data: bold, weight: 700, style: "normal" },
+        { name: "Libre Baskerville", data: italic, weight: 400, style: "italic" },
+        { name: "Urbanist", data: wordmark, weight: 900, style: "normal" },
+        { name: "Figtree", data: productRegular, weight: 500, style: "normal" },
+        { name: "Figtree", data: productBold, weight: 700, style: "normal" },
       ],
     },
   );

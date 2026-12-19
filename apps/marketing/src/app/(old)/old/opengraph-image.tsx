@@ -1,6 +1,6 @@
-import { MergeVisual, shareImage } from "../../../og/og";
+import { MergeVisual, shareImage } from "../og";
 
-export { size } from "../../../og/og";
+export { size } from "../og";
 export const contentType = "image/png";
 // Drawn when the site is built (a static export).
 export const dynamic = "force-static";
