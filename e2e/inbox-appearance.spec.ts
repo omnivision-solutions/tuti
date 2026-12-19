@@ -61,9 +61,22 @@ test("Inbox list, composer and views at laptop and phone widths in light and dar
       await expect(team.getByRole("list", { name: "Files to send" })).toContainText("Uploading…");
       await expect(send).toHaveAttribute("aria-disabled", "true");
       await expect(dropdown).toHaveAttribute("aria-disabled", "true");
-      await expect(send).toHaveCSS("opacity", "0.5");
-      await expect(dropdown).toHaveCSS("opacity", "0.5");
-      // The fill fades with the buttons: an opaque wrapper would keep the green fully painted underneath.
+      // The app's main button, disabled: a faded neutral pill, not its ink or lime fill at half strength.
+      await expect(send).toHaveCSS("opacity", "0.6");
+      await expect(dropdown).toHaveCSS("opacity", "0.6");
+      const quiet = await team.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.backgroundColor = "var(--muted)";
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      });
+      await expect(send).toHaveCSS("background-color", quiet);
+      await expect(dropdown).toHaveCSS("background-color", quiet);
+      // It stays in reach of the keyboard while it's off, and still shows where focus is.
+      await send.focus();
+      await expect.poll(() => send.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 3px/);
+      // The fill fades with the buttons: an opaque wrapper would keep the main colour fully painted underneath.
       await expect.soft(send.locator("..")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await checkpoint(team, `composer-disabled-laptop-${theme}`, { fullPage: false });
     } finally {

@@ -28,19 +28,23 @@ const statuses = Object.keys(STATUS_STYLES) as PostStatus[];
 
 type Oklch = [number, number, number];
 
-/** A token's colour in a theme, as oklch [lightness, chroma, hue], read from the theme's block in globals.css; one the
-    app's look leaves alone (a status, the destructive red) is the base palette's in that mode. */
-function token(theme: (typeof themes)[number], name: string): Oklch {
-  const app = (appThemes as readonly string[]).indexOf(theme);
+/** A token's colour as a theme's own block in globals.css sets it, as oklch [lightness, chroma, hue]; null where it doesn't. */
+function own(theme: (typeof themes)[number], name: string): Oklch | null {
   // The first rule starting with it: the app's blocks come before the other rules that start so (the pill buttons').
   const start = css.indexOf(`\n${theme}`);
   expect(start, theme).toBeGreaterThan(-1);
   const match = css.slice(start, css.indexOf("}", start)).match(new RegExp(`--${name}: oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`));
-  if (!match && app >= 0) {
-    return token(baseThemes[app]!, name);
-  }
-  expect(match, `--${name} in ${theme}`).not.toBeNull();
-  return match!.slice(1).map(Number) as Oklch;
+  return match ? (match.slice(1).map(Number) as Oklch) : null;
+}
+
+/** A token's colour in a theme, as the browser resolves it: the app's dark shell matches the app's light block too, so
+    what its dark block leaves out is the light block's; what the app's look leaves alone (a status, the destructive
+    red in light) is the base palette's in that mode. */
+function token(theme: (typeof themes)[number], name: string): Oklch {
+  const app = (appThemes as readonly string[]).indexOf(theme);
+  const colour = own(theme, name) ?? (app === 1 ? own(appThemes[0], name) : null) ?? (app >= 0 ? own(baseThemes[app]!, name) : null);
+  expect(colour, `--${name} in ${theme}`).not.toBeNull();
+  return colour!;
 }
 
 /** oklch to gamma-encoded sRGB, 0–1 (Björn Ottosson's matrices), clipped to the gamut. */
@@ -204,7 +208,8 @@ test.each(themes)("the dot beside a number people wait behind shows at 3:1 on it
   const dot = classesIn(html).find((classes) => classes.includes("bg-unread"))!;
   const card = srgb(token(theme, "card"));
   // Light has the ring; dark drops it (dark:ring-0), where the fill alone has to show.
-  const light = !isDark(theme) && dot.includes("dark:ring-0");
+  // A ring is drawn only with a width (ring-1): its colour alone draws nothing.
+  const light = !isDark(theme) && dot.includes("dark:ring-0") && dot.some((name) => /^ring-\d/.test(name));
   const edge = light ? contrast(srgb(token(theme, tokenIn(dot, "ring-"))), card) : 0;
   // The base palette's is the same in both modes (set once, on :root).
   const fill = srgb(token(theme === ".dark" ? ":root" : theme, "unread"));
@@ -214,12 +219,13 @@ test.each(themes)("the dot beside a number people wait behind shows at 3:1 on it
 test.each(themes)("a link in the main colour is apart from the text around it (%s): a colour, 3:1 from it, or underlined at rest", (theme) => {
   const classes = buttonVariants({ variant: "link" }).split(" ");
   const [primary, text] = [token(theme, tokenIn(classes, "text-")), token(theme, "foreground")];
-  // The app's light look underlines at rest what underlines on hover in the main colour (globals.css).
+  // The app's light look underlines at rest what underlines on hover in the main colour (globals.css), unless it's
+  // off, however it says so: a link that can't be followed isn't drawn as one.
   const underlined =
     theme === appThemes[0] &&
     classes.includes("text-primary") &&
     classes.includes("hover:underline") &&
-    /:root:not\(\.dark\):has\(\[data-slot="sidebar-wrapper"\]\) \.text-primary\.hover\\:underline,\n\[data-app-look\]\.light \.text-primary\.hover\\:underline \{\n  text-decoration-line: underline;/.test(css);
+    /:root:not\(\.dark\):has\(\[data-slot="sidebar-wrapper"\]\) \.text-primary\.hover\\:underline(:not\(:disabled, \[data-disabled\], \[aria-disabled="true"\]\)),\n\[data-app-look\]\.light \.text-primary\.hover\\:underline\1 \{\n  text-decoration-line: underline;/.test(css);
   // A colour (not a grey) reads as a link by its hue; a grey or the text's own ink needs the contrast or the line.
   expect(primary[1] >= 0.05 || contrast(srgb(primary), srgb(text)) >= 3 || underlined).toBe(true);
 });

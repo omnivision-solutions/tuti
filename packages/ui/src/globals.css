@@ -386,11 +386,26 @@
 
 /* In the app's light look the main colour is the text's own ink, so a link in it (whatever underlines on hover:
    Button's and Badge's link variants, a line's own link) is underlined at rest: nothing else tells it from the text
-   around it for someone who can't hover. In dark it is lime, a colour apart (colours.test.ts). */
-:root:not(.dark):has([data-slot="sidebar-wrapper"]) .text-primary.hover\:underline,
-[data-app-look].light .text-primary.hover\:underline {
+   around it for someone who can't hover. Not one that's off: it isn't a link then. In dark it is lime, a colour apart
+   (colours.test.ts). */
+:root:not(.dark):has([data-slot="sidebar-wrapper"]) .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]),
+[data-app-look].light .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]) {
   text-decoration-line: underline;
   text-underline-offset: 4px;
+}
+
+/* In the app's own look a main button that can't be pressed is a faded neutral pill, flat: its ink (or lime) fill at
+   half strength still reads as a button to press. Portals keep the faded accent (Button). Its edge and shadow go only
+   while it isn't focused: one that stays in reach (focusableWhenDisabled: Send while a file uploads) keeps the focus
+   ring, which is drawn with them. */
+:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /*

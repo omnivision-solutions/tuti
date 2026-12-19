@@ -36,7 +36,8 @@ const BOARDS = { feature: "Feature requests", bugs: "Bug reports" };
 
 /**
  * Dev-only gallery of the design system (docs/design.md), in light and dark
- * side by side. Check new patterns here at phone and desktop widths.
+ * side by side. Check new patterns here at phone and desktop widths. In the base palette, which portals and the widget
+ * build on; the app's own look is on the panes gallery (design/panes).
  */
 export default function DesignPage() {
   if (process.env.NODE_ENV === "production") {
