@@ -22,6 +22,34 @@
 .site-header, .site-footer, .site-legal { font-family: var(--site-text); color: var(--site-ink); -webkit-font-smoothing: antialiased; }
 .site-wrap { width: 100%; max-width: calc(1060px + 2 * var(--site-gutter)); margin: 0 auto; padding-left: var(--site-gutter); padding-right: var(--site-gutter); }
 
+/* ===== pieces the pages share, each the home page's: a page's headline with one phrase in the accent italic, the
+   line under it, the lime button with its arrow in an ink circle, the underlined link, the tick in an ink circle,
+   the small label in a pale lime pill ===== */
+.site-h1 { font-family: var(--site-text); font-size: 64px; line-height: 70px; font-weight: 700; letter-spacing: -2.4px; text-wrap: balance; }
+.site-accent { font-family: var(--font-home-accent), Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -1.4px; }
+.site-lede { margin-top: 18px; max-width: 620px; font-size: 20px; line-height: 28px; color: var(--site-ink-soft); }
+.site-lede b { font-weight: 500; color: var(--site-ink); }
+.site-cta { display: inline-flex; align-items: center; gap: 32px; height: 53px; padding: 8px 14px 8px 22px; border-radius: 20px; background: var(--site-lime); color: var(--site-ink); font-size: 16px; line-height: 1; font-weight: 500; white-space: nowrap; }
+.site-cta.is-wide { display: flex; justify-content: space-between; width: 100%; }
+.site-cta:active { background: #9fe42b; }
+.site-cta-arrow { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--site-ink); color: var(--site-lime); flex-shrink: 0; }
+.site-cta-arrow svg { width: 16px; height: 16px; stroke-width: 1.75; transition: transform 200ms ease-out; }
+.site-cta:hover .site-cta-arrow svg { transform: translateX(4px); }
+.site-link { font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; white-space: nowrap; }
+.site-link:hover { text-decoration-thickness: 2px; }
+:is(.site-cta, .site-link):focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+.site-tick { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--site-ink); color: var(--site-lime); flex-shrink: 0; }
+.site-tick svg { width: 12px; height: 12px; stroke-width: 2.5; }
+.site-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: var(--site-quiet); color: var(--site-ink); font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.045em; text-transform: uppercase; }
+@media (max-width: 800px) {
+  .site-h1 { font-size: 40px; line-height: 46px; letter-spacing: -1.4px; }
+  .site-accent { letter-spacing: -0.9px; }
+  .site-lede { font-size: 18px; line-height: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-cta-arrow svg { transition: none; }
+}
+
 /* ===== header: the logo, the links on the page's middle, the trial button. Not sticky, as the home page's ===== */
 .site-header { position: relative; z-index: 50; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding-top: 18px; }
 .site-lockup { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
@@ -38,7 +66,8 @@
 /* The Features menu: a white card with the ink outline and the hard ink shadow, under the header, on the page's middle */
 .site-menu { position: absolute; top: calc(100% - 6px); left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 2 * var(--site-gutter))); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 20px; padding: 22px 20px 20px; background: var(--site-surface); border: 1.5px solid var(--site-ink); border-radius: 16px; box-shadow: 8px 10px 0 var(--site-ink); }
 .site-menu[hidden] { display: none; }
-.site-label { padding: 0 8px 8px; font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.045em; text-transform: uppercase; color: var(--site-ink-soft); }
+.site-menu .site-label { padding: 0 8px 8px; }
+.site-label { font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.045em; text-transform: uppercase; color: var(--site-ink-soft); }
 .site-menu-item { display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: 10px; }
 .site-menu-item:hover, .site-menu-item:focus-visible { background: var(--site-quiet); }
 .site-menu-name { display: block; font-size: 15px; line-height: 22px; font-weight: 500; }
