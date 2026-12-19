@@ -208,8 +208,8 @@ test.each(themes)("the dot beside a number people wait behind shows at 3:1 on it
   const dot = classesIn(html).find((classes) => classes.includes("bg-unread"))!;
   const card = srgb(token(theme, "card"));
   // Light has the ring; dark drops it (dark:ring-0), where the fill alone has to show.
-  // A ring is drawn only with a width (ring-1): its colour alone draws nothing.
-  const light = !isDark(theme) && dot.includes("dark:ring-0") && dot.some((name) => /^ring-\d/.test(name));
+  // A ring is drawn only with a width above 0 (ring-1): its colour alone, or ring-0, draws nothing.
+  const light = !isDark(theme) && dot.includes("dark:ring-0") && dot.some((name) => /^ring-[1-9]/.test(name));
   const edge = light ? contrast(srgb(token(theme, tokenIn(dot, "ring-"))), card) : 0;
   // The base palette's is the same in both modes (set once, on :root).
   const fill = srgb(token(theme === ".dark" ? ":root" : theme, "unread"));
