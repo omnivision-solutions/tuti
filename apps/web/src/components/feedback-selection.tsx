@@ -139,7 +139,7 @@ export function PickedRow({
       className={cn(
         "group/row relative flex items-start gap-3 px-4 py-3.5 sm:gap-4 sm:pr-4 sm:pl-9",
         // Filled, it has no line under it (the list's line above it goes too).
-        on ? (selected ? "border-transparent bg-primary/15" : "border-transparent bg-primary/8") : selected ? "border-transparent bg-muted" : "hover:bg-muted/50",
+        on ? (selected ? "border-transparent bg-primary/15" : "border-transparent bg-soft dark:bg-primary/8") : selected ? "border-transparent bg-muted" : "hover:bg-muted/50",
       )}
     >
       {/* On phones before the votes; from tablet width up in the row's left padding. */}

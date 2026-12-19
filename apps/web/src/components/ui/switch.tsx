@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 /**
  * An on/off switch: a native checkbox (so forms send it as "on", and its change events bubble) drawn
  * as a switch, with `role="switch"` for screen readers. Off: a light track outlined in `muted-foreground`, a grey thumb;
- * on: the green track, a white thumb. Each part reads at 3:1 or more, and off and on are apart by lightness too, not
+ * on: the track in `primary`, the thumb in the page's colour. Each part reads at 3:1 or more, and off and on are apart by lightness too, not
  * only by hue (colours.test.ts).
  */
 function Switch({ className, ...props }: Omit<React.ComponentProps<"input">, "type">) {
