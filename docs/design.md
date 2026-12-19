@@ -56,7 +56,9 @@ cute at the expense of clarity.
   product's own colours and font). Their accent italic is a wider cut of the font, with capitals
   (`(site)/fonts.ts`), since their accent phrases have them. `/old`
   (the earlier home page, with the frame and tab icon it had, `(old)/`), the app and the emails keep the green brand
-  above.
+  above. The app's pages for the signed out (sign up, sign in, password reset, invitations) have the home page's look
+  too, light and dark (dark is its olive band: an olive page, the card a step darker), since a visitor reaches them
+  from it: `apps/web`'s `(account-pages)/account-look.css` sets the app's tokens again for those pages alone.
 - **Corners:** `--radius` 0.5rem → controls (buttons, inputs, selects) 8px (`rounded-lg`), cards and tiles
   ~11px (`rounded-xl`), pills fully round. A search field in a pane's header (`PaneHeader`'s actions, Feedback's)
   is a pill like the filter pills and round icon buttons beside it (32px tall, `rounded-full`). On the public portal `--radius` is 0.625rem: controls 10px,
@@ -533,7 +535,7 @@ grey would cover.
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
-  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the forest-green sections and final band of the earlier home page at `/old`, `landing.css`; the olive bands of the home page, `(home)/home.css`, and of the site's other pages: their footer, `(site)/site.css`, and the feature pages' closing band, `features.css`).
+  light or dark, as the app is, in the home page's look (`account-look.css`; "The home page's own look" above): the form in a card with the ink outline and the hard shadow (in dark, both in the olive band's hairline grey), its title in Roboto at 26px, its own action the lime button with the arrow in an ink circle; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the forest-green sections and final band of the earlier home page at `/old`, `landing.css`; the olive bands of the home page, `(home)/home.css`, and of the site's other pages: their footer, `(site)/site.css`, and the feature pages' closing band, `features.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).

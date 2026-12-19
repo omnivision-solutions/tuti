@@ -1,0 +1,118 @@
+/* The look of the app's pages for the signed out (sign up, sign in, forgot and reset password, invitations, the
+   operator's links): tuti.so's home page's (docs/design.md, "The home page's own look"), since a visitor comes to
+   them from it. The app itself keeps its own brand.
+   Mostly the app's tokens, set again for these pages (the layout marks them with `data-account-look`), so their
+   cards, buttons and fields follow without a change to the components, which the portals share. Then the few
+   things a token can't say: the card's ink outline and hard shadow, the lime button's shape and arrow.
+   Plain CSS after the app's (unlayered, so it wins over the components' utility classes). */
+:root:has([data-account-look]) {
+  --account-ink: #1c2119;
+  --account-ink-soft: #3b3f37;
+  --account-lime: #d7ff49;
+  --account-olive: #212b1d;
+  --account-quiet: #e6f0d1;
+  --account-line: #e2e5de;
+  --account-on-dark: #ffffff;
+  --account-on-dark-muted: #d7d9d6;
+  /* the card's outline and hard shadow */
+  --account-edge: var(--account-ink);
+
+  --background: #f6f8f2;
+  --foreground: var(--account-ink);
+  --card: #ffffff;
+  --card-foreground: var(--account-ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--account-ink);
+  --primary: var(--account-lime);
+  --primary-foreground: var(--account-ink);
+  --muted-foreground: var(--account-ink-soft);
+  --accent: var(--account-quiet);
+  --accent-foreground: var(--account-ink);
+  --border: var(--account-line);
+  --input: var(--account-line);
+  --ring: var(--account-ink);
+  --soft: var(--account-quiet);
+  --soft-foreground: var(--account-ink);
+}
+/* Dark: the home page's olive band. An olive page, the card a step darker in ink, its outline and shadow in the
+   band's hairline grey; the lime button and the pale lime label stay. */
+:root.dark:has([data-account-look]) {
+  --account-edge: var(--account-ink-soft);
+
+  --background: var(--account-olive);
+  --foreground: var(--account-on-dark);
+  --card: var(--account-ink);
+  --card-foreground: var(--account-on-dark);
+  --popover: var(--account-ink);
+  --popover-foreground: var(--account-on-dark);
+  --muted-foreground: var(--account-on-dark-muted);
+  --accent: var(--account-ink-soft);
+  --accent-foreground: var(--account-on-dark);
+  --border: var(--account-ink-soft);
+  --input: var(--account-ink-soft);
+  --ring: var(--account-lime);
+}
+
+/* Lime is a fill, never text (docs/design.md): the brand colour as text (a `text-primary` link, the shared button's `link` variant) is
+   the page's ink here. Nothing on these pages uses it today; this keeps a later one readable. */
+[data-account-look] .text-primary { color: var(--foreground); }
+
+/* The home page's type: Roboto for text and headings (the layout loads it), read by the app's font utilities */
+[data-account-look] {
+  --font-sans: var(--font-account-text);
+  --font-heading: var(--font-account-text);
+  font-family: var(--font-account-text), var(--font-symbols), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* The logo: the lime parrot with an ink outline and the wordmark; on olive the body has no outline and the beak is white */
+.account-lockup { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); }
+.account-lockup span { font-family: var(--font-account-wordmark), sans-serif; font-size: 26px; line-height: 1; font-weight: 900; letter-spacing: -1px; }
+.account-parrot-body { fill: var(--account-lime); stroke: var(--account-ink); stroke-width: 1.6; stroke-linejoin: round; }
+.account-parrot-beak { fill: var(--foreground); }
+.account-parrot-eye { fill: var(--account-ink); }
+.account-parrot-glint { fill: var(--account-on-dark); }
+:root.dark .account-parrot-body { stroke: none; }
+
+/* Beside the form: the trial's label, Tuti in one line with its second sentence in the accent italic, the ticks */
+.account-label { height: auto; padding: 5px 10px; border-radius: 8px; font-size: 11px; line-height: 1.3; font-weight: 700; letter-spacing: 0.045em; text-transform: uppercase; }
+.account-h1 { font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -1.4px; text-wrap: balance; }
+.account-accent { font-family: var(--font-account-accent), Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.9px; }
+.account-ticks { margin-top: 16px; display: grid; row-gap: 12px; font-size: 16px; line-height: 24px; font-weight: 500; }
+.account-ticks li { display: flex; align-items: center; gap: 10px; }
+.account-tick { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--account-ink); color: var(--account-lime); flex-shrink: 0; }
+.account-tick svg { width: 14px; height: 14px; stroke-width: 2.5; }
+:root.dark .account-tick { background: var(--account-lime); color: var(--account-ink); }
+@media (max-width: 767px) {
+  .account-h1 { font-size: 32px; line-height: 38px; letter-spacing: -1px; }
+  /* left out on phones, so the form stays near the top */
+  .account-ticks { display: none; }
+}
+
+/* The card: the ink outline and the hard shadow, as the home page's featured plan */
+[data-account-look] [data-slot="card"] { border: 1.5px solid var(--account-edge); border-radius: 16px; box-shadow: 8px 10px 0 var(--account-edge); }
+[data-account-look] [data-slot="card-title"] { font-size: 26px; line-height: 32px; letter-spacing: -0.7px; }
+[data-account-look] [data-slot="card-description"] { font-size: 16px; line-height: 24px; }
+/* Two actions side by side (an invitation's Create account and Sign in) go one under the other where the card is
+   too narrow for both: the lime button is wider than the app's */
+[data-account-look] [data-slot="card-footer"] { background: transparent; flex-wrap: wrap; align-items: center; }
+@media (max-width: 767px) {
+  [data-account-look] [data-slot="card"] { box-shadow: 6px 8px 0 var(--account-edge); }
+}
+
+/* Fields and the outlined buttons (Continue with Google, an invitation's Sign in; the outline variant's own edge class
+   marks them): 42px, a 1.5px hairline, the focused field's edge in ink */
+[data-account-look] [data-slot="card"] [data-slot="input"] { height: 42px; border-width: 1.5px; border-radius: 10px; font-size: 16px; }
+[data-account-look] [data-slot="card"] [data-slot="input"]:focus-visible { box-shadow: none; }
+[data-account-look] main :is(a, button).border-input { height: 42px; border-width: 1.5px; border-radius: 10px; font-size: 15px; font-weight: 500; }
+
+/* A page's main action, whatever it is and wherever it sits (a form's submit, Accept invitation, the licence page's
+   Buy, a link drawn as a button: the default variant, which its lime fill's class marks): the home page's lime
+   button, its arrow in an ink circle at its end */
+/* A long label ("Email me a sign-up link") wraps beside the circle on a narrow phone; it never runs under it */
+[data-account-look] main :is(a, button).bg-primary { position: relative; justify-content: flex-start; height: auto; min-height: 53px; padding: 8px 64px 8px 22px; border-radius: 20px; font-size: 16px; line-height: 20px; font-weight: 500; text-align: left; white-space: normal; }
+[data-account-look] main :is(a, button).bg-primary::after { content: ""; position: absolute; top: 50%; right: 14px; width: 38px; height: 38px; margin-top: -19px; border-radius: 50%; background: var(--account-ink); }
+[data-account-look] main :is(a, button).bg-primary::before { content: ""; position: absolute; z-index: 1; top: 50%; right: 25px; width: 16px; height: 16px; margin-top: -8px; background: var(--account-lime); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform 200ms ease-out; }
+[data-account-look] main :is(a, button).bg-primary:hover::before { transform: translateX(4px); }
+@media (prefers-reduced-motion: reduce) {
+  [data-account-look] main :is(a, button).bg-primary::before { transition: none; }
+}
