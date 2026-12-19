@@ -1,0 +1,97 @@
+/* A feature's page in the home page's look (docs/design.md): its hero (centred, the headline's last phrase in the
+   accent italic, the lime button), the product's window on a pale lime stage with the hard ink shadow, what it does
+   as white cards (one olive), the features it works with on a white band, and the olive closing band that runs into
+   the footer. Colours and the shared pieces are site.css's.
+   The page stays inside `.lp`: its pictures of the product (scenes.tsx) are drawn by landing.css, in the product's
+   own colours, as on the earlier page. Everything here is under `.lp.fpx`, so it wins over that file's page styles
+   and never reaches /old. */
+.lp.fpx {
+  font-family: var(--site-text);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--site-ink);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+
+  h1, h2, h3 { font-family: var(--site-text); font-weight: 700; }
+  section { padding: 0; }
+  :focus-visible { outline: 2px solid var(--site-ink); outline-offset: 3px; }
+  /* The pictures and the window's bar keep the product's own font */
+  .sc, .bar { font-family: var(--font-sans), var(--font-symbols); }
+
+  /* The hero */
+  .fpx-top { padding-top: 72px; text-align: center; }
+  .site-badge svg { width: 14px; height: 14px; }
+  .fpx-h1 { margin: 22px auto 0; max-width: none; font-size: clamp(44px, 8.4vw, 78px); line-height: 1.064; letter-spacing: -0.032em; }
+  .fpx-h1 > span { display: block; }
+  .fpx-h1 .site-accent { letter-spacing: -0.026em; }
+  .fpx-sub { margin: 26px auto 0; max-width: 640px; font-size: 20px; line-height: 28px; text-wrap: balance; color: var(--site-ink-soft); }
+  .fpx-actions { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px 28px; }
+  /* The product's window: white, a hairline, the hard ink shadow; a tall picture fades out at its foot */
+  .fpx-stage { margin-top: 60px; padding: 56px 56px 64px; border-radius: 16px; background: var(--site-quiet); text-align: left; }
+  .fpx-win { background: var(--site-surface); border: 1px solid var(--site-line); border-radius: 14px; box-shadow: 10px 12px 0 var(--site-ink); overflow: hidden; }
+  .fpx-win-in { max-height: 600px; overflow: hidden; mask: linear-gradient(#000 calc(100% - 120px), transparent); }
+
+  /* What it does: cards of a title, a line and a picture; a part with its own heading has it on the left edge */
+  .fpx-part { padding-top: 95px; }
+  .fpx-head { margin-bottom: 56px; }
+  .fpx-head h2 { margin-top: 16px; max-width: 760px; font-size: 44px; line-height: 51px; letter-spacing: -1.5px; text-wrap: balance; }
+  .fpx-head h2 .site-accent { letter-spacing: -1px; }
+  .fpx-head p { margin-top: 18px; max-width: 620px; font-size: 20px; line-height: 28px; color: var(--site-ink-soft); }
+  .fpx-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .fpx-card { display: flex; flex-direction: column; min-width: 0; padding: 28px 28px 30px; border-radius: 16px; background: var(--site-surface); border: 1.5px solid var(--site-line); }
+  .fpx-card.is-wide { grid-column: 1 / -1; }
+  .fpx-card.is-dark { background: var(--site-olive); border-color: var(--site-olive); color: var(--site-on-dark); }
+  .fpx-card > h3 { font-size: 26px; line-height: 32px; letter-spacing: -0.7px; }
+  .fpx-card > p { margin-top: 8px; color: var(--site-ink-soft); }
+  .fpx-card.is-dark > p { color: var(--site-on-dark-muted); }
+  /* Code changes' steps as a card's picture (as landing.css sets them in its own cards) */
+  .fpx-card > .step-sc { height: auto; margin-top: auto; padding: 24px 0 0; }
+
+  /* Works with the rest of Tuti: a white band, the three features as paper cards */
+  .fpx-rest { margin-top: 95px; padding: 95px 0; background: var(--site-surface); }
+  .fpx-rest h2 { font-size: 44px; line-height: 51px; letter-spacing: -1.5px; text-wrap: balance; }
+  .fpx-rest h2 .site-accent { letter-spacing: -1px; }
+  .fpx-rest-list { margin-top: 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .fpx-rest-item { display: block; height: 100%; padding: 24px; border-radius: 16px; background: var(--background); border: 1.5px solid transparent; transition: border-color 150ms ease; }
+  .fpx-rest-item:hover { border-color: var(--site-ink); }
+  .fpx-rest-item b { display: block; margin-top: 16px; font-size: 20px; line-height: 26px; font-weight: 700; }
+  .fpx-rest-item small { display: block; margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--site-ink-soft); }
+
+  /* The closing band: olive, centred, into the footer */
+  .fpx-final { padding: 104px 0 96px; background: var(--site-olive); color: var(--site-on-dark); text-align: center; }
+  .fpx-final :focus-visible { outline-color: var(--site-lime); }
+  .fpx-final h2 { margin: 0 auto; max-width: 900px; font-size: 64px; line-height: 70px; letter-spacing: -2.4px; text-wrap: balance; }
+  .fpx-final-sub { margin: 20px auto 0; font-size: 20px; line-height: 28px; color: var(--site-on-dark-muted); }
+  .fpx-ticks { margin-top: 40px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; font-weight: 500; }
+  .fpx-ticks li { display: flex; align-items: center; gap: 10px; }
+  .fpx-ticks .site-tick { width: 26px; height: 26px; background: var(--site-lime); color: var(--site-ink); }
+  .fpx-ticks .site-tick svg { width: 14px; height: 14px; }
+
+  @media (max-width: 800px) {
+    .fpx-top { padding-top: 44px; }
+    .fpx-stage { margin-top: 44px; padding: 20px 16px 26px; }
+    .fpx-win { box-shadow: 6px 8px 0 var(--site-ink); }
+    .fpx-head { margin-bottom: 36px; }
+    .fpx-head h2, .fpx-rest h2 { font-size: 34px; line-height: 40px; letter-spacing: -1px; }
+    .fpx-head p, .fpx-sub, .fpx-final-sub { font-size: 18px; line-height: 26px; }
+    .fpx-cards, .fpx-rest-list { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .fpx-rest-list { margin-top: 36px; }
+    .fpx-card { padding: 22px 20px 24px; }
+    .fpx-card > h3 { font-size: 22px; line-height: 26px; letter-spacing: -0.4px; }
+    .fpx-final { padding: 95px 0 88px; }
+    .fpx-final h2 { font-size: 40px; line-height: 46px; letter-spacing: -1.4px; }
+  }
+  /* phones: the picture stacks into one column and grows with it (landing.css, at this width), so the window has no
+     height limit and only a short fade */
+  @media (max-width: 640px) {
+    .fpx-win-in { max-height: none; mask: linear-gradient(#000 calc(100% - 40px), transparent); }
+  }
+  @media (max-width: 520px) {
+    .fpx-final h2 { font-size: min(36px, 8.9vw); line-height: 1.17; letter-spacing: -1.2px; }
+    .fpx-ticks { flex-direction: column; align-items: flex-start; width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fpx-rest-item { transition: none; }
+  }
+}

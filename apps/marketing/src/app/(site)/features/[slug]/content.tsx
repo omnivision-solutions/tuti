@@ -36,12 +36,14 @@ import {
  */
 export type Section = { title: string; line: string; picture: ReactNode; wide?: boolean; dark?: boolean };
 /** A page's cards; a page in parts (Tuti AI's) heads each part as the home page heads its sections. */
-export type Part = { eyebrow?: [string, ReactNode]; title?: string; sub?: string; sections: Section[] };
-export type FeatureContent = { headline: string; sub: string; url: string; hero: ReactNode; parts: Part[]; related: string[] };
+export type Part = { eyebrow?: [string, ReactNode]; title?: string; accent?: string; sub?: string; sections: Section[] };
+/** `accent`: the end of the headline (of a part's title) that is set in the accent italic. */
+export type FeatureContent = { headline: string; accent: string; sub: string; url: string; hero: ReactNode; parts: Part[]; related: string[] };
 
 export const CONTENT: Record<string, FeatureContent> = {
   "help-center": {
     headline: "Answers customers find on their own.",
+    accent: "on their own.",
     sub: "A fast help center on your domain, with search and Tuti AI in one box.",
     url: "help.lumen.app",
     hero: <HeroHelp />,
@@ -55,6 +57,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   "tuti-ai": {
     headline: "Answers customers. Keeps up with your code.",
+    accent: "Keeps up with your code.",
     sub: "Tuti AI answers from your help center, and updates it every time you ship.",
     url: "help.lumen.app",
     hero: <HeroAsk />,
@@ -62,6 +65,7 @@ export const CONTENT: Record<string, FeatureContent> = {
       {
         eyebrow: ["Answers", <MessageCircleIcon key="i" aria-hidden size={16} />],
         title: "Customers get answers in seconds.",
+        accent: "in seconds.",
         sub: "In your help center, your app and your inbox.",
         sections: [
           { title: "Every answer cited.", line: "Each one links the articles it came from.", picture: <CellHelp />, wide: true },
@@ -72,6 +76,7 @@ export const CONTENT: Record<string, FeatureContent> = {
       {
         eyebrow: ["Code changes", <GitMergeIcon key="i" aria-hidden size={16} />],
         title: "You ship code. Tuti\u00a0AI does the rest.",
+        accent: "does the rest.",
         sub: "One merge updates everything customers see.",
         sections: [
           { title: "Help center rewritten.", line: "The article now says what shipped.", picture: <StepArticle /> },
@@ -85,6 +90,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   inbox: {
     headline: "Every conversation, one inbox.",
+    accent: "one inbox.",
     sub: "Widget messages and emails in one place, with Tuti AI answering first.",
     url: "tuti.so/app/lumen/inbox",
     hero: <HeroInbox />,
@@ -97,6 +103,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   widget: {
     headline: "Help, right inside your app.",
+    accent: "inside your app.",
     sub: "One script tag adds help, messages, feature requests and what's new.",
     url: "app.lumen.app",
     hero: <HeroWidget />,
@@ -110,6 +117,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   feedback: {
     headline: "Know what customers want most.",
+    accent: "want most.",
     sub: "A feedback board where customers post feature requests and vote on them.",
     url: "help.lumen.app/feedback",
     hero: <HeroFeedback />,
@@ -122,6 +130,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   roadmap: {
     headline: "Show customers what's coming.",
+    accent: "what's coming.",
     sub: "A public roadmap of what's planned, in progress and done.",
     url: "help.lumen.app/roadmap",
     hero: <HeroRoadmap />,
@@ -134,6 +143,7 @@ export const CONTENT: Record<string, FeatureContent> = {
   },
   changelog: {
     headline: "Tell everyone it shipped.",
+    accent: "it shipped.",
     sub: "A changelog on your help center, in your app and in their inbox.",
     url: "help.lumen.app/changelog",
     hero: <HeroChangelog />,

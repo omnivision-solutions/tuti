@@ -50,8 +50,11 @@ cute at the expense of clarity.
   which no page names, so they ask for it). Its pictures are drawn in HTML and CSS as the products they
   show (a pull request as GitHub shows one, an article as a Tuti help center does), all of one made-up example. The
   page has its own document and styles (`home.css`), so nothing here reaches the other pages. The site's other pages
-  get this look one at a time: their header and footer and the text pages have it (`(site)/site.css`, the same
-  colours and sizes, written again since `home.css` is the home page's alone); the pages between them follow. `/old`
+  have this look too: their header and footer, the text pages and the pieces they share (`(site)/site.css`, the same
+  colours and sizes, written again since `home.css` is the home page's alone), the pricing page (`pricing.css`) and
+  the feature pages (`features.css`; their pictures of the product stay as `landing.css` draws them, in the
+  product's own colours and font). Their accent italic is a wider cut of the font, with capitals
+  (`(site)/fonts.ts`), since their accent phrases have them. `/old`
   (the earlier home page, with the frame and tab icon it had, `(old)/`), the app and the emails keep the green brand
   above.
 - **Corners:** `--radius` 0.5rem → controls (buttons, inputs, selects) 8px (`rounded-lg`), cards and tiles
@@ -530,7 +533,7 @@ grey would cover.
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
-  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the forest-green sections and final band of the earlier home page at `/old` and of the feature pages, `landing.css`; the home page's olive bands, `(home)/home.css`).
+  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the forest-green sections and final band of the earlier home page at `/old`, `landing.css`; the olive bands of the home page, `(home)/home.css`, and of the site's other pages: their footer, `(site)/site.css`, and the feature pages' closing band, `features.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
