@@ -79,8 +79,11 @@ class FakeElement {
   focus() {
     // Nothing hidden, or not in the page, takes focus.
     if (this.ancestors().some((element) => element.style.visibility === "hidden") || !this.page.document.contains(this)) return;
+    const from = this.page.document.activeElement;
     this.page.document.activeElement = this;
     this.listeners.focus?.forEach((listener) => listener({}));
+    // Bubbles, saying where focus came from.
+    for (const element of this.ancestors()) element.listeners.focusin?.forEach((listener) => listener({ target: this, relatedTarget: from }));
   }
   closest(selector: string) {
     const name = /^\[([\w-]+)\]$/.exec(selector)![1]!;
@@ -2487,6 +2490,24 @@ test("no popup inline or as a sidebar; with the launcher hidden, in its corner; 
     await settled();
     expect(page.popup!.style).toMatchObject({ bottom: "20px", right: "20px", left: "auto" });
   }
+  // No launcher to go back to: the keyboard goes back where it came into the card from (the page's own button), on Close,
+  // and once Read more's panel closes.
+  const own = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const help = own.body.appendChild(new FakeElement("button", own));
+  help.focus();
+  popupParts(own.popup!).close.focus();
+  popupParts(own.popup!).close.click();
+  expect(own.popup).toBeUndefined();
+  expect(own.document.activeElement).toBe(help);
+  const reader = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const theirs = reader.body.appendChild(new FakeElement("button", reader));
+  theirs.focus();
+  popupParts(reader.popup!).readMore.focus();
+  popupParts(reader.popup!).readMore.click();
+  reader.Tuti.close();
+  expect(reader.document.activeElement).toBe(theirs);
   // Not on a portal whose team turned its launcher off (Show on your portal): the widget's there only for Ask AI.
   const portal = loadWidget({
     attributes: { "data-on-portal": "", "data-hide-launcher": "" },

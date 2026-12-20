@@ -392,6 +392,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // Entries closed here this page view (kept even where storage refuses the write).
   var closed = {};
   var popup = null;
+  // Where the keyboard came into the card from: with the launcher hidden, where it goes back to (the page's own button, say).
+  var popupFrom = null;
+  function popupFocusBack() {
+    if (hideLauncher && popupFrom && document.contains(popupFrom)) popupFrom.focus();
+    else focusButton();
+  }
   var popupMore = null;
   var popupExcerpt = null;
   var popupClose = null;
@@ -550,7 +556,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     saving = {};
     answered = {};
     if (popup) {
-      if (document.activeElement && popup.contains(document.activeElement)) focusButton();
+      if (document.activeElement && popup.contains(document.activeElement)) popupFocusBack();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
     }
@@ -569,6 +575,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function buildPopup() {
     popup = document.createElement("div");
+    popupFrom = null;
+    popup.addEventListener("focusin", function (event) {
+      if (event.relatedTarget && !popup.contains(event.relatedTarget)) popupFrom = event.relatedTarget;
+    });
     // For the page's CSS (the portal's and Tuti's app put it under their dialogs, as the launcher).
     popup.id = "tuti-popup";
     popup.setAttribute("role", "region");
@@ -619,7 +629,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       remember(at);
       seenOnServer(at);
       setUnseen(anyUnseen());
-      open({ entry: key }, button);
+      open({ entry: key }, hideLauncher && popupFrom ? popupFrom : button);
     });
     // Reacting doesn't open, close or mark the card seen.
     var row = document.createElement("div");
@@ -669,7 +679,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     x.appendChild(xIcon);
     x.addEventListener("click", function () {
       dismissPopup();
-      focusButton();
+      popupFocusBack();
     });
     popup.appendChild(x);
     whenBody(function () { if (popup) document.body.appendChild(popup); });
@@ -687,7 +697,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (!wanted) {
       // Taken out under someone's keyboard (a check elsewhere, the portal's changelog): their place is the launcher,
       // unless the panel is opening, which takes the focus itself.
-      if (!opened && document.activeElement && popup.contains(document.activeElement)) focusButton();
+      if (!opened && document.activeElement && popup.contains(document.activeElement)) popupFocusBack();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
       return;
