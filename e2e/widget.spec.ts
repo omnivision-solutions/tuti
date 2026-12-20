@@ -2140,7 +2140,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
   // Longer than a short phone's panel, so its reactions are pinned there (below).
-  await api("/changelog", { title: "Calendar sync is here", body: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}` });
+  await api("/changelog", { title: "Calendar sync is here", body: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}[How to connect your calendar](https://example.com/calendar-guide)` });
   await api("/changelog/1/publish", {});
 
   // Sam, signed in by the customer's site, opens the update from What's new.
@@ -2301,6 +2301,15 @@ test("someone a customer's site signs in comments on an update in the widget, ed
     });
   await expect.poll(atTop).toBe("in reach");
   await checkpoint(sam, "widget-entry-reactions-pinned-phone");
+  // A link at the entry's end that the keyboard reaches lands above them, never under.
+  const guide = widget.getByRole("link", { name: "How to connect your calendar" });
+  await guide.focus();
+  const clear = () =>
+    guide.evaluate((link) => {
+      const { left, top, width, height } = link.getBoundingClientRect();
+      return link.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? "clear" : "covered";
+    });
+  await expect.poll(clear).toBe("clear");
   await backPinned(widget.getByRole("link", { name: "Updates" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 
