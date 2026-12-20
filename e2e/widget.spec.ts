@@ -2300,7 +2300,13 @@ test("someone a customer's site signs in comments on an update in the widget, ed
       return button.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? "in reach" : "covered";
     });
   await expect.poll(atTop).toBe("in reach");
+  // One of theirs picked in the capsule, in both modes.
+  await reactions.click();
+  await expect(reactions).toHaveAttribute("aria-pressed", "true");
   await checkpoint(sam, "widget-entry-reactions-pinned-phone");
+  await sam.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(sam, "widget-entry-reactions-pinned-phone-dark");
+  await sam.emulateMedia({ colorScheme: "light" });
   // A link at the entry's end that the keyboard reaches lands above them and their fade, never under: scrolled to just inside
   // the panel's bottom, it's under them (in view to the browser, which wouldn't scroll to it without the panel's bottom padding).
   const guide = widget.getByRole("link", { name: "How to connect your calendar" });
