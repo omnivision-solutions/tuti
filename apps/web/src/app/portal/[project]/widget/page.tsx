@@ -845,7 +845,7 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
           end, the text fading under it; the scroller's padding taken into it, as WidgetBar's at the top. The fade lets clicks
           through to the text. */}
       <div data-widget-foot className="pointer-events-none sticky -bottom-4 z-10 -mx-4 -mt-4 flex justify-center bg-linear-to-b from-transparent to-card px-4 pt-6 pb-3.5">
-        <div className="pointer-events-auto rounded-full bg-card p-1 shadow-[0_10px_24px_-10px_rgb(40_38_36/0.28)] ring-1 ring-border">
+        <div className="pointer-events-auto rounded-full bg-card p-1 shadow-card ring-1 ring-border">
           <WidgetReactions pills="capsule" projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
         </div>
       </div>
