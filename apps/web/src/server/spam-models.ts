@@ -9,7 +9,7 @@ import { settleHold } from "./inbox-path";
 /**
  * The spam filter's model checks (docs/plan.md, Inbox automation, "The spam filter", checks 6 and 7): a new conversation
  * no free check decided (server/spam.ts) is held (`spamHeldAt`), and once the request has answered the decision model is
- * asked whether it's spam (at least 0.97 is; anything less is released, the chat model never asked). Spam is filed
+ * asked whether it's spam (at least SPAM_AT is; anything less is released, the chat model never asked). Spam is filed
  * with its reason; the rest is released to the inbox with the notices a new conversation gets (server/inbox-path.ts,
  * settleHold).
  *
@@ -24,7 +24,7 @@ export const EXAMPLE_CHARS = 500;
 /** The latest conversations marked each way the models read as examples. */
 export const EXAMPLES = 10;
 /** The decision model's band: at least this is spam, anything under it is released (the private evaluation set showed it). */
-export const SPAM_AT = 0.97;
+export const SPAM_AT = 0.85;
 /** The longest a conversation is held for the models: the inbox-due job releases it then, judged or not. */
 export const SPAM_HOLD_MS = 2 * 60_000;
 /**

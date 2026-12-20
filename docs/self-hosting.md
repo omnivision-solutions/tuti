@@ -216,7 +216,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `ai.imageModel` | `"google/gemini-nano-banana-2.1"` | The AI image generator's model, an OpenRouter model that makes images in Gemini's aspect ratios (1:1 to 21:9, 1:8 and 8:1) at 1K, 2K and 4K (image_config). Image generation needs OpenRouter |
 | `ai.maxPrice` | `null` | The most a model projects pick may cost, in dollars per million output tokens (a model without a price can't be picked under a cap); no cap without |
 | `ai.levels` | `null` | The Affordable and Best levels' models, by role: a level left out isn't offered, a role left out runs on Balanced's (the server's) model. Without, Tuti's own rows, unless a model above is set (then only Balanced and Custom) |
-| `autopilot.decisions.model` | `"nace-ai/drex-max"` | The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify; and, for Tuti AI's answers and Draft with AI, whether the docs found answer the question (at a threshold tuned for the default). The default did best on code changes' evaluation set (a model id) |
+| `autopilot.decisions.model` | `"google/gemini-decision-2"` | The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify; and, for Tuti AI's answers and Draft with AI, whether the docs found answer the question (at a threshold tuned for the default). The default did best on code changes' evaluation set (a model id) |
 | `autopilot.decisions.gate` | `0.5` | The probability that users see the change, below which there's nothing to do (a number from 0 to 1) |
 | `autopilot.decisions.resolves.maybe` | `0.4` | Resolving a post: proposed, as "maybe", from this probability (a number from 0 to 1) |
 | `autopilot.decisions.resolves.likely` | `0.75` | Resolving a post: proposed as likely from this probability (a number from 0 to 1) |
@@ -290,7 +290,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `screenshots.model` | `"bu-4.0-mini"` | The agent's model, a Browser Use model id |
 | `screenshots.retryModel` | `"bu-4.0"` | The model a run is tried once more with when the first fails as a whole (not when a screenshot or two weren't reached) |
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |
-| `spam.decisions.model` | `"nace-ai/drex-max"` | Check 6: the decision model saying whether a new conversation is spam (at least 0.9 is, at most 0.3 isn't); OpenRouter only (elsewhere, and with `off`, check 7 alone) |
+| `spam.decisions.model` | `"google/gemini-decision-2"` | Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
 | `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam filter get a tenth more (at least one). 0 turns the model checks off |
 

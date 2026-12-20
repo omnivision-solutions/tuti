@@ -319,7 +319,7 @@
           "type": "object",
           "properties": {
             "model": {
-              "default": "nace-ai/drex-max",
+              "default": "google/gemini-decision-2",
               "type": "string",
               "maxLength": 200,
               "pattern": "^\\S+$",
@@ -997,10 +997,10 @@
           "type": "object",
           "properties": {
             "model": {
-              "default": "nace-ai/drex-max",
+              "default": "google/gemini-decision-2",
               "type": "string",
               "pattern": "^\\S{1,200}$",
-              "description": "Check 6: the decision model saying whether a new conversation is spam (at least 0.9 is, at most 0.3 isn't); OpenRouter only (elsewhere, and with `off`, check 7 alone)"
+              "description": "Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone)"
             }
           },
           "additionalProperties": false

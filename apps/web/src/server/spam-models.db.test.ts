@@ -30,7 +30,7 @@ import { runDueInbox, runSpamChecks, SPAM_ASK_MS, SPAM_HOLD_MS, SPAM_RETRY_WAITS
 
 /**
  * The spam filter's AI check (docs/plan.md, Inbox automation, W4): a new conversation no free check decided is held
- * while the decision model checks it, once its request has answered; 0.97 or more files it, anything else (a model
+ * while the decision model checks it, once its request has answered; 0.85 or more files it, anything else (a model
  * failing included) releases it with the notices a new conversation gets, and the inbox-due job releases whatever is
  * still held after 2 minutes.
  */
@@ -159,12 +159,12 @@ test("a held conversation's page, reached by its address, says the spam filter i
     return find(page, SpamNotice)?.props.why;
   };
   expect(await why()).toBe("the spam filter is still checking it");
-  model.decide({ spam: 0.97 });
+  model.decide({ spam: 0.85 });
   await check(number);
   expect(await why()).toBe("the spam filter judged this spam");
 });
 
-test("0.97 or more from the decision model files it, with its reason; nothing is told, and a second run does nothing", async () => {
+test("0.85 or more from the decision model files it, with its reason; nothing is told, and a second run does nothing", async () => {
   const { projectId, mail, state, told, activity, listed } = await setup();
   const number = await mail();
   model.decide({ spam: 0.98 });
@@ -183,13 +183,13 @@ test("0.97 or more from the decision model files it, with its reason; nothing is
   expect(await activity(number)).toHaveLength(1);
 });
 
-test("under 0.97 releases it as a new conversation, told once: its webhook and the team's email; the chat model is never asked", async () => {
+test("under 0.85 releases it as a new conversation, told once: its webhook and the team's email; the chat model is never asked", async () => {
   const { mail, check, state, told, activity, listed } = await setup();
   const number = await mail();
-  model.decide({ spam: 0.96 });
+  model.decide({ spam: 0.84 });
   expect(await check(number)).toBe(true);
   expect(await state(number)).toEqual(released);
-  expect(await activity(number)).toEqual(["Spam filter let it through: the AI check was 96% sure it's spam"]);
+  expect(await activity(number)).toEqual(["Spam filter let it through: the AI check was 84% sure it's spam"]);
   expect((await listed(number)).listed).toBe(true);
   expect(await told()).toEqual(toldOnce);
   expect(model.requests).toEqual([]);
