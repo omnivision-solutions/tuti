@@ -11,7 +11,6 @@ import { createConversation } from "@/server/operations/conversations";
 import { createArticle, publishArticle } from "@/server/operations/docs";
 import { suggestReply } from "@/server/operations/support-ai";
 import {
-  ANSWERABLE_AT,
   answerQuestion,
   answerTurn,
   ASKS_PER_ASKER_PER_HOUR,
@@ -195,12 +194,12 @@ describe("answers", () => {
   test("the decision model reads what's found: a section below the cutoff answers when it says the sections answer it; when it says they don't, nothing does and the answer model isn't asked", async () => {
     const text = "Files up to 10 hours long are transcribed.";
     const slug = await write("Limits", text, ANSWER_MIN_SIMILARITY - 0.05);
-    model.decide({ answerable: ANSWERABLE_AT }, QUESTION);
+    model.decide({ answerable: 0.25 }, QUESTION);
     model.reply(reply(text, ["s1"]));
     expect(await ask()).toMatchObject({ status: "answered", sources: [{ slug }] });
     expect(model.decisions.at(-1)!.state).toEqual({ message: QUESTION, sections: [{ title: "Limits", heading: "", text }] });
 
-    model.decide({ answerable: ANSWERABLE_AT - 0.01 }, QUESTION);
+    model.decide({ answerable: 0.24 }, QUESTION);
     expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
     expect(model.requests).toHaveLength(1);
     expect((await prisma.docsQuestion.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { cause: true } })).map((row) => row.cause)).toEqual([null, "NO_RELEVANT_SECTION"]);
