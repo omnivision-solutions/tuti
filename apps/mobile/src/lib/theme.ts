@@ -1,22 +1,24 @@
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 import { useColorScheme } from "react-native";
 
-// The web app's colours (packages/ui/src/globals.css, light and `.dark`), as hex: React Native doesn't read oklch.
+// The web app's own look (packages/ui/src/globals.css, "The app's own look", light and dark), as hex: React Native
+// doesn't read oklch. The home page's paper, ink and olive: the main action is ink in light and lime in dark, and what
+// says something by its colour keeps it (an internal note's amber, the error red, people's faces).
 // A screen takes its colours from `useColors()`, never a literal, so both appearances follow the phone's.
 const light = {
-  page: "#fbf9f3", // --background
-  text: "#1c1917", // --foreground
+  page: "#f6f8f2", // --background
+  text: "#1c2119", // --foreground
   card: "#ffffff",
-  primary: "#12804a",
+  primary: "#1c2119",
   onPrimary: "#ffffff",
-  secondary: "#f3f0ea",
-  muted: "#5c544e", // --muted-foreground
-  border: "#ded9ce",
-  input: "#d1ccbf",
+  secondary: "#ecf0e4",
+  muted: "#4a5045", // --muted-foreground
+  border: "#dadfd2",
+  input: "#c3cab9",
   error: "#be1218", // --destructive-foreground
-  soft: "#e8f5ec",
-  onSoft: "#0f5e37",
-  customer: "#f8f4f1", // --inbox-customer: a user's message
+  soft: "#e6f0d1",
+  onSoft: "#1c2119",
+  customer: "#eef1e8", // --inbox-customer: a user's message
   note: "#ffefe2", // --inbox-note: the team's internal note
   onNote: "#9a3b06", // --highlight-foreground
   // People's faces where they have no picture (the Inbox's rows), one colour per person, and their initials.
@@ -28,19 +30,19 @@ const light = {
 export type Colors = typeof light;
 
 const dark: Colors = {
-  page: "#0f1411",
-  text: "#f1f5f2",
-  card: "#1b231f",
-  primary: "#3dcf7f",
-  onPrimary: "#06210f",
-  secondary: "#232d28",
-  muted: "#bcc7c1",
-  border: "#38453e",
-  input: "#45544c",
-  error: "#ff8d8b",
-  soft: "#173323",
-  onSoft: "#8fe6b3",
-  customer: "#252e29",
+  page: "#1c2119",
+  text: "#ffffff",
+  card: "#212b1d",
+  primary: "#d7ff49",
+  onPrimary: "#1c2119",
+  secondary: "#2a3425",
+  muted: "#c3c8be",
+  border: "#3b3f37",
+  input: "#4a5045",
+  error: "#ff9d99",
+  soft: "#303b2a",
+  onSoft: "#e6f0d1",
+  customer: "#2a3425",
   note: "#312012",
   onNote: "#ffb27a",
   faces: ["#925651", "#83623a", "#456f4e", "#356d73", "#486491", "#785480"],
