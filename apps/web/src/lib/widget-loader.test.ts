@@ -76,7 +76,10 @@ class FakeElement {
   addEventListener(type: string, listener: (event: object) => void) {
     (this.listeners[type] ??= []).push(listener);
   }
-  focus() {
+  /** The options of the last focus() call here (preventScroll). */
+  focusOptions?: FocusOptions;
+  focus(options?: FocusOptions) {
+    this.focusOptions = options;
     // Nothing hidden, or not in the page, takes focus.
     if (this.ancestors().some((element) => element.style.visibility === "hidden") || !this.page.document.contains(this)) return;
     const from = this.page.document.activeElement;
@@ -2500,6 +2503,17 @@ test("no popup inline or as a sidebar; with the launcher hidden, in its corner; 
   popupParts(own.popup!).close.click();
   expect(own.popup).toBeUndefined();
   expect(own.document.activeElement).toBe(help);
+  // Without scrolling the page back to it.
+  expect(help.focusOptions).toEqual({ preventScroll: true });
+  // Focus that left the card for the page (a field) stays there when Close is clicked (Safari doesn't focus a clicked button).
+  const elsewhere = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const [start, field] = [elsewhere.body.appendChild(new FakeElement("button", elsewhere)), elsewhere.body.appendChild(new FakeElement("input", elsewhere))];
+  start.focus();
+  popupParts(elsewhere.popup!).close.focus();
+  field.focus();
+  popupParts(elsewhere.popup!).close.click();
+  expect(elsewhere.document.activeElement).toBe(field);
   const reader = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
   const theirs = reader.body.appendChild(new FakeElement("button", reader));
