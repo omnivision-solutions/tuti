@@ -3,8 +3,8 @@
 # Configure it with environment variables (see apps/web/.env.example); the
 # container applies database migrations, then serves on $PORT (3000).
 # Use the multi-platform image indexes so each build gets its own architecture.
-FROM infisical/cli:0.45.3@sha256:9624fb475ae8a6d45ef815c7a16331c7b902fc429cfac67c70e94db0c8c3a975 AS infisical
-FROM mirror.gcr.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+FROM infisical/cli:0.45.21@sha256:0cab3e8b04f3a123d8e70a40263b83d9b0c2c80cb75ce24149b0927712c1fda4 AS infisical
+FROM mirror.gcr.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
 RUN apk add --no-cache libc6-compat openssl && apk upgrade --no-cache
 # pnpm, the version in package.json's packageManager
 RUN corepack enable
