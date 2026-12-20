@@ -778,7 +778,7 @@ function Row({
 }) {
   const content = (
     <>
-      <Text style={[styles.label, { color: action ? (danger ? colors.error : colors.primary) : colors.text }, !action && value !== undefined && styles.labelBeside]}>{label}</Text>
+      <Text style={[styles.label, { color: action ? (danger ? colors.error : colors.primary) : colors.text }, action && !danger && { textDecorationLine: colors.actionLine }, !action && value !== undefined && styles.labelBeside]}>{label}</Text>
       {value !== undefined && (
         <View style={styles.value}>
           {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
@@ -924,7 +924,7 @@ function Icon({ name, size, color }: { name: SymbolViewProps["name"]; size: numb
 function TextButton({ label, busy = false, colors, onPress }: { label: string; busy?: boolean; colors: Colors; onPress: () => void }) {
   return (
     <Pressable onPress={() => !busy && onPress()} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} hitSlop={8} style={busy && { opacity: 0.6 }}>
-      <Text style={[styles.label, { color: colors.primary, fontWeight: "600" }]}>{label}</Text>
+      <Text style={[styles.label, { color: colors.primary, fontWeight: "600", textDecorationLine: colors.actionLine }]}>{label}</Text>
     </Pressable>
   );
 }

@@ -664,7 +664,7 @@ export default function Inbox() {
               hitSlop={8}
               style={({ pressed }) => ({ opacity: pressed || refreshing ? 0.6 : 1 })}
             >
-              <Text style={[styles.retry, { color: colors.primary }]}>Try again</Text>
+              <Text style={[styles.retry, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Try again</Text>
             </Pressable>
           )}
         </View>
@@ -674,7 +674,7 @@ export default function Inbox() {
         rows.length === 0 ? undefined : (swipes.size > 0 ? retriesReload(swipes) : !!list?.next && !!error) ? (
           // A page, or the reload after a swipe, that failed: tried again here (the error is at the top).
           <Pressable onPress={() => void loadMore()} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.more, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={[styles.retry, { color: colors.primary, textAlign: "center" }]}>Try again</Text>
+            <Text style={[styles.retry, { color: colors.primary, textAlign: "center", textDecorationLine: colors.actionLine }]}>Try again</Text>
           </Pressable>
         ) : list?.next && list.savedAt === undefined ? (
           <ActivityIndicator style={styles.more} color={colors.muted} />

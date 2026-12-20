@@ -237,7 +237,7 @@ function Button({ colors, label, primary, busy, disabled, onPress, children }: {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, busy }}
-      android_ripple={{ color: primary ? colors.onSoft : colors.border }}
+      android_ripple={{ color: primary ? colors.muted : colors.border }}
       style={({ pressed }) => [
         styles.button,
         primary ? { backgroundColor: colors.primary, borderColor: colors.primary } : { backgroundColor: colors.card, borderColor: colors.border },
@@ -252,7 +252,7 @@ function Button({ colors, label, primary, busy, disabled, onPress, children }: {
 function Link({ colors, onPress, children }: { colors: Colors; onPress: () => void; children: ReactNode }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, alignSelf: "center" })}>
-      <Text style={[styles.link, { color: colors.primary }]}>{children}</Text>
+      <Text style={[styles.link, { color: colors.primary, textDecorationLine: colors.actionLine }]}>{children}</Text>
     </Pressable>
   );
 }

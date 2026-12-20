@@ -137,7 +137,7 @@ export default function NotificationSettings() {
           </Text>
           {!settings && (
             <Pressable onPress={retry} accessibilityRole="button" hitSlop={8}>
-              <Text style={[styles.retry, { color: colors.primary }]}>Try again</Text>
+              <Text style={[styles.retry, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Try again</Text>
             </Pressable>
           )}
         </View>
