@@ -83,7 +83,8 @@ import {
  * title, two lines and Read more), when it's unseen by the dot's rule and was published since this browser last loaded a
  * page with the widget (kept in localStorage; never on the first visit, so nobody's greeted by old news). Closing it
  * keeps it away for that entry in this browser (the dot stays till What's new is opened); a reload is a new visit, so
- * one left open doesn't come back either. Not with the launcher hidden, inline or sidebar, nor while the panel's open.
+ * one left open doesn't come back either. With the launcher hidden (the page's own button), in the launcher's corner; not
+ * on a portal whose team turned its launcher off. Not inline or as a sidebar, nor while the panel's open.
  * For someone the page signs in, the card is the newest announcement they may read (/api/widget/seen's): a private
  * portal's, or a newer one for their groups; another person signed in drops it till theirs is read. Not on the portal's
  * own pages, whose readers sign in by its cookie, which the script doesn't act with (no identify there).
@@ -391,6 +392,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // Entries closed here this page view (kept even where storage refuses the write).
   var closed = {};
   var popup = null;
+  // Where focus came into the card from: with the launcher hidden, where it goes back to (the page's own button, say),
+  // without scrolling the page to it.
+  var popupFrom = null;
+  function popupFocusBack() {
+    if (hideLauncher && popupFrom && document.contains(popupFrom)) popupFrom.focus({ preventScroll: true });
+    else focusButton();
+  }
   var popupMore = null;
   var popupExcerpt = null;
   var popupClose = null;
@@ -523,7 +531,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
   function popupWanted() {
-    if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
+    if (!announcement || display === "inline" || (hideLauncher && onPortal) || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || latest !== cardFor) return false;
     var key = announcement.slug;
     if (closed[key]) return false;
@@ -549,7 +557,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     saving = {};
     answered = {};
     if (popup) {
-      if (document.activeElement && popup.contains(document.activeElement)) focusButton();
+      if (document.activeElement && popup.contains(document.activeElement)) popupFocusBack();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
     }
@@ -568,18 +576,23 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function buildPopup() {
     popup = document.createElement("div");
+    popupFrom = null;
+    popup.addEventListener("focusin", function (event) {
+      if (event.relatedTarget && !popup.contains(event.relatedTarget)) popupFrom = event.relatedTarget;
+    });
     // For the page's CSS (the portal's and Tuti's app put it under their dialogs, as the launcher).
     popup.id = "tuti-popup";
     popup.setAttribute("role", "region");
     popup.setAttribute("aria-label", say("whatsNew"));
     popup.lang = spoken();
     css(popup, {
-      position: "fixed", bottom: "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
+      position: "fixed", bottom: hideLauncher ? "20px" : "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
       borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: LIFT, textAlign: "left",
-      font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: "calc(100vh - 108px)"
+      font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: hideLauncher ? "calc(100vh - 40px)" : "calc(100vh - 108px)"
     });
     // Never taller than the screen above the launcher (a phone on its side): it scrolls, its Close in reach at the top.
-    popup.style.maxHeight = "calc(100dvh - 108px)";
+    // With the launcher hidden, in its corner.
+    popup.style.maxHeight = hideLauncher ? "calc(100dvh - 40px)" : "calc(100dvh - 108px)";
     var hasCover = typeof announcement.image === "string" && announcement.image;
     if (hasCover) {
       var cover = document.createElement("img");
@@ -617,7 +630,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       remember(at);
       seenOnServer(at);
       setUnseen(anyUnseen());
-      open({ entry: key }, button);
+      open({ entry: key }, hideLauncher && popupFrom ? popupFrom : button);
     });
     // Reacting doesn't open, close or mark the card seen.
     var row = document.createElement("div");
@@ -666,8 +679,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     xIcon.setAttribute("height", "16");
     x.appendChild(xIcon);
     x.addEventListener("click", function () {
+      // With the launcher hidden, only focus that was on the card goes back (a tap that left it elsewhere stays there).
+      var focused = !hideLauncher || (document.activeElement && popup.contains(document.activeElement));
       dismissPopup();
-      focusButton();
+      if (focused) popupFocusBack();
     });
     popup.appendChild(x);
     whenBody(function () { if (popup) document.body.appendChild(popup); });
@@ -685,7 +700,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (!wanted) {
       // Taken out under someone's keyboard (a check elsewhere, the portal's changelog): their place is the launcher,
       // unless the panel is opening, which takes the focus itself.
-      if (!opened && document.activeElement && popup.contains(document.activeElement)) focusButton();
+      if (!opened && document.activeElement && popup.contains(document.activeElement)) popupFocusBack();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
       return;

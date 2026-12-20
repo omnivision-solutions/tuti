@@ -76,11 +76,17 @@ class FakeElement {
   addEventListener(type: string, listener: (event: object) => void) {
     (this.listeners[type] ??= []).push(listener);
   }
-  focus() {
+  /** The options of the last focus() call here (preventScroll). */
+  focusOptions?: FocusOptions;
+  focus(options?: FocusOptions) {
+    this.focusOptions = options;
     // Nothing hidden, or not in the page, takes focus.
     if (this.ancestors().some((element) => element.style.visibility === "hidden") || !this.page.document.contains(this)) return;
+    const from = this.page.document.activeElement;
     this.page.document.activeElement = this;
     this.listeners.focus?.forEach((listener) => listener({}));
+    // Bubbles, saying where focus came from.
+    for (const element of this.ancestors()) element.listeners.focusin?.forEach((listener) => listener({ target: this, relatedTarget: from }));
   }
   closest(selector: string) {
     const name = /^\[([\w-]+)\]$/.exec(selector)![1]!;
@@ -2082,7 +2088,7 @@ test("an announcement published since this browser's last visit pops up by the l
   expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "👍", "❤️", "🎉", "Read more"]);
   expect(parts.cover!.src).toBe("https://app.tuti.example/api/media/m1/480.webp");
   // On the launcher's side, above it; after the launcher, so Tab reaches it next.
-  expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto" });
+  expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto", maxHeight: "calc(100dvh - 108px)" });
   expect(page.body.children.indexOf(popup)).toBeGreaterThan(page.body.children.indexOf(page.button));
   expect(page.document.activeElement).toBe(focused);
   // Its edge, the panel's: a faint ring in the mode's ink (the fake page is light), and in dark.
@@ -2473,12 +2479,68 @@ test("beside a portal article's Ask a question bar (the launcher stays there), t
   expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
 });
 
-test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {
-  for (const attributes of [{ "data-hide-launcher": "" }, { "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
+test("no popup inline or as a sidebar; with the launcher hidden, in its corner; on the left with a left launcher", async () => {
+  for (const attributes of [{ "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
     const page = loadWidget({ attributes, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
     await settled();
     expect(page.popup).toBeUndefined();
   }
+  // A page with its own button (data-hide-launcher, TutiSettings.hideLauncher) still hears of the news.
+  for (const page of [
+    loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") }),
+    loadWidget({ settings: { hideLauncher: true }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") }),
+  ]) {
+    await settled();
+    // As tall as the screen allows, less 20px above and below.
+    expect(page.popup!.style).toMatchObject({ bottom: "20px", right: "20px", left: "auto", maxHeight: "calc(100dvh - 40px)" });
+  }
+  // No launcher to go back to: the keyboard goes back where it came into the card from (the page's own button), on Close,
+  // and once Read more's panel closes.
+  const own = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const help = own.body.appendChild(new FakeElement("button", own));
+  help.focus();
+  popupParts(own.popup!).close.focus();
+  popupParts(own.popup!).close.click();
+  expect(own.popup).toBeUndefined();
+  expect(own.document.activeElement).toBe(help);
+  // Without scrolling the page back to it.
+  expect(help.focusOptions).toEqual({ preventScroll: true });
+  // Focus that left the card for the page (a field) stays there when Close is clicked (Safari doesn't focus a clicked button).
+  const elsewhere = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const [start, field] = [elsewhere.body.appendChild(new FakeElement("button", elsewhere)), elsewhere.body.appendChild(new FakeElement("input", elsewhere))];
+  start.focus();
+  popupParts(elsewhere.popup!).close.focus();
+  field.focus();
+  popupParts(elsewhere.popup!).close.click();
+  expect(elsewhere.document.activeElement).toBe(field);
+  const reader = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const theirs = reader.body.appendChild(new FakeElement("button", reader));
+  theirs.focus();
+  popupParts(reader.popup!).readMore.focus();
+  popupParts(reader.popup!).readMore.click();
+  reader.Tuti.close();
+  expect(reader.document.activeElement).toBe(theirs);
+  // Taken away under the keyboard (signed in, so it's checked elsewhere first): back there too.
+  const signed = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, seenAfter: new Promise(() => {}), before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const button = signed.body.appendChild(new FakeElement("button", signed));
+  button.focus();
+  popupParts(signed.popup!).close.focus();
+  signed.Tuti.identify(token);
+  await settled();
+  expect(signed.popup).toBeUndefined();
+  expect(signed.document.activeElement).toBe(button);
+  // Not on a portal whose team turned its launcher off (Show on your portal): the widget's there only for Ask AI.
+  const portal = loadWidget({
+    attributes: { "data-on-portal": "", "data-hide-launcher": "" },
+    latest: ANNOUNCED,
+    before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), (p.window.location = { pathname: "/roadmap", origin: "https://acme.com" })),
+  });
+  await settled();
+  expect(portal.popup).toBeUndefined();
   const left = loadWidget({
     latest: { ...ANNOUNCED, launcher: { label: "Help", color: null, textColor: null, position: "bottom-left", icon: "chat", iconUrl: null } },
     before: visitedAt("2026-10-17T00:00:00.000Z"),
@@ -2586,13 +2648,11 @@ test("someone signed in gets the popup for the newest announcement they may read
   // Their card asked in the widget's language, as everyone's is.
   expect(privatePortal.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&language=de");
 
-  // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere, nor with the launcher hidden;
-  // closed, it stays away in this browser.
+  // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere; closed, it stays away in this browser.
   const first = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD });
   const seenElsewhere = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, seen: NEWER, before: visitedAt("2026-10-17T00:00:00.000Z") });
-  const hiddenLauncher = loadWidget({ settings: { identify: token, hideLauncher: true }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
-  expect([first.popup, seenElsewhere.popup, hiddenLauncher.popup]).toEqual([undefined, undefined, undefined]);
+  expect([first.popup, seenElsewhere.popup]).toEqual([undefined, undefined]);
   expect(first.Tuti.unseen()).toBe(true);
   popupParts(member.popup!).close.click();
   expect(member.popup).toBeUndefined();
