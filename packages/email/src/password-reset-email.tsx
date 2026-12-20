@@ -1,8 +1,8 @@
 import { Button } from "@react-email/components";
 
-import { Paragraph } from "./blocks";
 import { emailTranslator } from "./language";
-import { buttonStyle, type EmailBrand, Layout, Note, Title } from "./layout";
+import { buttonStyle, type EmailBrand, Layout, projectBlocks, tutiButtonStyle } from "./layout";
+import { tutiBlocks } from "./tuti";
 
 /**
  * `project`: the portal it was asked on (sent on its behalf); none for the app (from Tuti). `language`: the page's it was
@@ -13,13 +13,14 @@ type PasswordResetProps = { project?: EmailBrand | null; url: string; minutes: n
 export function PasswordResetEmail({ project, url, minutes, language }: PasswordResetProps) {
   const t = emailTranslator(language, "emails");
   const siteName = project?.projectName ?? "Tuti";
+  const { Title, Paragraph, Note } = project ? projectBlocks : tutiBlocks;
   return (
     <Layout preview={t("resetPreview", { name: siteName })} project={project ?? undefined} footer={t("resetIgnore")} language={language ?? undefined}>
       <Title>{t("resetTitle")}</Title>
       <Paragraph>{t.rich("resetText", { name: siteName, b: (chunks) => <strong>{chunks}</strong> })}</Paragraph>
       <Button
         href={url}
-        style={buttonStyle(project?.accent)}
+        style={project ? buttonStyle(project.accent) : tutiButtonStyle}
       >
         {t("resetButton")}
       </Button>
@@ -36,6 +37,7 @@ export const passwordResetEmail = (props: PasswordResetProps) => ({
 /** `project`: the portal the reset was asked on (sent on its behalf); none for the app. `language`: as the reset's. */
 export function PasswordChangedEmail({ project, language }: { project?: EmailBrand | null; language?: string | null }) {
   const t = emailTranslator(language, "emails");
+  const { Title, Paragraph, Note } = project ? projectBlocks : tutiBlocks;
   return (
     <Layout preview={t("changedPreview")} project={project ?? undefined} language={language ?? undefined}>
       <Title>{t("changedTitle")}</Title>

@@ -1,7 +1,8 @@
 import { Text } from "@react-email/components";
 import type { DiffLine } from "@tuti/content";
 
-import { Buttons, Diff, Eyebrow, Layout, Stats, textStyle, Title } from "./layout";
+import { Buttons, Diff, Layout, Stats, textStyle } from "./layout";
+import { Eyebrow, Title } from "./tuti";
 
 type VerifyArticleProps = {
   projectName: string;

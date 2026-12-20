@@ -21,9 +21,14 @@ cute at the expense of clarity.
   of it as the portal's light mode, or the text colour for a grey; links get that shade wherever the colour is too faint
   for text, 4.5:1), on a neutral page in a system sans (Inter where it's installed). Tuti's credit is in the footer: the
   portal's "Powered by tuti" pill, its mark grey, under the reason for the email, hidden under the portal's rule.
-  Emails from Tuti to a team have the parrot and the green wordmark at the top, with the part of Tuti they're from
-  (Inbox, Verify, Billing, Code changes) muted beside it, on the cream page with green buttons, and always end with the
-  pill in Tuti's colours. Both: a white card with 16px corners and a soft shadow, the reason under it.
+  Emails from Tuti to a team have the home page's look (`tutiColors`): the lime parrot and the ink wordmark at the top,
+  with the part of Tuti they're from (Inbox, Verify, Billing, Code changes) muted beside it, on the paper page; the
+  card outlined in ink over a hard ink shadow (drawn as table cells, `HardShadow`, since Gmail and others drop CSS shadows); the main button lime
+  edged in ink, a second one a quiet fill; the line over the title and links in ink, links underlined since they're the
+  text's colour; what says a state (a diff's lines, a warning) in its own colour. No web font: the home page's Roboto
+  where it's installed. They always end with the pill in Tuti's colours. The lockup's pictures carry a thin halo in the
+  colour they sit on, so the ink reads where a dark mode darkens the page. Both: a white card with 16px corners (a
+  project's with a soft shadow), the reason under it.
   In the card (`packages/email`): a heading (`Title`), over it a line in the accent saying what the email is about
   (`Eyebrow`; none on sign-in links and passwords, whose heading says it), then the body. A support reply is the
   exception: the team's messages only, no eyebrow or heading, as it reads as the conversation itself. A post is
@@ -57,8 +62,8 @@ cute at the expense of clarity.
   the feature pages (`features.css`; their pictures of the product stay as `landing.css` draws them, in the
   product's own colours and font). Their accent italic is a wider cut of the font, with capitals
   (`(site)/fonts.ts`), since their accent phrases have them. `/old`
-  (the earlier home page, with the frame and tab icon it had, `(old)/`) and the emails keep the green brand
-  above; the signed-in app has the home page's palette on its own tokens (Colour tokens → The app's own look). The app's pages for the signed out (sign up, sign in, password reset, invitations) have the home page's look
+  (the earlier home page, with the frame and tab icon it had, `(old)/`) keeps the green brand
+  above, as emails sent on a project's behalf do where it has no accent; the signed-in app has the home page's palette on its own tokens (Colour tokens → The app's own look). The app's pages for the signed out (sign up, sign in, password reset, invitations) have the home page's look
   too, light and dark (dark is its olive band: an olive page, the card a step darker), since a visitor reaches them
   from it: `apps/web`'s `(account-pages)/account-look.css` sets the app's tokens again for those pages alone.
 - **Corners:** `--radius` 0.5rem → controls (buttons, inputs, selects) 8px (`rounded-lg`), cards and tiles

@@ -6,6 +6,8 @@ import { luminance, readableOn } from "@tuti/shared/colors";
 import { emailLanguage, emailTranslator } from "./language";
 import { accentColors, colors } from "./layout";
 
+export { Paragraph } from "./layout";
+
 /** A post's status (PostStatus in @tuti/db; this package doesn't depend on it). */
 export type PostStatus = "OPEN" | "UNDER_REVIEW" | "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "CLOSED";
 
@@ -37,11 +39,6 @@ function tint(hex: string, alpha: number) {
 
 const SOFT_FILL = "#fafaf9";
 const table = { role: "presentation", cellPadding: 0, cellSpacing: 0, border: 0 } as const;
-
-/** A paragraph of the body. */
-export function Paragraph({ children }: { children: ReactNode }) {
-  return <Text style={{ fontSize: 15, lineHeight: "24px", color: "#44403c", margin: "0 0 16px" }}>{children}</Text>;
-}
 
 /** The `lang` for the team's and its people's words (the project's default language's) in an email in `language`; none where they're the same. */
 export const peopleLanguage = (language?: string, teamLanguage?: string) => (teamLanguage && teamLanguage !== emailLanguage(language) ? teamLanguage : undefined);

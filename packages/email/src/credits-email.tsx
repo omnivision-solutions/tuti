@@ -1,7 +1,8 @@
 import { Text } from "@react-email/components";
 import { creditFeatures } from "@tuti/shared";
 
-import { Buttons, Eyebrow, Layout, textStyle, Title } from "./layout";
+import { Buttons, Layout, textStyle } from "./layout";
+import { Eyebrow, Title } from "./tuti";
 
 type CreditsProps = {
   projectName: string;

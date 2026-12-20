@@ -1,8 +1,7 @@
 import { Button, Text } from "@react-email/components";
 
-import { Buttons, colors, Eyebrow, Layout, Note, textStyle, Title } from "./layout";
-
-const buttonStyle = { backgroundColor: colors.green, color: "#ffffff", borderRadius: 10, padding: "12px 20px", fontSize: 15, fontWeight: 600 };
+import { Buttons, Layout, textStyle, tutiButtonStyle, tutiColors } from "./layout";
+import { Eyebrow, Note, Title } from "./tuti";
 
 type PausedProps = {
   projectName: string;
@@ -21,11 +20,11 @@ export function EmailPausedEmail({ projectName, reason, portalUrl, url }: Paused
         </>
       }
     >
-      <Text style={{ fontSize: 15, color: colors.text, lineHeight: "24px" }}>
+      <Text style={{ fontSize: 15, color: tutiColors.text, lineHeight: "24px" }}>
         <strong>{projectName}</strong> ({portalUrl}) can&apos;t email its users for now: {reason}. Only sign-in links go till you
         resume it; then its held replies go, and its held changelog and post emails don&apos;t. Its team was told.
       </Text>
-      <Button href={url} style={buttonStyle}>
+      <Button href={url} style={tutiButtonStyle}>
         Review
       </Button>
     </Layout>

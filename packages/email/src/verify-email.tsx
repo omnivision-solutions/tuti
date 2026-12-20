@@ -1,7 +1,8 @@
 import { Text } from "@react-email/components";
 
 import { emailTranslator } from "./language";
-import { Buttons, Layout, textStyle, Title } from "./layout";
+import { Buttons, Layout, textStyle } from "./layout";
+import { Title } from "./tuti";
 
 /** `language`: the portal page's it was asked on (docs/plan.md, Languages), else English (the app's). */
 type VerifyProps = { name: string; url: string; language?: string };
