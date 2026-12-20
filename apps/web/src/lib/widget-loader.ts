@@ -392,10 +392,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // Entries closed here this page view (kept even where storage refuses the write).
   var closed = {};
   var popup = null;
-  // Where the keyboard came into the card from: with the launcher hidden, where it goes back to (the page's own button, say).
+  // Where focus came into the card from: with the launcher hidden, where it goes back to (the page's own button, say),
+  // without scrolling the page to it.
   var popupFrom = null;
   function popupFocusBack() {
-    if (hideLauncher && popupFrom && document.contains(popupFrom)) popupFrom.focus();
+    if (hideLauncher && popupFrom && document.contains(popupFrom)) popupFrom.focus({ preventScroll: true });
     else focusButton();
   }
   var popupMore = null;
@@ -678,8 +679,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     xIcon.setAttribute("height", "16");
     x.appendChild(xIcon);
     x.addEventListener("click", function () {
+      // With the launcher hidden, only focus that was on the card goes back (a tap that left it elsewhere stays there).
+      var focused = !hideLauncher || (document.activeElement && popup.contains(document.activeElement));
       dismissPopup();
-      popupFocusBack();
+      if (focused) popupFocusBack();
     });
     popup.appendChild(x);
     whenBody(function () { if (popup) document.body.appendChild(popup); });

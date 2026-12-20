@@ -2508,6 +2508,16 @@ test("no popup inline or as a sidebar; with the launcher hidden, in its corner; 
   popupParts(reader.popup!).readMore.click();
   reader.Tuti.close();
   expect(reader.document.activeElement).toBe(theirs);
+  // Taken away under the keyboard (signed in, so it's checked elsewhere first): back there too.
+  const signed = loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, seenAfter: new Promise(() => {}), before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  const button = signed.body.appendChild(new FakeElement("button", signed));
+  button.focus();
+  popupParts(signed.popup!).close.focus();
+  signed.Tuti.identify(token);
+  await settled();
+  expect(signed.popup).toBeUndefined();
+  expect(signed.document.activeElement).toBe(button);
   // Not on a portal whose team turned its launcher off (Show on your portal): the widget's there only for Ask AI.
   const portal = loadWidget({
     attributes: { "data-on-portal": "", "data-hide-launcher": "" },
