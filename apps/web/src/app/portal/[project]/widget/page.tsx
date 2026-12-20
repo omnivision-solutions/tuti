@@ -248,7 +248,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned header (WidgetBar).
         // A new post's and a conversation's too, which open in the panel without the server (data-widget-posting, data-widget-conversation).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting],[data-widget-conversation]]:scroll-pt-14")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting],[data-widget-conversation]]:scroll-pt-14", "has-[[data-widget-foot]]:scroll-pb-16")}>
         {home && <Home home={home} trending={trending} inProgress={inProgress} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
@@ -841,7 +841,11 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
         language={language}
         lang={teamLang}
       />
-      <WidgetReactions projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
+      {/* Pinned to the bottom of what scrolls till the reader gets there, so reacting doesn't wait for the entry's end; the
+          scroller's padding taken into it, as WidgetBar's at the top. */}
+      <div data-widget-foot className="sticky -bottom-4 z-10 -mx-4 border-t bg-card px-4 py-3">
+        <WidgetReactions projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
+      </div>
       <section className="flex flex-col gap-3 border-t pt-5" aria-label={t("comments")}>
         <h2 id={COMMENTS_HEADING} tabIndex={-1} className="font-heading font-semibold outline-none">
           {t("commentCount", { count: comments.length })}

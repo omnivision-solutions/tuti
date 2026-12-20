@@ -2280,6 +2280,25 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await checkpoint(sam, "widget-entry-comments-phone");
   // Scrolled to its comments on a short phone, its way back stays at the top.
   await sam.setViewportSize({ width: 390, height: 400 });
+  // At the top of it, its reactions are in reach already: pinned to the bottom of what scrolls, over the entry.
+  const reactions = widget.getByRole("button", { name: /^React with 🎉/ });
+  const atTop = () =>
+    reactions.evaluate((button) => {
+      const panel = button.closest("[data-widget-scroll]")!;
+      // Long enough that it would be out of sight.
+      if (panel.scrollHeight - panel.clientHeight < 200) {
+        return "too short";
+      }
+      panel.scrollTo(0, 0);
+      const shown = panel.getBoundingClientRect();
+      const { left, top, width, height } = button.getBoundingClientRect();
+      if (top < shown.top || top + height > shown.bottom) {
+        return "out of sight";
+      }
+      return button.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? "in reach" : "covered";
+    });
+  await expect.poll(atTop).toBe("in reach");
+  await checkpoint(sam, "widget-entry-reactions-pinned-phone");
   await backPinned(widget.getByRole("link", { name: "Updates" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 
