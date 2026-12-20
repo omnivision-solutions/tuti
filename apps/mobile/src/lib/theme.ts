@@ -26,6 +26,11 @@ const light = {
   onFace: "#ffffff",
   // A row's Snooze, behind it as it's swiped (its Close is `primary`); white text.
   snooze: "#5a675f",
+  // Someone who's there now (the dot on their face): green in both appearances, whatever the main colour is.
+  online: "#12804a",
+  // A text-only action (Sign out, Try again, a sheet's action row) is in `primary`: in light that's the text's own ink,
+  // so it's underlined at rest, as the web app's links are; in dark it's lime, a colour apart.
+  actionLine: "underline" as "underline" | "none",
 };
 export type Colors = typeof light;
 
@@ -48,6 +53,8 @@ const dark: Colors = {
   faces: ["#925651", "#83623a", "#456f4e", "#356d73", "#486491", "#785480"],
   onFace: "#ffffff",
   snooze: "#5a675f",
+  online: "#3dcf7f",
+  actionLine: "none",
 };
 
 export const useColors = (): Colors => (useColorScheme() === "dark" ? dark : light);

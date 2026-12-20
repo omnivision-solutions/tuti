@@ -707,9 +707,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
             accessibilityState={{ disabled: !canSend }}
             accessibilityActions={kind === "reply" ? [{ name: "longpress", label: "Send and close" }] : undefined}
             onAccessibilityAction={(event) => event.nativeEvent.actionName === "longpress" && send(true)}
-            style={({ pressed }) => [styles.send, { backgroundColor: colors.primary, opacity: !canSend ? 0.4 : pressed ? 0.7 : 1 }]}
+            // Off (nothing to send), a faded neutral circle: the main colour at part strength still reads as a button to press.
+            style={({ pressed }) => [styles.send, canSend ? { backgroundColor: colors.primary, opacity: pressed ? 0.7 : 1 } : { backgroundColor: colors.input, opacity: 0.6 }]}
           >
-            <Icon name={{ ios: "arrow.up", android: "send" }} size={18} color={colors.onPrimary} />
+            <Icon name={{ ios: "arrow.up", android: "send" }} size={18} color={canSend ? colors.onPrimary : colors.muted} />
           </Pressable>
         </View>
       </View>
@@ -737,7 +738,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
             accessibilityRole="button"
             hitSlop={12}
           >
-            <Text style={[styles.meta, { color: colors.primary, fontWeight: "600" }]}>Undo</Text>
+            <Text style={[styles.meta, { color: colors.primary, fontWeight: "600", textDecorationLine: colors.actionLine }]}>Undo</Text>
           </Pressable>
         </View>
       )}
@@ -769,7 +770,7 @@ function Person({ conversation, colors, onPress }: { conversation: Conversation;
         </Text>
         {about ? (
           <View style={styles.about}>
-            {online && <View style={[styles.dot, { backgroundColor: colors.primary }]} />}
+            {online && <View style={[styles.dot, { backgroundColor: colors.online }]} />}
             <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={1}>
               {about}
             </Text>
@@ -1067,7 +1068,7 @@ function TextButton({ colors, label, onPress, muted, disabled = false }: { color
       hitSlop={8}
       style={({ pressed }) => ({ opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
     >
-      <Text style={[styles.textButton, { color: muted ? colors.muted : colors.primary }]}>{label}</Text>
+      <Text style={[styles.textButton, muted ? { color: colors.muted } : { color: colors.primary, textDecorationLine: colors.actionLine }]}>{label}</Text>
     </Pressable>
   );
 }

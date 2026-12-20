@@ -72,7 +72,7 @@ function OutdatedServer() {
         {OUTDATED_SESSION_SERVER}
       </Text>
       <Pressable onPress={() => confirmSignOut(signOut)} accessibilityRole="button" hitSlop={8}>
-        <Text style={[styles.signOut, { color: colors.primary }]}>Sign out</Text>
+        <Text style={[styles.signOut, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Sign out</Text>
       </Pressable>
       <StatusBar style="auto" />
     </View>

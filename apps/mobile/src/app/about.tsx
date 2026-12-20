@@ -65,7 +65,7 @@ export default function About() {
       )}
       {/* Share, not copy: the app has no clipboard module, and adding one would need a new build. */}
       <Pressable onPress={() => void Share.share({ message: details })} accessibilityRole="button" hitSlop={8} style={styles.share}>
-        <Text style={[styles.shareText, { color: colors.primary }]}>Share details</Text>
+        <Text style={[styles.shareText, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Share details</Text>
       </Pressable>
     </ScrollView>
   );
