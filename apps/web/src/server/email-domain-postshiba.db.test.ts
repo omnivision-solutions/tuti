@@ -179,7 +179,10 @@ test("PostShiba: a lapsed domain's check: a team's asks from the teams' share on
 
   // PostShiba stops verifying it, past the few minutes after the check that followed its key: the team's check asks,
   // and it's verified again...
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+  // Ten minutes into the next hour, not ten from now: the provider's calls are counted by the clock's hour, and the
+  // checks below a minute or two apart are meant to fall in one. Started at any minute, the last ones crossed into the
+  // next hour when the test began 22 to 24 minutes past one.
+  vi.useFakeTimers({ toFake: ["Date"], now: Math.ceil(Date.now() / hourMs) * hourMs + 10 * 60_000 });
   onTestFinished(() => {
     vi.useRealTimers();
   });
