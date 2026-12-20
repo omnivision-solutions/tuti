@@ -354,7 +354,7 @@ describe("deciding", () => {
         actions: { select: { kind: true, postId: true, articleId: true, probability: true, payload: true, status: true, reason: true } },
       },
     });
-    expect(change).toMatchObject({ state: "READY", summary: SUMMARY, why: "It ships the dark theme people asked for.", decider: "nace-ai/drex-max", model: "acme/tiny" });
+    expect(change).toMatchObject({ state: "READY", summary: SUMMARY, why: "It ships the dark theme people asked for.", decider: "google/gemini-decision-2", model: "acme/tiny" });
     // It wrote everything with it; the decisions stayed with the decision model, and the docs agent's deciding with its own.
     // Autopilot's check (E5) reviews the edit on Checks' model.
     const reviewing = (request: ModelRequest) => request.system.startsWith("You review one edit");

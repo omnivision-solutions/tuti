@@ -565,7 +565,7 @@ const ANSWERABLE = {
   },
 };
 /** How sure the decision model must be that the sections answer it (a backtest on real questions, 2026-12). */
-export const ANSWERABLE_AT = 0.3;
+export const ANSWERABLE_AT = 0.25;
 const ANSWERABLE_TIMEOUT_MS = 15_000;
 
 /**

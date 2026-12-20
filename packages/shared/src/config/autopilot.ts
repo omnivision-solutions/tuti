@@ -63,7 +63,7 @@ export const CODE_CHANGES_SETTINGS = {
     // The Decisions API model (bounded answers with probabilities), never a chat model: the docs agent's models are
     // their own sections.
     model: model(
-      "nace-ai/drex-max",
+      "google/gemini-decision-2",
       "The decision model, a Decisions API model through OpenRouter (not a chat model): it answers the gate, what a pull request does to posts and articles, and whether edits call for Verify; and, for Tuti AI's answers and Draft with AI, whether the docs found answer the question (at a threshold tuned for the default). The default did best on code changes' evaluation set",
     ),
     gate: probability(0.5, "The probability that users see the change, below which there's nothing to do"),

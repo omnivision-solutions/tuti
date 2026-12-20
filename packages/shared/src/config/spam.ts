@@ -12,8 +12,8 @@ export const spam = z
         model: z
           .string()
           .regex(/^\S{1,200}$/, "a model id, or off")
-          .describe("Check 6: the decision model saying whether a new conversation is spam (at least 0.9 is, at most 0.3 isn't); OpenRouter only (elsewhere, and with `off`, check 7 alone)")
-          .default("nace-ai/drex-max"),
+          .describe("Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone)")
+          .default("google/gemini-decision-2"),
       })
       .prefault({}),
     chat: z

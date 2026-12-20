@@ -16,7 +16,7 @@ const read = (autopilot: unknown) => {
 test("the defaults are the values Autopilot used before they were settings, and the docs agent's (its propose cutoffs chosen for it)", () => {
   expect(config().autopilot).toEqual({
     decisions: {
-      model: "nace-ai/drex-max",
+      model: "google/gemini-decision-2",
       gate: 0.5,
       resolves: { maybe: 0.4, likely: 0.75 },
       movesForward: { maybe: 0.4, likely: 0.75 },
