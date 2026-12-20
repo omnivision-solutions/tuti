@@ -831,9 +831,9 @@ grey would cover.
   name, the screen's heading (a long one wraps, never cut), ×), then its description alone (13px, muted; no icon, and its name not said again) over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   has the shared header (`WidgetBar`) titled Updates: ‹ to Updates (to Home when opened from Home's card, which marks it seen when no earlier announcement is unread), ↗ (its portal page in a new tab) and ×; its cover is
-  capped at 192px tall (cropped), so its title and text show under it. Its reactions are pinned to the panel's bottom on
-  its surface, a hairline above them, till the reader reaches the entry's end, where they sit above the comments (the
-  scroller's bottom padding keeps a focused link clear of them). An article (or an API operation, or "Article not found")
+  capped at 192px tall (cropped), so its title and text show under it. Its reactions float in a capsule pinned to the
+  panel's bottom, the text fading under it, till the reader reaches the entry's end, where it sits above the comments (the
+  scroller's bottom padding keeps a focused link clear of the capsule and its fade). An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) titled Help: ‹, the title, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI

@@ -2301,13 +2301,13 @@ test("someone a customer's site signs in comments on an update in the widget, ed
     });
   await expect.poll(atTop).toBe("in reach");
   await checkpoint(sam, "widget-entry-reactions-pinned-phone");
-  // A link at the entry's end that the keyboard reaches lands above them, never under: scrolled to just inside the panel's
-  // bottom, it's under them (in view to the browser, which wouldn't scroll to it without the panel's bottom padding).
+  // A link at the entry's end that the keyboard reaches lands above them and their fade, never under: scrolled to just inside
+  // the panel's bottom, it's under them (in view to the browser, which wouldn't scroll to it without the panel's bottom padding).
   const guide = widget.getByRole("link", { name: "How to connect your calendar" });
   const shown = () =>
     guide.evaluate((link) => {
-      const { left, top, width, height } = link.getBoundingClientRect();
-      return link.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? "clear" : "covered";
+      const foot = link.closest("[data-widget-scroll]")!.querySelector("[data-widget-foot]")!;
+      return link.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top ? "clear" : "covered";
     });
   await guide.evaluate((link) => {
     const panel = link.closest<HTMLElement>("[data-widget-scroll]")!;
