@@ -2088,7 +2088,7 @@ test("an announcement published since this browser's last visit pops up by the l
   expect(parts.texts).toEqual(["Dark mode", "The app follows your system's theme now.", "👍", "❤️", "🎉", "Read more"]);
   expect(parts.cover!.src).toBe("https://app.tuti.example/api/media/m1/480.webp");
   // On the launcher's side, above it; after the launcher, so Tab reaches it next.
-  expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto" });
+  expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto", maxHeight: "calc(100dvh - 108px)" });
   expect(page.body.children.indexOf(popup)).toBeGreaterThan(page.body.children.indexOf(page.button));
   expect(page.document.activeElement).toBe(focused);
   // Its edge, the panel's: a faint ring in the mode's ink (the fake page is light), and in dark.
@@ -2491,7 +2491,8 @@ test("no popup inline or as a sidebar; with the launcher hidden, in its corner; 
     loadWidget({ settings: { hideLauncher: true }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") }),
   ]) {
     await settled();
-    expect(page.popup!.style).toMatchObject({ bottom: "20px", right: "20px", left: "auto" });
+    // As tall as the screen allows, less 20px above and below.
+    expect(page.popup!.style).toMatchObject({ bottom: "20px", right: "20px", left: "auto", maxHeight: "calc(100dvh - 40px)" });
   }
   // No launcher to go back to: the keyboard goes back where it came into the card from (the page's own button), on Close,
   // and once Read more's panel closes.

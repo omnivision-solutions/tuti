@@ -932,7 +932,8 @@ grey would cover.
   On screens up to 640px wide the floating panel takes the whole screen, over the
   launcher, kept clear of the phone's status bar and home indicator, and slides up.
   A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
-  20px each side on a phone, never over the button): cover, title, two muted lines, a row of reactions, Read more as a
+  20px each side on a phone, never over the button; with the launcher hidden, the page's own button, in its corner, 20px
+  from the edge): cover, title, two muted lines, a row of reactions, Read more as a
   pill in the launcher's colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
   Its reactions are Updates' pills: hairlines on the card's colour, the emoji in full colour, a count once it's above
   zero, one of yours in the accent's tint with an edge in it. Signed out, the counts at full strength on pills that
