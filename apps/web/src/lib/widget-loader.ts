@@ -83,7 +83,8 @@ import {
  * title, two lines and Read more), when it's unseen by the dot's rule and was published since this browser last loaded a
  * page with the widget (kept in localStorage; never on the first visit, so nobody's greeted by old news). Closing it
  * keeps it away for that entry in this browser (the dot stays till What's new is opened); a reload is a new visit, so
- * one left open doesn't come back either. Not with the launcher hidden, inline or sidebar, nor while the panel's open.
+ * one left open doesn't come back either. With the launcher hidden (the page's own button), in the launcher's corner; not
+ * on a portal whose team turned its launcher off. Not inline or as a sidebar, nor while the panel's open.
  * For someone the page signs in, the card is the newest announcement they may read (/api/widget/seen's): a private
  * portal's, or a newer one for their groups; another person signed in drops it till theirs is read. Not on the portal's
  * own pages, whose readers sign in by its cookie, which the script doesn't act with (no identify there).
@@ -523,7 +524,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
   function popupWanted() {
-    if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
+    if (!announcement || display === "inline" || (hideLauncher && onPortal) || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || latest !== cardFor) return false;
     var key = announcement.slug;
     if (closed[key]) return false;
@@ -574,12 +575,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     popup.setAttribute("aria-label", say("whatsNew"));
     popup.lang = spoken();
     css(popup, {
-      position: "fixed", bottom: "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
+      position: "fixed", bottom: hideLauncher ? "20px" : "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
       borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: LIFT, textAlign: "left",
-      font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: "calc(100vh - 108px)"
+      font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: hideLauncher ? "calc(100vh - 40px)" : "calc(100vh - 108px)"
     });
     // Never taller than the screen above the launcher (a phone on its side): it scrolls, its Close in reach at the top.
-    popup.style.maxHeight = "calc(100dvh - 108px)";
+    // With the launcher hidden, in its corner.
+    popup.style.maxHeight = hideLauncher ? "calc(100dvh - 40px)" : "calc(100dvh - 108px)";
     var hasCover = typeof announcement.image === "string" && announcement.image;
     if (hasCover) {
       var cover = document.createElement("img");

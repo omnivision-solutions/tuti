@@ -234,7 +234,7 @@ entry's page. It shows only for an
 announcement published since this browser last loaded a page with the widget (`tuti:visit:<project>`), still unseen
 by the rule above, so a first visit or an announcement someone has ignored for a while gets just the dot. Closing it
 keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves the dot until Updates is opened.
-It isn't shown with `hideLauncher`, the sidebar or inline display, nor while the panel is open. For users you sign in
+With `hideLauncher` it shows in the launcher's corner (not on your portal with **Show on your portal** off). It isn't shown with the sidebar or inline display, nor while the panel is open. For users you sign in
 with `identify`, the card is the newest announcement they may read: on a private portal, or for their reader groups,
 everyone else gets no card for it. When `identify` switches to someone else, the card waits for theirs.
 

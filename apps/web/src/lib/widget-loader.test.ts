@@ -2473,12 +2473,28 @@ test("beside a portal article's Ask a question bar (the launcher stays there), t
   expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
 });
 
-test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {
-  for (const attributes of [{ "data-hide-launcher": "" }, { "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
+test("no popup inline or as a sidebar; with the launcher hidden, in its corner; on the left with a left launcher", async () => {
+  for (const attributes of [{ "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
     const page = loadWidget({ attributes, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
     await settled();
     expect(page.popup).toBeUndefined();
   }
+  // A page with its own button (data-hide-launcher, TutiSettings.hideLauncher) still hears of the news.
+  for (const page of [
+    loadWidget({ attributes: { "data-hide-launcher": "" }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") }),
+    loadWidget({ settings: { hideLauncher: true }, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") }),
+  ]) {
+    await settled();
+    expect(page.popup!.style).toMatchObject({ bottom: "20px", right: "20px", left: "auto" });
+  }
+  // Not on a portal whose team turned its launcher off (Show on your portal): the widget's there only for Ask AI.
+  const portal = loadWidget({
+    attributes: { "data-on-portal": "", "data-hide-launcher": "" },
+    latest: ANNOUNCED,
+    before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), (p.window.location = { pathname: "/roadmap", origin: "https://acme.com" })),
+  });
+  await settled();
+  expect(portal.popup).toBeUndefined();
   const left = loadWidget({
     latest: { ...ANNOUNCED, launcher: { label: "Help", color: null, textColor: null, position: "bottom-left", icon: "chat", iconUrl: null } },
     before: visitedAt("2026-10-17T00:00:00.000Z"),
@@ -2586,13 +2602,11 @@ test("someone signed in gets the popup for the newest announcement they may read
   // Their card asked in the widget's language, as everyone's is.
   expect(privatePortal.seenRequests[0]![0]).toBe("https://app.tuti.example/api/widget/seen?project=acme&language=de");
 
-  // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere, nor with the launcher hidden;
-  // closed, it stays away in this browser.
+  // The popup's rules hold for it: never on a first visit, nor once it's seen elsewhere; closed, it stays away in this browser.
   const first = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD });
   const seenElsewhere = loadWidget({ settings: { identify: token }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, seen: NEWER, before: visitedAt("2026-10-17T00:00:00.000Z") });
-  const hiddenLauncher = loadWidget({ settings: { identify: token, hideLauncher: true }, latest: { ...ANNOUNCED, groups: true }, privateLatest: NEWER, card: () => GROUP_CARD, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
-  expect([first.popup, seenElsewhere.popup, hiddenLauncher.popup]).toEqual([undefined, undefined, undefined]);
+  expect([first.popup, seenElsewhere.popup]).toEqual([undefined, undefined]);
   expect(first.Tuti.unseen()).toBe(true);
   popupParts(member.popup!).close.click();
   expect(member.popup).toBeUndefined();
