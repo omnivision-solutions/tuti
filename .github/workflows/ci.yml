@@ -252,6 +252,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
+      # Each image is built and scanned whatever happens to the other. Cancelled with the worker's, the web image's
+      # scan reported nothing and its nightly uncached build never refreshed main's layer cache.
+      fail-fast: false
       matrix:
         app: [web, worker]
     steps:
