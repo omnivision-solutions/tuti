@@ -1,16 +1,29 @@
 import { Body, Button, Column, Container, Head, Heading, Html, Img, Link, Preview, Row, Section, Text } from "@react-email/components";
 import type { DiffLine } from "@tuti/content";
 import { readableOn, SURFACES, textColorOn } from "@tuti/shared/colors";
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, type ReactNode, useContext } from "react";
 
 import { emailLanguage, emailTranslator } from "./language";
 
-// Brand colours: the light theme tokens in packages/ui/src/globals.css, as hex.
+/**
+ * The colours of emails sent on a project's behalf: the portal's light theme, with Tuti's green where the project has
+ * no accent (accentColors).
+ */
 export const colors = {
   green: "#12804a",
   onGreen: "#ffffff",
   text: "#1c1917",
+  /** A paragraph's. */
+  body: "#44403c",
+  /** Quieter than a paragraph, louder than `muted`: an aside, a footer's link. */
+  quiet: "#57534e",
   muted: "#78716c",
+  /** A soft fill under a tile, a message, an aside or a diff's unchanged line. */
+  softFill: "#fafaf9",
+  /** A second button's fill, and the line between rows. */
+  faint: "#f5f5f4",
+  /** The edge of "Powered by tuti". */
+  edge: "#e7e5e4",
   mutedBackground: "#f3f0ea",
   border: "#ece7dd",
   page: "#fffdf8",
@@ -23,6 +36,30 @@ export const colors = {
   /** --destructive at 10% on white, as the app marks removed lines. */
   destructiveSoft: "#fde6e7",
 };
+
+/**
+ * The colours of Tuti's own emails (to a team): the home page's, as hex. Ink on paper, the main button lime edged in
+ * ink, the card outlined in ink over a hard shadow; lime is never text. What says a state (a diff's lines, a warning)
+ * keeps its colour.
+ */
+export const tutiColors: typeof colors & { ink: string; lime: string } = {
+  ...colors,
+  ink: "#1c2119",
+  lime: "#d7ff49",
+  text: "#1c2119",
+  body: "#3b3f37",
+  quiet: "#4a5045",
+  muted: "#5b6156",
+  softFill: "#f1f4eb",
+  faint: "#ecf0e4",
+  edge: "#dadfd2",
+  border: "#dadfd2",
+  page: "#f6f8f2",
+};
+
+/** Whose email the card's blocks are in: Tuti's own (tutiColors), or one sent on a project's behalf (colors). Set by Layout. */
+const Look = createContext(colors);
+export const useLook = () => useContext(Look);
 
 /**
  * A project's accent (`Project.brandColor`, `#rrggbb`; null for Tuti's green) in the emails sent on its behalf: the
@@ -45,8 +82,22 @@ export function buttonStyle(accent?: string | null) {
   return { backgroundColor, color, borderRadius: 10, padding: "12px 20px", fontSize: 15, fontWeight: 600 };
 }
 
-/** A second button beside the main one: quiet, in the text colour. */
-export const secondaryButtonStyle = { backgroundColor: "#f5f5f4", color: colors.text, borderRadius: 10, padding: "12px 20px", fontSize: 15, fontWeight: 600 };
+/** The main button on Tuti's own emails, as the home page's: lime, edged in ink. */
+export const tutiButtonStyle = {
+  backgroundColor: tutiColors.lime,
+  color: tutiColors.ink,
+  border: `1.5px solid ${tutiColors.ink}`,
+  borderRadius: 14,
+  padding: "12px 22px",
+  fontSize: 15,
+  fontWeight: 600,
+};
+
+/** A second button beside it: quiet, in the text colour, its edge its own fill so the two are one height. */
+const secondaryButtonStyle = { ...tutiButtonStyle, backgroundColor: tutiColors.faint, border: `1.5px solid ${tutiColors.faint}` };
+
+/** A link in the card of Tuti's own emails: ink as the text around it, so underlined. */
+export const tutiLinkStyle = { color: tutiColors.ink, fontWeight: 600, textDecoration: "underline" };
 
 /**
  * How an email sent on a project's behalf shows it: its name, its accent (Project.brandColor; null for Tuti's green) and
@@ -78,14 +129,24 @@ const appImage = (file: string) => {
   return base && URL.canParse(base) ? new URL(`/api/${file}`, base).href : null;
 };
 
+/**
+ * Tuti's lockup on its own emails (the lime parrot outlined in ink, the wordmark in ink) and in their "Powered by tuti",
+ * at their shown sizes; the files are three times that. Each has a thin halo in the colour it sits on, unseen there, so
+ * the ink still reads where a dark mode darkens the page under it. New names with each redraw: a sent email keeps the
+ * picture it was sent with, and no client shows a cached one at the wrong size.
+ */
+const TUTI_LOGO = { file: "email-tuti-2.png", width: 69, height: 32 };
+const TUTI_BADGE = { file: "email-powered-by-tuti-2.png", width: 42, height: 20 };
+
 /** Where "Powered by tuti" goes, on every installation, self-hosted too: no project or installation in it. */
 const POWERED_BY_URL = "https://tuti.so/?utm_source=email&utm_medium=powered_by&utm_campaign=badge";
 
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-/** The small line over a title (what the email is about), in the accent. */
+/** The small line over a title (what the email is about): in the project's accent, in ink on Tuti's own. */
 export function Eyebrow({ accent, children }: { accent?: string | null; children: ReactNode }) {
-  return <Text style={{ fontSize: 13, fontWeight: 600, color: accentColors(accent).link, margin: "16px 0 8px", ...wraps }}>{children}</Text>;
+  const look = useLook();
+  return <Text style={{ fontSize: 13, fontWeight: 600, color: look === tutiColors ? look.text : accentColors(accent).link, margin: "16px 0 8px", ...wraps }}>{children}</Text>;
 }
 
 /** Long words in user content (a title, a URL, a repository's name) wrap, so a phone's card never scrolls sideways. */
@@ -93,31 +154,29 @@ export const wraps = { overflowWrap: "anywhere", wordBreak: "break-word" } as co
 
 /** The email's title in the card. */
 export function Title({ children }: { children: ReactNode }) {
-  return <Heading as="h1" style={{ fontSize: 24, lineHeight: "30px", letterSpacing: -0.5, fontWeight: 700, color: colors.text, margin: "16px 0 10px", ...wraps }}>{children}</Heading>;
+  return <Heading as="h1" style={{ fontSize: 24, lineHeight: "30px", letterSpacing: -0.5, fontWeight: 700, color: useLook().text, margin: "16px 0 10px", ...wraps }}>{children}</Heading>;
 }
 
 /** A tinted box for an aside (`muted`) or a warning (`warn`). */
 export function Note({ kind = "muted", children }: { kind?: "muted" | "warn"; children: ReactNode }) {
-  const [backgroundColor, color] = kind === "warn" ? ["#fff4ea", colors.onHighlight] : ["#fafaf9", "#57534e"];
+  const look = useLook();
+  const [backgroundColor, color] = kind === "warn" ? ["#fff4ea", look.onHighlight] : [look.softFill, look.quiet];
   return <Text style={{ fontSize: 14, lineHeight: "22px", padding: "12px 14px", borderRadius: 10, backgroundColor, color, margin: "16px 0", ...wraps }}>{children}</Text>;
 }
 
-/** A paragraph in the card. */
-export const textStyle = { fontSize: 15, lineHeight: "24px", color: "#44403c", margin: "0 0 16px" };
+/** A paragraph in the card of Tuti's own emails. */
+export const textStyle = { fontSize: 15, lineHeight: "24px", color: tutiColors.body, margin: "0 0 16px" };
 
-/** A soft fill under a tile, a message or a diff's unchanged line. */
-const SOFT_FILL = "#fafaf9";
-
-/** The main button, and a second one (a grey fill) beside it: a table, so they sit side by side in every client. */
+/** Tuti's own emails' main button, and a second one (a quiet fill) beside it: a table, so they sit side by side in every client. */
 export function Buttons({ href, label, second, small = false }: { href: string; label: string; second?: { href: string; label: string }; small?: boolean }) {
   // A long label ("Publish org/repo#848 now") may break anywhere, so two buttons side by side still fit a phone's card.
-  const size = { ...(small ? { padding: "8px 14px", fontSize: 14, borderRadius: 8 } : {}), ...wraps };
+  const size = { ...(small ? { padding: "8px 14px", fontSize: 14, borderRadius: 10 } : {}), ...wraps };
   return (
     <table role="presentation" cellPadding={0} cellSpacing={0} style={{ margin: small ? "12px 0 0" : "22px 0 4px", borderCollapse: "separate" }}>
       <tbody>
         <tr>
           <td>
-            <Button href={href} style={{ ...buttonStyle(), ...size }}>
+            <Button href={href} style={{ ...tutiButtonStyle, ...size }}>
               {label}
             </Button>
           </td>
@@ -135,7 +194,7 @@ export function Buttons({ href, label, second, small = false }: { href: string; 
   );
 }
 
-/** Numbers side by side, each on a soft tile over what it counts ("8", "still true"). */
+/** In Tuti's own emails: numbers side by side, each on a soft tile over what it counts ("8", "still true"). */
 export function Stats({ items }: { items: { n: number | string; label: string }[] }) {
   // Up to three in a row; four or more two a row (2×2), so a phone's card still fits them (no media queries in email).
   const perRow = items.length > 3 ? 2 : items.length;
@@ -155,9 +214,9 @@ export function Stats({ items }: { items: { n: number | string; label: string }[
               {row.map((item, i) => (
                 <Fragment key={i}>
                   {i > 0 && <td width={10} style={{ width: 10 }} />}
-                  <td width={`${Math.floor(96 / perRow)}%`} style={{ backgroundColor: SOFT_FILL, borderRadius: 12, padding: "12px 14px", verticalAlign: "top" }}>
-                    <Text style={{ fontSize: 13, lineHeight: "18px", color: colors.muted, margin: 0 }}>
-                      <span style={{ display: "block", fontSize: 22, lineHeight: "28px", fontWeight: 700, letterSpacing: -0.4, color: colors.text }}>{item.n}</span> {item.label}
+                  <td width={`${Math.floor(96 / perRow)}%`} style={{ backgroundColor: tutiColors.softFill, borderRadius: 12, padding: "12px 14px", verticalAlign: "top" }}>
+                    <Text style={{ fontSize: 13, lineHeight: "18px", color: tutiColors.muted, margin: 0 }}>
+                      <span style={{ display: "block", fontSize: 22, lineHeight: "28px", fontWeight: 700, letterSpacing: -0.4, color: tutiColors.text }}>{item.n}</span> {item.label}
                     </Text>
                   </td>
                 </Fragment>
@@ -171,14 +230,14 @@ export function Stats({ items }: { items: { n: number | string; label: string }[
 }
 
 /**
- * An edit as its lines: removed ones struck through on a soft red, added ones on a soft green, unchanged ones on a soft
- * grey, each with its sign (for plain text too, and where the colours don't show).
+ * In Tuti's own emails, an edit as its lines: removed ones struck through on a soft red, added ones on a soft green,
+ * unchanged ones on a soft fill, each with its sign (for plain text too, and where the colours don't show).
  */
 export function Diff({ lines, more }: { lines: DiffLine[]; more?: number }) {
   const looks = {
     removed: { sign: "−", color: "#7f1d1d", backgroundColor: colors.destructiveSoft, textDecoration: "line-through" },
     added: { sign: "+", color: colors.onSoft, backgroundColor: colors.soft, textDecoration: "none" },
-    same: { sign: " ", color: colors.muted, backgroundColor: SOFT_FILL, textDecoration: "none" },
+    same: { sign: " ", color: tutiColors.muted, backgroundColor: tutiColors.softFill, textDecoration: "none" },
   };
   return (
     <>
@@ -201,7 +260,7 @@ export function Diff({ lines, more }: { lines: DiffLine[]; more?: number }) {
           })}
         </tbody>
       </table>
-      {!!more && <Text style={{ fontSize: 13, color: colors.muted, margin: "6px 0 0" }}>{more === 1 ? "1 more line" : `${more} more lines`} in Tuti</Text>}
+      {!!more && <Text style={{ fontSize: 13, color: tutiColors.muted, margin: "6px 0 0" }}>{more === 1 ? "1 more line" : `${more} more lines`} in Tuti</Text>}
     </>
   );
 }
@@ -213,21 +272,22 @@ export function Diff({ lines, more }: { lines: DiffLine[]; more?: number }) {
  * (AGPL section 7(b)), as on the portal: see ADDITIONAL-TERMS.md at the root of the repository.
  */
 function PoweredBy({ mono, language }: { mono: boolean; language?: string }) {
-  const image = appImage(mono ? "email-powered-by.png" : "email-powered-by-tuti.png");
+  const look = mono ? colors : tutiColors;
+  const image = appImage(mono ? "email-powered-by.png" : TUTI_BADGE.file);
   // Worded around the logo in the email's language, as the portal's footer is.
   const t = emailTranslator(language, "footer");
   return (
     <table role="presentation" cellPadding={0} cellSpacing={0} align="center" style={{ margin: "18px auto 0", borderCollapse: "separate" }}>
       <tbody>
         <tr>
-          <td style={{ backgroundColor: colors.card, border: "1px solid #e7e5e4", borderRadius: 999, padding: "6px 12px 6px 10px" }}>
-            <Link href={POWERED_BY_URL} style={{ color: colors.muted, fontSize: 12, lineHeight: "16px", fontWeight: 500, textDecoration: "none", whiteSpace: "nowrap" }}>
+          <td style={{ backgroundColor: look.card, border: `1px solid ${look.edge}`, borderRadius: 999, padding: "6px 12px 6px 10px" }}>
+            <Link href={POWERED_BY_URL} style={{ color: look.muted, fontSize: 12, lineHeight: "16px", fontWeight: 500, textDecoration: "none", whiteSpace: "nowrap" }}>
               {t.rich("poweredBy", {
                 logo: () =>
                   image ? (
-                    <Img key="logo" src={image} width={43} height={16} alt="tuti" style={{ display: "inline-block", verticalAlign: "middle", border: 0 }} />
+                    <Img key="logo" src={image} width={mono ? 43 : TUTI_BADGE.width} height={mono ? 16 : TUTI_BADGE.height} alt="tuti" style={{ display: "inline-block", verticalAlign: "middle", border: 0 }} />
                   ) : (
-                    <strong key="logo" style={{ color: colors.text }}>
+                    <strong key="logo" style={{ color: look.text }}>
                       tuti
                     </strong>
                   ),
@@ -241,14 +301,45 @@ function PoweredBy({ mono, language }: { mono: boolean; language?: string }) {
 }
 
 /**
+ * The hard shadow under the card of Tuti's own emails, 8px right and 10px down, as on the home page. Drawn as cells
+ * filled with ink, not as a box-shadow: Gmail, Yahoo and Outlook for Windows drop those, and no client drops a cell's
+ * fill. The card's cell is ink behind it, squared where the shadow shows under the card's corner; a strip beside the
+ * card starts 10px down and one under it starts 8px in (an edge in the page's colour), rounded as the shadow's corners
+ * where the client rounds. Not in the plain text.
+ */
+function HardShadow({ children }: { children: ReactNode }) {
+  const { ink, page } = tutiColors;
+  const strip = { backgroundColor: ink, fontSize: 0, lineHeight: 0 };
+  return (
+    <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ borderCollapse: "separate" }}>
+      <tbody>
+        <tr>
+          <td style={{ backgroundColor: ink, borderRadius: "16px 16px 0 16px" }}>{children}</td>
+          <td aria-hidden="true" data-skip-in-text="true" width={8} style={{ ...strip, width: 8, borderTop: `10px solid ${page}`, borderTopRightRadius: "8px 26px" }}>
+            &nbsp;
+          </td>
+        </tr>
+        <tr>
+          <td aria-hidden="true" data-skip-in-text="true" colSpan={2} height={10} style={{ ...strip, height: 10, borderLeft: `8px solid ${page}`, borderRadius: "0 0 16px 24px / 0 0 10px 10px" }}>
+            &nbsp;
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/**
  * The frame every Tuti email shares: a header, the white card, then under it the reason for the email (`footer`:
- * why they get it, and how to stop) and "Powered by tuti".
+ * why they get it, and how to stop) and "Powered by tuti". The card's blocks take their colours from it (useLook).
  * - Sent on a project's behalf to its customers and readers (`project`): its accent's square with the name's first
  *   letter, and its name, as its portal's header; its accent for buttons and links; a neutral page. "Powered by tuti"
  *   unless the project hides it (EmailBrand). With an uploaded logo, the logo and its text instead, as the portal's
  *   header; the logo is WebP, which Outlook for Windows can't show, so there it keeps the letter's square.
- * - From Tuti to a team (no `project`): the parrot and the wordmark, with the part of Tuti it's from (`label`:
- *   "Code changes") beside them, on Tuti's cream page, and always "Powered by tuti" in Tuti's colours.
+ * - From Tuti to a team (no `project`): the home page's look (tutiColors). The lime parrot and the ink wordmark, with
+ *   the part of Tuti it's from (`label`: "Code changes") beside them, on the paper page; the card outlined in ink over
+ *   its hard shadow (HardShadow), which takes 8px of the page's right gutter; and always "Powered by tuti" in Tuti's
+ *   colours.
  */
 export function Layout({
   preview,
@@ -267,17 +358,35 @@ export function Layout({
   children: ReactNode;
 }) {
   const team = !project;
+  const look = team ? tutiColors : colors;
   const { accent, onAccent } = accentColors(project?.accent);
-  const logo = team ? appImage("email-tuti.png") : null;
+  const logo = team ? appImage(TUTI_LOGO.file) : null;
   // As the portal's header (PortalLogo): with a logo only its text, if any; without one the text or the project's name.
   const name = project && (project.logo ? project.logoText : project.logoText || project.projectName);
   const initial = [...(project?.logoText || project?.projectName || "").trim()][0]?.toUpperCase() ?? "";
+  const card = (
+    <Section
+      style={{
+        backgroundColor: colors.card,
+        // A project's: the shadow for where it's drawn; the edge for where it isn't (Gmail, Outlook), so the card never fades into the page.
+        border: team ? `1.5px solid ${tutiColors.ink}` : `1px solid ${colors.border}`,
+        borderRadius: 16,
+        padding: "8px 28px 28px",
+        boxShadow: team ? undefined : "0 1px 2px rgba(28,25,23,.06), 0 8px 28px rgba(28,25,23,.06)",
+        // Inherited by everything in the card, so any long word (a title, a URL, a repository's name) wraps.
+        ...wraps,
+      }}
+    >
+      <Look value={look}>{children}</Look>
+    </Section>
+  );
   return (
     <Html lang={emailLanguage(language)}>
       <Head />
       <Preview>{preview}</Preview>
-      <Body style={{ backgroundColor: team ? colors.page : "#f5f5f4", fontFamily: team ? `Figtree, ${SANS}` : `Inter, ${SANS}`, margin: 0 }}>
-        <Container style={{ maxWidth: 560, margin: "0 auto", padding: "28px 12px 32px" }}>
+      {/* No web font (most clients drop them): the home page's Roboto where it's installed, as on Android. */}
+      <Body style={{ backgroundColor: team ? look.page : "#f5f5f4", fontFamily: team ? `Roboto, ${SANS}` : `Inter, ${SANS}`, margin: 0 }}>
+        <Container style={{ maxWidth: 560, margin: "0 auto", padding: team ? "28px 4px 32px 12px" : "28px 12px 32px" }}>
           {/* A project's logo and name centred over the card, as its footer and "Powered by tuti" are: the row only as wide as them. */}
           <Row style={{ margin: "0 auto 16px" }} width={project ? undefined : "100%"}>
             {project ? (
@@ -322,37 +431,31 @@ export function Layout({
               </>
             ) : (
               <>
-                <Column style={{ width: logo ? 79 : undefined, verticalAlign: "middle" }}>
+                <Column style={{ width: logo ? TUTI_LOGO.width + 10 : undefined, verticalAlign: "middle" }}>
                   {logo ? (
-                    <Img src={logo} width={69} height={28} alt="tuti" style={{ border: 0 }} />
+                    <Img src={logo} width={TUTI_LOGO.width} height={TUTI_LOGO.height} alt="tuti" style={{ border: 0 }} />
                   ) : (
-                    <Text style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, color: colors.green, lineHeight: "28px", margin: 0 }}>tuti</Text>
+                    <Text style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, color: look.text, lineHeight: "28px", margin: 0 }}>tuti</Text>
                   )}
                 </Column>
                 {label && (
                   <Column style={{ verticalAlign: "middle" }}>
-                    <Text style={{ fontSize: 15, fontWeight: 500, color: colors.muted, lineHeight: "28px", margin: "0 0 0 2px" }}>{label}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: 500, color: look.muted, lineHeight: "28px", margin: "0 0 0 2px" }}>{label}</Text>
                   </Column>
                 )}
               </>
             )}
           </Row>
-          <Section
-            style={{
-              backgroundColor: colors.card,
-              // The shadow for where it's drawn; the edge for where it isn't (Outlook), so the card never fades into the page.
-              border: `1px solid ${colors.border}`,
-              borderRadius: 16,
-              padding: "8px 28px 28px",
-              boxShadow: "0 1px 2px rgba(28,25,23,.06), 0 8px 28px rgba(28,25,23,.06)",
-              // Inherited by everything in the card, so any long word (a title, a URL, a repository's name) wraps.
-              ...wraps,
-            }}
-          >
-            {children}
-          </Section>
-          {footer && <Text style={{ fontSize: 13, lineHeight: "20px", color: colors.muted, textAlign: "center", margin: "20px 0 0" }}>{footer}</Text>}
-          {(team || project.poweredBy !== false) && <PoweredBy mono={!team} language={language} />}
+          {team ? <HardShadow>{card}</HardShadow> : card}
+          {/* Centred under the card, not under the card and its shadow's 8px. */}
+          <div style={{ paddingRight: team ? 8 : 0 }}>
+            {footer && (
+              <Text style={{ fontSize: 13, lineHeight: "20px", color: look.muted, textAlign: "center", margin: "20px 0 0" }}>
+                <Look value={look}>{footer}</Look>
+              </Text>
+            )}
+            {(team || project.poweredBy !== false) && <PoweredBy mono={!team} language={language} />}
+          </div>
         </Container>
       </Body>
     </Html>
@@ -362,7 +465,7 @@ export function Layout({
 /** A link in the footer under the card. */
 export function FooterLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} style={{ color: "#57534e", textDecoration: "underline" }}>
+    <Link href={href} style={{ color: useLook().quiet, textDecoration: "underline" }}>
       {children}
     </Link>
   );

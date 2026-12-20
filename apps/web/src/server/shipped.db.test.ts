@@ -112,7 +112,7 @@ describe("when a post ships", () => {
     expect(email!.html).toContain("border-radius:9px;background-color:#7c3aed");
     expect(email!.html).toMatch(/background-color:#7c3aed;color:#ffffff/);
     expect(email!.html).toContain(`>${project.name}</p>`);
-    expect(email!.html).not.toContain("email-tuti.png");
+    expect(email!.html).not.toContain("email-tuti");
   });
 
   test("Powered by tuti ends the email unless the project hides it, which needs a licence, as on its portal", async () => {

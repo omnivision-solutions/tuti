@@ -1,6 +1,6 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, colors, Eyebrow, Layout, Note, Stats, textStyle, Title } from "./layout";
+import { Buttons, tutiColors, Eyebrow, Layout, Note, Stats, textStyle, Title } from "./layout";
 
 type VerifyAllProps = {
   projectName: string;
@@ -50,9 +50,9 @@ export function VerifyAllEmail({ projectName, checked, total, fixed, stopped, ur
         <tbody>
           {fixed.slice(0, SHOWN).map((title, i) => (
             <tr key={i}>
-              <td style={{ borderBottom: "1px solid #f5f5f4", padding: "10px 0" }}>
-                <Text style={{ fontSize: 15, lineHeight: "22px", color: colors.text, margin: 0 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: colors.onHighlight, backgroundColor: colors.highlight, borderRadius: 999, padding: "2px 9px", marginRight: 10, whiteSpace: "nowrap" }}>
+              <td style={{ borderBottom: `1px solid ${tutiColors.faint}`, padding: "10px 0" }}>
+                <Text style={{ fontSize: 15, lineHeight: "22px", color: tutiColors.text, margin: 0 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: tutiColors.onHighlight, backgroundColor: tutiColors.highlight, borderRadius: 999, padding: "2px 9px", marginRight: 10, whiteSpace: "nowrap" }}>
                   Fix waiting
                 </span>{" "}
                 {title}
@@ -63,7 +63,7 @@ export function VerifyAllEmail({ projectName, checked, total, fixed, stopped, ur
           {fixed.length > SHOWN && (
             <tr>
               <td style={{ padding: "10px 0" }}>
-                <Text style={{ fontSize: 14, color: colors.muted, margin: 0 }}>and {fixed.length - SHOWN} more</Text>
+                <Text style={{ fontSize: 14, color: tutiColors.muted, margin: 0 }}>and {fixed.length - SHOWN} more</Text>
               </td>
             </tr>
           )}

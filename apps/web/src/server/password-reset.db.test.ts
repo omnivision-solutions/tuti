@@ -306,7 +306,7 @@ test("the notice for a reset asked on a portal is the portal's: its name, and Po
   };
   const shown = await changed();
   expect(shown.html).toContain(`>${project.name}</p>`);
-  expect(shown.html).not.toContain("email-tuti.png");
+  expect(shown.html).not.toContain("email-tuti");
   expect(shown.text).toContain("Powered by");
 
   // Licensed, and hidden on the portal: hidden here too.

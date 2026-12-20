@@ -1,9 +1,9 @@
 import { Button, Link, Text } from "@react-email/components";
 
-import { colors, Layout } from "./layout";
+import { tutiColors, Layout } from "./layout";
 
-const body = { fontSize: 15, color: colors.text, lineHeight: "24px" };
-const label = { fontSize: 13, color: colors.muted, lineHeight: "20px", margin: "16px 0 0" };
+const body = { fontSize: 15, color: tutiColors.text, lineHeight: "24px" };
+const label = { fontSize: 13, color: tutiColors.muted, lineHeight: "20px", margin: "16px 0 0" };
 const value = { ...body, margin: "4px 0 0", whiteSpace: "pre-line" as const };
 
 type EmailDomainTestProps = { projectName: string; address: string };

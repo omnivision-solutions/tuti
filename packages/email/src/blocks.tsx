@@ -4,7 +4,7 @@ import { createElement, type CSSProperties, type ReactNode } from "react";
 import { luminance, readableOn } from "@tuti/shared/colors";
 
 import { emailLanguage, emailTranslator } from "./language";
-import { accentColors, colors } from "./layout";
+import { accentColors, colors, useLook } from "./layout";
 
 /** A post's status (PostStatus in @tuti/db; this package doesn't depend on it). */
 export type PostStatus = "OPEN" | "UNDER_REVIEW" | "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "CLOSED";
@@ -40,7 +40,7 @@ const table = { role: "presentation", cellPadding: 0, cellSpacing: 0, border: 0 
 
 /** A paragraph of the body. */
 export function Paragraph({ children }: { children: ReactNode }) {
-  return <Text style={{ fontSize: 15, lineHeight: "24px", color: "#44403c", margin: "0 0 16px" }}>{children}</Text>;
+  return <Text style={{ fontSize: 15, lineHeight: "24px", color: useLook().body, margin: "0 0 16px" }}>{children}</Text>;
 }
 
 /** The `lang` for the team's and its people's words (the project's default language's) in an email in `language`; none where they're the same. */

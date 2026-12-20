@@ -2,7 +2,7 @@ import { Button } from "@react-email/components";
 
 import { Paragraph } from "./blocks";
 import { emailTranslator } from "./language";
-import { buttonStyle, type EmailBrand, Layout, Note, Title } from "./layout";
+import { buttonStyle, type EmailBrand, Layout, Note, Title, tutiButtonStyle } from "./layout";
 
 /**
  * `project`: the portal it was asked on (sent on its behalf); none for the app (from Tuti). `language`: the page's it was
@@ -19,7 +19,7 @@ export function PasswordResetEmail({ project, url, minutes, language }: Password
       <Paragraph>{t.rich("resetText", { name: siteName, b: (chunks) => <strong>{chunks}</strong> })}</Paragraph>
       <Button
         href={url}
-        style={buttonStyle(project?.accent)}
+        style={project ? buttonStyle(project.accent) : tutiButtonStyle}
       >
         {t("resetButton")}
       </Button>

@@ -2,7 +2,7 @@ import { Column, Link, Row, Section, Text } from "@react-email/components";
 import type { DiffLine } from "@tuti/content";
 import { Fragment } from "react";
 
-import { Buttons, colors, Diff, Eyebrow, FooterLink, Layout, Stats, textStyle, Title } from "./layout";
+import { Buttons, Diff, Eyebrow, FooterLink, Layout, Stats, textStyle, Title, tutiColors, tutiLinkStyle } from "./layout";
 
 /** One update, as the email previews it. `goesOut`: when it goes out by itself ("in 24 hours", "now"). */
 export type AutopilotEmailUpdate = {
@@ -56,10 +56,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** Each list's heading colour and icon, so a glance finds what needs them: orange waits for them, green goes out by itself, grey is done. */
 const tones = {
-  needsYou: { icon: "✋", color: colors.onHighlight },
-  goesOut: { icon: "⏳", color: colors.onSoft },
-  wentOut: { icon: "✅", color: colors.muted },
-  done: { icon: "📝", color: colors.muted },
+  needsYou: { icon: "✋", color: tutiColors.onHighlight },
+  goesOut: { icon: "⏳", color: tutiColors.onSoft },
+  wentOut: { icon: "✅", color: tutiColors.muted },
+  done: { icon: "📝", color: tutiColors.muted },
 };
 type List = keyof typeof tones;
 
@@ -68,7 +68,7 @@ const KIND_TONES: Record<string, { color: string; backgroundColor: string }> = {
   closes: { color: "#146d34", backgroundColor: "#dce9e1" },
   progress: { color: "#155aa7", backgroundColor: "#dce6f2" },
   edit: { color: "#7d5002", backgroundColor: "#ebe5d9" },
-  neutral: { color: "#57534e", backgroundColor: "#f5f5f4" },
+  neutral: { color: tutiColors.quiet, backgroundColor: tutiColors.faint },
 };
 const KINDS: Record<string, keyof typeof KIND_TONES> = {
   "Completes the post": "closes",
@@ -91,29 +91,29 @@ function Update({ update, pullRequest, shown = true }: { update: AutopilotEmailU
     <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ margin: "10px 0 0", borderCollapse: "separate" }}>
       <tbody>
         <tr>
-          <td style={{ border: `1px solid ${colors.border}`, borderRadius: 12, padding: "14px 16px" }}>
+          <td style={{ border: `1px solid ${tutiColors.border}`, borderRadius: 12, padding: "14px 16px" }}>
             <Row>
               <Column style={{ verticalAlign: "top" }}>
-                <Text style={{ fontSize: 14, lineHeight: "22px", color: colors.text, margin: 0 }}>
+                <Text style={{ fontSize: 14, lineHeight: "22px", color: tutiColors.text, margin: 0 }}>
                   <Kind kind={update.kind} /> <strong>{update.title}</strong>
                 </Text>
               </Column>
               {/* No fixed width: on a phone it wraps under its own words rather than push the card wider than the screen. */}
               <Column style={{ verticalAlign: "top", textAlign: "right", paddingLeft: 8 }}>
                 {/* Apart from the title in plain text too. */}{" "}
-                <Text style={{ fontSize: 13, lineHeight: "22px", color: colors.muted, margin: 0 }}>
+                <Text style={{ fontSize: 13, lineHeight: "22px", color: tutiColors.muted, margin: 0 }}>
                   {[update.goesOut, update.sure !== undefined && `${update.sure}% sure`].filter(Boolean).join(" · ")}
                 </Text>
               </Column>
             </Row>
-            <Text style={{ fontSize: 14, color: "#57534e", lineHeight: "20px", margin: "6px 0 0" }}>{[update.fact, pullRequest].filter(Boolean).join(" · ")}</Text>
+            <Text style={{ fontSize: 14, color: tutiColors.quiet, lineHeight: "20px", margin: "6px 0 0" }}>{[update.fact, pullRequest].filter(Boolean).join(" · ")}</Text>
             {shown && update.diff && update.diff.length > 0 && <Diff lines={update.diff} more={update.diffMore} />}
             {update.approveUrl ? (
               <Buttons small href={update.approveUrl} label="Approve" second={update.editUrl ? { href: update.editUrl, label: "Review first" } : undefined} />
             ) : (
               update.editUrl && (
                 <Text style={{ fontSize: 14, margin: "10px 0 0" }}>
-                  <Link href={update.editUrl} style={{ color: colors.green, fontWeight: 600 }}>
+                  <Link href={update.editUrl} style={tutiLinkStyle}>
                     Review first →
                   </Link>
                 </Text>
@@ -198,7 +198,7 @@ export function AutopilotEmail({ projectName, changes, totals, digest, more, aut
       {one?.summary && <Text style={{ ...textStyle, margin: "0 0 4px" }}>{one.summary}</Text>}
       {one && (
         <Text style={{ fontSize: 14, margin: "0 0 4px" }}>
-          <Link href={one.reviewUrl} style={{ color: colors.green, fontWeight: 600 }}>
+          <Link href={one.reviewUrl} style={tutiLinkStyle}>
             Review in Tuti →
           </Link>
         </Text>
@@ -206,12 +206,12 @@ export function AutopilotEmail({ projectName, changes, totals, digest, more, aut
       <Stats items={overview(totals, digest)} />
       {!one &&
         changes.map((change, i) => (
-          <Section key={i} style={{ borderBottom: "1px solid #f5f5f4", padding: "10px 0" }}>
-            <Text style={{ fontSize: 15, fontWeight: 600, color: colors.text, lineHeight: "22px", margin: 0 }}>{change.title}</Text>
-            {change.summary && <Text style={{ fontSize: 14, color: "#57534e", lineHeight: "21px", margin: "2px 0 0" }}>{change.summary}</Text>}
-            <Text style={{ fontSize: 13, color: colors.muted, margin: "2px 0 0" }}>
+          <Section key={i} style={{ borderBottom: `1px solid ${tutiColors.faint}`, padding: "10px 0" }}>
+            <Text style={{ fontSize: 15, fontWeight: 600, color: tutiColors.text, lineHeight: "22px", margin: 0 }}>{change.title}</Text>
+            {change.summary && <Text style={{ fontSize: 14, color: tutiColors.quiet, lineHeight: "21px", margin: "2px 0 0" }}>{change.summary}</Text>}
+            <Text style={{ fontSize: 13, color: tutiColors.muted, margin: "2px 0 0" }}>
               {change.pullRequest} ·{" "}
-              <Link href={change.reviewUrl} style={{ color: colors.green, fontWeight: 600 }}>
+              <Link href={change.reviewUrl} style={tutiLinkStyle}>
                 Review in Tuti →
               </Link>
             </Text>
@@ -223,7 +223,7 @@ export function AutopilotEmail({ projectName, changes, totals, digest, more, aut
       <Group heading="Only your team sees" list="done" changes={changes} />
       {more > 0 && (
         <Text style={{ fontSize: 14, margin: "18px 0 0" }}>
-          <Link href={autopilotUrl} style={{ color: colors.green, fontWeight: 600 }}>
+          <Link href={autopilotUrl} style={tutiLinkStyle}>
             +{more} more in Tuti
           </Link>
         </Text>

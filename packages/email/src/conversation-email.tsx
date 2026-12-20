@@ -1,6 +1,6 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, colors, Eyebrow, FooterLink, Layout, Title } from "./layout";
+import { Buttons, tutiColors, Eyebrow, FooterLink, Layout, Title } from "./layout";
 
 type ConversationProps = {
   projectName: string;
@@ -47,15 +47,15 @@ export function ConversationEmail({ projectName, from, isNew, subject, body, tra
         {isNew ? "New conversation" : "New reply"} · {projectName}
       </Eyebrow>
       <Title>{subject}</Title>
-      <Text style={{ fontSize: 14, color: colors.text, lineHeight: "20px", margin: "18px 0 8px" }}>
-        <strong>{from}</strong> <span style={{ color: colors.muted }}>{isNew ? "started a conversation" : "replied"}</span>
+      <Text style={{ fontSize: 14, color: tutiColors.text, lineHeight: "20px", margin: "18px 0 8px" }}>
+        <strong>{from}</strong> <span style={{ color: tutiColors.muted }}>{isNew ? "started a conversation" : "replied"}</span>
       </Text>
-      <Text style={{ fontSize: 15, color: colors.text, lineHeight: "24px", whiteSpace: "pre-wrap", backgroundColor: "#fafaf9", borderRadius: 12, padding: "14px 16px", margin: 0 }}>
+      <Text style={{ fontSize: 15, color: tutiColors.text, lineHeight: "24px", whiteSpace: "pre-wrap", backgroundColor: tutiColors.softFill, borderRadius: 12, padding: "14px 16px", margin: 0 }}>
         {quoted}
       </Text>
       {translatedFrom !== undefined && (
         // As the Inbox says it under a translated message; the original is there.
-        <Text style={{ fontSize: 13, color: colors.muted, lineHeight: "18px", margin: "6px 0 0" }}>{translatedFrom ? `Translated from ${translatedFrom}` : "Translated"}</Text>
+        <Text style={{ fontSize: 13, color: tutiColors.muted, lineHeight: "18px", margin: "6px 0 0" }}>{translatedFrom ? `Translated from ${translatedFrom}` : "Translated"}</Text>
       )}
       <Buttons href={url} label="Reply in the inbox" />
     </Layout>

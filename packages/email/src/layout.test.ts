@@ -18,7 +18,7 @@ import { emailPausedTeamEmail } from "./email-paused-email";
 import { verifyEmail } from "./verify-email";
 import { autopilotEmail } from "./autopilot-email";
 import { inviteEmail } from "./invite-email";
-import { accentColors, Buttons, colors, Diff, type EmailBrand, Eyebrow, Note, Stats, Title } from "./layout";
+import { accentColors, Buttons, colors, Diff, type EmailBrand, Eyebrow, Note, Stats, Title, tutiColors } from "./layout";
 import { shippedEmail } from "./shipped-email";
 import { statusEmail } from "./status-email";
 import { verifyAllEmail } from "./verify-all-email";
@@ -37,7 +37,7 @@ test("emails on a project's behalf show its name and initial at the top, not Tut
   const html = await render(shippedEmail(shipped).body);
   const text = await render(shippedEmail(shipped).body, { plainText: true });
   expect(text).toMatch(/^Acme\n/);
-  expect(html).not.toContain("email-tuti.png");
+  expect(html).not.toContain("email-tuti");
   expect(html).not.toContain("email-logo.png");
   // Why they get it and how to stop, under the card.
   expect(text).toContain("You're getting this because you posted, voted, commented on or subscribed to it.");
@@ -46,7 +46,7 @@ test("emails on a project's behalf show its name and initial at the top, not Tut
   const inbox = await render(
     conversationEmail({ projectName: "Acme", from: "Ann", isNew: true, subject: "Hi", body: "Hello", url: "https://tuti.example/c", assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }).body,
   );
-  expect(inbox).toContain('src="https://tuti.example/api/email-tuti.png"');
+  expect(inbox).toContain('src="https://tuti.example/api/email-tuti-2.png"');
   expect(inbox).toContain(">Inbox</p>");
   expect(inbox).not.toContain("feedback, roadmap and changelog");
 });
@@ -79,7 +79,7 @@ test("every email ends with Powered by tuti, linking to Tuti's site with no proj
   // Tuti's own emails always have it, in Tuti's colours.
   const invite = await render(inviteEmail({ inviterName: "Ann", projectName: "Acme", roleLabel: "Member", url: "https://tuti.example/i" }).body);
   expect(invite).toContain(BADGE);
-  expect(invite).toContain('src="https://tuti.example/api/email-powered-by-tuti.png"');
+  expect(invite).toContain('src="https://tuti.example/api/email-powered-by-tuti-2.png"');
 
   // Without the app's address (or with one that isn't a URL), the words instead of the picture.
   for (const address of [undefined, "not a url"]) {
@@ -107,6 +107,49 @@ test("emails a project's customers get take its accent", async () => {
   for (const accent of [null, "red;x:y"]) {
     expect(await html(accent)).toContain(`background-color:${colors.green};color:${colors.onGreen}`);
   }
+});
+
+test("Tuti's own emails have the home page's look; one sent on a project's behalf keeps the portal's", async () => {
+  const url = "https://tuti.example/x";
+  const page = (html: string) => html.match(/<body style="background-color:(#[0-9a-f]{6})/)?.[1];
+  const card = (html: string) => html.match(/border:([^;]+);border-radius:16px;padding:8px 28px 28px;(?:box-shadow:([^;]+);)?/)?.slice(1);
+  // The hard shadow: ink behind the card, a strip beside it from 10px down and one under it from 8px in. No box-shadow: Gmail drops them.
+  const shadow = (html: string) => [...html.matchAll(/<td[^>]*style="(background-color:#1c2119;[^"]*)"/g)].map(([, style]) => style!.match(/border-(?:top|left):\d+px solid #f6f8f2/)?.[0] ?? "");
+  const own = await render(inviteEmail({ inviterName: "Ada", projectName: "Acme", roleLabel: "Member", url }).body);
+  // Paper, the card outlined in ink over its hard shadow, the button lime edged in ink: lime is never text.
+  expect(page(own)).toBe(tutiColors.page);
+  expect(card(own)).toEqual([`1.5px solid ${tutiColors.ink}`, undefined]);
+  expect(own).not.toContain("box-shadow");
+  expect(shadow(own)).toEqual(["", "border-top:10px solid #f6f8f2", "border-left:8px solid #f6f8f2"]);
+  // Its strips are no text.
+  expect(await render(inviteEmail({ inviterName: "Ada", projectName: "Acme", roleLabel: "Member", url }).body, { plainText: true })).not.toContain("\u00a0");
+  expect(own).toContain(`background-color:${tutiColors.lime};color:${tutiColors.ink};border:1.5px solid ${tutiColors.ink};border-radius:14px`);
+  expect(own).not.toMatch(new RegExp(`(?<!background-)color:${tutiColors.lime}`));
+  expect(own).not.toContain(colors.green);
+  // A second button is as tall: an edge in its own fill.
+  const pair = await render(Buttons({ href: url, label: "Approve", second: { href: url, label: "Review first" } }));
+  expect(pair).toContain(`background-color:${tutiColors.faint};color:${tutiColors.ink};border:1.5px solid ${tutiColors.faint}`);
+  // A link in the card is ink as the text around it, so underlined.
+  const change = { title: "Add CSV export", pullRequest: "acme/app#1", summary: "", reviewUrl: url, goesOut: [], wentOut: [], done: [], needsYou: [] };
+  const code = await render(autopilotEmail({ projectName: "Acme", changes: [change], digest: false, totals: { needsYou: 0, goesOut: 0, wentOut: 0, first: "" }, more: 0, autopilotUrl: url, emailsUrl: url }).body);
+  expect(code).toMatch(new RegExp(`style="color:${tutiColors.ink};[^"]*text-decoration:underline"[^>]*>Review in Tuti`));
+
+  // A project's: the neutral page, the soft shadow, its accent (Tuti's green without one), an aside in the portal's grey.
+  const theirs = await render(shippedEmail(shipped).body);
+  expect(page(theirs)).toBe("#f5f5f4");
+  expect(card(theirs)).toEqual([`1px solid ${colors.border}`, "0 1px 2px rgba(28,25,23,.06), 0 8px 28px rgba(28,25,23,.06)"]);
+  expect(shadow(theirs)).toEqual([]);
+  expect(theirs).not.toContain(tutiColors.lime);
+
+  // A password reset is either: asked for in the app it's Tuti's own, on a portal the project's.
+  const button = (html: string) => html.match(/<a href="[^"]*" style="[^"]*?background-color:(#[0-9a-f]{6})/)?.[1];
+  const note = (html: string) => html.match(/border-radius:10px;background-color:(#[0-9a-f]{6});color:(#[0-9a-f]{6})/)?.slice(1);
+  const app = await render(passwordResetEmail({ url, minutes: 60 }).body);
+  expect(button(app)).toBe(tutiColors.lime);
+  expect(note(app)).toEqual([tutiColors.softFill, tutiColors.quiet]);
+  const portal = await render(passwordResetEmail({ project: { projectName: "Acme" }, url, minutes: 60 }).body);
+  expect(button(portal)).toBe(colors.green);
+  expect(note(portal)).toEqual([colors.softFill, colors.quiet]);
 });
 
 test("a changelog entry's links take the project's accent", async () => {
@@ -139,7 +182,7 @@ test("an accent too faint on the white card takes the portal's shade of it, butt
 
 test("the building blocks bodies share: the line over the title in the accent's text shade, a warning in the highlight", async () => {
   const html = await render(
-    createElement(Fragment, null, Eyebrow({ accent: "#ea580c", children: "New reply" }), Title({ children: "Dark mode" }), Note({ kind: "warn", children: "Too many bounced." })),
+    createElement(Fragment, null, createElement(Eyebrow, { accent: "#ea580c", children: "New reply" }), createElement(Title, { children: "Dark mode" }), createElement(Note, { kind: "warn", children: "Too many bounced." })),
   );
   expect(html).toMatch(/color:#cb4c0a[^>]*>New reply</);
   expect(html).toMatch(/<h1[^>]*>Dark mode<\/h1>/);
@@ -253,12 +296,12 @@ test("a diff: removed lines struck through on soft red, added on soft green, eac
   expect(text).toMatch(/− Open the board and choose Export.\s+\+ Go to Settings → Data and choose Export CSV.\s+4 more lines in Tuti/);
 });
 
-test("Tuti's emails to teams open with a line in green saying what it's about, then a title that says what happened", async () => {
+test("Tuti's emails to teams open with a line in ink saying what it's about, then a title that says what happened", async () => {
   const url = "https://tuti.example/x";
   const heads = async (email: { body: Parameters<typeof render>[0] }) => {
     const text = await render(email.body, { plainText: true });
     const html = await render(email.body);
-    return { eyebrow: html.match(new RegExp(`font-weight:600;color:${colors.green}[^>]*>([^<]*(?:<!-- -->[^<]*)*)</p>`))?.[1]?.replaceAll("<!-- -->", ""), title: html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]?.replaceAll("<!-- -->", ""), text };
+    return { eyebrow: html.match(new RegExp(`font-weight:600;color:${tutiColors.ink}[^>]*>([^<]*(?:<!-- -->[^<]*)*)</p>`))?.[1]?.replaceAll("<!-- -->", ""), title: html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]?.replaceAll("<!-- -->", ""), text };
   };
   expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: true, subject: "Can't export", body: "Hi", url, assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }))).toMatchObject({ eyebrow: "New conversation · Acme" });
   expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: false, subject: "Export", body: "Hi", url, assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }))).toMatchObject({ eyebrow: "New reply · Acme", title: "Export" });
