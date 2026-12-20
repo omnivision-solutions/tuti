@@ -2139,7 +2139,8 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
-  await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
+  // Longer than a short phone's panel, so its reactions are pinned there (below).
+  await api("/changelog", { title: "Calendar sync is here", body: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}` });
   await api("/changelog/1/publish", {});
 
   // Sam, signed in by the customer's site, opens the update from What's new.
@@ -2285,11 +2286,12 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   const atTop = () =>
     reactions.evaluate((button) => {
       const panel = button.closest("[data-widget-scroll]")!;
-      // Long enough that it would be out of sight.
-      if (panel.scrollHeight - panel.clientHeight < 200) {
+      panel.scrollTo(0, 0);
+      // The entry alone is taller than the panel, so in its place (after it) the reactions would be out of sight.
+      const article = panel.querySelector("h1")!.closest("article")!;
+      if (article.getBoundingClientRect().bottom < panel.getBoundingClientRect().bottom) {
         return "too short";
       }
-      panel.scrollTo(0, 0);
       const shown = panel.getBoundingClientRect();
       const { left, top, width, height } = button.getBoundingClientRect();
       if (top < shown.top || top + height > shown.bottom) {
