@@ -2139,7 +2139,8 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
-  await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
+  // Longer than a short phone's panel, so its reactions are pinned there (below).
+  await api("/changelog", { title: "Calendar sync is here", markdown: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}[How to connect your calendar](https://example.com/calendar-guide)` });
   await api("/changelog/1/publish", {});
 
   // Sam, signed in by the customer's site, opens the update from What's new.
@@ -2280,6 +2281,47 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await checkpoint(sam, "widget-entry-comments-phone");
   // Scrolled to its comments on a short phone, its way back stays at the top.
   await sam.setViewportSize({ width: 390, height: 400 });
+  // At the top of it, its reactions are in reach already: pinned to the bottom of what scrolls, over the entry.
+  const reactions = widget.getByRole("button", { name: /^React with 🎉/ });
+  const atTop = () =>
+    reactions.evaluate((button) => {
+      const panel = button.closest("[data-widget-scroll]")!;
+      panel.scrollTo(0, 0);
+      // The entry alone is taller than the panel, so in its place (after it) the reactions would be out of sight.
+      const article = panel.querySelector("h1")!.closest("article")!;
+      if (article.getBoundingClientRect().bottom < panel.getBoundingClientRect().bottom) {
+        return "too short";
+      }
+      const shown = panel.getBoundingClientRect();
+      const { left, top, width, height } = button.getBoundingClientRect();
+      if (top < shown.top || top + height > shown.bottom) {
+        return "out of sight";
+      }
+      return button.contains(document.elementFromPoint(left + width / 2, top + height / 2)) ? "in reach" : "covered";
+    });
+  await expect.poll(atTop).toBe("in reach");
+  // One of theirs picked in the capsule, in both modes.
+  await reactions.click();
+  await expect(reactions).toHaveAttribute("aria-pressed", "true");
+  await checkpoint(sam, "widget-entry-reactions-pinned-phone");
+  await sam.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(sam, "widget-entry-reactions-pinned-phone-dark");
+  await sam.emulateMedia({ colorScheme: "light" });
+  // A link at the entry's end that the keyboard reaches lands above them and their fade, never under: scrolled to just inside
+  // the panel's bottom, it's under them (in view to the browser, which wouldn't scroll to it without the panel's bottom padding).
+  const guide = widget.getByRole("link", { name: "How to connect your calendar" });
+  const shown = () =>
+    guide.evaluate((link) => {
+      const foot = link.closest("[data-widget-scroll]")!.querySelector("[data-widget-foot]")!;
+      return link.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top ? "clear" : "covered";
+    });
+  await guide.evaluate((link) => {
+    const panel = link.closest<HTMLElement>("[data-widget-scroll]")!;
+    panel.scrollTop += link.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 8;
+  });
+  await expect.poll(shown).toBe("covered");
+  await guide.focus();
+  await expect.poll(shown).toBe("clear");
   await backPinned(widget.getByRole("link", { name: "Updates" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 

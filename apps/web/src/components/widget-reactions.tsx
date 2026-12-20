@@ -21,8 +21,8 @@ export function WidgetReactions({
   portalSignedIn,
   pills,
 }: {
-  /** Small hairline pills (on Updates' latest card). */
-  pills?: boolean;
+  /** Small hairline pills (on Updates' latest card); "capsule": full size, edgeless till picked (an update open). */
+  pills?: boolean | "capsule";
   projectSlug: string;
   /** The entry's slug (readers know it by it). */
   slug: string;
@@ -70,7 +70,7 @@ export function WidgetReactions({
       key={token ?? "portal"}
       projectSlug={projectSlug}
       slug={slug}
-      quiet={pills}
+      quiet={pills === true}
       pills={pills}
       counts={total}
       reacted={shown}

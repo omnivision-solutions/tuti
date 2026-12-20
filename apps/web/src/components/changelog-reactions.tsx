@@ -32,8 +32,9 @@ export function ChangelogReactions({
   signedIn: boolean;
   /** Small (a list's entries, under each one). */
   quiet?: boolean;
-  /** Hairline pills on the card's colour, the emoji in full colour (Updates' latest card in the widget). */
-  pills?: boolean;
+  /** Hairline pills on the card's colour, the emoji in full colour (Updates' latest card in the widget); "capsule": with no
+   *  edge or fill till picked, in a capsule of their own (an update open in the widget). */
+  pills?: boolean | "capsule";
   /** Saves one (the widget's acts for whoever the customer's page signed in); through /api/trpc as the portal's reader by default. */
   onReact?: (reaction: Reaction, reacted: boolean) => Promise<{ error?: string }>;
 }) {
@@ -76,7 +77,9 @@ export function ChangelogReactions({
                 ? cn(
                     on
                       ? "border-primary/45 bg-soft text-soft-foreground hover:bg-soft/80 portal:border-primary/45 portal:bg-soft portal:text-soft-foreground portal:hover:bg-soft/80"
-                      : "border-border bg-card text-muted-foreground hover:bg-muted portal:border-border portal:bg-card portal:hover:bg-muted dark:bg-card",
+                      : pills === "capsule"
+                        ? "border-transparent bg-transparent text-muted-foreground hover:bg-muted portal:border-transparent portal:bg-transparent portal:hover:bg-muted dark:bg-transparent"
+                        : "border-border bg-card text-muted-foreground hover:bg-muted portal:border-border portal:bg-card portal:hover:bg-muted dark:bg-card",
                   )
                 : cn(
                     !on && "text-muted-foreground [&>span:first-child]:opacity-70 [&>span:first-child]:grayscale",
