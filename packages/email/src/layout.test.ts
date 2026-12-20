@@ -144,12 +144,27 @@ test("Tuti's own emails have the home page's look; one sent on a project's behal
   // A password reset is either: asked for in the app it's Tuti's own, on a portal the project's.
   const button = (html: string) => html.match(/<a href="[^"]*" style="[^"]*?background-color:(#[0-9a-f]{6})/)?.[1];
   const note = (html: string) => html.match(/border-radius:10px;background-color:(#[0-9a-f]{6});color:(#[0-9a-f]{6})/)?.slice(1);
+  // Its title and paragraph too, each in its email's own text colours.
+  const title = (html: string) => html.match(/<h1 style="[^"]*?;color:(#[0-9a-f]{6})/)?.[1];
+  const paragraph = (html: string) => html.match(/<p style="font-size:15px;line-height:24px;color:(#[0-9a-f]{6})[^>]*>Someone asked/)?.[1];
   const app = await render(passwordResetEmail({ url, minutes: 60 }).body);
   expect(button(app)).toBe(tutiColors.lime);
   expect(note(app)).toEqual([tutiColors.softFill, tutiColors.quiet]);
+  expect([title(app), paragraph(app)]).toEqual([tutiColors.text, tutiColors.body]);
   const portal = await render(passwordResetEmail({ project: { projectName: "Acme" }, url, minutes: 60 }).body);
   expect(button(portal)).toBe(colors.green);
   expect(note(portal)).toEqual([colors.softFill, colors.quiet]);
+  expect([title(portal), paragraph(portal)]).toEqual([colors.text, colors.body]);
+  for (const changed of [await render(passwordChangedEmail().body), await render(passwordChangedEmail({ projectName: "Acme" }).body)]) {
+    expect(title(changed)).toBe(changed.includes("Acme") ? colors.text : tutiColors.text);
+  }
+
+  // The footer's link and the edge of "Powered by tuti", each kind's own.
+  const footerLink = (html: string) => html.match(/<a href="[^"]*" style="color:(#[0-9a-f]{6});[^"]*text-decoration:underline"[^>]*>(?:notification settings|Unsubscribe)/)?.[1];
+  const pill = (html: string) => html.match(/border:1px solid (#[0-9a-f]{6});border-radius:999px/)?.[1];
+  const inbox = await render(conversationEmail({ projectName: "Acme", from: "Ann", isNew: true, subject: "Hi", body: "Hello", url, assigned: false, settingsUrl: url }).body);
+  expect([footerLink(inbox), pill(inbox), title(inbox)]).toEqual([tutiColors.quiet, tutiColors.edge, tutiColors.text]);
+  expect([footerLink(theirs), pill(theirs), title(theirs)]).toEqual([colors.quiet, colors.edge, colors.text]);
 });
 
 test("a changelog entry's links take the project's accent", async () => {

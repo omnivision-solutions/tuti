@@ -1,6 +1,7 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, Eyebrow, Layout, Note, textStyle, Title } from "./layout";
+import { Buttons, Layout, textStyle } from "./layout";
+import { Eyebrow, Note, Title } from "./tuti";
 
 type EmailLimitProps = {
   projectName: string;

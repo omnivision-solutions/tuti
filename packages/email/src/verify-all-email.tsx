@@ -1,6 +1,7 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, tutiColors, Eyebrow, Layout, Note, Stats, textStyle, Title } from "./layout";
+import { Buttons, Layout, Stats, textStyle, tutiColors } from "./layout";
+import { Eyebrow, Note, Title } from "./tuti";
 
 type VerifyAllProps = {
   projectName: string;

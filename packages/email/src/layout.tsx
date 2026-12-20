@@ -1,7 +1,7 @@
 import { Body, Button, Column, Container, Head, Heading, Html, Img, Link, Preview, Row, Section, Text } from "@react-email/components";
 import type { DiffLine } from "@tuti/content";
 import { readableOn, SURFACES, textColorOn } from "@tuti/shared/colors";
-import { createContext, Fragment, type ReactNode, useContext } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { emailLanguage, emailTranslator } from "./language";
 
@@ -56,10 +56,6 @@ export const tutiColors: typeof colors & { ink: string; lime: string } = {
   border: "#dadfd2",
   page: "#f6f8f2",
 };
-
-/** Whose email the card's blocks are in: Tuti's own (tutiColors), or one sent on a project's behalf (colors). Set by Layout. */
-const Look = createContext(colors);
-export const useLook = () => useContext(Look);
 
 /**
  * A project's accent (`Project.brandColor`, `#rrggbb`; null for Tuti's green) in the emails sent on its behalf: the
@@ -143,26 +139,45 @@ const POWERED_BY_URL = "https://tuti.so/?utm_source=email&utm_medium=powered_by&
 
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-/** The small line over a title (what the email is about): in the project's accent, in ink on Tuti's own. */
-export function Eyebrow({ accent, children }: { accent?: string | null; children: ReactNode }) {
-  const look = useLook();
-  return <Text style={{ fontSize: 13, fontWeight: 600, color: look === tutiColors ? look.text : accentColors(accent).link, margin: "16px 0 8px", ...wraps }}>{children}</Text>;
-}
-
 /** Long words in user content (a title, a URL, a repository's name) wrap, so a phone's card never scrolls sideways. */
 export const wraps = { overflowWrap: "anywhere", wordBreak: "break-word" } as const;
 
-/** The email's title in the card. */
-export function Title({ children }: { children: ReactNode }) {
-  return <Heading as="h1" style={{ fontSize: 24, lineHeight: "30px", letterSpacing: -0.5, fontWeight: 700, color: useLook().text, margin: "16px 0 10px", ...wraps }}>{children}</Heading>;
-}
+/**
+ * The card's blocks in one kind of email's colours: a project's (exported from here by name) or Tuti's own (the same
+ * names from ./tuti). Bound to their colours, not read from a React context: emails are built in server components
+ * too, where there is none.
+ */
+export const cardBlocks = (look: typeof colors) => ({
+  /** The small line over a title (what the email is about): in the project's accent, in ink on Tuti's own. */
+  Eyebrow({ accent, children }: { accent?: string | null; children: ReactNode }) {
+    return <Text style={{ fontSize: 13, fontWeight: 600, color: look === tutiColors ? look.text : accentColors(accent).link, margin: "16px 0 8px", ...wraps }}>{children}</Text>;
+  },
+  /** The email's title in the card. */
+  Title({ children }: { children: ReactNode }) {
+    return <Heading as="h1" style={{ fontSize: 24, lineHeight: "30px", letterSpacing: -0.5, fontWeight: 700, color: look.text, margin: "16px 0 10px", ...wraps }}>{children}</Heading>;
+  },
+  /** A paragraph of the body. */
+  Paragraph({ children }: { children: ReactNode }) {
+    return <Text style={{ fontSize: 15, lineHeight: "24px", color: look.body, margin: "0 0 16px" }}>{children}</Text>;
+  },
+  /** A tinted box for an aside (`muted`) or a warning (`warn`). */
+  Note({ kind = "muted", children }: { kind?: "muted" | "warn"; children: ReactNode }) {
+    const [backgroundColor, color] = kind === "warn" ? ["#fff4ea", look.onHighlight] : [look.softFill, look.quiet];
+    return <Text style={{ fontSize: 14, lineHeight: "22px", padding: "12px 14px", borderRadius: 10, backgroundColor, color, margin: "16px 0", ...wraps }}>{children}</Text>;
+  },
+  /** A link in the footer under the card. */
+  FooterLink({ href, children }: { href: string; children: ReactNode }) {
+    return (
+      <Link href={href} style={{ color: look.quiet, textDecoration: "underline" }}>
+        {children}
+      </Link>
+    );
+  },
+});
 
-/** A tinted box for an aside (`muted`) or a warning (`warn`). */
-export function Note({ kind = "muted", children }: { kind?: "muted" | "warn"; children: ReactNode }) {
-  const look = useLook();
-  const [backgroundColor, color] = kind === "warn" ? ["#fff4ea", look.onHighlight] : [look.softFill, look.quiet];
-  return <Text style={{ fontSize: 14, lineHeight: "22px", padding: "12px 14px", borderRadius: 10, backgroundColor, color, margin: "16px 0", ...wraps }}>{children}</Text>;
-}
+/** The blocks of an email sent on a project's behalf. */
+export const projectBlocks = cardBlocks(colors);
+export const { Eyebrow, Title, Paragraph, Note, FooterLink } = projectBlocks;
 
 /** A paragraph in the card of Tuti's own emails. */
 export const textStyle = { fontSize: 15, lineHeight: "24px", color: tutiColors.body, margin: "0 0 16px" };
@@ -331,7 +346,7 @@ function HardShadow({ children }: { children: ReactNode }) {
 
 /**
  * The frame every Tuti email shares: a header, the white card, then under it the reason for the email (`footer`:
- * why they get it, and how to stop) and "Powered by tuti". The card's blocks take their colours from it (useLook).
+ * why they get it, and how to stop) and "Powered by tuti". The card's blocks are the kind of email's own (cardBlocks).
  * - Sent on a project's behalf to its customers and readers (`project`): its accent's square with the name's first
  *   letter, and its name, as its portal's header; its accent for buttons and links; a neutral page. "Powered by tuti"
  *   unless the project hides it (EmailBrand). With an uploaded logo, the logo and its text instead, as the portal's
@@ -377,7 +392,7 @@ export function Layout({
         ...wraps,
       }}
     >
-      <Look value={look}>{children}</Look>
+      {children}
     </Section>
   );
   return (
@@ -451,7 +466,7 @@ export function Layout({
           <div style={{ paddingRight: team ? 8 : 0 }}>
             {footer && (
               <Text style={{ fontSize: 13, lineHeight: "20px", color: look.muted, textAlign: "center", margin: "20px 0 0" }}>
-                <Look value={look}>{footer}</Look>
+                {footer}
               </Text>
             )}
             {(team || project.poweredBy !== false) && <PoweredBy mono={!team} language={language} />}
@@ -459,14 +474,5 @@ export function Layout({
         </Container>
       </Body>
     </Html>
-  );
-}
-
-/** A link in the footer under the card. */
-export function FooterLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} style={{ color: useLook().quiet, textDecoration: "underline" }}>
-      {children}
-    </Link>
   );
 }

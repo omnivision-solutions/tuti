@@ -1,6 +1,7 @@
 import { Button, Text } from "@react-email/components";
 
-import { Buttons, Eyebrow, Layout, Note, textStyle, Title, tutiButtonStyle, tutiColors } from "./layout";
+import { Buttons, Layout, textStyle, tutiButtonStyle, tutiColors } from "./layout";
+import { Eyebrow, Note, Title } from "./tuti";
 
 type PausedProps = {
   projectName: string;

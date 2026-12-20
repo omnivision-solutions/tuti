@@ -2,7 +2,8 @@ import { Column, Link, Row, Section, Text } from "@react-email/components";
 import type { DiffLine } from "@tuti/content";
 import { Fragment } from "react";
 
-import { Buttons, Diff, Eyebrow, FooterLink, Layout, Stats, textStyle, Title, tutiColors, tutiLinkStyle } from "./layout";
+import { Buttons, Diff, Layout, Stats, textStyle, tutiColors, tutiLinkStyle } from "./layout";
+import { Eyebrow, FooterLink, Title } from "./tuti";
 
 /** One update, as the email previews it. `goesOut`: when it goes out by itself ("in 24 hours", "now"). */
 export type AutopilotEmailUpdate = {

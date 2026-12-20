@@ -1,6 +1,7 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, Eyebrow, Layout, textStyle, Title } from "./layout";
+import { Buttons, Layout, textStyle } from "./layout";
+import { Eyebrow, Title } from "./tuti";
 
 type ExportProps = {
   projectName: string;

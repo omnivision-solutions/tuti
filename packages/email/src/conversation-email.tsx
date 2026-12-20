@@ -1,6 +1,7 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, tutiColors, Eyebrow, FooterLink, Layout, Title } from "./layout";
+import { Buttons, Layout, tutiColors } from "./layout";
+import { Eyebrow, FooterLink, Title } from "./tuti";
 
 type ConversationProps = {
   projectName: string;

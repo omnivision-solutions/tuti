@@ -1,6 +1,7 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, Eyebrow, Layout, Note, textStyle, Title } from "./layout";
+import { Buttons, Layout, textStyle } from "./layout";
+import { Eyebrow, Note, Title } from "./tuti";
 
 export type FlattenedKind = "CONVERSATIONS" | "CHANGELOG" | "FEEDBACK" | "SIGN_IN";
 const KIND_NAMES: Record<FlattenedKind, string> = { CONVERSATIONS: "replies", CHANGELOG: "changelog emails", FEEDBACK: "feedback updates", SIGN_IN: "sign-in emails" };
