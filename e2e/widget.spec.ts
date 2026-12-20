@@ -2140,7 +2140,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
   // Longer than a short phone's panel, so its reactions are pinned there (below).
-  await api("/changelog", { title: "Calendar sync is here", body: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}[How to connect your calendar](https://example.com/calendar-guide)` });
+  await api("/changelog", { title: "Calendar sync is here", markdown: `Your events, both ways.\n\n${"Meetings you add in Acme show up in your calendar, and the ones in your calendar show up in Acme.\n\n".repeat(8)}[How to connect your calendar](https://example.com/calendar-guide)` });
   await api("/changelog/1/publish", {});
 
   // Sam, signed in by the customer's site, opens the update from What's new.
