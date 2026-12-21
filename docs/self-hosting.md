@@ -276,8 +276,8 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `credits.perEmail` | `0.2` | Credits each email past the plan's monthly allowance spends |
 | `credits.perWebsitePage` | `2.5` | Credits each page of an AI knowledge website read through Firecrawl spends |
 | `credits.low` | `100` | Under this balance owners and admins are emailed (and once it's out); 0: only once it's out |
-| `duplicates.posted.model` | `"typesafe/jev-1.14"` | After a post is created: the decision model saying which of the 8 most similar posts it duplicates (they become "Possible duplicates"); OpenRouter only (elsewhere, and with `off`, similarity alone) |
-| `duplicates.typing.model` | `"typesafe/jev-1.14"` | While a title is typed, on the portal and in the widget: the decision model saying which similar posts to suggest voting on instead; OpenRouter only (elsewhere, and with `off`, similarity alone) |
+| `duplicates.posted.model` | `"typesafe/jev-1.16"` | After a post is created: the decision model saying which of the 8 most similar posts it duplicates (they become "Possible duplicates"); OpenRouter only (elsewhere, and with `off`, similarity alone) |
+| `duplicates.typing.model` | `"typesafe/jev-1.16"` | While a title is typed, on the portal and in the widget: the decision model saying which similar posts to suggest voting on instead; OpenRouter only (elsewhere, and with `off`, similarity alone) |
 | `email.ses.otherMailShare` | `0.1` | The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest |
 | `email.postshiba.otherMailShare` | `0.1` | The share of each limit left for other mail (sign-in links, replies, notifications): changelog emails take the rest |
 | `email.smtp.perSecond` | `10` | Emails a second your mail server takes |

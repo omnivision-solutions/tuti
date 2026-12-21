@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** The decision model Tuti suggests for duplicates (did best on a small labelled set, 2026-11-20). */
-export const DEFAULT_DUPLICATES_MODEL = "typesafe/jev-1.14";
+/** The decision model Tuti suggests for duplicates (did best on the private evaluation set, 2026-12-21). */
+export const DEFAULT_DUPLICATES_MODEL = "typesafe/jev-1.16";
 
 const model = (description: string) =>
   z.strictObject({ model: z.string().regex(/^\S{1,200}$/, "a model id, or off").describe(description).default(DEFAULT_DUPLICATES_MODEL) }).prefault({});
