@@ -255,6 +255,7 @@ test("a decision model the provider can't serve (withdrawn, unknown, none under 
   // A request it turned down, or no answer: the model is there.
   await failed(400, "Invalid JSON in request body");
   await failed(402, "Insufficient credits");
+  await failed(401, "User does not exist");
   await failed(503, "overloaded");
   expect(error).not.toHaveBeenCalled();
   fetch.mockRestore();
