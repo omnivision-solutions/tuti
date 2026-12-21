@@ -234,6 +234,33 @@ test("the decision model has a default; a question left unanswered is an error",
   await expect(decide({}, question, { meter })).rejects.toThrow("The decision model didn't answer shipped");
 });
 
+test("a decision model the provider can't serve (withdrawn, unknown, none under the data policy) logs an error naming it; other failures don't", async () => {
+  useFake();
+  const error = vi.spyOn(log, "error").mockImplementation(() => {});
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const failed = async (status: number, message: string) => {
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message } }), { status }));
+    await expect(decide({}, {}, { meter, model: "acme/gone" })).rejects.toThrow(`Decision request failed (${status}): ${message}`);
+  };
+  // OpenRouter's own words for each (2026-12).
+  await failed(404, "No endpoints found for acme/gone.");
+  await failed(404, "No endpoints found matching your data policy (Free model training).");
+  await failed(400, "Model acme/gone does not exist");
+  expect(error.mock.calls.map(([message]) => message)).toEqual([
+    expect.stringContaining("can't serve the decision model acme/gone (404: No endpoints found for acme/gone.)"),
+    expect.stringContaining("can't serve the decision model acme/gone (404: No endpoints found matching your data policy"),
+    expect.stringContaining("can't serve the decision model acme/gone (400: Model acme/gone does not exist)"),
+  ]);
+  error.mockClear();
+  // A request it turned down, or no answer: the model is there.
+  await failed(400, "Invalid JSON in request body");
+  await failed(402, "Insufficient credits");
+  await failed(503, "overloaded");
+  expect(error).not.toHaveBeenCalled();
+  fetch.mockRestore();
+  error.mockRestore();
+});
+
 test("every answered request says what it used: tokens and cost, chat and decisions alike; a failed one isn't counted", async () => {
   useFake();
   const used: AiUsage[] = [];
