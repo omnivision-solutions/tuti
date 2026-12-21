@@ -395,7 +395,11 @@ export async function decide(
   }>(new URL("../alpha/decisions", `${baseUrl()}/`), {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, state, questions, provider: PROVIDER }),
+    // Half a character (a cut through an emoji: a lone surrogate) is turned into U+FFFD: several decision models'
+    // providers reject the whole request over one ("invalid JSON", "surrogates not allowed").
+    body: JSON.stringify({ model, state, questions, provider: PROVIDER }, (_key, value: unknown) =>
+      typeof value === "string" ? value.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD") : value,
+    ),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
