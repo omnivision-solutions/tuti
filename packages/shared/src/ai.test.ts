@@ -262,6 +262,15 @@ test("a decision model the provider can't serve (withdrawn, unknown, none under 
   error.mockRestore();
 });
 
+test("half a character (text cut through an emoji) reaches the decision model as U+FFFD, whole ones as they are", async () => {
+  useFake();
+  const question = { shipped: { type: "noul" as const, instructions: "Did it ship?", criteria: { true: "Yes", false: "No" } } };
+  const emoji = "😀";
+  model.decide({ shipped: 0.9 });
+  await decide({ start: `${emoji.slice(-1)} ok`, end: `ok ${emoji.slice(0, 1)}`, whole: [`ok ${emoji}`] }, question, { meter });
+  expect(model.decisions.at(-1)!.state).toEqual({ start: "\uFFFD ok", end: "ok \uFFFD", whole: [`ok ${emoji}`] });
+});
+
 test("every answered request says what it used: tokens and cost, chat and decisions alike; a failed one isn't counted", async () => {
   useFake();
   const used: AiUsage[] = [];
