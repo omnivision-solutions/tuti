@@ -403,7 +403,14 @@ export async function decide(
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
-    throw requestFailed("Decision request failed", response.status, json?.error?.message ?? "no details");
+    const details = json?.error?.message ?? "no details";
+    // OpenRouter: 404 when no endpoint serves the model (withdrawn, or none under the data policy), 400 "… does not
+    // exist" for an unknown one. Every call fails until the config file changes, and callers fail open quietly
+    // (the spam filter lets mail through): an error, so it's seen.
+    if (response.status === 404 || (response.status === 400 && /does not exist/i.test(details))) {
+      log.error(`The AI provider at ${shownAddress(baseUrl())} can't serve the decision model ${model} (${response.status}: ${details}): set a model it serves in the config file. What asks it fails until then.`);
+    }
+    throw requestFailed("Decision request failed", response.status, details);
   }
   await meter({
     kind: "decision",
