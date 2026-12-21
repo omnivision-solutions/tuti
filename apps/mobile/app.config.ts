@@ -16,7 +16,7 @@ export function appConfig(env: Env): ExpoConfig {
     name: "Tuti",
     slug: "tuti",
     scheme: "tuti",
-    version: "1.0.1",
+    version: "1.0.2",
     orientation: "default",
     userInterfaceStyle: "automatic",
     icon: "./assets/icon.png",
@@ -30,19 +30,21 @@ export function appConfig(env: Env): ExpoConfig {
       package: appId,
       // Firebase's config for this app id, which Android's push tokens need: a file EAS keeps with the build (M10), never this directory.
       ...(env.GOOGLE_SERVICES_JSON ? { googleServicesFile: env.GOOGLE_SERVICES_JSON } : {}),
-      adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#fbf9f3" },
+      adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#1c2119" },
     },
     plugins: [
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
       // The server's pushes name the `default` channel, which the app makes (src/lib/notifications.ts); also Firebase's own.
-      ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#12804a", defaultChannel: "default" }],
+      // The icon's tint in Android's notification shade: ink, which Android lightens on its dark shade. Lime is unreadable on the light one.
+      ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#1c2119", defaultChannel: "default" }],
       // Photos for replies come from the system's picker: no camera or microphone, so the app never asks for them.
       ["expo-image-picker", { photosPermission: "Tuti attaches the photos you choose to your replies.", cameraPermission: false, microphonePermission: false }],
       [
         "expo-splash-screen",
-        { image: "./assets/splash-icon.png", imageWidth: 96, backgroundColor: "#fbf9f3", dark: { backgroundColor: "#0f1411" } },
+        // The app's pages (src/lib/theme.ts): the parrot outlined in ink on paper; on ink, without the outline and its beak white.
+        { image: "./assets/splash-icon.png", imageWidth: 96, backgroundColor: "#f6f8f2", dark: { image: "./assets/splash-icon-dark.png", backgroundColor: "#1c2119" } },
       ],
     ],
     experiments: { reactCompiler: true },

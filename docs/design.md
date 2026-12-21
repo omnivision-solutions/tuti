@@ -107,7 +107,8 @@ pressed is a faded neutral pill there (`muted` with `muted-foreground` text at 6
 still reads as a button to press. The portals, the widget, the
 account pages and the marketing site have no shell, so they keep their own colours, and "green" below means the
 base palette's. `colours.test.ts` runs its contrast rules on both palettes. The mobile app (`apps/mobile`, `src/lib/theme.ts`)
-has the same look as hex, light and dark; its icon, splash screen and notification colour are part of the store build
+has the same look as hex, light and dark. Its icon is the lime parrot with a white beak on ink, the opening screen
+the parrot on paper (on ink in dark), and the notification icon's tint ink; they are part of the store build
 (`app.config.ts`) and change with a store release.
 
 | Token | Use for |

@@ -134,8 +134,8 @@ export default function SignIn() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.screen, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}
       >
-        <View style={styles.tile}>
-          <Image source={require("../../assets/splash-icon.png")} style={styles.mark} accessibilityIgnoresInvertColors />
+        <View style={[styles.tile, { borderColor: colors.border }]}>
+          <Image source={require("../../assets/splash-icon-dark.png")} style={styles.mark} accessibilityIgnoresInvertColors />
         </View>
         <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
           Sign in to Tuti
@@ -259,9 +259,9 @@ function Link({ colors, onPress, children }: { colors: Colors; onPress: () => vo
 
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, paddingHorizontal: 24, gap: 10, width: "100%", maxWidth: 440, alignSelf: "center" },
-  // The app's icon as the mockups draw it: the mark on a white tile, in both appearances.
-  tile: { width: 72, height: 72, borderRadius: 18, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 8, boxShadow: "0 2px 10px rgba(0, 0, 0, 0.12)" },
-  mark: { width: 46, height: 46 },
+  // The app's icon: the mark on an ink tile, in both appearances. Its edge is what shows it on the dark page, which is ink too.
+  tile: { width: 72, height: 72, borderRadius: 18, backgroundColor: "#1c2119", borderWidth: 1, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 8, boxShadow: "0 2px 10px rgba(0, 0, 0, 0.12)" },
+  mark: { width: 52, height: 52 },
   title: { fontSize: 24, fontWeight: "700", textAlign: "center", letterSpacing: -0.24 },
   lead: { fontSize: 15, textAlign: "center", marginBottom: 16 },
   button: { height: 48, borderRadius: 24, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, overflow: "hidden" },
