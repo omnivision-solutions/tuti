@@ -4,13 +4,13 @@ import type { Doc } from "@tuti/content";
 import { startS3Fake } from "@tuti/testkit";
 import { describe, expect, test, vi } from "vitest";
 
-import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
+import { createChangelogEntry, getChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { draftToWrite, entryPosts, generatorSources, publishedEntries } from "./changelog-queries";
 
-test("an entry's editor gets the posts it lists, however old, but not merged ones", async () => {
+test("an entry's editor gets the posts it lists, however old, but not merged ones; there, on the portal and in the API they come by number, however they were linked", async () => {
   const owner = await signUp();
   const project = await createProject(owner);
   const board = project.boards[0]!;
@@ -20,10 +20,19 @@ test("an entry's editor gets the posts it lists, however old, but not merged one
     });
   const old = await create(1, { status: "OPEN", updatedAt: new Date("2020-01-01") });
   await create(2, { status: "PLANNED", duplicateOfId: old.id });
-  await create(3, { status: "PLANNED" });
+  const later = await create(3, { status: "PLANNED" });
 
   const numbers = (await entryPosts(project.id, [1, 2])).map((p) => p.number);
   expect(numbers).toEqual([1]); // listed, old and Open; not #2 (merged away) nor #3 (not listed)
+
+  // Linked last first, and #1 written since: the database's own order is #3, #1.
+  await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Out", slug: "out", publishedAt: new Date(), posts: { create: [{ postId: later.id }, { postId: old.id }] } } });
+  await prisma.post.update({ where: { id: old.id }, data: { title: "Post 1, renamed" } });
+  expect({
+    editor: (await entryPosts(project.id, [3, 1])).map((p) => p.number),
+    portal: (await publishedEntries(project.slug, null))[0]!.posts.map((p) => p.number),
+    api: (await call(getChangelogEntry, { projectId: project.id, actor: { kind: "user", userId: owner.id } }, { number: 1 })).posts.map((p) => p.number),
+  }).toEqual({ editor: [1, 3], portal: [1, 3], api: [1, 3] });
 });
 
 test("published entries come a page at a time, newest first", async () => {
