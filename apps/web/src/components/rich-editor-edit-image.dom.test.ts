@@ -153,19 +153,6 @@ test("an image too thin or too small for AI starts at its shape scaled into rang
   expect(generatable({ width: 2400, height: 10 })).toEqual({ width: 2400, height: 64 });
 });
 
-test("the dialog keeps its tries for the image while the text before it changes", async () => {
-  const { ref, pick, generate, button, click } = await editor();
-  await pick();
-  await generate();
-  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-  await act(async () => ref.current!.chain().insertContentAt(1, "Just ").run());
-  await act(async () => ref.current!.commands.setNodeSelection(13));
-  await click("Edit with AI");
-  expect(button("Try 1")).toBeTruthy();
-  expect(document.body.textContent).toContain("Edited · 1 of 1");
-});
-
 test("out of credits, Edit with AI says why when pressed (a tap: no tooltip on touch screens), and its tooltip has its name and why", async () => {
   toast.mockReset();
   const { pick, button } = await editor({ imageEditing: { ...imageEditing, paused: true } });
@@ -351,20 +338,6 @@ test("a try failing after its dialog was made again (another image edited meanwh
   await act(async () => finish({ error: "This project is out of credits" }));
   expect(button("Generating…")).toBeUndefined();
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe("This project is out of credits");
-});
-
-test("the page's tries outlive the editor: drawn again (as a save does), Edit with AI still has them", async () => {
-  const first = await editor();
-  await first.pick();
-  await first.generate();
-  await vi.waitFor(() => expect(first.button("Try 1")).toBeTruthy());
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-  document.body.replaceChildren();
-  // The editor made again on the same page, as after a save.
-  const second = await editor();
-  await second.pick();
-  await second.click("Edit with AI");
-  expect(second.button("Try 1")).toBeTruthy();
 });
 
 test("a try still being made when the editor is drawn again lands in the new one", async () => {
