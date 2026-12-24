@@ -20,7 +20,8 @@ One model's taste can't win by default.
 
 Run every seat as its own delegated child task on that model, at high effort, all at once. If a seat's provider
 fails (its task hasn't returned an hour after the first seat's did, whatever it has written, or a provider error), cancel it and run it again on another route to the
-same model, into a new folder; the cancelled run's folder is never rated. Never swap in a different model without
+same model, into a new folder; the cancelled run's folder is never rated. The rerun gets the same hour from its
+start; if it fails too, go on without that seat and say so in the report. Never swap in a different model without
 saying so.
 
 The brief, its data and every screenshot go to all three providers. Use made-up or anonymised data
@@ -48,7 +49,8 @@ directory; never the worktree). Random names, not seat numbers: the folder → s
 
 ## 2. Blind rating
 
-1. Make the answers look alike: render every design the same way (one PNG per page, the same width and mode); for
+1. Make the answers look alike: render every design the same way (one PNG per page, the same width and mode, in
+   a headless browser with JavaScript off and nothing loaded from the network but Google Fonts); for
    text, rewrite each answer into the same headings and plain Markdown, keeping its substance.
 2. Add today's version as a control, made the same way as the answers: for a screen, today's layout rebuilt as HTML
    from the brief's scenario data, not a screenshot of the running app; for a product question, today's behaviour in
