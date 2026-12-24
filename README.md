@@ -1,6 +1,6 @@
 # Flaky tests
 
-Updated 2026-12-24 by the Flaky tests workflow; don't edit by hand. In the last 30 days: 330 flakes in 2329 completed CI runs, from 117 tests.
+Updated 2026-12-24 by the Flaky tests workflow; don't edit by hand. In the last 30 days: 328 flakes in 2329 completed CI runs, from 117 tests.
 
 Counted: a failure whose commit passed in a rerun or another run (**Proven**), and a one-off failure on `main`. A failure only a pull request saw isn't.
 How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.
@@ -10,7 +10,7 @@ How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.
 | Test | Last 30 days | All time | Proven | Last flaked | CI runs on later days |
 | --- | ---: | ---: | ---: | --- | ---: |
 | `e2e/widget.spec.ts`<br>`someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded` | 11 | 11 | 4 | [2026-12-08](https://github.com/omnivision-solutions/tuti/actions/runs/48162986389) | 583 |
-| `e2e/invites.spec.ts`<br>`an owner invites someone by email, who signs up from the email and joins` | 11 | 19 | 13 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46133339805) | 1751 |
+| `e2e/invites.spec.ts`<br>`an owner invites someone by email, who signs up from the email and joins` | 11 | 17 | 13 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46133339805) | 1751 |
 | `e2e/changelog.spec.ts`<br>`the team writes what shipped and publishes it` | 10 | 20 | 15 | [2026-11-30](https://github.com/omnivision-solutions/tuti/actions/runs/46390388069) | 1275 |
 | `e2e/portal-account.spec.ts`<br>`a portal's Account: email settings the emails follow, and the reader's posts and votes` | 9 | 15 | 7 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46123566673) | 1751 |
 | `e2e/ai-tuning.spec.ts`<br>`an owner finds Advanced tuning on Settings → Code changes, where it opens the upgrade prompt until Business, then changes values on its page and resets them` | 8 | 9 | 6 | [2026-12-02](https://github.com/omnivision-solutions/tuti/actions/runs/46998593486) | 1132 |
@@ -37,7 +37,6 @@ How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.
 | `e2e/widget.spec.ts`<br>`with the support inbox on, someone the page signs in messages the team from the widget and sees the reply` | 4 | 10 | 6 | [2026-12-07](https://github.com/omnivision-solutions/tuti/actions/runs/47773435177) | 670 |
 | `e2e/api-reference-endpoints.spec.ts`<br>`An API reference's Endpoints: switches for the help center, a new version's New, unpublishing and deleting` | 4 | 7 | 3 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46141835044) | 1751 |
 | `e2e/docs-editor.spec.ts`<br>`table and code context controls remain reachable on small laptops and phones` | 4 | 10 | 5 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46095343747) | 1751 |
-| `e2e/workflow-editor.spec.ts`<br>`an owner makes a priority workflow in its editor, for a group and a word in the message, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too` | 4 | 4 | 1 | [2026-11-27](https://github.com/omnivision-solutions/tuti/actions/runs/46040505255) | 1952 |
 | `e2e/ask-ai.spec.ts`<br>`the team asks AI to rewrite part of a changelog entry, sees its version in place, accepts it and saves; undo takes it back` | 4 | 4 | 3 | [2026-11-27](https://github.com/omnivision-solutions/tuti/actions/runs/46040575934) | 1952 |
 | `e2e/changelog.spec.ts`<br>`readers comment on an entry's page: they edit and delete their own, the team deletes any in the app, and signed out are asked to sign in` | 4 | 6 | 4 | [2026-11-25](https://github.com/omnivision-solutions/tuti/actions/runs/45520701116) | 2229 |
 | `e2e/widget.spec.ts`<br>`moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection, an article (the panel resizing from the click) or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen` | 3 | 3 | 2 | [2026-12-21](https://github.com/omnivision-solutions/tuti/actions/runs/50781705463) | 8 |
@@ -77,6 +76,7 @@ How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.
 | `e2e/sidebar.spec.ts`<br>`the sidebar starts collapsed and remembers the user's choice across pages and reloads` | 2 | 3 | 1 | [2026-11-29](https://github.com/omnivision-solutions/tuti/actions/runs/46253916197) | 1544 |
 | `e2e/docs.spec.ts`<br>`the team arranges the docs: collections three levels deep, moves with the keyboard and by dragging, and the portal and widget follow` | 2 | 2 | 2 | [2026-11-29](https://github.com/omnivision-solutions/tuti/actions/runs/46212620802) | 1544 |
 | `e2e/private-portal.spec.ts`<br>`the team lets someone outside it read the private portal by email: they're emailed, sign in with a link and read it` | 2 | 2 | 1 | [2026-11-28](https://github.com/omnivision-solutions/tuti/actions/runs/46203451884) | 1751 |
+| `e2e/workflow-editor.spec.ts`<br>`an owner makes a priority workflow in its editor, for a group and a word in the message, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too` | 2 | 2 | 1 | [2026-11-27](https://github.com/omnivision-solutions/tuti/actions/runs/46040505255) | 1952 |
 | `e2e/inbox.spec.ts`<br>`the reply box stays at the bottom of the screen, and a long conversation opens at its newest message` | 1 | 5 | 5 | [2026-12-15](https://github.com/omnivision-solutions/tuti/actions/runs/49670410918) | 95 |
 | `e2e/looks.spec.ts`<br>`on a phone, the header stays at the top and its buttons on its first line beside a long name; the menu takes the whole screen up to tablet width` | 1 | 4 | 3 | [2026-12-15](https://github.com/omnivision-solutions/tuti/actions/runs/49626346856) | 95 |
 | `e2e/inbox.spec.ts`<br>`the team's own domain: add it, its two records in a dialog, put them in DNS, check, a sender set, a test email comes from it, and its forwarded emails land in the Inbox` | 1 | 1 | 0 | [2026-12-14](https://github.com/omnivision-solutions/tuti/actions/runs/49316550704) | 122 |
