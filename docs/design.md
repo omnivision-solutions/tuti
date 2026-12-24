@@ -1059,14 +1059,10 @@ Use these instead of hand-rolling layout:
   - Compact actions (a badge, one or two small buttons) stay on the right.
   - Pickers or several buttons → `wideActions`: on phones they move under the
     title and share the row width. Give select triggers `w-full sm:w-…`.
-  - What waits on the team across several kinds of thing (Home's "Waiting on you") is one list, oldest first: each row
-    its kind's icon, its title, a muted "<kind> · <age>" line and its own button (Reply, Review, Triage, Merge, Write).
-    Pills above it filter by kind ("All N", then each kind that has any, `?show=`); a kind's filter ends with "See all",
-    its own list. All shows the most recent few across kinds and no "See all". Awaiting approval (held posts and
-    comments) has Approve and Reject (asking first) as Feedback's held rows do, in place of the button; a comment's title
-    is its words, its line "<kind> · Comment on <post> · <age>"; its filter ends with "See held posts" (Feedback's list)
-    only while posts are held. On the team's post page a held comment is marked "Awaiting approval" with Approve and
-    Reject under it, and no Reply, Like or Pin until approved.
+  - What waits on the team across several kinds of thing is Home's urgency rail (below): a lane per kind of urgency, and
+    in its Next and Later lanes one row a kind (its icon, "<count> <what>", the first few titles as a muted line, and a
+    link to its list), not a row per item. On the team's post page a held comment is marked "Awaiting approval" with
+    Approve and Reject under it, and no Reply, Like or Pin until approved.
   - A card or a pane's section listing several kinds of thing that aren't one queue (a pull request's activity page's
     Help center and Feedback) groups them by kind: each a group label, its rows, and a link to that kind's list where
     it shows only some; no kind badge per row.
@@ -1238,10 +1234,26 @@ widths, in light and dark (in development only).
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
   (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
-- **Home**: one `Pane`, "Home" alone in its header; Get set up at the top while steps are left, the last 30 days' numbers, then
-  "Waiting on you" with Trending feedback in a narrower column beside it (from 60rem of the shell; under it on phones).
-  Each trending post has a muted bar for its votes this week, against the top post's, and the number.
-  Get set up (`SetupSpotlight`) is one card: a title bar ("Get set up", "2 of 10 done", and a bar in two parts, one a
+- **Home** (the urgency rail, docs/plan.md HR1): one `Pane`, "Home" in its header; at its right, while setup has steps
+  left and at least half are done or skipped, a small ring with "Setup 7/10" (opening the steps) and the next step's
+  button (not on phones); else, while nobody waits for a reply but something else does, "✓ No replies waiting". Then one
+  centred column (940px) of lanes on a rail: a 150px column with each lane's label and a round 34px icon on a vertical
+  hairline, and the lane's content beside it, the lanes after the first under a hairline. In order, each only while it
+  has something: Reply (lime icon: "N customers waiting" with the count marked in lime, Open inbox; the conversations
+  waiting under a week a row each, how long in bold, the longest first, with Reply; those waiting longer one row,
+  its time in red, with Open oldest), "In 3 hours" (Tuti AI's updates going out by themselves, a row each with Stop as
+  a text button and Publish now), Blocked (red icon: merged pull requests paused, "Out of AI credits" in red, Add
+  credits), Next (held posts and comments, posts to triage, Tuti AI's updates to review) and Later (possible duplicates,
+  searches that found nothing), and Setup (while fewer than half the steps are done: the next step, "4 of 10 steps
+  done", a bar of a segment a step, View steps and the step's button). The first lane's heading is large (30px, 28px on
+  phones) with the page's primary button; the others' 18px with an outline or text button; a Next or Later lane that
+  comes first takes its first row as that heading. Nothing waiting: "You're all caught up" (a new project: "Nothing
+  here yet", with sample content). Sample content's and an import's notices sit over the lanes. Under them, quieter,
+  in the content's column: Trending feedback ("Last 7 days", a "+N votes" chip a post) and Last 30 days (Reports, the
+  tiles; on a plan without Reporting one locked line saying what it needs, with See plans). On phones (under 48rem of
+  the shell) there's no rail: each lane's label and a 28px icon over it, lanes between hairlines, the first lane's
+  button the screen's width, rows wrapping (a conversation's time over its subject).
+  Get set up (`SetupSpotlight`), opened from View steps (`?steps`) in the Setup lane, is one card: a title bar ("Get set up", "2 of 10 done", and a bar in two parts, one a
   section, each as wide as its share of the steps), then the steps in a list by section ("Make it yours", "Launch": group
   labels, with "2/6" at the right) beside the step that has the room ("Next up" over its title, its line, its button and
   Skip, its picture). Every step in the list has an 18px circle for its state, with the word for screen readers: done a

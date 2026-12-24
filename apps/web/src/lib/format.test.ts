@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
+import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, goesOutIn, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo, waitedFor } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -223,4 +223,11 @@ test("a conversation waiting on the team says when they're back while they're aw
 test("a held comment is named by its first words, or as an image's when it has none", () => {
   expect(heldCommentName("Me too\nand more")).toBe("comment “Me too”");
   expect(heldCommentName("")).toBe("comment with an image");
+});
+
+test("Home's rail: how long one has waited, a week or a month ago in numbers, not words; when an update goes out, rounded to the hour from 55 minutes", () => {
+  const now = new Date("2026-12-24T12:00:00Z");
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+  expect([0, 12, 60, 24 * 60, 8 * 24 * 60, 21 * 24 * 60, 40 * 24 * 60].map((minutes) => waitedFor(ago(minutes), now))).toEqual(["1 min", "12 min", "1 hour", "1 day", "1 week", "3 weeks", "1 month"]);
+  expect([0, 40, 54, 56, 170, 26 * 60, 3 * 24 * 60].map((minutes) => goesOutIn(ago(-minutes), now))).toEqual(["Now", "In 40 min", "In 54 min", "In 1 hour", "In 3 hours", "Tomorrow", "In 3 days"]);
 });

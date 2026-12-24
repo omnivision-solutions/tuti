@@ -26,7 +26,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("Home: what waits on the team as one list (oldest first, filtered by kind) with its action, and this week's trending feedback", async () => {
+test("Home: what waits on the team in lanes (customers waiting, then a row a kind), each with where it's done, and this week's trending feedback", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -44,6 +44,8 @@ test("Home: what waits on the team as one list (oldest first, filtered by kind) 
   // One closed without a reply: not waiting any more. One set back to Open by hand (no `waitingSince`): its last message's age.
   await prisma.conversation.create({ data: { projectId: project.id, number: 2, subject: "Old question", status: "CLOSED", origin: "API", lastMessageAt: ago(9), waitingSince: ago(9) } });
   await prisma.conversation.create({ data: { projectId: project.id, number: 3, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(1) } });
+  // One waiting ten days, assigned: past a week, so not a row of its own.
+  await prisma.conversation.create({ data: { projectId: project.id, number: 4, subject: "Refund please", status: "OPEN", origin: "API", lastMessageAt: ago(10), waitingSince: ago(10), assigneeId: owner.id } });
   // A docs search that found nothing, twice, two days ago.
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(2), query: "refund", count: 2 } });
   // A month ago, the day before Insights' 30: not listed.
@@ -61,23 +63,24 @@ test("Home: what waits on the team as one list (oldest first, filtered by kind) 
   });
 
   const home = await homeOverview(project.id, project.slug);
-  // Each kind with how many wait and the list of them all (the filters), customers waiting first.
-  expect(home.kinds).toEqual([
-    { key: "replies", title: "Needs reply", total: 2, href: `${base}/inbox` },
-    { key: "triage", title: "To triage", total: 2, href: `${base}/feedback` },
-    { key: "docs", title: "Missing from the help center", total: 1, href: `${base}/reporting/searches`, link: "Open Searches" },
-  ]);
-  // One list across kinds, oldest first, each with its action; a search says how often it was searched instead of its age.
-  expect(home.attention.map((item) => [item.kind, item.title, item.detail, item.action, item.href])).toEqual([
-    ["replies", "Can't log in", undefined, "Reply", `${base}/inbox/1`],
-    ["triage", "Dark mode", undefined, "Triage", `${base}/p/${old.number}`],
-    ["docs", "“refund”", "2 searches", "Write", `${base}/help-center/new?title=refund`],
-    ["replies", "Reopened", undefined, "Reply", `${base}/inbox/3`],
-    ["triage", "Exports", undefined, "Triage", `${base}/p/${fresh.number}`],
-  ]);
-  // Filtered to one kind: only its rows, still oldest first.
-  const triage = await homeOverview(project.id, project.slug, "triage");
-  expect([triage.show, triage.attention.map((item) => item.title)]).toEqual(["triage", ["Dark mode", "Exports"]]);
+  // Customers waiting: how many, how many with nobody assigned; those under a week a row each, the longest first
+  // (the reopened one by its last message); the one past a week counted apart, opening the oldest.
+  expect(home.replies).toEqual({
+    total: 3,
+    unassigned: 2,
+    href: `${base}/inbox`,
+    rows: [
+      { number: 1, title: "Can't log in", at: ago(5), href: `${base}/inbox/1` },
+      { number: 3, title: "Reopened", at: ago(1), href: `${base}/inbox/3` },
+    ],
+    long: { count: 1, at: ago(10), href: `${base}/inbox/4` },
+  });
+  // Nothing goes out by itself.
+  expect(home.scheduled).toBeNull();
+  // Decisions, a row a kind: how many, the first few's titles (the oldest first), and the list that has them.
+  expect(home.next).toEqual([{ key: "triage", count: 2, label: "2 posts to triage", titles: ["Dark mode", "Exports"], action: "Triage", href: `${base}/feedback` }]);
+  // Housekeeping: the searches that found nothing, opening Reporting's list of them.
+  expect(home.later).toEqual([{ key: "docs", count: 1, label: "1 help center search with no results", titles: ["“refund”"], action: "View searches", href: `${base}/reporting/searches` }]);
   // Votes this week, most first: SSO's two and its author's own (cast today; not the one from ten days ago),
   // Exports' author's and Vera's, Dark mode's author's.
   expect(home.trending.map((post) => [post.title, post.thisWeek])).toEqual([
@@ -98,7 +101,7 @@ test("Get set up while steps are left, each as it's done; sample content offered
   // A new project: nothing waiting, nothing of its own, every step to do. No GitHub and no AI here: no step for either.
   vi.stubEnv("OPENAI_API_KEY", "");
   const fresh = await homeOverview(project.id, project.slug);
-  expect([fresh.attention, fresh.started]).toEqual([[], false]);
+  expect([fresh.replies, fresh.scheduled, fresh.next, fresh.later, fresh.started]).toEqual([null, null, [], [], false]);
   expect(fresh.setup!.map((step) => step.key)).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
   expect(fresh.setup!.filter((step) => step.done).map((step) => step.key)).toEqual([]);
   // Each says what it's for in a short line, in the project's own name where it's about the team's app.
@@ -366,7 +369,7 @@ test("Inbox › General's setup steps (the widget seen with its Messages tab, th
   }
 });
 
-test("Home lists the newest of what waits across kinds, a kind's oldest when filtered, with how many of each; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {
+test("Home's lanes stay short however much waits: a few customers waiting, Tuti AI's updates going out apart from those to review, and no merge Feedback wouldn't list", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -405,52 +408,27 @@ test("Home lists the newest of what waits across kinds, a kind's oldest when fil
   await prisma.post.update({ where: { id: ids[2]! }, data: { duplicateOfId: ids[0]!, status: "CLOSED" } });
   await prisma.duplicateSuggestion.create({ data: { projectId: project.id, postId: ids[2]!, originalId: ids[1]!, similarity: 0.9 } });
 
-  // 20 conversations waiting about a day (each a minute after the one before), and one set back to Open by hand whose last message is a week old: it's among the oldest.
+  // 20 conversations waiting about a day (each a minute after the one before), and one set back to Open by hand whose last message is over a week old.
   await prisma.conversation.createMany({
     data: Array.from({ length: 20 }, (_, i) => ({ projectId: project.id, number: i + 1, subject: `Question ${i + 1}`, status: "OPEN" as const, origin: "API" as const, lastMessageAt: ago(1), waitingSince: new Date(ago(1).getTime() + i * 60_000) })),
   });
-  await prisma.conversation.create({ data: { projectId: project.id, number: 21, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(7) } });
+  await prisma.conversation.create({ data: { projectId: project.id, number: 21, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(8) } });
 
   const home = await homeOverview(project.id, project.slug);
-  // A new article's draft each (no article yet): 104 to review, as To review counts them. No duplicates: the one
-  // suggested is settled.
-  expect(home.kinds.map((kind) => [kind.key, kind.title, kind.total])).toEqual([
-    ["replies", "Needs reply", 21],
-    ["review", "To review", 104],
-    ["triage", "To triage", 2],
+  const base = `/app/${project.slug}`;
+  // The three waiting longest under a week a row each, the oldest first; the one past a week counted apart.
+  expect([home.replies!.total, home.replies!.rows.map((row) => row.title), home.replies!.long]).toEqual([21, ["Question 1", "Question 2", "Question 3"], { count: 1, at: ago(8), href: `${base}/inbox/21` }]);
+  // The update going out by itself in its own lane, with what Stop and Publish now need; the rest to review, a new
+  // article's draft each (no article yet), as To review counts them. No duplicates: the one suggested is settled.
+  expect(home.scheduled).toMatchObject({ total: 1, updates: [{ ids: [expect.any(String)], emails: 0, posts: 0, href: expect.stringMatching(`^${base}/code-changes/articles/`) }] });
+  expect(home.next.map((row) => [row.key, row.count, row.titles.length])).toEqual([
+    ["triage", 2, 2],
+    ["review", 103, 3],
   ]);
-  // All: the most recent eight across kinds, oldest first: the five newest conversations, then the two posts and the
-  // update suggested now (not the ones from two days ago).
-  expect(home.attention.slice(0, 5).map((item) => item.title)).toEqual(["Question 16", "Question 17", "Question 18", "Question 19", "Question 20"]);
-  expect(home.attention.slice(5).map((item) => item.kind).toSorted()).toEqual(["review", "triage", "triage"]);
-  expect(home.attention.find((item) => item.kind === "review")?.scheduled).toBeDefined();
-  // One kind: its first eight, the oldest first: the one reopened by hand a week ago, then the day-old ones.
-  const replies = (await homeOverview(project.id, project.slug, "replies")).attention;
-  expect([replies.length, replies[0]!.title]).toEqual([8, "Reopened"]);
-  expect((await homeOverview(project.id, project.slug, "review")).attention).toHaveLength(8);
+  expect(home.later).toEqual([]);
 });
 
-test("a kind whose rows were found but whose count came back 0 (a change between the two queries) stays, its rows listed", async () => {
-  const owner = await signUp("Olive Owner");
-  const project = await createProject(owner);
-  actAs(owner);
-  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
-  await call(createPost, team, { board: "feature-requests", title: "Dark mode" });
-  const counted = vi.spyOn(prisma.post, "count").mockResolvedValueOnce(0);
-  const home = await homeOverview(project.id, project.slug);
-  counted.mockRestore();
-  expect([home.kinds.find((kind) => kind.key === "triage")?.total, home.attention.map((item) => item.title)]).toEqual([0, ["Dark mode"]]);
-});
-
-test("All ranks a search first made today with today's newest, not at that day's midnight", async () => {
-  const owner = await signUp("Olive Owner");
-  const project = await createProject(owner);
-  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Can't log in", status: "OPEN", origin: "API", lastMessageAt: ago(1 / 24), waitingSince: ago(1 / 24) } });
-  await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: new Date(), query: "pricing", count: 1 } });
-  expect((await homeOverview(project.id, project.slug)).attention.map((item) => item.title)).toEqual(["Can't log in", "“pricing”"]);
-});
-
-test("searches that found nothing, the most searched first as Insights lists them; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
+test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   await prisma.docsFailedSearchDay.createMany({
@@ -463,16 +441,11 @@ test("searches that found nothing, the most searched first as Insights lists the
     ],
   });
   const searches = async () => {
-    const home = await homeOverview(project.id, project.slug);
-    const { attention } = await homeOverview(project.id, project.slug, "docs");
-    return { titles: attention.map((item) => `${item.title} ${item.detail}`).slice(0, 2), total: home.kinds.find((kind) => kind.key === "docs")!.total };
+    const docs = (await homeOverview(project.id, project.slug)).later.find((row) => row.key === "docs")!;
+    return { titles: docs.titles.slice(0, 2), total: docs.count };
   };
-  // Named for what it counts (distinct queries), unlike the tile above, which counts every failed search.
-  expect(await searches()).toEqual({ titles: ["“refund” 3 searches", "“hellp” 2 searches"], total: 23 });
-  // All: the newest across kinds, not the most searched.
-  expect((await homeOverview(project.id, project.slug)).attention.map((item) => item.title)).not.toContain("“refund”");
-  // Its list ranks them as Reporting → Searches does, which lists only the most searched: named for it.
-  expect((await homeOverview(project.id, project.slug)).kinds.find((kind) => kind.key === "docs")?.link).toBe("Open Searches");
+  // Named for what it counts (distinct queries), unlike the tile below it, which counts every failed search.
+  expect(await searches()).toEqual({ titles: ["“refund”", "“hellp”"], total: 23 });
 
   // Dismissed (as Insights' Gaps do, whatever the case and spacing).
   actAs(owner);
@@ -480,15 +453,15 @@ test("searches that found nothing, the most searched first as Insights lists the
   expect(await (await callerNow()).docs.dismissGap({ project: project.slug, question: "  Hellp " })).toEqual({ dismissed: "Hellp" });
   // Today, by the test's clock (the database's may have passed midnight).
   await prisma.docsGapDismissal.updateMany({ where: { projectId: project.id }, data: { dismissedAt: new Date() } });
-  expect(await searches()).toEqual({ titles: ["“refund” 3 searches", "“other 0” 1 search"], total: 22 });
+  expect(await searches()).toEqual({ titles: ["“refund”", "“other 0”"], total: 22 });
 
   // Searched again tomorrow: back, as new: its count and age start then.
   await prisma.docsFailedSearchDay.deleteMany({ where: { projectId: project.id, query: { startsWith: "other" } } });
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(-1), query: "hellp", count: 1 } });
-  expect((await searches()).titles).toEqual(["“refund” 3 searches", "“hellp” 1 search"]);
+  expect((await searches()).titles).toEqual(["“refund”", "“hellp”"]);
 });
 
-test("posts and comments held for approval wait as their own kind, oldest first, each with what Approve and Reject need; the post page marks a held comment", async () => {
+test("posts and comments held for approval wait as one row, the oldest first, opening where the oldest is approved (a comment's post, or Feedback's held posts); the post page marks a held comment", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -502,23 +475,22 @@ test("posts and comments held for approval wait as their own kind, oldest first,
   // On a post still held: it waits for its post.
   await prisma.comment.create({ data: { projectId: project.id, postId: await idOf(held.number), authorId: owner.id, body: "Spam reply", heldAt: ago(1) } });
 
-  const home = await homeOverview(project.id, project.slug, "held");
-  expect(home.kinds.map((kind) => [kind.key, kind.total, kind.href])).toEqual([
-    ["held", 2, `${base}/feedback?show=held`],
-    ["triage", 1, `${base}/feedback`],
+  const home = await homeOverview(project.id, project.slug);
+  // Oldest first, posts and comments together: the comment was held a day before the post, so Review opens its post (Feedback's held list has posts only).
+  expect(home.next.map((row) => [row.key, row.count, row.label, row.titles, row.href])).toEqual([
+    ["held", 2, "2 posts and comments held for approval", ["“Me too”", "Buy cheap watches"], `${base}/p/${published.number}`],
+    ["triage", 1, "1 post to triage", ["Dark mode"], `${base}/feedback`],
   ]);
-  // Oldest first, posts and comments together: the comment was held a day before the post.
-  expect(home.attention).toMatchObject([
-    { kind: "held", title: "“Me too”", about: "Comment on Dark mode", href: `${base}/p/${published.number}`, held: { number: published.number, title: "comment “Me too”", commentId: comment.id } },
-    { kind: "held", title: "Buy cheap watches", href: `${base}/p/${held.number}`, held: { number: held.number, title: "Buy cheap watches" } },
-  ]);
-  expect(home.attention[1]!.held!.commentId).toBeUndefined();
-  // Only comments held: Feedback's list has none of them, so no "See held posts".
+  // The post held first: Feedback's held posts.
+  await prisma.comment.update({ where: { id: comment.id }, data: { heldAt: ago(1) } });
+  expect((await homeOverview(project.id, project.slug)).next[0]!.href).toBe(`${base}/feedback?show=held`);
+  await prisma.comment.update({ where: { id: comment.id }, data: { heldAt: ago(3) } });
+  // Only comments held: Feedback's list has none of them, so the first one's post.
   await prisma.post.deleteMany({ where: { projectId: project.id, number: held.number } });
-  expect((await homeOverview(project.id, project.slug, "held")).kinds[0]).toMatchObject({ key: "held", total: 1, href: "" });
+  expect((await homeOverview(project.id, project.slug)).next[0]).toMatchObject({ key: "held", count: 1, label: "1 comment held for approval", href: `${base}/p/${published.number}` });
   // An image alone: named as one.
   await prisma.comment.update({ where: { id: comment.id }, data: { body: "" } });
-  expect((await homeOverview(project.id, project.slug, "held")).attention).toMatchObject([{ title: "A comment with an image", held: { title: "comment with an image" } }]);
+  expect((await homeOverview(project.id, project.slug)).next[0]!.titles).toEqual(["A comment with an image"]);
 
   const { post } = await call(getTeamPost, team, { number: published.number });
   expect(post.comments.map((c) => [c.id, c.held])).toEqual([[comment.id, true]]);

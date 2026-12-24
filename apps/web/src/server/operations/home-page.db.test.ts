@@ -118,17 +118,17 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
     return {
       steps: overview.setup!.map((step) => step.key),
       tiles: (page.numbers as HomeNumbers | null)?.tiles ?? null,
-      waiting: overview.kinds.map((kind) => `${kind.key} ${kind.total}`),
-      // Where its rows lead.
-      links: [...new Set(overview.attention.map((item) => item.href.split(/[/?]/)[3]))].toSorted(),
+      waiting: [...(overview.replies ? [`replies ${overview.replies.total}`] : []), ...[...overview.next, ...overview.later].map((row) => `${row.key} ${row.count}`)],
+      // Where its lanes lead.
+      links: [...new Set([overview.replies?.href, ...[...overview.next, ...overview.later].map((row) => row.href)].flatMap((href) => (href ? [href.split(/[/?]/)[3]] : [])))].toSorted(),
       trending: overview.trending.length,
     };
   };
   expect(await read([])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
-    waiting: ["replies 1", "review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
-    links: ["code-changes", "feedback", "help-center", "inbox", "p"],
+    waiting: ["replies 1", "held 1", "triage 2", "review 2", "duplicates 1", "docs 1"],
+    links: ["code-changes", "feedback", "inbox", "reporting"],
     trending: 2,
   });
   // Feedback has no step of its own (SSO and GitHub are other products' too) nor a number among the first four.
@@ -136,25 +136,25 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
     waiting: ["replies 1", "review 1", "docs 1"],
-    links: ["code-changes", "help-center", "inbox"],
+    links: ["code-changes", "inbox", "reporting"],
     trending: 0,
   });
   expect(await read(["INBOX"])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "sso", "team"],
     tiles: ["answered", "searches", "views", "posts"],
-    waiting: ["review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
-    links: ["code-changes", "feedback", "help-center", "p"],
+    waiting: ["held 1", "triage 2", "review 2", "duplicates 1", "docs 1"],
+    links: ["code-changes", "feedback", "reporting"],
     trending: 2,
   });
   // Asking the AI is on the portal's help center, so it goes with it, though the Inbox's AI still answers.
   expect(await read(["HELP_CENTER"])).toEqual({
     steps: ["import", "brand", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "posts"],
-    waiting: ["replies 1", "review 1", "held 1", "triage 2", "duplicates 1"],
-    links: ["code-changes", "feedback", "inbox", "p"],
+    waiting: ["replies 1", "held 1", "triage 2", "review 1", "duplicates 1"],
+    links: ["code-changes", "feedback", "inbox"],
     trending: 2,
   });
-  expect(await read(["CHANGELOG"])).toMatchObject({ steps: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"], waiting: ["replies 1", "review 2", "held 1", "triage 2", "duplicates 1", "docs 1"] });
+  expect(await read(["CHANGELOG"])).toMatchObject({ steps: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"], waiting: ["replies 1", "held 1", "triage 2", "review 2", "duplicates 1", "docs 1"] });
   // Every product off: what's every project's, and no numbers.
   expect(await read(["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"])).toEqual({ steps: ["import", "brand", "widget", "team"], tiles: null, waiting: [], links: [], trending: 0 });
 });

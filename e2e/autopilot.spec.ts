@@ -81,14 +81,15 @@ test("a merged pull request's updates to review: on Home, and in Code changes' l
   const checkpoint = checkpoints(testInfo);
   const { slug, owner, title, article, pr, list } = await darkThemeToReview(browser);
 
-  // Home's Waiting on you, filtered to To review, has what it updates as To review lists them, each with Review: the
-  // post and the article wait for the team (not 95% sure, and completing a post asks first). The changelog line was
-  // written into the running draft by itself: it never waits.
-  await owner.goto(`/app/${slug}?show=review`);
-  const catchUp = owner.getByRole("region", { name: "Waiting on you" });
-  await expect(catchUp.getByRole("listitem")).toHaveText([new RegExp(title), new RegExp(article)]);
-  await expect(catchUp).not.toContainText("goes out");
-  await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/code-changes/feedback/`));
+  // Home's Next lane counts what it updates, named as To review lists them, with Review: the post and the article
+  // wait for the team (not 95% sure, and completing a post asks first), so nothing goes out by itself. The changelog
+  // line was written into the running draft by itself: it never waits.
+  await owner.goto(`/app/${slug}`);
+  const next = owner.getByRole("region", { name: "Next" });
+  await expect(next.getByText("2 Tuti AI updates to review", { exact: true })).toBeVisible();
+  await expect(next.getByText(`${title} · ${article}`, { exact: true })).toBeVisible();
+  await expect(next.getByRole("link", { name: "Review", exact: true })).toHaveAttribute("href", `/app/${slug}/code-changes`);
+  await expect(owner.getByText(/^Tuti AI will publish/)).toHaveCount(0);
   await checkpoint(owner, "home-catch-up");
   // From laptop width up, To review opens its first beside the list (Feedback's post), never an empty page. A tab
   // picked while it opens (its page held back till then) opens its own first instead: the pull request.
@@ -922,19 +923,19 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeVisible();
   const articleReview = owner.url();
 
-  // Home says it goes out by itself, with Publish now and Stop; the list and the page say when.
-  await owner.goto(`/app/${slug}?show=review`);
-  const catchUp = owner.getByRole("region", { name: "Waiting on you" }).getByRole("listitem").filter({ hasText: article });
-  await expect(catchUp).toContainText(/1 update goes out tomorrow at \d/);
+  // Home has it in a lane of its own, labelled with when it goes out, with Stop and Publish now; the list and the page say when.
+  await owner.goto(`/app/${slug}`);
+  const going = owner.getByRole("region", { name: /^(In \d+ hours?|Tomorrow)$/ });
+  await expect(going.getByRole("heading", { name: "Tuti AI will publish 1 update" })).toBeVisible();
+  const catchUp = going.getByRole("listitem").filter({ hasText: article });
   await expect(catchUp.getByRole("button", { name: "Stop" })).toBeVisible();
-  // On a phone, Stop, Publish now and Review share the line under it.
+  await expect(catchUp.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/code-changes/articles/`));
+  // On a phone, Stop and Publish now stay beside the title, within the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
-  const widths = await Promise.all(
-    [catchUp.getByRole("button", { name: "Stop" }), catchUp.getByRole("button", { name: "Publish now" }), catchUp.getByRole("link", { name: "Review" })].map(
-      async (control) => (await control.boundingBox())!.width,
-    ),
-  );
-  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(2);
+  const articleTitle = (await catchUp.getByRole("link", { name: article }).boundingBox())!;
+  const publish = (await catchUp.getByRole("button", { name: "Publish now" }).boundingBox())!;
+  expect(publish.y).toBeLessThan(articleTitle.y + articleTitle.height);
+  expect(publish.x + publish.width).toBeLessThanOrEqual(390);
   await checkpoint(owner, "home-scheduled-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.goto(articleReview);

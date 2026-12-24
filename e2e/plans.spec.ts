@@ -9,6 +9,7 @@ import { expect, test } from "./fixtures";
 import { seedArticles } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
+import { query } from "./db";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
@@ -631,4 +632,34 @@ test("out of credits on the free plan, the banner leaves emails out of what's pa
   const banner = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
   await expect(banner).toContainText("Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused until it has more.");
   await expect(banner).not.toContainText("emails");
+});
+
+test("on a plan without Code changes, Home's Blocked lane says which plan has them, with See plans for an owner and no button for a member; never Resume all", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const member = await signUp(browser, CLOUD_URL, "Mo Member");
+  await query(`INSERT INTO team_member (id, "projectId", "userId", role) SELECT gen_random_uuid()::text, p.id, u.id, 'MEMBER' FROM project p, "user" u WHERE p.slug = $1 AND u.email = $2`, [slug, member.email]);
+  // A hidden AppSumo tier without Code changes, and a merge paused while it waits for them.
+  await query(`UPDATE project SET "planKey" = 'appsumo-1' WHERE slug = $1`, [slug]);
+  await query(
+    `INSERT INTO code_change (id, "projectId", "repoId", repo, number, url, title, author, "mergedAt", state, "updatedAt")
+     SELECT gen_random_uuid()::text, id, 1, 'acme/app', 7, 'https://github.com/acme/app/pull/7', 'Dark theme', 'octo', now(), 'PAUSED', now() FROM project WHERE slug = $1`,
+    [slug],
+  );
+
+  await owner.goto(`/app/${slug}`);
+  const blocked = owner.getByRole("region", { name: "Blocked" });
+  await expect(blocked.getByRole("heading", { name: "1 merged pull request needs analysis" })).toBeVisible();
+  await expect(blocked).toContainText(/Code changes from GitHub need the \w+ plan\./);
+  await expect(blocked.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
+  await expect(blocked.getByRole("button", { name: "Resume all" })).toHaveCount(0);
+  await checkpoint(owner, "home-blocked-plan");
+
+  await member.goto(`/app/${slug}`);
+  const theirs = member.getByRole("region", { name: "Blocked" });
+  await expect(theirs).toContainText(/Code changes from GitHub need the \w+ plan\./);
+  await expect(theirs.getByRole("link")).toHaveCount(0);
+  await expect(theirs.getByRole("button")).toHaveCount(0);
 });

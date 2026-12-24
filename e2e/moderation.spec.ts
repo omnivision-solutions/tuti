@@ -78,7 +78,7 @@ test("the team approves a post held for approval and rejects another from Feedba
   await expect(bo.getByRole("link", { name: "Buy cheap watches" })).toHaveCount(0);
 });
 
-test("the team approves a held comment from Home's Waiting on you, and approves and rejects others on its post", async ({ browser }, testInfo) => {
+test("Home's Next lane counts the held comments and opens their post, where the team approves and rejects them", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -97,32 +97,29 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   }
 
   await team.goto(`/app/${slug}`);
-  const waiting = team.getByRole("region", { name: "Waiting on you" });
-  await expect(waiting.getByRole("navigation", { name: "Waiting on you" }).getByRole("link", { name: /^Awaiting approval/ })).toContainText("3");
-  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(3);
-  await waiting.scrollIntoViewIfNeeded();
+  // Nothing else waits but the post to triage: the held comments lead, the lane's heading, their words under it.
+  const next = team.getByRole("region", { name: "Next" });
+  await expect(next.getByRole("heading", { name: "3 comments held for approval" })).toBeVisible();
+  await expect(next.getByText("“Please add it to the mobile app too” · “Offline too, please” · “Cheap watches here”")).toBeVisible();
+  await expect(next.getByRole("listitem").filter({ hasText: "1 post to triage" })).toBeVisible();
   await checkpoint(team, "home-awaiting-approval", { fullPage: false });
   await team.setViewportSize({ width: 390, height: 844 });
   await checkpoint(team, "home-awaiting-approval-phone");
   await team.setViewportSize({ width: 1280, height: 720 });
 
-  // Approved right on Home: published, and gone from the list.
-  await waiting.getByRole("button", { name: "Approve comment “Please add it to the mobile app too”" }).click();
-  await expect(team.getByText("Comment approved")).toBeVisible();
-  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(2);
-  // Focus goes on to the next one's Approve.
-  await expect(waiting.getByRole("button", { name: "Approve comment “Offline too, please”" })).toBeFocused();
-
-  // The other opens its post, marked there, with Approve and Reject.
-  await waiting.getByRole("link", { name: "“Cheap watches here”" }).click();
+  // Review opens their post (Feedback's held list has posts only), each marked there, with Approve and Reject.
+  await next.getByRole("link", { name: "Review" }).click();
   await team.waitForURL(`**/app/${slug}/p/1`);
   await expect(team.getByText("Please add it to the mobile app too")).toBeVisible();
+  await expect(team.getByText("Awaiting approval")).toHaveCount(3);
+  // Approved: published, with its Reply.
+  await team.getByRole("button", { name: "Approve comment “Please add it to the mobile app too”" }).click();
+  await expect(team.getByText("Comment approved")).toBeVisible();
   await expect(team.getByText("Awaiting approval")).toHaveCount(2);
   // Held, no Reply, Like or Pin: only the approved one has them.
   await expect(team.getByRole("button", { name: /^Reply to Ada/ })).toHaveCount(1);
   await expect(team.getByRole("button", { name: "Actions for Ada's comment" })).toHaveCount(1);
   await checkpoint(team, "post-held-comment");
-  // Approved here: it gains Reply, which takes focus.
   const approved = await nextToast(team, "Comment approved");
   await team.getByRole("button", { name: "Approve comment “Offline too, please”" }).click();
   await expect(approved).toBeVisible();
@@ -136,14 +133,9 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   // Focus stays in the comments, on the one left, not lost to the page.
   await expect(team.locator("li:has([data-comment]) :focus")).toHaveCount(1);
 
-  // One more held, and nothing else waiting (the post planned, out of triage): approving it on Home empties the list and
-  // its pills, and focus goes to the section's heading.
-  await ada.getByRole("textbox", { name: "Comment" }).fill("One more thing");
-  await ada.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect.poll(async () => (await query(`SELECT 1 FROM comment JOIN project ON project.id = comment."projectId" WHERE project.slug = $1 AND comment.body = 'One more thing' AND comment."heldAt" IS NOT NULL`, [slug])).length).toBe(1);
-  await query(`UPDATE post SET status = 'PLANNED' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  // Home: nothing held now, the post to triage left.
   await team.goto(`/app/${slug}`);
-  await waiting.getByRole("button", { name: "Approve comment “One more thing”" }).click();
-  await expect(waiting.getByText("You're all caught up")).toBeVisible();
-  await expect(waiting.getByRole("heading", { name: "Waiting on you" })).toBeFocused();
+  await expect(next.getByRole("heading", { name: "1 post to triage" })).toBeVisible();
+  await expect(next.getByText(/held for approval/)).toHaveCount(0);
 });
+

@@ -750,8 +750,8 @@ test("Home's Publish now says how many people a request it completes emails", as
   await prisma.codeChangeAction.update({ where: { id: action.id }, data: { status: "SCHEDULED", dueAt: new Date(Date.now() + HOUR) } });
   const reader = await signUp("Rae Reader");
   await prisma.post.update({ where: { id: action.postId! }, data: { authorId: reader.id } });
-  const home = await homeOverview(project.id, project.slug, "review");
-  expect(home.attention[0]?.scheduled).toMatchObject({ ids: [action.id], emails: 1, posts: 1 });
+  const home = await homeOverview(project.id, project.slug);
+  expect(home.scheduled?.updates[0]).toMatchObject({ ids: [action.id], emails: 1, posts: 1 });
 });
 
 test("Home's Publish now on a progress update says how many people moving the post emails; none on a post past In progress", async () => {
@@ -763,12 +763,12 @@ test("Home's Publish now on a progress update says how many people moving the po
     await prisma.post.update({ where: { id: postId! }, data: { authorId: reader.id } });
   }
   await prisma.post.update({ where: { id: later.postId! }, data: { status: "IN_PROGRESS" } });
-  const rows = (await homeOverview(project.id, project.slug, "review")).attention;
-  expect(rows.find((item) => item.scheduled?.ids.includes(moving.action.id))?.scheduled).toMatchObject({
+  const rows = (await homeOverview(project.id, project.slug)).scheduled!.updates;
+  expect(rows.find((item) => item.ids.includes(moving.action.id))).toMatchObject({
     emails: 1,
     warning: "Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.",
   });
-  const past = rows.find((item) => item.scheduled?.ids.includes(later.action.id))?.scheduled;
+  const past = rows.find((item) => item.ids.includes(later.action.id));
   expect(past).toMatchObject({ emails: 0 });
   expect(past).not.toHaveProperty("warning");
 });
@@ -787,10 +787,10 @@ test("Home's Publish now, on a row per post as To review lists them: each counts
     const reader = await signUp(name);
     await prisma.post.update({ where: { id }, data: { authorId: reader.id } });
   }
-  const rows = (await homeOverview(project.id, project.slug, "review")).attention;
+  const rows = (await homeOverview(project.id, project.slug)).scheduled!.updates;
   // The first post, completed twice: one row, both its updates, its people once.
-  expect(rows.find((item) => item.scheduled?.ids.includes(action.id))?.scheduled).toMatchObject({ ids: expect.arrayContaining([action.id, more[1]!.id]), emails: 1, posts: 1 });
-  expect(rows.find((item) => item.scheduled?.ids.includes(more[0]!.id))?.scheduled).toMatchObject({ ids: [more[0]!.id], emails: 1, posts: 1 });
+  expect(rows.find((item) => item.ids.includes(action.id))).toMatchObject({ ids: expect.arrayContaining([action.id, more[1]!.id]), emails: 1, posts: 1 });
+  expect(rows.find((item) => item.ids.includes(more[0]!.id))).toMatchObject({ ids: [more[0]!.id], emails: 1, posts: 1 });
 });
 
 test("an update Autopilot applied by itself without a record of what it changed has no Undo (only a link it made is just a link)", async () => {
