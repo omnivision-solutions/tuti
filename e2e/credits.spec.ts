@@ -147,7 +147,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await nextDocsAgentAnswer(number, {});
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toHaveCount(0);
-  await expect(blocked).toContainText("Paused while the project was out of credits.");
+  await expect(blocked).toContainText("Paused. Resume them in Code changes.");
   await blocked.getByRole("link", { name: "Resume" }).click();
   await owner.waitForURL(`**/app/${slug}/code-changes/activity`);
   await owner.getByRole("listitem").filter({ hasText: pr }).getByRole("button", { name: "Resume" }).click();

@@ -31,6 +31,24 @@ export function timeAgo(date: Date, now = new Date(), language = "en", style: "l
   return language === "en" ? "just now" : new Intl.RelativeTimeFormat(language, { numeric: "auto", style }).format(0, "second");
 }
 
+/** How long something has waited, Home's Reply lane's: "3 weeks", "1 week" (never "last week"), "2 hours", "12 min". */
+export const waitedFor = (date: Date, now = new Date()) =>
+  timeAgo(date, now)
+    .replace(/ ago$/, "")
+    .replace(/^(last|next) /, "1 ")
+    .replace("yesterday", "1 day")
+    .replace("just now", "1 min")
+    .replace(/ minutes?$/, " min");
+
+/** When something goes out, Home's rail's label: "Now", "In 40 min", "In 3 hours" (rounded), "Tomorrow", "In 3 days". */
+export function goesOutIn(date: Date, now = new Date()): string {
+  const minutes = Math.round((date.getTime() - now.getTime()) / 60_000);
+  if (minutes < 1) return "Now";
+  if (minutes < 55) return `In ${minutes} min`;
+  if (minutes < 24 * 60) return Math.round(minutes / 60) === 1 ? "In 1 hour" : `In ${Math.round(minutes / 60)} hours`;
+  return timeAgo(date, now).replace(/^./, (c) => c.toUpperCase());
+}
+
 /** A day, like "19 October 2026" (UTC, so server and browser agree); shared with the emails. */
 export { dateLocale, formatDate } from "@tuti/shared/dates";
 

@@ -32,7 +32,7 @@ import { SetupSpotlight, StepLink } from "@/components/setup-spotlight";
 import { count, countTrend, duration, percent, searchesSince, shareTrend, Stat, Stats, timeTrend } from "@/components/reports";
 import { TargetBadge } from "@/components/target-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { formatDate, timeAgo } from "@/lib/format";
+import { formatDate, goesOutIn, waitedFor } from "@/lib/format";
 import { homeInvitationsToSend, importBrief, importSummary, importTitle, onHome } from "@/lib/import-parts";
 import { projectShell } from "@/lib/product-sections";
 import { withRange } from "@/lib/report-range";
@@ -45,23 +45,6 @@ const FEEDBACK_FILTERS = ["status", "board", "sort"];
 
 /** Each Next and Later row's icon, its sidebar's where it has one. */
 const KIND_ICONS: Record<HomeKind, LucideIcon> = { replies: MessageCircleIcon, review: GitPullRequestIcon, held: HourglassIcon, triage: LightbulbIcon, duplicates: CopyIcon, docs: SearchXIcon };
-
-/** How long something has waited: "3 weeks", "2 hours", "12 min". */
-const waited = (at: Date) =>
-  timeAgo(at)
-    .replace(/ ago$/, "")
-    .replace("yesterday", "1 day")
-    .replace("just now", "1 min")
-    .replace(/ minutes?$/, " min");
-
-/** When the first of Tuti AI's updates goes out: "In 40 min", "In 3 hours" (rounded), "Tomorrow", "In 3 days". */
-function goesOut(at: Date) {
-  const minutes = Math.round((at.getTime() - Date.now()) / 60_000);
-  if (minutes < 1) return "Now";
-  if (minutes < 55) return `In ${minutes} min`;
-  if (minutes < 24 * 60) return Math.round(minutes / 60) === 1 ? "In 1 hour" : `In ${Math.round(minutes / 60)} hours`;
-  return timeAgo(at).replace(/^./, (c) => c.toUpperCase());
-}
 
 /**
  * A project's Home, where the app opens it (docs/plan.md, "Home: urgency rail (V5C)"): what waits on the team as lanes on a
@@ -124,7 +107,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           />
           <LaneRows>
             {replies.long && (
-              <WaitRow time={waited(replies.long.at)} late title={`${replies.long.count.toLocaleString("en")} ${replies.long.count === 1 ? "conversation still needs" : "conversations still need"} a reply`}>
+              <WaitRow time={waitedFor(replies.long.at)} late title={`${replies.long.count.toLocaleString("en")} ${replies.long.count === 1 ? "conversation still needs" : "conversations still need"} a reply`}>
                 <Link href={replies.long.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Open oldest
                   <ArrowRightIcon aria-hidden data-icon="inline-end" />
@@ -132,7 +115,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </WaitRow>
             )}
             {replies.rows.map((row) => (
-              <WaitRow key={row.number} time={waited(row.at)} title={row.title} titleId={`reply-${row.number}`} at={row.at}>
+              <WaitRow key={row.number} time={waitedFor(row.at)} title={row.title} titleId={`reply-${row.number}`} at={row.at}>
                 <Link href={row.href} className={buttonVariants({ variant: "outline", size: "sm" })} aria-describedby={`reply-${row.number}`}>
                   Reply
                   <ReplyIcon aria-hidden data-icon="inline-end" />
@@ -148,7 +131,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     const review = scheduled.total === 1 ? "Review" : scheduled.total === 2 ? "Review both" : "Review all";
     lanes.push({
       key: "scheduled",
-      label: goesOut(new Date(scheduled.dueAt)),
+      label: goesOutIn(new Date(scheduled.dueAt)),
       icon: ClockIcon,
       body: (first) => (
         <>
@@ -206,7 +189,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                   {!admin && " · An owner or admin can add credits."}
                 </>
               ) : (
-                "Paused while the project was out of credits."
+                "Paused. Resume them in Code changes."
               )
             }
             action={
@@ -319,7 +302,10 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                   <span className="sr-only">: view steps</span>
                 </Link>
                 <span className="max-sm:hidden">
-                  <StepLink step={ring.next} quiet describedBy="" size="sm" />
+                  <span id="setup-ring-next" className="sr-only">
+                    {ring.next.title}
+                  </span>
+                  <StepLink step={ring.next} quiet describedBy="setup-ring-next" size="sm" />
                 </span>
               </>
             ) : (
@@ -373,7 +359,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </div>
             )}
             {!waiting && (
-              <div className={cn(lanes.length > 0 && "@min-[48rem]/app:ml-45")}>
+              // In the lanes' content column, as what's under it.
+              <div className="@min-[48rem]/app:ml-45">
                 {overview.started ? (
                   <EmptyState title="You're all caught up" description="Customers waiting, Tuti AI's updates and new feedback show up here." />
                 ) : (

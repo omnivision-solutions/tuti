@@ -120,9 +120,15 @@ export function SetupSpotlight({
                 step={shown}
                 // The next step takes its place; the card stays open (as one line it would hide the focused Skip).
                 onSkipped={() => {
-                  // The last step left: Get set up goes with the refresh, so focus goes to the first of Home's headings that takes it (a notice's, a lane's).
+                  // The last step left: Get set up goes with the refresh, so focus goes to the first of Home's headings that takes it
+                  // (a notice's, a lane's), else to the page's title, which stays.
                   if (steps.filter((step) => !settled(step)).length === 1) {
-                    section.current?.closest<HTMLElement>('[data-slot="pane"]')?.querySelector<HTMLElement>("h2[tabindex]")?.focus();
+                    const pane = section.current?.closest<HTMLElement>('[data-slot="pane"]');
+                    const heading = pane?.querySelector<HTMLElement>("h2[tabindex]") ?? pane?.querySelector<HTMLElement>("h1");
+                    if (heading) {
+                      heading.tabIndex = -1;
+                      heading.focus();
+                    }
                     return;
                   }
                   show(null);

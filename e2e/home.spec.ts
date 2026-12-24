@@ -77,10 +77,11 @@ test("Home: what waits on the team in lanes on a rail, the most urgent first, ea
 
   // The lanes, most urgent first: the customer waiting, Tuti AI's update going out by itself within the hour, the
   // decisions, and setup (nothing done yet) last.
-  const lanes = home.getByRole("region", { name: /^(Reply|In 1 hour|Blocked|Next|Later|Setup)$/ });
-  expect(await lanes.evaluateAll((regions) => regions.map((region) => region.getAttribute("aria-labelledby") && document.getElementById(region.getAttribute("aria-labelledby")!)!.textContent))).toEqual([
+  const lanes = home.getByRole("region", { name: /^(Reply|In (\d+ min|1 hour)|Blocked|Next|Later|Setup)$/ });
+  expect(await lanes.evaluateAll((regions) => regions.map((region) => document.getElementById(region.getAttribute("aria-labelledby")!)!.textContent))).toEqual([
     "Reply",
-    "In 1 hour",
+    // (Its due time a few minutes off by now on a slow run.)
+    expect.stringMatching(/^In (\d+ min|1 hour)$/),
     "Next",
     "Setup",
   ]);
@@ -95,7 +96,7 @@ test("Home: what waits on the team in lanes on a rail, the most urgent first, ea
   await expect(asker.getByRole("link", { name: "Reply" })).toHaveAttribute("href", `/app/${slug}/inbox/1`);
   await expect(reply).toContainText("1 unassigned");
   // Going out by itself: when, in the rail; the update, opening its review, with Stop and Publish now.
-  const going = home.getByRole("region", { name: "In 1 hour" });
+  const going = home.getByRole("region", { name: /^In (\d+ min|1 hour)$/ });
   await expect(going.getByRole("heading", { name: "Tuti AI will publish 1 update" })).toBeVisible();
   const change = going.getByRole("listitem").filter({ hasText: "Use the dark theme" });
   await expect(change.getByRole("link", { name: "Use the dark theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/code-changes/articles/`));
@@ -221,7 +222,7 @@ test("Home's Publish now on a progress update going out by itself asks first, na
   }
 
   await owner.goto(`/app/${slug}`);
-  const row = owner.getByRole("region", { name: "In 1 hour" }).getByRole("listitem").filter({ hasText: title });
+  const row = owner.getByRole("region", { name: /^In (\d+ min|1 hour)$/ }).getByRole("listitem").filter({ hasText: title });
   await row.getByRole("button", { name: "Publish now" }).click();
   const ask = owner.getByRole("alertdialog", { name: "Publish it now?" });
   await expect(ask).toContainText("Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.");
