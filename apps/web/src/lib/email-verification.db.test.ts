@@ -401,10 +401,14 @@ test("someone else's address signed up with a hand-picked callback: its own veri
 test("asked again on a portal (Resend email), the verification email is in its page's language while the portal serves it, else its default; on the app, English", async () => {
   const project = await createProject(await signUpUser("Owner"));
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
-  const ada = await signUpUser("Ada", undefined, { verified: false });
   const origin = `http://${project.slug}.localhost:3100`;
-  /** Resend email on `at`, as its button does: saying the page's language (PAGE_LANGUAGE_HEADER). */
-  const resendAt = async (at: string, language: string, more: Record<string, string> = {}) => {
+  /**
+   * Resend email on `at`, as its button does: saying the page's language (PAGE_LANGUAGE_HEADER). Each for someone new, who
+   * chose the language `chosen`, if any, so they're asked at once: Better Auth takes half a second over each, whatever it finds.
+   */
+  const resendAt = async (at: string, language: string, { chosen = null, more = {} }: { chosen?: string | null; more?: Record<string, string> } = {}) => {
+    const ada = await signUpUser("Ada", undefined, { verified: false });
+    await prisma.user.update({ where: { id: ada.id }, data: { language: chosen } });
     const response = await auth.handler(
       new Request(`${at}/api/auth/send-verification-email`, {
         method: "POST",
@@ -415,24 +419,26 @@ test("asked again on a portal (Resend email), the verification email is in its p
     expect(response.ok, await response.clone().text()).toBe(true);
     return (await mailbox.latestTo(ada.email)).subject;
   };
-  expect(await resendAt(origin, "de")).toBe("Bestätige deine E-Mail-Adresse für Tuti");
-  // A language it doesn't serve (any word a browser sends): its default's.
-  expect(await resendAt(origin, "fr")).toBe("Verify your email for Tuti");
-  // One they chose on a portal comes first, while it serves it.
-  await prisma.user.update({ where: { id: ada.id }, data: { language: "de" } });
-  expect(await resendAt(origin, "en")).toBe("Bestätige deine E-Mail-Adresse für Tuti");
-  await prisma.user.update({ where: { id: ada.id }, data: { language: "ja" } });
-  expect(await resendAt(origin, "en")).toBe("Verify your email for Tuti");
-  await prisma.user.update({ where: { id: ada.id }, data: { language: null } });
+  const [english, german] = ["Verify your email for Tuti", "Bestätige deine E-Mail-Adresse für Tuti"];
+  expect(
+    await Promise.all([
+      resendAt(origin, "de"),
+      // A language it doesn't serve (any word a browser sends): its default's.
+      resendAt(origin, "fr"),
+      // One they chose on a portal comes first, while it serves it.
+      resendAt(origin, "en", { chosen: "de" }),
+      resendAt(origin, "en", { chosen: "ja" }),
+      // The app's (its sign-up and sign-in pages, a portal's password sign-up included): English, whatever it says.
+      resendAt(APP_URL, "de"),
+    ]),
+  ).toEqual([german, english, german, english, english]);
   await prisma.project.update({ where: { id: project.id }, data: { language: "de" } });
   await prisma.projectLanguage.deleteMany({ where: { projectId: project.id } });
-  expect(await resendAt(origin, "fr")).toBe("Bestätige deine E-Mail-Adresse für Tuti");
-  // The app's (its sign-up and sign-in pages, a portal's password sign-up included): English, whatever it says.
-  expect(await resendAt(APP_URL, "de")).toBe("Verify your email for Tuti");
+  expect(await Promise.all([resendAt(origin, "fr"), resendAt(APP_URL, "de")])).toEqual([german, english]);
   // Tuti's own portal, under its path on the app's host (the proxy says so with BASE_HEADER): a portal's.
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: project.slug } }));
   try {
-    expect(await resendAt(APP_URL, "fr", { [BASE_HEADER]: `/${project.slug}` })).toBe("Bestätige deine E-Mail-Adresse für Tuti");
+    expect(await resendAt(APP_URL, "fr", { more: { [BASE_HEADER]: `/${project.slug}` } })).toBe(german);
   } finally {
     vi.unstubAllEnvs();
   }

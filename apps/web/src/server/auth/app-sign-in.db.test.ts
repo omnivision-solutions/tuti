@@ -524,18 +524,21 @@ test("a reader's password gives the app no project, and a person their project's
 });
 
 test("a verification link never opens the app: anyone can have one sent, and it signs in whoever opens it", async () => {
-  const unverified = await signUp("Una Unverified", undefined, { verified: false });
-  let link!: URL;
-  // However the scheme is written: Better Auth takes it in any case, with or without the slashes.
-  for (const scheme of ["tuti://", "TUTI://", "tuti:"]) {
-    const sent = await fromApp("/send-verification-email", { body: { email: unverified.email, callbackURL: `${scheme}sign-in?state=${STATE}` } });
-    expect(sent.status, scheme).toBe(200);
-    const message = await mailbox.latestTo(unverified.email);
-    link = new URL(message.text.split(/\s+/).find((word) => word.includes("/verify-email?"))!);
-    expect(link.searchParams.get("callbackURL"), scheme).toBe("/app");
-  }
+  // However the scheme is written: Better Auth takes it in any case, with or without the slashes. All asked at once:
+  // Better Auth takes half a second over each, whatever it finds.
+  const [link] = await Promise.all(
+    ["tuti://", "TUTI://", "tuti:"].map(async (scheme) => {
+      const unverified = await signUp("Una Unverified", undefined, { verified: false });
+      const sent = await fromApp("/send-verification-email", { body: { email: unverified.email, callbackURL: `${scheme}sign-in?state=${STATE}` } });
+      expect(sent.status, scheme).toBe(200);
+      const message = await mailbox.latestTo(unverified.email);
+      const verifying = new URL(message.text.split(/\s+/).find((word) => word.includes("/verify-email?"))!);
+      expect(verifying.searchParams.get("callbackURL"), scheme).toBe("/app");
+      return verifying;
+    }),
+  );
   // Opened, it verifies and signs the browser in, on the web: nothing is handed to an app.
-  const opened = await fromApp(`/verify-email${link.search}`, { origin: null });
+  const opened = await fromApp(`/verify-email${link!.search}`, { origin: null });
   expect(opened.status).toBe(302);
   expect(opened.headers.get("location")).toBe("/app");
 });

@@ -3,9 +3,6 @@ import { TRPCError } from "@trpc/server";
 import type { z } from "zod";
 
 import { type Actor, type Operation, OperationError } from "@/server/operations/define";
-// The router, with every operation, loaded with the test file (as a file's own operation imports were), not inside its
-// first test's time.
-import "@/server/trpc/server";
 
 import { callerAs } from "./helpers";
 

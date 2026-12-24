@@ -8,6 +8,8 @@ import { docOf, landEdit, lockProject } from "@tuti/jobs";
 import { auth } from "@/server/auth/auth";
 import type { Actor } from "@/server/operations/define";
 import { appUrl } from "@/lib/hosts";
+// The router, with every operation, loaded with the test file, not inside its first test's time (seconds, on a busy runner).
+import "@/server/trpc/server";
 
 import { request } from "./next-headers";
 
@@ -15,8 +17,20 @@ import { request } from "./next-headers";
 
 export type TestUser = { id: string; email: string; cookie: string };
 
-/** The test password's hash, made once per file: hashing is slow on purpose, and many tests make a dozen people. */
+const PASSWORD = "correct horse battery staple";
+/** PASSWORD's hash, made and checked once per file: both are slow on purpose, and many tests make a dozen people. */
 let passwordHash: Promise<string> | undefined;
+
+function hashedPassword(hasher: Awaited<typeof auth.$context>["password"]) {
+  if (!passwordHash) {
+    const { verify } = hasher;
+    const hash = (passwordHash = hasher.hash(PASSWORD));
+    const right = hash.then((made) => verify({ hash: made, password: PASSWORD }));
+    // Signing in with it, as signUp does each time, answers what the first check said; any other password or hash is checked.
+    hasher.verify = async (asked) => (asked.password === PASSWORD && asked.hash === (await hash) ? right : verify(asked));
+  }
+  return passwordHash;
+}
 
 /**
  * A new user (with a random e2e-…@example.com address unless given one), its address verified as its emailed link would,
@@ -24,13 +38,11 @@ let passwordHash: Promise<string> | undefined;
  * `verified: false` leaves it unverified afterwards, as on a server without email.
  */
 export async function signUp(name = "Test user", email = `e2e-${randomUUID()}@example.com`, { verified = true } = {}): Promise<TestUser> {
-  const password = "correct horse battery staple";
   const context = await auth.$context;
-  passwordHash ??= context.password.hash(password);
   const user = await context.internalAdapter.createUser({ email, name, emailVerified: true }, { method: "email-password" });
-  await context.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await passwordHash });
+  await context.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await hashedPassword(context.password) });
   // On the app, as a browser would say: a session from no host or an unknown one works nowhere.
-  const { headers } = await auth.api.signInEmail({ body: { email, password }, headers: new Headers({ host: appUrl().host }), returnHeaders: true });
+  const { headers } = await auth.api.signInEmail({ body: { email, password: PASSWORD }, headers: new Headers({ host: appUrl().host }), returnHeaders: true });
   if (!verified) {
     await prisma.user.update({ where: { id: user.id }, data: { emailVerified: false } });
   }
@@ -148,7 +160,6 @@ export async function uploadsAs(slug: () => string) {
  * they're signed in with now, a key as given, a visitor as nobody). Each call names its project, as the app's do: `caller.aiFirst.get({ project: slug })`.
  */
 export async function callerAs(who: TestUser | null | { apiKeyId: string } | Actor) {
-  // Imported here: the router imports every operation, which a test file that doesn't call it needn't load.
   const [{ createCaller }, { keyContext, sessionContext }, { sessionFrom }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context"), import("@/server/session")]);
   const roleOf = async (projectId: string, userId: string) =>
     (await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { role: true } }))?.role;
@@ -293,6 +304,22 @@ export function sectionsDoc(...parts: (string | [string, string])[]): Doc {
           ],
     ),
   };
+}
+
+/**
+ * An article's next versions, one for each of `texts`, as the latest one's save left it: made at once, as fifty saves one
+ * after another take seconds on a busy runner. Its versions so far go back an hour, so these come after them and before the next save's.
+ */
+export async function addVersions(articleId: string, texts: string[]) {
+  await prisma.$executeRaw`UPDATE article_revision SET "createdAt" = "createdAt" - interval '1 hour' WHERE "articleId" = ${articleId}`;
+  const latest = await prisma.articleRevision.findFirstOrThrow({
+    where: { articleId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { title: true, collectionId: true, authorId: true, createdAt: true },
+  });
+  await prisma.articleRevision.createMany({
+    data: texts.map((body, i) => ({ ...latest, articleId, body, content: sectionsDoc(body) as Prisma.InputJsonObject, createdAt: new Date(latest.createdAt.getTime() + (i + 1) * 1000) })),
+  });
 }
 
 /**

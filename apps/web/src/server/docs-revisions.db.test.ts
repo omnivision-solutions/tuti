@@ -26,7 +26,7 @@ import {
 } from "@/server/operations/docs";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addVersions, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Article revision history, restoring versions, deleting articles (restorable for 30 days) and the "Updated" date. */
 
@@ -83,11 +83,23 @@ describe("revisions", () => {
     ]);
   });
 
-  test(`only the newest ${ARTICLE_REVISIONS_KEPT} revisions are kept`, async () => {
+  /** The article "shortcuts", written as "Save 0" and saved as "Save 1" to "Save `last`": of many, the ones between the first and the last four made at once. */
+  async function savedUpTo(last: number) {
+    const save = (n: number) => call(updateArticle, as(owner), { slug: "shortcuts", body: `Save ${n}` });
     await call(createArticle, as(owner), { title: "Shortcuts", body: "Save 0" });
-    for (let n = 1; n <= ARTICLE_REVISIONS_KEPT + 1; n++) {
-      await call(updateArticle, as(owner), { slug: "shortcuts", body: `Save ${n}` });
+    await save(1);
+    const between = Array.from({ length: Math.max(last - 5, 0) }, (_, i) => `Save ${i + 2}`);
+    if (between.length) {
+      const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "shortcuts" }, select: { id: true } });
+      await addVersions(id, between);
     }
+    for (let n = between.length + 2; n <= last; n++) {
+      await save(n);
+    }
+  }
+
+  test(`only the newest ${ARTICLE_REVISIONS_KEPT} revisions are kept`, async () => {
+    await savedUpTo(ARTICLE_REVISIONS_KEPT + 1);
     const bodies = (await history("shortcuts")).map((r) => r.body);
     expect(bodies).toHaveLength(ARTICLE_REVISIONS_KEPT);
     expect(bodies[0]).toBe(`Save ${ARTICLE_REVISIONS_KEPT + 1}`);
@@ -102,10 +114,7 @@ describe("revisions", () => {
   ] as const)("selling plans, a project on %s with Free keeping %o keeps the newest %i", async (plan, free, kept) => {
     vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => { plans.free.limits.articleVersions = free ?? 2; }));
     await prisma.project.update({ where: { id: project.id }, data: { plan } });
-    await call(createArticle, as(owner), { title: "Shortcuts", body: "Save 0" });
-    for (let n = 1; n <= kept + 1; n++) {
-      await call(updateArticle, as(owner), { slug: "shortcuts", body: `Save ${n}` });
-    }
+    await savedUpTo(kept + 1);
     const bodies = (await history("shortcuts")).map((r) => r.body);
     expect(bodies).toHaveLength(kept);
     expect(bodies[0]).toBe(`Save ${kept + 1}`);
@@ -114,10 +123,7 @@ describe("revisions", () => {
   test("selling plans, a lower plan hides the versions past its own, stored up to the largest plan's, and its plan back shows them", async () => {
     vi.stubEnv("BILLING_CONFIG", billingFile());
     await prisma.project.update({ where: { id: project.id }, data: { plan: "business" } });
-    await call(createArticle, as(owner), { title: "Shortcuts", body: "Save 0" });
-    for (let n = 1; n <= 51; n++) {
-      await call(updateArticle, as(owner), { slug: "shortcuts", body: `Save ${n}` });
-    }
+    await savedUpTo(51);
     const revisions = async () => (await call(listRevisions, as(owner), { slug: "shortcuts" })).revisions;
     const third = (await revisions())[2]!;
     expect(third.body).toBe("Save 49");

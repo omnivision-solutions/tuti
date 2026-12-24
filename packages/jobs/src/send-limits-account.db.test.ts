@@ -56,7 +56,8 @@ async function counted(key: string | null, read: { at: number; sent: number | nu
     }
     return answer === "ok";
   };
-  let [low, high] = [1, 1_000_000];
+  // Past any count below: each doubling is another ask of the limiter, a dozen queries.
+  let [low, high] = [1, 4_096];
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
     if (await room(mid)) {

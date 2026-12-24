@@ -338,13 +338,19 @@ test("each kind of mail goes from its sender on the project's domains, the rest 
   // Answers still come back to the project's support address.
   expect(sent.reply!.replyTo).toContain(`@${subdomain}.${DOMAIN}`);
   expect(sent.shipped!.replyTo).toContain(`support@${subdomain}.${DOMAIN}`);
-  // Each domain sent from is on the project's own tenant, and a second round sets nothing up again.
+});
+
+test("each domain sent from is on the project's own tenant, and a second round sets nothing up again", async () => {
+  const { project, team, first, second } = await withSenders();
+  await sendSome(project, team);
   expect([...ses.tenants.get(`tuti-test_${project.id}`)!.resources]).toEqual(expect.arrayContaining([identity(first), identity(second)]));
   const setUps = ses.calls.filter((path) => path.includes("/tenants")).length;
   await sendSome(project, team);
   expect(ses.calls.filter((path) => path.includes("/tenants"))).toHaveLength(setUps);
+});
 
-  // Conversations given a named sender of their own: replies go from it, the teammate's name at the sender's.
+test("conversations given a named sender of their own: replies go from it, the teammate's name at the sender's", async () => {
+  const { project, team, second } = await withSenders();
   const withConversations = await call(setEmailSender, team, { kind: "conversations", address: `help@${second}`, name: "Acme Support" });
   expect(withConversations.email!.ownDomain!.senders).toContainEqual({ kind: "conversations", name: "Acme Support", address: `help@${second}` });
   expect(froms(await sendSome(project, team))).toMatchObject({ reply: `"Olive Owner at Acme Support" <help@${second}>`, changelog: `"Acme News" <news@${second}>` });
@@ -364,8 +370,8 @@ test("a domain the release before removed (its setup line left behind) and added
   expect(ses.tenants.get(tenant)!.resources).toContain(identity(second));
 });
 
-test("a sender whose domain goes falls back to the default sender, and that to the support address; added back, it sends again", async () => {
-  const { project, team, subdomain, first, second } = await withSenders();
+test("a sender whose domain goes falls back to the default sender; added back, it sends again", async () => {
+  const { project, team, first, second } = await withSenders();
   // Sent from once, so the project's tenant has it.
   expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
   // Its domain removed, a kind's mail goes from the default sender, never refused.
@@ -375,8 +381,10 @@ test("a sender whose domain goes falls back to the default sender, and that to t
   await verifiedDomain(project.id, second, false);
   expect(froms(await sendSome(project, team))).toMatchObject({ changelog: `"Acme News" <news@${second}>` });
   expect(ses.tenants.get(`tuti-test_${project.id}`)!.resources).toContain(identity(second));
+});
 
-  // The default's domain no longer verified: the first domain sends nothing, so the rest go from the support address.
+test("the default sender's domain no longer verified: the first domain sends nothing, so what has no other sender goes from the support address", async () => {
+  const { project, team, subdomain, second } = await withSenders();
   await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: null } });
   expect(froms(await sendSome(project, team))).toMatchObject({
     signIn: `"${project.name}" <updates@${subdomain}.${DOMAIN}>`,
