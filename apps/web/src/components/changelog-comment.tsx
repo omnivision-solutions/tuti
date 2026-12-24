@@ -72,10 +72,10 @@ export function ChangelogComment({
   const f = useTranslations("feedback");
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
-  // Saved or cancelled: back on Edit, where the keyboard was.
+  // Saved or cancelled: back on Edit, where the keyboard was, unless they've gone on elsewhere while it saved.
   const wasEditing = useRef(false);
   useEffect(() => {
-    if (wasEditing.current && !editing) {
+    if (wasEditing.current && !editing && document.activeElement === document.body) {
       editButton.current?.focus();
     }
     wasEditing.current = editing;
