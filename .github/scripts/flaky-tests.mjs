@@ -50,12 +50,13 @@ function passes(run, file) {
  * where `tests` is what failedTests found in a failed job.
  */
 export function flakes(runs) {
-  const main = runs.filter((run) => run.branch === "main" && ["success", "failure"].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
+  const main = runs.filter((run) => run.branch === "main" && ["success", "failure", null].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
   const failed = (run, key) => run.jobs.some((job) => job.tests?.some((test) => test.join(" › ") === key));
-  // Going out from a failure: whether the test passes before it fails again.
+  // Going out from a failure: whether the test passes before it fails again. A run still going (or running again) may
+  // fail it yet: not counted today, the failure is looked at again tomorrow.
   const clear = (others, file, key) => {
-    const next = others.find((run) => failed(run, key) || passes(run, file));
-    return Boolean(next) && !failed(next, key);
+    const next = others.find((run) => !run.conclusion || failed(run, key) || passes(run, file));
+    return Boolean(next?.conclusion) && !failed(next, key);
   };
   const found = [];
   for (const run of runs) {

@@ -3,7 +3,7 @@ import { failedTests, flakes, hasTitle, ours, record, table } from "./flaky-test
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
-const run = (id: number, conclusion: string, jobs: ReturnType<typeof job>[] = [], more = {}) => ({ id, sha: `sha${id}`, branch: "main", at: `2026-12-0${id}T10:00:00Z`, conclusion, jobs, ...more });
+const run = (id: number, conclusion: string | null, jobs: ReturnType<typeof job>[] = [], more = {}) => ({ id, sha: `sha${id}`, branch: "main", at: `2026-12-0${id}T10:00:00Z`, conclusion, jobs, ...more });
 
 describe("flaky tests", () => {
   it("reads the failed tests from Playwright's and Vitest's logs, each once, colours and times off", () => {
@@ -48,6 +48,8 @@ describe("flaky tests", () => {
       expect(counted(run(1, "success"), failure(2), died, failure(4), run(5, "success"))).toEqual([]);
       expect(counted(run(1, "success"), failure(2), died, run(4, "success"))).toEqual([20]);
     }
+    // One still going may fail it yet: left for another day.
+    expect(flakes([run(1, "success"), failure(2), run(3, null), run(4, "success")])).toEqual([]);
     // Another suite's failure says nothing against this one's shards, which passed.
     const elsewhere = run(3, "failure", [job(30, "success"), { ...job(31, "failure"), name: "Unit tests", tests: [["a.test.ts", "adds"]] }]);
     expect(flakes([run(1, "success"), failure(2), elsewhere]).map((flake) => flake.job)).toEqual([20]);
