@@ -286,7 +286,7 @@ function withAi() {
   vi.stubEnv("TUTI_CONFIG", "");
 }
 
-test("a translated article whose German isn't embedded yet, or isn't close enough to the question, answers from its English, rather than not at all", async () => {
+test("a translated article whose German isn't embedded yet answers from its English, rather than not at all", async () => {
   withAi();
   model.embeddings.setVector("Wie zahle ich?", along(1));
   model.embeddings.setVector(articleChunkText("Billing", { heading: "", text: "Pay by card." }, []), along(0.95));
