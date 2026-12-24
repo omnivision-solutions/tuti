@@ -120,7 +120,6 @@ export async function reactionCounts(
 export function entryPosts(projectId: string, listed: number[]) {
   return prisma.post.findMany({
     where: { projectId, number: { in: listed }, duplicateOfId: null },
-    orderBy: { number: "asc" },
     select: { id: true, number: true, title: true, status: true, voteCount: true },
   });
 }
