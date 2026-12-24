@@ -178,6 +178,8 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await owner.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await saved()).tags).toEqual(["improved", "fixed"]);
   expect((await saved()).groups).toEqual(["enterprise"]);
+  // The page after that save shows them, before they change again below: that save's refresh, read after the change, would show Everyone.
+  await expect(enterprise).toBeChecked();
   await api("/changelog/1", { groups: [] }, "PATCH");
   // While a save runs (its answer held here), the picks wait: one made then would be dropped as the picker starts afresh after it.
   let releaseSave!: () => void;

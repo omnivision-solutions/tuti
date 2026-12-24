@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Browser, Page } from "@playwright/test";
 
-import { expect, type Locator, test } from "./fixtures";
+import { expect, type Locator, type Request, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
@@ -2012,10 +2012,16 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   const eta = pane.getByRole("combobox", { name: "ETA" });
   const before = await eta.textContent();
   await eta.focus();
+  const saves: string[] = [];
+  const save = (request: Request) => void (isSave(request) && saves.push(request.url()));
+  team.on("request", save);
   await team.keyboard.press("j");
-  // Saved as it's picked: what's saved, once anything sent has gone, is still what it was.
-  await team.waitForLoadState("networkidle");
+  // Saved as it's picked: nothing was sent, and what's saved is still what it was. (A save leaves on a timer set as it's
+  // made, so one set after it, twice over, comes later: the reload can't cut it off unseen.)
+  await team.evaluate(() => new Promise((done) => setTimeout(() => setTimeout(done))));
   await team.reload();
+  expect(saves).toEqual([]);
+  team.off("request", save);
   await expect(pane.getByRole("heading", { name: listed.at(-1)! })).toBeVisible();
   await expect(eta).toHaveText(before!);
 
@@ -2085,9 +2091,14 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
     await team.evaluate((to) => window.scrollTo(0, to), y);
     await expect.poll(scrollY).toBe(y);
   };
-  // J from part way down the list (it opens the first post), then Esc. (Each page ready for keys first.)
-  await team.goto(`/app/${slug}/feedback?status=all`);
-  await team.waitForLoadState("networkidle");
+  // Ready for keys: the page's effects have run, as the one opening the live stream shows (a quiet network doesn't).
+  const openList = async () => {
+    const live = team.waitForRequest("**/api/live?*");
+    await team.goto(`/app/${slug}/feedback?status=all`);
+    await live;
+  };
+  // J from part way down the list (it opens the first post), then Esc.
+  await openList();
   await scrolledTo(400);
   await team.keyboard.press("j");
   await expect(pane).toBeVisible();
@@ -2095,16 +2106,14 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   await expect(pane).toHaveCount(0);
   await expect.poll(scrollY).toBe(400);
   // J from the very top: back at the top.
-  await team.goto(`/app/${slug}/feedback?status=all`);
-  await team.waitForLoadState("networkidle");
+  await openList();
   await scrolledTo(0);
   await team.keyboard.press("j");
   await expect(pane).toBeVisible();
   await team.keyboard.press("Escape");
   await expect.poll(scrollY).toBe(0);
   // Opened, Back, the list scrolled elsewhere, Forward (the pane again), closed: at that new place.
-  await team.goto(`/app/${slug}/feedback?status=all`);
-  await team.waitForLoadState("networkidle");
+  await openList();
   await team.getByRole("link", { name: last, exact: true }).click();
   await expect(pane).toBeVisible();
   await team.goBack();
