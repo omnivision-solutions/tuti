@@ -71,6 +71,36 @@
  },
  "tests": [
   {
+   "file": "e2e/looks.spec.ts",
+   "title": "on a phone, the header stays at the top and its buttons on its first line beside a long name; the menu takes the whole screen up to tablet width",
+   "events": [
+    {
+     "at": "2026-10-31T05:27:10Z",
+     "run": 41172646143,
+     "job": 124453765231,
+     "proven": true
+    },
+    {
+     "at": "2026-11-01T11:47:13Z",
+     "run": 41303423712,
+     "job": 124838881298,
+     "proven": true
+    },
+    {
+     "at": "2026-11-01T13:10:45Z",
+     "run": 41309996988,
+     "job": 124858165609,
+     "proven": true
+    },
+    {
+     "at": "2026-12-15T19:22:15Z",
+     "run": 49626346856,
+     "job": 152835223423,
+     "proven": false
+    }
+   ]
+  },
+  {
    "file": "e2e/inbox.spec.ts",
    "title": "the reply box stays at the bottom of the screen, and a long conversation opens at its newest message",
    "events": [
@@ -107,192 +137,6 @@
    ]
   },
   {
-   "file": "e2e/invites.spec.ts",
-   "title": "an owner invites someone by email, who signs up from the email and joins",
-   "events": [
-    {
-     "at": "2026-11-02T14:05:06Z",
-     "run": 41458594194,
-     "job": 125322125646,
-     "proven": true
-    },
-    {
-     "at": "2026-11-03T14:19:00Z",
-     "run": 41652474978,
-     "job": 125974975530,
-     "proven": true
-    },
-    {
-     "at": "2026-11-03T17:05:25Z",
-     "run": 41680765713,
-     "job": 126074682658,
-     "proven": true
-    },
-    {
-     "at": "2026-11-04T04:08:56Z",
-     "run": 41771418380,
-     "job": 126382266178,
-     "proven": true
-    },
-    {
-     "at": "2026-11-20T14:16:11Z",
-     "run": 44751823947,
-     "job": 136345686771,
-     "proven": false
-    },
-    {
-     "at": "2026-11-20T18:03:40Z",
-     "run": 44789175080,
-     "job": 136471971466,
-     "proven": true
-    },
-    {
-     "at": "2026-11-24T01:53:15Z",
-     "run": 45308327124,
-     "job": 138158829228,
-     "proven": false
-    },
-    {
-     "at": "2026-11-24T02:23:24Z",
-     "run": 45312004354,
-     "job": 138172980575,
-     "proven": false
-    },
-    {
-     "at": "2026-11-24T18:23:01Z",
-     "run": 45458930166,
-     "job": 138676679143,
-     "proven": true
-    },
-    {
-     "at": "2026-11-25T13:11:33Z",
-     "run": 45621066253,
-     "job": 139229027051,
-     "proven": false
-    },
-    {
-     "at": "2026-11-25T23:25:28Z",
-     "run": 45721244692,
-     "job": 139580005277,
-     "proven": true
-    },
-    {
-     "at": "2026-11-26T13:35:14Z",
-     "run": 45830579979,
-     "job": 139945967722,
-     "proven": false
-    },
-    {
-     "at": "2026-11-27T06:20:50Z",
-     "run": 45951259588,
-     "job": 140356090869,
-     "proven": false
-    },
-    {
-     "at": "2026-11-27T09:38:48Z",
-     "run": 45975436279,
-     "job": 140430692358,
-     "proven": true
-    },
-    {
-     "at": "2026-11-27T11:10:04Z",
-     "run": 45988207507,
-     "job": 140470150983,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T00:00:36Z",
-     "run": 46085556981,
-     "job": 140794648585,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T07:57:42Z",
-     "run": 46123566673,
-     "job": 140913097961,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T09:57:16Z",
-     "run": 46132852053,
-     "job": 140941634872,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T10:03:29Z",
-     "run": 46133339805,
-     "job": 140943133168,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/looks.spec.ts",
-   "title": "on a phone, the header stays at the top and its buttons on its first line beside a long name; the menu takes the whole screen up to tablet width",
-   "events": [
-    {
-     "at": "2026-10-31T05:27:10Z",
-     "run": 41172646143,
-     "job": 124453765231,
-     "proven": true
-    },
-    {
-     "at": "2026-11-01T11:47:13Z",
-     "run": 41303423712,
-     "job": 124838881298,
-     "proven": true
-    },
-    {
-     "at": "2026-11-01T13:10:45Z",
-     "run": 41309996988,
-     "job": 124858165609,
-     "proven": true
-    },
-    {
-     "at": "2026-12-15T19:22:15Z",
-     "run": 49626346856,
-     "job": 152835223423,
-     "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/feedback.spec.ts",
-   "title": "a team collects feedback, merges a duplicate and plans it",
-   "events": [
-    {
-     "at": "2026-11-01T00:31:52Z",
-     "run": 41257147726,
-     "job": 124702707507,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/feedback.spec.ts",
-   "title": "Feedback's split view: a row opens the post beside the list, to triage and reply; J and K step through, Esc closes",
-   "events": [
-    {
-     "at": "2026-11-10T10:52:13Z",
-     "run": 42802758506,
-     "job": 129784179243,
-     "proven": true
-    },
-    {
-     "at": "2026-11-10T16:00:29Z",
-     "run": 42850282404,
-     "job": 129954340229,
-     "proven": false
-    },
-    {
-     "at": "2026-11-10T17:29:43Z",
-     "run": 42865517336,
-     "job": 130011189113,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/autopilot.spec.ts",
    "title": "on Account's notifications, a member picks when they hear of code changes, reached from Code changes' options and its emails; a choice that isn't saved goes back",
    "events": [
@@ -306,6 +150,18 @@
      "at": "2026-11-25T21:24:41Z",
      "run": 45704091567,
      "job": 139521436424,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/feedback.spec.ts",
+   "title": "a team collects feedback, merges a duplicate and plans it",
+   "events": [
+    {
+     "at": "2026-11-01T00:31:52Z",
+     "run": 41257147726,
+     "job": 124702707507,
      "proven": true
     }
    ]
@@ -521,54 +377,6 @@
    ]
   },
   {
-   "file": "e2e/sso.spec.ts",
-   "title": "who can read: an article for signed-in readers, and a tab for a group",
-   "events": [
-    {
-     "at": "2026-11-18T11:42:40Z",
-     "run": 44297148315,
-     "job": 134777035245,
-     "proven": true
-    },
-    {
-     "at": "2026-11-18T17:28:32Z",
-     "run": 44359077009,
-     "job": 134995442339,
-     "proven": true
-    },
-    {
-     "at": "2026-11-24T15:53:04Z",
-     "run": 45430635685,
-     "job": 138574649099,
-     "proven": true
-    },
-    {
-     "at": "2026-11-24T16:34:19Z",
-     "run": 45438681379,
-     "job": 138615664524,
-     "proven": true
-    },
-    {
-     "at": "2026-11-26T17:05:08Z",
-     "run": 45864625232,
-     "job": 140068215923,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T23:10:30Z",
-     "run": 46200295900,
-     "job": 141150780432,
-     "proven": true
-    },
-    {
-     "at": "2026-11-29T00:11:28Z",
-     "run": 46205184327,
-     "job": 141166257996,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "packages/shared/src/ses.test.ts",
    "title": "a call SES never answers ends at the deadline",
    "events": [
@@ -701,26 +509,170 @@
    ]
   },
   {
-   "file": "e2e/site-mount.spec.ts",
-   "title": "the team puts the portal under a path of its own site: its site forwards it, Tuti checks it, and people read it there",
+   "file": "e2e/invites.spec.ts",
+   "title": "an owner invites someone by email, who signs up from the email and joins",
    "events": [
     {
-     "at": "2026-11-04T02:15:42Z",
-     "run": 41759566840,
-     "job": 126347234253,
-     "proven": false
-    },
-    {
-     "at": "2026-11-06T23:35:26Z",
-     "run": 42312924763,
-     "job": 128219033429,
+     "at": "2026-11-02T14:05:06Z",
+     "run": 41458594194,
+     "job": 125322125646,
      "proven": true
     },
     {
-     "at": "2026-11-28T23:04:59Z",
-     "run": 46199829115,
-     "job": 141149351431,
+     "at": "2026-11-03T14:19:00Z",
+     "run": 41652474978,
+     "job": 125974975530,
+     "proven": true
+    },
+    {
+     "at": "2026-11-03T17:05:25Z",
+     "run": 41680765713,
+     "job": 126074682658,
+     "proven": true
+    },
+    {
+     "at": "2026-11-04T04:08:56Z",
+     "run": 41771418380,
+     "job": 126382266178,
+     "proven": true
+    },
+    {
+     "at": "2026-11-20T14:16:11Z",
+     "run": 44751823947,
+     "job": 136345686771,
      "proven": false
+    },
+    {
+     "at": "2026-11-20T18:03:40Z",
+     "run": 44789175080,
+     "job": 136471971466,
+     "proven": true
+    },
+    {
+     "at": "2026-11-24T01:53:15Z",
+     "run": 45308327124,
+     "job": 138158829228,
+     "proven": false
+    },
+    {
+     "at": "2026-11-24T02:23:24Z",
+     "run": 45312004354,
+     "job": 138172980575,
+     "proven": false
+    },
+    {
+     "at": "2026-11-24T18:23:01Z",
+     "run": 45458930166,
+     "job": 138676679143,
+     "proven": true
+    },
+    {
+     "at": "2026-11-25T13:11:33Z",
+     "run": 45621066253,
+     "job": 139229027051,
+     "proven": false
+    },
+    {
+     "at": "2026-11-25T23:25:28Z",
+     "run": 45721244692,
+     "job": 139580005277,
+     "proven": true
+    },
+    {
+     "at": "2026-11-26T13:35:14Z",
+     "run": 45830579979,
+     "job": 139945967722,
+     "proven": false
+    },
+    {
+     "at": "2026-11-27T06:20:50Z",
+     "run": 45951259588,
+     "job": 140356090869,
+     "proven": false
+    },
+    {
+     "at": "2026-11-27T09:38:48Z",
+     "run": 45975436279,
+     "job": 140430692358,
+     "proven": true
+    },
+    {
+     "at": "2026-11-27T11:10:04Z",
+     "run": 45988207507,
+     "job": 140470150983,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T00:00:36Z",
+     "run": 46085556981,
+     "job": 140794648585,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T07:57:42Z",
+     "run": 46123566673,
+     "job": 140913097961,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T09:57:16Z",
+     "run": 46132852053,
+     "job": 140941634872,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T10:03:29Z",
+     "run": 46133339805,
+     "job": 140943133168,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/inbox.spec.ts",
+   "title": "a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it",
+   "events": [
+    {
+     "at": "2026-11-02T14:05:06Z",
+     "run": 41458594194,
+     "job": 125330108480,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/widget.spec.ts",
+   "title": "a customer's site signs its users in to the widget with SSO, and they post from it",
+   "events": [
+    {
+     "at": "2026-11-02T14:48:30Z",
+     "run": 41465462809,
+     "job": 125348217881,
+     "proven": false
+    },
+    {
+     "at": "2026-11-03T20:25:00Z",
+     "run": 41712357811,
+     "job": 126184240387,
+     "proven": true
+    },
+    {
+     "at": "2026-11-04T04:07:48Z",
+     "run": 41771301214,
+     "job": 126381880134,
+     "proven": false
+    },
+    {
+     "at": "2026-11-06T01:19:32Z",
+     "run": 42143063573,
+     "job": 127647864898,
+     "proven": false
+    },
+    {
+     "at": "2026-11-06T12:08:24Z",
+     "run": 42215384177,
+     "job": 127884214736,
+     "proven": true
     }
    ]
   },
@@ -791,72 +743,6 @@
    ]
   },
   {
-   "file": "e2e/widget.spec.ts",
-   "title": "a customer's site signs its users in to the widget with SSO, and they post from it",
-   "events": [
-    {
-     "at": "2026-11-02T14:48:30Z",
-     "run": 41465462809,
-     "job": 125348217881,
-     "proven": false
-    },
-    {
-     "at": "2026-11-03T20:25:00Z",
-     "run": 41712357811,
-     "job": 126184240387,
-     "proven": true
-    },
-    {
-     "at": "2026-11-04T04:07:48Z",
-     "run": 41771301214,
-     "job": 126381880134,
-     "proven": false
-    },
-    {
-     "at": "2026-11-06T01:19:32Z",
-     "run": 42143063573,
-     "job": 127647864898,
-     "proven": false
-    },
-    {
-     "at": "2026-11-06T12:08:24Z",
-     "run": 42215384177,
-     "job": 127884214736,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/inbox.spec.ts",
-   "title": "a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it",
-   "events": [
-    {
-     "at": "2026-11-02T14:05:06Z",
-     "run": 41458594194,
-     "job": 125330108480,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/docs.spec.ts",
-   "title": "the team arranges the docs: collections three levels deep, moves with the keyboard and by dragging, and the portal and widget follow",
-   "events": [
-    {
-     "at": "2026-11-26T05:19:00Z",
-     "run": 45760784213,
-     "job": 139710007014,
-     "proven": true
-    },
-    {
-     "at": "2026-11-29T01:45:15Z",
-     "run": 46212620802,
-     "job": 141189529053,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/autopilot.spec.ts",
    "title": "an article approved on its page, with the keyboard, when nothing else waits: focus stays on the page, on its pull requests",
    "events": [
@@ -881,56 +767,26 @@
    ]
   },
   {
-   "file": "e2e/sample-content.spec.ts",
-   "title": "sample content from the setup, left out of Home's numbers, removed from Home in one go",
+   "file": "e2e/site-mount.spec.ts",
+   "title": "the team puts the portal under a path of its own site: its site forwards it, Tuti checks it, and people read it there",
    "events": [
     {
-     "at": "2026-11-27T05:20:16Z",
-     "run": 45945198679,
-     "job": 140328184134,
+     "at": "2026-11-04T02:15:42Z",
+     "run": 41759566840,
+     "job": 126347234253,
      "proven": false
     },
     {
-     "at": "2026-11-27T22:45:13Z",
-     "run": 46078521510,
-     "job": 140771809939,
+     "at": "2026-11-06T23:35:26Z",
+     "run": 42312924763,
+     "job": 128219033429,
      "proven": true
     },
     {
-     "at": "2026-11-28T01:22:49Z",
-     "run": 46092810364,
-     "job": 140817374205,
-     "proven": true
-    },
-    {
-     "at": "2026-11-29T01:37:36Z",
-     "run": 46212042229,
-     "job": 141187725749,
-     "proven": true
-    },
-    {
-     "at": "2026-11-30T10:18:20Z",
-     "run": 46398737572,
-     "job": 141781079010,
+     "at": "2026-11-28T23:04:59Z",
+     "run": 46199829115,
+     "job": 141149351431,
      "proven": false
-    },
-    {
-     "at": "2026-11-30T12:24:37Z",
-     "run": 46418353171,
-     "job": 141847113506,
-     "proven": true
-    },
-    {
-     "at": "2026-11-30T13:10:58Z",
-     "run": 46425801415,
-     "job": 141872392508,
-     "proven": true
-    },
-    {
-     "at": "2026-11-30T16:01:31Z",
-     "run": 46457044114,
-     "job": 141984191278,
-     "proven": true
     }
    ]
   },
@@ -1093,66 +949,6 @@
      "run": 42217940068,
      "job": 127892539570,
      "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/docs.spec.ts",
-   "title": "an article ends with the previous and next in reading order, related ones, and “Still stuck?” with only what the team set up",
-   "events": [
-    {
-     "at": "2026-11-13T15:09:28Z",
-     "run": 43449732781,
-     "job": 131968829790,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T11:36:39Z",
-     "run": 46140696420,
-     "job": 140967266994,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/docs.spec.ts",
-   "title": "the team builds its docs in the tree: a tab, a collection and an article from its +, moves, and a tab's and a collection's page",
-   "events": [
-    {
-     "at": "2026-11-24T00:51:29Z",
-     "run": 45300536414,
-     "job": 138133297262,
-     "proven": true
-    },
-    {
-     "at": "2026-11-24T18:23:01Z",
-     "run": 45458930166,
-     "job": 138676678972,
-     "proven": true
-    },
-    {
-     "at": "2026-11-25T14:43:10Z",
-     "run": 45637109617,
-     "job": 139285433473,
-     "proven": false
-    },
-    {
-     "at": "2026-11-27T02:01:03Z",
-     "run": 45925838908,
-     "job": 140268560766,
-     "proven": false
-    },
-    {
-     "at": "2026-11-28T00:10:30Z",
-     "run": 46086465729,
-     "job": 140799386079,
-     "proven": false
-    },
-    {
-     "at": "2026-11-28T04:58:09Z",
-     "run": 46109934310,
-     "job": 140881193902,
-     "proven": true
     }
    ]
   },
@@ -1409,30 +1205,6 @@
    ]
   },
   {
-   "file": "e2e/rich-text.spec.ts",
-   "title": "someone writes a formatted post with a video, and a comment with a link",
-   "events": [
-    {
-     "at": "2026-11-24T23:31:33Z",
-     "run": 45510693527,
-     "job": 138868006921,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/autopilot.spec.ts",
-   "title": "a pull request that needs a new article: its draft shows formatted, as readers will see it",
-   "events": [
-    {
-     "at": "2026-12-09T11:43:41Z",
-     "run": 48294313705,
-     "job": 148269932167,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/github.spec.ts",
    "title": "an admin connects two projects to one GitHub account, gives each its repositories, and disconnects",
    "events": [
@@ -1535,6 +1307,30 @@
    ]
   },
   {
+   "file": "e2e/feedback.spec.ts",
+   "title": "Feedback's split view: a row opens the post beside the list, to triage and reply; J and K step through, Esc closes",
+   "events": [
+    {
+     "at": "2026-11-10T10:52:13Z",
+     "run": 42802758506,
+     "job": 129784179243,
+     "proven": true
+    },
+    {
+     "at": "2026-11-10T16:00:29Z",
+     "run": 42850282404,
+     "job": 129954340229,
+     "proven": false
+    },
+    {
+     "at": "2026-11-10T17:29:43Z",
+     "run": 42865517336,
+     "job": 130011189113,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/docs.spec.ts",
    "title": "an article's settings: its own address (the old one redirects), keywords readers search for, and a meta description",
    "events": [
@@ -1543,18 +1339,6 @@
      "run": 42885808047,
      "job": 130073717087,
      "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/users.spec.ts",
-   "title": "the team syncs its users over the API and finds them on the Users page, by name and by group",
-   "events": [
-    {
-     "at": "2026-11-20T11:40:32Z",
-     "run": 44729522514,
-     "job": 136265396536,
-     "proven": true
     }
    ]
   },
@@ -1638,54 +1422,6 @@
      "at": "2026-11-11T00:06:02Z",
      "run": 42928646962,
      "job": 130221770501,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/docs.spec.ts",
-   "title": "the team writes a docs article in a collection, publishes it, and a visitor reads it",
-   "events": [
-    {
-     "at": "2026-11-28T19:50:27Z",
-     "run": 46183250154,
-     "job": 141098757398,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/feedback.spec.ts",
-   "title": "Feedback's picked rows moved to a board and merged; Completed asks first",
-   "events": [
-    {
-     "at": "2026-11-13T23:27:52Z",
-     "run": 43527296278,
-     "job": 132238504585,
-     "proven": false
-    },
-    {
-     "at": "2026-11-14T22:48:57Z",
-     "run": 43650046608,
-     "job": 132616259299,
-     "proven": false
-    },
-    {
-     "at": "2026-11-29T13:21:37Z",
-     "run": 46267036736,
-     "job": 141359234233,
-     "proven": true
-    },
-    {
-     "at": "2026-11-29T23:52:00Z",
-     "run": 46325603015,
-     "job": 141544802604,
-     "proven": false
-    },
-    {
-     "at": "2026-11-30T09:10:25Z",
-     "run": 46388043931,
-     "job": 141743310802,
      "proven": true
     }
    ]
@@ -1877,30 +1613,6 @@
    ]
   },
   {
-   "file": "e2e/sidebar.spec.ts",
-   "title": "the sidebar starts collapsed and remembers the user's choice across pages and reloads",
-   "events": [
-    {
-     "at": "2026-11-16T10:55:34Z",
-     "run": 43853150228,
-     "job": 133250591815,
-     "proven": false
-    },
-    {
-     "at": "2026-11-24T12:01:54Z",
-     "run": 45389615010,
-     "job": 138429535203,
-     "proven": false
-    },
-    {
-     "at": "2026-11-29T10:45:59Z",
-     "run": 46253916197,
-     "job": 141318274474,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/inbox-redesign.spec.ts",
    "title": "inbox cards keep triage in details, context folded, and phone details in a sheet",
    "events": [
@@ -1915,60 +1627,6 @@
      "run": 49308882487,
      "job": 151721225402,
      "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/changelog.spec.ts",
-   "title": "an entry's posts in the editor: a merged one doesn't block saving, and unpublishing shows the saved ones",
-   "events": [
-    {
-     "at": "2026-11-25T20:19:03Z",
-     "run": 45693782678,
-     "job": 139488245570,
-     "proven": true
-    },
-    {
-     "at": "2026-11-25T21:24:41Z",
-     "run": 45704091567,
-     "job": 139521436424,
-     "proven": true
-    },
-    {
-     "at": "2026-12-04T08:04:43Z",
-     "run": 47294404553,
-     "job": 144911674272,
-     "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/changelog.spec.ts",
-   "title": "the changelog's tags filter it, a page further are older entries, and a phone's menu lists them",
-   "events": [
-    {
-     "at": "2026-11-28T18:36:47Z",
-     "run": 46176805194,
-     "job": 141077288520,
-     "proven": true
-    },
-    {
-     "at": "2026-11-28T20:34:17Z",
-     "run": 46187093577,
-     "job": 141110616599,
-     "proven": false
-    },
-    {
-     "at": "2026-11-29T04:04:32Z",
-     "run": 46223169760,
-     "job": 141222250837,
-     "proven": false
-    },
-    {
-     "at": "2026-12-19T00:04:39Z",
-     "run": 50415257641,
-     "job": 155551619336,
-     "proven": false
     }
    ]
   },
@@ -1992,6 +1650,60 @@
      "at": "2026-11-13T11:53:51Z",
      "run": 43420691761,
      "job": 131869633603,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/docs.spec.ts",
+   "title": "an article ends with the previous and next in reading order, related ones, and “Still stuck?” with only what the team set up",
+   "events": [
+    {
+     "at": "2026-11-13T15:09:28Z",
+     "run": 43449732781,
+     "job": 131968829790,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T11:36:39Z",
+     "run": 46140696420,
+     "job": 140967266994,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/feedback.spec.ts",
+   "title": "Feedback's picked rows moved to a board and merged; Completed asks first",
+   "events": [
+    {
+     "at": "2026-11-13T23:27:52Z",
+     "run": 43527296278,
+     "job": 132238504585,
+     "proven": false
+    },
+    {
+     "at": "2026-11-14T22:48:57Z",
+     "run": 43650046608,
+     "job": 132616259299,
+     "proven": false
+    },
+    {
+     "at": "2026-11-29T13:21:37Z",
+     "run": 46267036736,
+     "job": 141359234233,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T23:52:00Z",
+     "run": 46325603015,
+     "job": 141544802604,
+     "proven": false
+    },
+    {
+     "at": "2026-11-30T09:10:25Z",
+     "run": 46388043931,
+     "job": 141743310802,
      "proven": true
     }
    ]
@@ -2105,19 +1817,25 @@
    ]
   },
   {
-   "file": "e2e/portal-roadmap.spec.ts",
-   "title": "the portal's roadmap: votes from the cards, signed in",
+   "file": "e2e/sidebar.spec.ts",
+   "title": "the sidebar starts collapsed and remembers the user's choice across pages and reloads",
    "events": [
     {
-     "at": "2026-11-27T05:20:16Z",
-     "run": 45945198679,
-     "job": 140328184134,
+     "at": "2026-11-16T10:55:34Z",
+     "run": 43853150228,
+     "job": 133250591815,
      "proven": false
     },
     {
-     "at": "2026-11-30T16:01:31Z",
-     "run": 46457044114,
-     "job": 141984191278,
+     "at": "2026-11-24T12:01:54Z",
+     "run": 45389615010,
+     "job": 138429535203,
+     "proven": false
+    },
+    {
+     "at": "2026-11-29T10:45:59Z",
+     "run": 46253916197,
+     "job": 141318274474,
      "proven": true
     }
    ]
@@ -2213,6 +1931,54 @@
    ]
   },
   {
+   "file": "e2e/sso.spec.ts",
+   "title": "who can read: an article for signed-in readers, and a tab for a group",
+   "events": [
+    {
+     "at": "2026-11-18T11:42:40Z",
+     "run": 44297148315,
+     "job": 134777035245,
+     "proven": true
+    },
+    {
+     "at": "2026-11-18T17:28:32Z",
+     "run": 44359077009,
+     "job": 134995442339,
+     "proven": true
+    },
+    {
+     "at": "2026-11-24T15:53:04Z",
+     "run": 45430635685,
+     "job": 138574649099,
+     "proven": true
+    },
+    {
+     "at": "2026-11-24T16:34:19Z",
+     "run": 45438681379,
+     "job": 138615664524,
+     "proven": true
+    },
+    {
+     "at": "2026-11-26T17:05:08Z",
+     "run": 45864625232,
+     "job": 140068215923,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T23:10:30Z",
+     "run": 46200295900,
+     "job": 141150780432,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T00:11:28Z",
+     "run": 46205184327,
+     "job": 141166257996,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/api-reference-endpoints.spec.ts",
    "title": "An API reference's Endpoints: switches for the help center, a new version's New, unpublishing and deleting",
    "events": [
@@ -2256,24 +2022,6 @@
      "at": "2026-11-28T11:51:26Z",
      "run": 46141835044,
      "job": 140969249263,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/api-reference-url.spec.ts",
-   "title": "An API reference read from a URL: added from its address, Sync now brings what's new, and a failed sync says so",
-   "events": [
-    {
-     "at": "2026-11-23T22:28:59Z",
-     "run": 45280091403,
-     "job": 138062262382,
-     "proven": true
-    },
-    {
-     "at": "2026-11-25T00:46:32Z",
-     "run": 45520701116,
-     "job": 138891802201,
      "proven": true
     }
    ]
@@ -2363,13 +2111,13 @@
    ]
   },
   {
-   "file": "e2e/api-reference-settings.spec.ts",
-   "title": "An API reference's Settings: its name and address, base address, tree, group order and Try it",
+   "file": "e2e/users.spec.ts",
+   "title": "the team syncs its users over the API and finds them on the Users page, by name and by group",
    "events": [
     {
-     "at": "2026-12-01T14:04:23Z",
-     "run": 46663224666,
-     "job": 142698205978,
+     "at": "2026-11-20T11:40:32Z",
+     "run": 44729522514,
+     "job": 136265396536,
      "proven": true
     }
    ]
@@ -2471,6 +2219,24 @@
    ]
   },
   {
+   "file": "e2e/api-reference-url.spec.ts",
+   "title": "An API reference read from a URL: added from its address, Sync now brings what's new, and a failed sync says so",
+   "events": [
+    {
+     "at": "2026-11-23T22:28:59Z",
+     "run": 45280091403,
+     "job": 138062262382,
+     "proven": true
+    },
+    {
+     "at": "2026-11-25T00:46:32Z",
+     "run": 45520701116,
+     "job": 138891802201,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/changelog.spec.ts",
    "title": "readers comment on an entry's page: they edit and delete their own, the team deletes any in the app, and signed out are asked to sign in",
    "events": [
@@ -2544,6 +2310,48 @@
      "at": "2026-12-10T20:27:12Z",
      "run": 48640104632,
      "job": 149487436274,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/docs.spec.ts",
+   "title": "the team builds its docs in the tree: a tab, a collection and an article from its +, moves, and a tab's and a collection's page",
+   "events": [
+    {
+     "at": "2026-11-24T00:51:29Z",
+     "run": 45300536414,
+     "job": 138133297262,
+     "proven": true
+    },
+    {
+     "at": "2026-11-24T18:23:01Z",
+     "run": 45458930166,
+     "job": 138676678972,
+     "proven": true
+    },
+    {
+     "at": "2026-11-25T14:43:10Z",
+     "run": 45637109617,
+     "job": 139285433473,
+     "proven": false
+    },
+    {
+     "at": "2026-11-27T02:01:03Z",
+     "run": 45925838908,
+     "job": 140268560766,
+     "proven": false
+    },
+    {
+     "at": "2026-11-28T00:10:30Z",
+     "run": 46086465729,
+     "job": 140799386079,
+     "proven": false
+    },
+    {
+     "at": "2026-11-28T04:58:09Z",
+     "run": 46109934310,
+     "job": 140881193902,
      "proven": true
     }
    ]
@@ -2729,6 +2537,18 @@
    ]
   },
   {
+   "file": "e2e/rich-text.spec.ts",
+   "title": "someone writes a formatted post with a video, and a comment with a link",
+   "events": [
+    {
+     "at": "2026-11-24T23:31:33Z",
+     "run": 45510693527,
+     "job": 138868006921,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/sso.spec.ts",
    "title": "a group from conditions: readers whose properties match read its collection",
    "events": [
@@ -2801,6 +2621,30 @@
    ]
   },
   {
+   "file": "e2e/changelog.spec.ts",
+   "title": "an entry's posts in the editor: a merged one doesn't block saving, and unpublishing shows the saved ones",
+   "events": [
+    {
+     "at": "2026-11-25T20:19:03Z",
+     "run": 45693782678,
+     "job": 139488245570,
+     "proven": true
+    },
+    {
+     "at": "2026-11-25T21:24:41Z",
+     "run": 45704091567,
+     "job": 139521436424,
+     "proven": true
+    },
+    {
+     "at": "2026-12-04T08:04:43Z",
+     "run": 47294404553,
+     "job": 144911674272,
+     "proven": false
+    }
+   ]
+  },
+  {
    "file": "apps/web/src/server/import-team.db.test.ts",
    "title": "end to end: Team and Feedback imported, the admin's invitation sent and accepted, and what they wrote in Featurebase is theirs",
    "events": [
@@ -2825,15 +2669,27 @@
    ]
   },
   {
+   "file": "e2e/docs.spec.ts",
+   "title": "the team arranges the docs: collections three levels deep, moves with the keyboard and by dragging, and the portal and widget follow",
+   "events": [
+    {
+     "at": "2026-11-26T05:19:00Z",
+     "run": 45760784213,
+     "job": 139710007014,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T01:45:15Z",
+     "run": 46212620802,
+     "job": 141189529053,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/inbox-spam.spec.ts",
    "title": "Not spam on a conversation from a blocked address says it unblocks it, a long address wrapping inside More actions and on the Spam line",
    "events": [
-    {
-     "at": "2026-11-26T14:52:02Z",
-     "run": 45843293625,
-     "job": 139999452395,
-     "proven": false
-    },
     {
      "at": "2026-11-26T15:48:09Z",
      "run": 45852671198,
@@ -2903,6 +2759,18 @@
    ]
   },
   {
+   "file": "e2e/branding.spec.ts",
+   "title": "an admin brands the portal: logos, favicon, colour and links; Powered by tuti stays without a licence",
+   "events": [
+    {
+     "at": "2026-11-27T00:29:34Z",
+     "run": 45917015195,
+     "job": 140247604655,
+     "proven": false
+    }
+   ]
+  },
+  {
    "file": "e2e/workflow-editor.spec.ts",
    "title": "an owner makes a priority workflow in its editor, for a group and a word in the message, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too",
    "events": [
@@ -2933,18 +2801,6 @@
    ]
   },
   {
-   "file": "e2e/branding.spec.ts",
-   "title": "an admin brands the portal: logos, favicon, colour and links; Powered by tuti stays without a licence",
-   "events": [
-    {
-     "at": "2026-11-27T00:29:34Z",
-     "run": 45917015195,
-     "job": 140247604655,
-     "proven": false
-    }
-   ]
-  },
-  {
    "file": "e2e/widget.spec.ts",
    "title": "someone a customer's site signs in sees what's new on one device, and it isn't new on their others",
    "events": [
@@ -2963,19 +2819,73 @@
    ]
   },
   {
-   "file": "e2e/image-edit.spec.ts",
-   "title": "the team edits an image in a changelog entry's text with AI, replaces it and publishes; readers see the new one",
+   "file": "e2e/portal-roadmap.spec.ts",
+   "title": "the portal's roadmap: votes from the cards, signed in",
    "events": [
     {
-     "at": "2026-11-28T04:58:09Z",
-     "run": 46109934310,
-     "job": 140871151019,
+     "at": "2026-11-27T05:20:16Z",
+     "run": 45945198679,
+     "job": 140328184134,
+     "proven": false
+    },
+    {
+     "at": "2026-11-30T16:01:31Z",
+     "run": 46457044114,
+     "job": 141984191278,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/sample-content.spec.ts",
+   "title": "sample content from the setup, left out of Home's numbers, removed from Home in one go",
+   "events": [
+    {
+     "at": "2026-11-27T05:20:16Z",
+     "run": 45945198679,
+     "job": 140328184134,
+     "proven": false
+    },
+    {
+     "at": "2026-11-27T22:45:13Z",
+     "run": 46078521510,
+     "job": 140771809939,
      "proven": true
     },
     {
-     "at": "2026-11-29T21:22:07Z",
-     "run": 46311753427,
-     "job": 141499536432,
+     "at": "2026-11-28T01:22:49Z",
+     "run": 46092810364,
+     "job": 140817374205,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T01:37:36Z",
+     "run": 46212042229,
+     "job": 141187725749,
+     "proven": true
+    },
+    {
+     "at": "2026-11-30T10:18:20Z",
+     "run": 46398737572,
+     "job": 141781079010,
+     "proven": false
+    },
+    {
+     "at": "2026-11-30T12:24:37Z",
+     "run": 46418353171,
+     "job": 141847113506,
+     "proven": true
+    },
+    {
+     "at": "2026-11-30T13:10:58Z",
+     "run": 46425801415,
+     "job": 141872392508,
+     "proven": true
+    },
+    {
+     "at": "2026-11-30T16:01:31Z",
+     "run": 46457044114,
+     "job": 141984191278,
      "proven": true
     }
    ]
@@ -3125,6 +3035,24 @@
    ]
   },
   {
+   "file": "e2e/image-edit.spec.ts",
+   "title": "the team edits an image in a changelog entry's text with AI, replaces it and publishes; readers see the new one",
+   "events": [
+    {
+     "at": "2026-11-28T04:58:09Z",
+     "run": 46109934310,
+     "job": 140871151019,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T21:22:07Z",
+     "run": 46311753427,
+     "job": 141499536432,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "apps/web/src/server/conversation-translation.db.test.ts",
    "title": "a translation that can't be queued is marked as failed, not left looking untranslatable",
    "events": [
@@ -3204,6 +3132,48 @@
      "at": "2026-11-28T16:37:59Z",
      "run": 46166189096,
      "job": 141044162775,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/changelog.spec.ts",
+   "title": "the changelog's tags filter it, a page further are older entries, and a phone's menu lists them",
+   "events": [
+    {
+     "at": "2026-11-28T18:36:47Z",
+     "run": 46176805194,
+     "job": 141077288520,
+     "proven": true
+    },
+    {
+     "at": "2026-11-28T20:34:17Z",
+     "run": 46187093577,
+     "job": 141110616599,
+     "proven": false
+    },
+    {
+     "at": "2026-11-29T04:04:32Z",
+     "run": 46223169760,
+     "job": 141222250837,
+     "proven": false
+    },
+    {
+     "at": "2026-12-19T00:04:39Z",
+     "run": 50415257641,
+     "job": 155551619336,
+     "proven": false
+    }
+   ]
+  },
+  {
+   "file": "e2e/docs.spec.ts",
+   "title": "the team writes a docs article in a collection, publishes it, and a visitor reads it",
+   "events": [
+    {
+     "at": "2026-11-28T19:50:27Z",
+     "run": 46183250154,
+     "job": 141098757398,
      "proven": true
     }
    ]
@@ -3599,6 +3569,18 @@
    ]
   },
   {
+   "file": "e2e/api-reference-settings.spec.ts",
+   "title": "An API reference's Settings: its name and address, base address, tree, group order and Try it",
+   "events": [
+    {
+     "at": "2026-12-01T14:04:23Z",
+     "run": 46663224666,
+     "job": 142698205978,
+     "proven": true
+    }
+   ]
+  },
+  {
    "file": "e2e/api.spec.ts",
    "title": "an admin creates an API key, reads posts with it and revokes it",
    "events": [
@@ -3683,24 +3665,6 @@
    ]
   },
   {
-   "file": "apps/web/src/server/import-userjot.db.test.ts",
-   "title": "inbox: a conversation with more than 500 messages comes whole, none said to be missing (UserJot's timeline has them all)",
-   "events": [
-    {
-     "at": "2026-12-07T13:47:05Z",
-     "run": 47834337870,
-     "job": 146682561823,
-     "proven": false
-    },
-    {
-     "at": "2026-12-13T00:48:13Z",
-     "run": 49047624971,
-     "job": 150868929296,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/inbox.spec.ts",
    "title": "on a server selling plans, a new project's email is capped in its first week, and paused when too much bounces till the operator resumes it",
    "events": [
@@ -3721,6 +3685,36 @@
      "run": 48179372004,
      "job": 147877984183,
      "proven": false
+    }
+   ]
+  },
+  {
+   "file": "e2e/changelog.spec.ts",
+   "title": "the changelog's AI settings shape the next draft; the list groups, filters and searches its entries",
+   "events": [
+    {
+     "at": "2026-12-07T11:59:12Z",
+     "run": 47815431396,
+     "job": 146617312082,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "apps/web/src/server/import-userjot.db.test.ts",
+   "title": "inbox: a conversation with more than 500 messages comes whole, none said to be missing (UserJot's timeline has them all)",
+   "events": [
+    {
+     "at": "2026-12-07T13:47:05Z",
+     "run": 47834337870,
+     "job": 146682561823,
+     "proven": false
+    },
+    {
+     "at": "2026-12-13T00:48:13Z",
+     "run": 49047624971,
+     "job": 150868929296,
+     "proven": true
     }
    ]
   },
@@ -3762,42 +3756,6 @@
      "at": "2026-12-24T01:02:32Z",
      "run": 51478625015,
      "job": 159085558118,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/moderation.spec.ts",
-   "title": "the team approves a held comment from Home's Waiting on you, and approves and rejects others on its post",
-   "events": [
-    {
-     "at": "2026-12-09T18:00:26Z",
-     "run": 48368549348,
-     "job": 148538683852,
-     "proven": false
-    },
-    {
-     "at": "2026-12-10T16:25:19Z",
-     "run": 48592513459,
-     "job": 149324044223,
-     "proven": false
-    },
-    {
-     "at": "2026-12-20T09:23:38Z",
-     "run": 50607186781,
-     "job": 156155142375,
-     "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/changelog.spec.ts",
-   "title": "the changelog's AI settings shape the next draft; the list groups, filters and searches its entries",
-   "events": [
-    {
-     "at": "2026-12-07T11:59:12Z",
-     "run": 47815431396,
-     "job": 146617312082,
      "proven": true
     }
    ]
@@ -3863,18 +3821,6 @@
    ]
   },
   {
-   "file": "e2e/customize.spec.ts",
-   "title": "a broken link's \"Add redirect\" opens Old addresses with its old address filled in",
-   "events": [
-    {
-     "at": "2026-12-09T11:03:32Z",
-     "run": 48287468940,
-     "job": 148246245704,
-     "proven": true
-    }
-   ]
-  },
-  {
    "file": "e2e/widget.spec.ts",
    "title": "the widget's Home: a help card that opens Help's search, with the most read articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas",
    "events": [
@@ -3894,24 +3840,6 @@
      "at": "2026-12-10T00:00:36Z",
      "run": 48435776002,
      "job": 148774434696,
-     "proven": true
-    }
-   ]
-  },
-  {
-   "file": "e2e/changelog-groups.spec.ts",
-   "title": "an entry for some groups only: their readers see it on the changelog, everyone else doesn't, nor its page; the editor picks them",
-   "events": [
-    {
-     "at": "2026-12-09T18:10:24Z",
-     "run": 48370564490,
-     "job": 148541874072,
-     "proven": true
-    },
-    {
-     "at": "2026-12-20T17:38:22Z",
-     "run": 50657876823,
-     "job": 156313914389,
      "proven": true
     }
    ]
@@ -3937,6 +3865,72 @@
      "run": 48621546589,
      "job": 149422765974,
      "proven": false
+    }
+   ]
+  },
+  {
+   "file": "e2e/customize.spec.ts",
+   "title": "a broken link's \"Add redirect\" opens Old addresses with its old address filled in",
+   "events": [
+    {
+     "at": "2026-12-09T11:03:32Z",
+     "run": 48287468940,
+     "job": 148246245704,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/autopilot.spec.ts",
+   "title": "a pull request that needs a new article: its draft shows formatted, as readers will see it",
+   "events": [
+    {
+     "at": "2026-12-09T11:43:41Z",
+     "run": 48294313705,
+     "job": 148269932167,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/moderation.spec.ts",
+   "title": "the team approves a held comment from Home's Waiting on you, and approves and rejects others on its post",
+   "events": [
+    {
+     "at": "2026-12-09T18:00:26Z",
+     "run": 48368549348,
+     "job": 148538683852,
+     "proven": false
+    },
+    {
+     "at": "2026-12-10T16:25:19Z",
+     "run": 48592513459,
+     "job": 149324044223,
+     "proven": false
+    },
+    {
+     "at": "2026-12-20T09:23:38Z",
+     "run": 50607186781,
+     "job": 156155142375,
+     "proven": false
+    }
+   ]
+  },
+  {
+   "file": "e2e/changelog-groups.spec.ts",
+   "title": "an entry for some groups only: their readers see it on the changelog, everyone else doesn't, nor its page; the editor picks them",
+   "events": [
+    {
+     "at": "2026-12-09T18:10:24Z",
+     "run": 48370564490,
+     "job": 148541874072,
+     "proven": true
+    },
+    {
+     "at": "2026-12-20T17:38:22Z",
+     "run": 50657876823,
+     "job": 156313914389,
+     "proven": true
     }
    ]
   },
@@ -3996,24 +3990,6 @@
      "at": "2026-12-20T17:55:14Z",
      "run": 50659657887,
      "job": 156319451214,
-     "proven": false
-    }
-   ]
-  },
-  {
-   "file": "e2e/widget.spec.ts",
-   "title": "a panel in the customer's page reads none of its tabs ahead until the visitor comes to it",
-   "events": [
-    {
-     "at": "2026-12-13T02:52:33Z",
-     "run": 49058604596,
-     "job": 150904640362,
-     "proven": false
-    },
-    {
-     "at": "2026-12-14T00:15:22Z",
-     "run": 49183778991,
-     "job": 151302822052,
      "proven": false
     }
    ]
@@ -4093,6 +4069,24 @@
      "run": 50781705463,
      "job": 156709595891,
      "proven": true
+    }
+   ]
+  },
+  {
+   "file": "e2e/widget.spec.ts",
+   "title": "a panel in the customer's page reads none of its tabs ahead until the visitor comes to it",
+   "events": [
+    {
+     "at": "2026-12-13T02:52:33Z",
+     "run": 49058604596,
+     "job": 150904640362,
+     "proven": false
+    },
+    {
+     "at": "2026-12-14T00:15:22Z",
+     "run": 49183778991,
+     "job": 151302822052,
+     "proven": false
     }
    ]
   },
