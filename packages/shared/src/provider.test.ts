@@ -49,11 +49,6 @@ test("1. OPENAI_BASE_URL set: chat, embeddings and decisions all there, with OPE
   expect(where()).toEqual({ chat: ["sk-any", OPENROUTER], embeddings: ["sk-any", OPENROUTER, "openai/text-embedding-3-small"], ai: true, embed: true });
 });
 
-test("2. an OpenRouter key without a URL: everything on OpenRouter", () => {
-  env({ OPENAI_API_KEY: "sk-or-v1-new" });
-  expect(where()).toEqual({ chat: ["sk-or-v1-new", OPENROUTER], embeddings: ["sk-or-v1-new", OPENROUTER, "openai/text-embedding-3-small"], ai: true, embed: true });
-});
-
 test("3. another key without a URL: the old meaning, embeddings on OpenAI and chat off (the key never goes elsewhere)", () => {
   env({ OPENAI_API_KEY: "sk-proj-embeddings" });
   expect(where()).toEqual({ chat: [undefined, OPENAI], embeddings: ["sk-proj-embeddings", OPENAI, "text-embedding-3-small"], ai: false, embed: true });

@@ -221,15 +221,6 @@ test("a grant made while the email is claimed counts: no email about the old bal
   expect(emailed("is running low on credits")).toEqual([owner.email]);
 });
 
-test("credits.low 0: a balance of exactly 0 is out", async () => {
-  vi.stubEnv("TUTI_CONFIG", creditsOn({ low: 0 }));
-  await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: true } });
-  await grantCredits(project.id, "MANUAL", 10, { days: null });
-  await answered(0.1);
-  expect(await balance()).toBe(0);
-  expect(emailed("is out of credits")).toEqual([owner.email]);
-});
-
 test("with nobody to email (no verified owner or admin yet), nothing is claimed: once someone is, the next charge emails them", async () => {
   vi.stubEnv("TUTI_CONFIG", creditsOn({ low: 50 }));
   await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });

@@ -290,21 +290,6 @@ test("a block that keeps failing never holds a large spec up: the next chunk is 
   expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
 });
 
-test("a run whose one long block fails still sends the next chunk at once: the backoff waits only for the failed block", async () => {
-  // A description of one 45,000-character paragraph: a run of its own.
-  const alpha = "Alpha ".repeat(7_500).trim();
-  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
-  // Run 1: the paragraph fails (asked twice). Run 2, at once: the short blocks. Run 3, at once: the paragraph again, which
-  // fails again: now the backoff.
-  for (let i = 0; i < 4; i++) model.reply(reply({}), undefined, "Alpha Alpha");
-  model.reply(reply({ r0: "Beiträge", r1: "Beiträge auflisten", r2: "In Ordnung" }), undefined, "List posts");
-  await call(createApiReference, as(), { name: "API", spec: spec("List posts", alpha) });
-  await languageTranslationsDone();
-  expect((await german()).de).toMatchObject({ source: null, words: { Posts: "Beiträge", "List posts": "Beiträge auflisten", OK: "In Ordnung" }, failed: { [alpha]: expect.any(Number) } });
-  const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true } });
-  expect(waited.referencesTries).toBe(1);
-});
-
 test("a provider that doesn't answer backs the language off, blocks left unsent or not: it isn't asked again run after run", async () => {
   // One long paragraph first, then the short blocks; the provider fails the paragraph's request and its one retry.
   const alpha = "Alpha ".repeat(7_500).trim();

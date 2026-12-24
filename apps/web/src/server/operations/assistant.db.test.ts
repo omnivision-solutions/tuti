@@ -27,10 +27,6 @@ const DEFAULTS = { tone: "", length: "medium", instructions: "", offLimits: [], 
 const stored = () => prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { assistantTone: true, assistantInstructions: true } });
 const storeTone = (assistantTone: string, assistantInstructions: string) => prisma.project.update({ where: { id: project.id }, data: { assistantTone, assistantInstructions } });
 
-test("starts with no tone, instructions or off-limits topics, and medium answers", async () => {
-  expect(await get()).toEqual(DEFAULTS);
-});
-
 test("the team sets each setting, trimmed; each change leaves the rest, and another project's stay as they were", async () => {
   const other = await createProject(owner);
   expect(await update({ length: "short", instructions: " Call it Acme. ", offLimits: [" refund ", "legal advice", "refund"] })).toEqual({

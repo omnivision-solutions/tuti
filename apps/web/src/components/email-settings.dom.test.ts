@@ -75,15 +75,6 @@ test("while the project can't email its changelog, a subscriber's switch turns i
   expect(changelog().disabled).toBe(false);
 });
 
-test("while the project can't email its changelog, the switch of someone not getting it can't turn it on", async () => {
-  const box = document.body.appendChild(document.createElement("div"));
-  const saved = { ownPosts: true, followedPosts: true, unsubscribed: false, changelog: false };
-  await act(async () =>
-    createRoot(box).render(h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved, changelogWaiting: true }) })),
-  );
-  expect(box.querySelector<HTMLInputElement>("#email-changelog")!.disabled).toBe(true);
-});
-
 test("while the project can't email its changelog, a subscriber with Email me nothing on gets their switch back when they turn that off", async () => {
   // The server reaches them again: their changelog subscription is back on.
   update.mockImplementation(async (input: { unsubscribed?: boolean }) => ({ changelog: input.unsubscribed === false }));

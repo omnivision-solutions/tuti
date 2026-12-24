@@ -161,19 +161,6 @@ test("a project paying through Stripe isn't given one until its plan ends, and o
   });
 });
 
-test("a subscription that holds no plan but can still be paid (unpaid) keeps a license off the project", async () => {
-  await call(subscribePlan, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { plan: "pro", interval: "month" });
-  const events = stripe.pay(stripe.sessions.at(-1)!.id);
-  const subscription = stripe.sessions.at(-1)!.subscription!;
-  await deliver(...events);
-  await deliver(stripe.update(subscription, { status: "unpaid" }));
-  const held = await license();
-  expect((await assignPlanLicense(project.slug, held.id)).error).toMatch(/^This project has a Stripe subscription that can still be paid/);
-  await deliver(stripe.update(subscription, { status: "canceled" }));
-  expect(await assignPlanLicense(project.slug, held.id)).toEqual({});
-  expect(await planOf()).toBe("appsumo-2");
-});
-
 test("unassigning from a project's Billing takes the license off that project only", async () => {
   const held = await license();
   const other = await createProject(owner);

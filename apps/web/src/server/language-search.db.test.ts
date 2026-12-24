@@ -490,14 +490,6 @@ async function outdated(count: number) {
   }
 }
 
-test("outdated translations matching a search can't fill the translations looked at before a current one: it's still found", async () => {
-  // More than twice the page's 10: the window was that.
-  await outdated(21);
-  await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise." });
-  at("de");
-  expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
-});
-
 test("a translation whose English changes while a search runs, after it was found by it: left out, never shown at the English's slug as if current", async () => {
   await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
   at("de");

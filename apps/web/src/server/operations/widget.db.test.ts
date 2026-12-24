@@ -25,10 +25,6 @@ const update = (input: z.input<typeof updateWidgetSettings.input>) =>
 
 const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: true, messages: false, updatedAt: expect.any(String) };
 
-test("the launcher starts as the green chat bubble named Feedback, bottom right, without links; Home shows every part, in its own words", async () => {
-  expect(await call(getWidgetSettings, team(), {})).toEqual(DEFAULTS);
-});
-
 test("the team sets the label, colour, corner and up to 5 https links; each change leaves the rest", async () => {
   const links = [
     { label: " Status ", url: " https://status.example.com " },

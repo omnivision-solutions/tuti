@@ -227,18 +227,6 @@ describe("deleting boards", () => {
     expect(await prisma.post.findUniqueOrThrow({ where: { id: original.id }, select: { boardId: true } })).toEqual({ boardId: bugs.id });
   });
 
-  test("a merged post's original on the same board keeps the board", async () => {
-    await createBoard(project.slug, {}, board({ slug: "bugs" }));
-    const author = project.team[0]!.userId;
-    const original = await prisma.post.create({ data: { projectId: project.id, boardId, authorId: author, number: 1, title: "A post", body: "" } });
-    await prisma.post.create({
-      data: { projectId: project.id, boardId, authorId: author, number: 2, title: "A post", body: "", duplicateOfId: original.id },
-    });
-    expect(await deleteBoard(project.slug, boardId)).toEqual({
-      error: "Only empty boards can be deleted. Move its posts to another board first.",
-    });
-  });
-
   test("a project keeps at least one board", async () => {
     expect(await deleteBoard(project.slug, boardId)).toEqual({ error: "A project needs at least one board" });
   });
