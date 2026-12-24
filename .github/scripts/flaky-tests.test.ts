@@ -52,6 +52,10 @@ describe("flaky tests", () => {
     expect(flakes([run(1, "success"), failure(2), run(3, "cancelled", [job(30, "failure")]), run(4, "success")])).toEqual([]);
     // One still going may fail it yet: left for another day.
     expect(flakes([run(1, "success"), failure(2), run(3, null), run(4, "success")])).toEqual([]);
+    // A shard run again counts as it last ended (the run failed for another job, such as Lint).
+    const rerun = (...jobs: ReturnType<typeof job>[]) => flakes([run(1, "success"), failure(2), run(3, "failure", jobs)]).filter((flake) => flake.title === TEST[1]).map((flake) => flake.job);
+    expect(rerun(job(30, "failure", 1, [[TEST[0]!, "another"]]), job(31, "success", 2))).toEqual([20]);
+    expect(rerun(job(30, "success"), job(31, "failure", 2, []))).toEqual([]);
     // Another suite's failure says nothing against this one's shards, which passed.
     const elsewhere = run(3, "failure", [job(30, "success"), { ...job(31, "failure"), name: "Unit tests", tests: [["a.test.ts", "adds"]] }]);
     expect(flakes([run(1, "success"), failure(2), elsewhere]).map((flake) => flake.job)).toEqual([20]);
