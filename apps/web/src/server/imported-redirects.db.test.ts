@@ -232,7 +232,7 @@ test("while an import runs the portal's redirects are kept a second, not ten: th
 
 test("a portal without imported redirects never looks one up: whether it has any is cached with its team rules", async () => {
   // Nor the API references' read (is it an operation's page?) that comes before one.
-  const spies = [vi.spyOn(prisma.importedRedirect, "findUnique"), vi.spyOn(prisma.importedRedirect, "findFirst"), vi.spyOn(prisma.apiReference, "findMany")];
+  const spies = [vi.spyOn(prisma.importedRedirect, "findUnique"), vi.spyOn(prisma.importedRedirect, "findFirst"), vi.spyOn(prisma.apiReference, "findFirst"), vi.spyOn(prisma.apiReference, "findMany")];
   const lookups = () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
   expect(await where("/wp-login.php")).toBe("served");
   expect(await where("/old/help")).toBe("served");
@@ -250,10 +250,11 @@ test("on a portal with imported redirects, an API operation's page reads no refe
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
   await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
   await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/help" } });
-  const references = vi.spyOn(prisma.apiReference, "findMany");
+  // Either way of reading them.
+  const references = [vi.spyOn(prisma.apiReference, "findFirst"), vi.spyOn(prisma.apiReference, "findMany")];
   expect(await where("/help/api/create-user")).toBe("served");
-  expect(references).not.toHaveBeenCalled();
-  references.mockRestore();
+  references.forEach((spy) => expect(spy).not.toHaveBeenCalled());
+  references.forEach((spy) => spy.mockRestore());
 });
 
 test("a version in the portal's own language, one that couldn't be converted, and a second for a language already brought keep their addresses", async () => {

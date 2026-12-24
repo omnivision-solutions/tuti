@@ -10,7 +10,7 @@ import { prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
 import { configFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { mediaImporter, uploadImage } from "./import-media";
 
@@ -295,9 +295,14 @@ test("the project isn't locked while a file is fetched (importers lock it after)
 
 test("a private address is refused before anything is fetched", async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
+  // Nothing even connects. (No request served would say nothing: this server doesn't speak https, so none ever is.)
+  let connections = 0;
+  const connected = () => void connections++;
+  server.on("connection", connected);
+  onTestFinished(() => void server.off("connection", connected));
   const copy = await importer()({ kind: "image", url: `https://127.0.0.1:${new URL(origin).port}/a.png`, key: "a" });
   expect(copy).toEqual({ leftOut: "unreachable" });
-  expect(served).toEqual([]);
+  expect(connections).toBe(0);
 });
 
 test("a large image counts against the quota no more than the app's per-image limit while it's processed", async () => {
