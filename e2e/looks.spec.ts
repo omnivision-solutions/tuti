@@ -121,7 +121,10 @@ test("on a phone, the header stays at the top and its buttons on its first line 
     expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(menuBox.x);
   };
   // (The search is a link to the help center's own till then.)
-  await expect(banner.getByRole("link", { name: "Search the help center" })).toHaveAttribute("href", "/help");
+  const search = banner.getByRole("link", { name: "Search the help center" });
+  await expect(search).toHaveAttribute("href", "/help");
+  // Shown by the stylesheet, which can come after the page: measured before it, nothing is laid out yet.
+  await expect(search).toHaveCSS("display", "flex");
   await onOneLine();
   letScriptsGo();
   // (Run: the search is a button.)
