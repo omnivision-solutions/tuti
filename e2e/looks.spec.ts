@@ -105,14 +105,29 @@ test("on a phone, the header stays at the top and its buttons on its first line 
   );
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await visitor.goto(`/help/${article.slug}`);
+  // Its scripts held till the header's been looked at as the server sends it: the same line then too, so nothing under it
+  // jumps up as they run.
+  let letScriptsGo!: () => void;
+  const scripts = new Promise<void>((done) => (letScriptsGo = done));
+  await visitor.route("**/*.js", async (route) => (await scripts, route.fallback()));
+  await visitor.goto(`/help/${article.slug}`, { waitUntil: "commit" });
   const banner = visitor.getByRole("banner");
   const name = banner.getByRole("link", { name: /^Acme Customer Success/ }).first();
   const menuButton = banner.getByRole("button", { name: "Menu" });
-  const [nameBox, menuBox] = [(await name.boundingBox())!, (await menuButton.boundingBox())!];
   // The same line, the name cut short before the buttons.
-  expect(Math.abs(nameBox.y + nameBox.height / 2 - (menuBox.y + menuBox.height / 2))).toBeLessThan(8);
-  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(menuBox.x);
+  const onOneLine = async () => {
+    const [nameBox, menuBox] = [(await name.boundingBox())!, (await menuButton.boundingBox())!];
+    expect(Math.abs(nameBox.y + nameBox.height / 2 - (menuBox.y + menuBox.height / 2))).toBeLessThan(8);
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(menuBox.x);
+  };
+  // (The search is a link to the help center's own till then.)
+  await expect(banner.getByRole("link", { name: "Search the help center" })).toHaveAttribute("href", "/help");
+  await onOneLine();
+  letScriptsGo();
+  // (Run: the search is a button.)
+  await expect(banner.getByRole("search").getByRole("button")).toBeVisible();
+  await visitor.unroute("**/*.js");
+  await onOneLine();
   await expectNoSidewaysScroll(visitor);
   // Scrolled down a long page, the header stays at the top, its buttons too.
   await visitor.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
