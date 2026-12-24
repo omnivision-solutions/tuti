@@ -202,7 +202,8 @@ export async function homeOverview(projectId: string, slug: string) {
         }
       : null;
 
-  // Held: Feedback's list has the posts, not the comments; with comments alone, the first one's post.
+  // Held: Feedback's list has the posts, not the comments. Review opens where the oldest one is approved: a comment's post, or that list.
+  const oldestComment = heldComments[0] && (!heldPosts[0] || heldComments[0].heldAt! < heldPosts[0].heldAt!) ? heldComments[0] : null;
   const heldTitles = [...heldPosts.map((p) => ({ at: p.heldAt!, title: p.title })), ...heldComments.map((c) => ({ at: c.heldAt!, title: firstLine(c.body) ? `“${firstLine(c.body)}”` : "A comment with an image" }))]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
     .slice(0, TITLES)
@@ -216,7 +217,7 @@ export async function homeOverview(projectId: string, slug: string) {
         label: counted(heldPostCount + heldCommentCount, heldCommentCount === 0 ? "post" : "comment", heldCommentCount === 0 ? "posts" : heldPostCount === 0 ? "comments" : "posts and comments") + " held for approval",
         titles: heldTitles,
         action: "Review",
-        href: heldPostCount > 0 || !heldComments[0] ? `${base}/feedback?show=held` : `${base}/p/${heldComments[0].post.number}`,
+        href: oldestComment ? `${base}/p/${oldestComment.post.number}` : `${base}/feedback?show=held`,
       },
       { key: "triage", count: triageCount, label: counted(triageCount, "post", "posts") + " to triage", titles: triage.map((p) => p.title), action: "Triage", href: `${base}/feedback` },
       { key: "review", count: toReview.length, label: counted(toReview.length, "Tuti AI update", "Tuti AI updates") + " to review", titles: toReview.slice(0, TITLES).map((t) => t.title), action: "Review", href: `${base}/code-changes` },

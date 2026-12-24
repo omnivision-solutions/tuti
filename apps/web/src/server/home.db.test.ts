@@ -461,7 +461,7 @@ test("searches that found nothing, the most searched first as Insights lists the
   expect((await searches()).titles).toEqual(["“refund”", "“hellp”"]);
 });
 
-test("posts and comments held for approval wait as one row, the oldest first, opening Feedback's held posts (with comments alone, the first one's post); the post page marks a held comment", async () => {
+test("posts and comments held for approval wait as one row, the oldest first, opening where the oldest is approved (a comment's post, or Feedback's held posts); the post page marks a held comment", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -476,11 +476,15 @@ test("posts and comments held for approval wait as one row, the oldest first, op
   await prisma.comment.create({ data: { projectId: project.id, postId: await idOf(held.number), authorId: owner.id, body: "Spam reply", heldAt: ago(1) } });
 
   const home = await homeOverview(project.id, project.slug);
-  // Oldest first, posts and comments together: the comment was held a day before the post.
+  // Oldest first, posts and comments together: the comment was held a day before the post, so Review opens its post (Feedback's held list has posts only).
   expect(home.next.map((row) => [row.key, row.count, row.label, row.titles, row.href])).toEqual([
-    ["held", 2, "2 posts and comments held for approval", ["“Me too”", "Buy cheap watches"], `${base}/feedback?show=held`],
+    ["held", 2, "2 posts and comments held for approval", ["“Me too”", "Buy cheap watches"], `${base}/p/${published.number}`],
     ["triage", 1, "1 post to triage", ["Dark mode"], `${base}/feedback`],
   ]);
+  // The post held first: Feedback's held posts.
+  await prisma.comment.update({ where: { id: comment.id }, data: { heldAt: ago(1) } });
+  expect((await homeOverview(project.id, project.slug)).next[0]!.href).toBe(`${base}/feedback?show=held`);
+  await prisma.comment.update({ where: { id: comment.id }, data: { heldAt: ago(3) } });
   // Only comments held: Feedback's list has none of them, so the first one's post.
   await prisma.post.deleteMany({ where: { projectId: project.id, number: held.number } });
   expect((await homeOverview(project.id, project.slug)).next[0]).toMatchObject({ key: "held", count: 1, label: "1 comment held for approval", href: `${base}/p/${published.number}` });

@@ -17,6 +17,8 @@ async function sampleProject(browser: Browser) {
   await createProject(owner, "Acme", slug);
   await owner.getByRole("button", { name: "Add sample content" }).click();
   await expect(owner.getByText("Sample content added")).toBeVisible();
+  // Nothing of its own yet: "Set up your project" is the page's one main button; setup's next step stays an outline.
+  await expect(owner.getByRole("region", { name: "Home" }).locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Set up your project"]);
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Single sign-on" });
   return { owner, slug, api };

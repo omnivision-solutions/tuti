@@ -78,8 +78,6 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   const ring = steps && next && settled >= steps.length / 2 ? { steps, next } : null;
   const setupLane = steps && next && (!ring || stepsOpen) ? { steps, next } : null;
   const toggleSteps = stepsOpen ? base : `${base}?steps`;
-  // A new project's main action is sample content: the step's button an outline beside it.
-  const offerSample = admin && !sample && !overview.started;
   const can = { answers: answersEnabled(), autopilot: included && codeChangesEnabled() };
 
   const lanes: { key: string; label: string; icon: LucideIcon; tone?: "lime" | "danger"; body: (first: boolean) => ReactNode }[] = [];
@@ -282,11 +280,11 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                   <ChevronDownIcon aria-hidden data-icon="inline-end" className={cn(stepsOpen && "rotate-180")} />
                 </Link>
                 {/* Get set up has it while open. */}
-                {!stepsOpen && <StepLink step={next} quiet={offerSample || !first} describedBy="setup-lane-next" />}
+                {!stepsOpen && <StepLink step={next} quiet={!overview.started || !first} describedBy="setup-lane-next" />}
               </div>
             </div>
           )}
-          {stepsOpen && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={offerSample || !first} can={can} focusOnOpen />}
+          {stepsOpen && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={!overview.started || !first} can={can} focusOnOpen />}
         </div>
       ),
     });
