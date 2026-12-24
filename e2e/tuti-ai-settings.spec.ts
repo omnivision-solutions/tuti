@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { createProject, signUp } from "./helpers";
 
@@ -118,7 +118,7 @@ test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   const levels = async () => (await query(`SELECT "aiLevels" AS levels FROM project WHERE slug = $1`, [slug]))[0].levels;
 
   await owner.goto(`/app/${slug}/settings/tuti-ai`);

@@ -8,7 +8,7 @@ import { appsumoWebhook } from "../packages/testkit/src/appsumo-fake";
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { useUpLicenseEmails } from "./email-days";
-import { CLOUD_URL, cloudEnv, cloudPortalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
+import { CLOUD_URL, cloudEnv, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
@@ -45,7 +45,7 @@ test("a buyer redeems their AppSumo license, signing up on the way, assigns it t
   await expect(buyer.getByText("Not assigned to a project")).toBeVisible();
   await checkpoint(buyer, "licenses-no-project");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(buyer, "Acme", slug, cloudPortalUrl);
+  await createProject(buyer, "Acme", slug);
   await buyer.goto(`/app/${slug}/settings/billing`);
   await expect(buyer.getByText("AppSumo Tier 2", { exact: true })).toBeVisible();
   await expect(buyer.getByText(/left in your trial/)).toBeHidden();
@@ -128,7 +128,7 @@ test("Billing says a project's plan comes from its license, and the \"Powered by
   await fillSignUp(owner, "Otto Owner", `e2e-${randomUUID()}@example.com`);
   await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(key)}`);
   // Before AppSumo's activation arrives: refused, and the keyboard stays on the button to try again.
   const add = owner.getByRole("button", { name: "Add to my account" });
@@ -237,7 +237,7 @@ test("unassigning a license says its project's add-on stops with it, and asks fi
   await fillSignUp(owner, "Otto Owner", `e2e-${randomUUID()}@example.com`);
   await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await webhook({ event: "activate", license_key: key, tier: 1 });
   await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(key)}`);
   await owner.getByRole("button", { name: "Add to my account" }).click();
@@ -283,6 +283,26 @@ test("unassigning a license says its project's add-on stops with it, and asks fi
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(owner.getByText("AppSumo Tier 1", { exact: true })).toBeVisible();
+
+  // Deactivated by an upgrade's old key (its new key not here yet), the add-on is kept: unassigning asks first, about it alone.
+  await webhook({ event: "deactivate", license_key: key, tier: 1, extra: { reason: "Upgraded by the customer" } });
+  await owner.reload();
+  await owner.getByRole("button", { name: "Unassign license" }).click();
+  await expect(dialog).toHaveAccessibleDescription(`Its "Powered by tuti" add-on stops now, and what's left of the month or year isn't refunded.`);
+  await dialog.getByRole("button", { name: "Unassign license" }).click();
+  await expect(owner.getByText("License unassigned")).toBeVisible();
+  // The add-on ended with it.
+  await expect(addOn).toHaveCount(0);
+
+  // The new key: unassigned while it gives its plan.
+  const next = randomUUID();
+  await webhook({ event: "activate", license_key: next, tier: 1 });
+  await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(next)}`);
+  await owner.getByRole("button", { name: "Add to my account" }).click();
+  await owner.waitForURL("**/app/licenses");
+  await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${next}`, exact: true }).click();
+  await expect(owner.getByText("License assigned")).toBeVisible();
+  await owner.goto(`/app/${slug}/settings/billing`);
   await owner.getByRole("button", { name: "License options" }).click();
   await owner.getByRole("menuitem", { name: "Unassign license" }).click();
   // While it runs (its request held here), the dialog's button is off: a second press can't send it again.
@@ -296,16 +316,14 @@ test("unassigning a license says its project's add-on stops with it, and asks fi
   await expect(owner.locator('[data-slot="setting-row"]').filter({ hasText: "Your plan" })).toContainText("Free");
   // Upgrade takes the menu's place, and the keyboard's place moves to it.
   await expect(owner.getByRole("button", { name: "Upgrade", exact: true })).toBeFocused();
-  // The add-on ended with it.
-  await expect(addOn).toHaveCount(0);
   // Its holder assigns it again.
   await owner.goto("/app/licenses");
-  await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${key}`, exact: true }).click();
+  await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${next}`, exact: true }).click();
   await expect(owner.getByText("License assigned")).toBeVisible();
   await owner.goto(`/app/${slug}/settings/billing`);
 
   // Refunded on AppSumo: the project is on the free plan, and says why it can't buy one yet.
-  await webhook({ event: "deactivate", license_key: key });
+  await webhook({ event: "deactivate", license_key: next });
   await owner.reload();
   await expect(owner.getByText("This project's AppSumo license was deactivated. Unassign it to choose a plan.")).toBeVisible();
   await checkpoint(owner, "team-settings-billing-license-deactivated");
@@ -315,26 +333,6 @@ test("unassigning a license says its project's add-on stops with it, and asks fi
   await expect(owner.getByText("This project's AppSumo license was deactivated.")).toHaveCount(0);
   // Upgrade takes its place, and the keyboard's place moves to it.
   await expect(owner.getByRole("button", { name: "Upgrade", exact: true })).toBeFocused();
-
-  // Deactivated by an upgrade's old key (its new key not here yet), the add-on is kept: unassigning then asks first, about it alone.
-  const next = randomUUID();
-  await webhook({ event: "activate", license_key: next, tier: 1 });
-  await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(next)}`);
-  await owner.getByRole("button", { name: "Add to my account" }).click();
-  await owner.waitForURL("**/app/licenses");
-  await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${next}`, exact: true }).click();
-  await expect(owner.getByText("License assigned")).toBeVisible();
-  await owner.goto(`/app/${slug}/settings/branding`);
-  await badgeSwitch.click();
-  await confirm.getByRole("button", { name: "Hide the badge" }).click();
-  await owner.getByRole("button", { name: "Subscribe" }).click();
-  await expect(addOn).toContainText("Billed on its own, until the license ends.");
-  await webhook({ event: "deactivate", license_key: next, tier: 1, extra: { reason: "Upgraded by the customer" } });
-  await owner.reload();
-  await owner.getByRole("button", { name: "Unassign license" }).click();
-  await expect(dialog).toHaveAccessibleDescription(`Its "Powered by tuti" add-on stops now, and what's left of the month or year isn't refunded.`);
-  await dialog.getByRole("button", { name: "Unassign license" }).click();
-  await expect(owner.getByText("License unassigned")).toBeVisible();
 });
 
 // A license Tuti hands out itself (scripts/plan-license.mjs), straight onto a project: no lifetime deal.
@@ -345,7 +343,7 @@ test("a license Tuti issues to a project gives its plan, named as Tuti's", async
   await fillSignUp(owner, "Tia Team", email);
   await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   const { stdout } = await promisify(execFile)("node", ["scripts/plan-license.mjs", "issue", email, "appsumo-2", slug, "e2e"], {
     env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, BILLING_CONFIG: cloudEnv.BILLING_CONFIG },
   });
@@ -367,7 +365,7 @@ test("a licensed project whose month's emails are used: Billing says none are le
   await fillSignUp(owner, "Una Used", email);
   await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   // A license on the account (redeeming one is the first journey's); assigned in Licenses, it starts the license's month.
   const { stdout } = await promisify(execFile)("node", ["scripts/plan-license.mjs", "issue", email, "appsumo-1"], {
     env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, BILLING_CONFIG: cloudEnv.BILLING_CONFIG },

@@ -5,7 +5,7 @@ import pg from "pg";
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { TRIAL_URL, trialPortalUrl } from "./env";
+import { TRIAL_URL } from "./env";
 import { createProject, signUp } from "./helpers";
 
 /** Ends the project's trial now, as if its days had passed (journeys have no other way to). */
@@ -50,7 +50,7 @@ test("a new account's first project starts a free trial: every page says what's 
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, TRIAL_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, trialPortalUrl);
+  await createProject(owner, "Acme", slug);
 
   const banner = owner.getByRole("alert").filter({ hasText: "left in your trial" });
   await expect(banner).toHaveText("7 days left in your trial. Choose a plan");
@@ -97,7 +97,7 @@ test("a new account's first project starts a free trial: every page says what's 
 
   // One trial an account: its next project starts on the default plan.
   const next = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Acme Two", next, trialPortalUrl);
+  await createProject(owner, "Acme Two", next);
   await expect(owner.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(owner.getByText(/left in your trial|Your trial has ended/)).toHaveCount(0);
 });

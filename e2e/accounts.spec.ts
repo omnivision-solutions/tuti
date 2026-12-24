@@ -17,14 +17,11 @@ test("a team member switches projects, edits their account, signs out and back i
   await createProject(olive, "Acme", acme);
   await createProject(olive, "Globex", globex);
 
-  // Signed in, the sign-in and sign-up pages go straight to the app.
-  for (const page of ["/app/auth/sign-in", "/app/auth/sign-up"]) {
-    await olive.goto(`${APP_URL}${page}`);
-    await olive.waitForURL(/\/app\/e2e-/);
+  // Signed in, the sign-in and sign-up pages go straight to the app, and so does the server's own home (Tuti's cloud sends
+  // `/` to its marketing site instead). The server's redirects, so no page is opened for each.
+  for (const page of ["/app/auth/sign-in", "/app/auth/sign-up", "/"]) {
+    expect((await olive.request.get(page)).url()).toMatch(/\/app\/e2e-/);
   }
-  // The server's own home is the app (Tuti's cloud sends `/` to its marketing site instead).
-  await olive.goto(APP_URL);
-  await olive.waitForURL(/\/app\/e2e-/);
   // Except after a password reset, which may be someone else's on this browser: its message and the form stay.
   await olive.goto(`${APP_URL}/app/auth/sign-in?reset=done`);
   await expect(olive.getByText("Your password was changed. Sign in with the new one.")).toBeVisible();

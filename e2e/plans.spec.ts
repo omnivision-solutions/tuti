@@ -18,7 +18,7 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
 
   // The page's live stream (which refreshes the page once it opens) held until the plans are open, below.
   let openStream!: () => void;
@@ -233,7 +233,7 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
 test("on Tuti's cloud, hiding \"Powered by tuti\" on the free plan points to Billing's plans", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/branding`);
   await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).toHaveAccessibleDescription("$49 a month to hide, on a paid plan.");
   await owner.getByRole("switch", { name: '"Powered by tuti"' }).click();
@@ -250,7 +250,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/team`);
   const invite = async (email: string) => {
     await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(email);
@@ -388,7 +388,7 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   await owner.goto(`/app/${slug}/settings/widget`);
@@ -518,7 +518,7 @@ test("on Tuti's cloud, Reporting on the free plan and Home's numbers are blurred
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/reporting`);
   await expect(owner.getByRole("heading", { name: "See how your help center, AI and inbox are doing", level: 2 })).toBeVisible();
@@ -625,7 +625,7 @@ test("Tuti's cloud serves its plans to its marketing site; a self-hosted server 
 test("out of credits on the free plan, the banner leaves emails out of what's paused", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await spendCredits(slug);
   await owner.goto(`/app/${slug}/settings/billing`);
   const banner = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });

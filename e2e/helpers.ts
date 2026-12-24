@@ -88,15 +88,20 @@ export async function fillSignUp(page: Page, name: string, email?: string) {
   }
 }
 
-/** Creates a project from /app/new, skips the first run's setup and waits for its Home (`portal`: the portal's address on the page's server). */
-export async function createProject(page: Page, name: string, slug: string, portal = portalUrl) {
-  await page.goto("/app/new");
-  await page.getByLabel("Name").fill(name);
-  await page.getByLabel("URL").fill(slug);
-  // It says the portal's address as it's typed.
-  await expect(page.getByText(`Your portal will be ${new URL(portal(slug)).host}`, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Create project" }).click();
-  await skipSetup(page, slug);
+/**
+ * One of the app's saves (a tRPC mutation), sent as the page of whoever's signed in on `page` sends it, and its answer:
+ * for a journey's setup, where the screen it's saved from is another journey's.
+ */
+async function save<Answer>(page: Page, procedure: string, input: object) {
+  const response = await page.request.post(`/api/trpc/${procedure}`, { headers: { "sec-fetch-site": "same-origin" }, data: { json: input } });
+  expect(response.ok(), `${procedure}: ${await response.text()}`).toBe(true);
+  return ((await response.json()) as { result: { data: { json: Answer } } }).result.data.json;
+}
+
+/** Creates a project and opens its Home. In one request: /app/new's form, and skipping the first run's setup, are feedback.spec.ts's. */
+export async function createProject(page: Page, name: string, slug: string) {
+  await save(page, "projects.create", { name, slug });
+  await page.goto(`/app/${slug}`);
 }
 
 /** Turns the widget's Messages on: Settings → Widget's Tabs (chat's one switch), saved. */
@@ -124,27 +129,14 @@ export async function postFeedback(page: Page, title: string) {
 }
 
 /**
- * Makes an API key named `name` in project `slug`'s settings (MCP & API' Create key dialog) and gives the key, which
- * the dialog shows once. Read and write unless `write` is false.
+ * Makes an API key named `name` for project `slug` and gives it: read and write unless `write` is false. In one request:
+ * MCP & API's Create key dialog is api.spec.ts's.
  */
 export async function createApiKey(team: Page, slug: string, name: string, { write = true } = {}) {
-  await team.goto(`/app/${slug}/settings/mcp-api`);
-  await team.getByRole("button", { name: "Create key" }).click();
-  const dialog = team.getByRole("dialog", { name: "Create an API key" });
-  await dialog.getByRole("textbox", { name: "Key name" }).fill(name);
-  if (write) {
-    await dialog.getByRole("combobox", { name: "What the key can do" }).click();
-    await team.getByRole("option", { name: "Read and write" }).click();
-  }
-  await dialog.getByRole("button", { name: "Create key" }).click();
-  const shown = dialog.getByRole("alert").filter({ hasText: `Copy the key for ${name} now` });
-  const key = (await shown.locator("code").first().innerText()).trim();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
-  return key;
+  return (await save<{ key: string }>(team, "apiKeys.create", { project: slug, name, scope: write ? "WRITE" : "READ" })).key;
 }
 
-/** A read and write API key for project `slug`, made in its settings, and a call to the API with it (a POST unless `method` says otherwise). */
+/** A read and write API key for project `slug`, and a call to the API with it (a POST unless `method` says otherwise). */
 export async function apiFor(team: Page, slug: string) {
   const key = await createApiKey(team, slug, "Help test");
   return async (path: string, body?: object, method = "POST") => {

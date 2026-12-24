@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
 import { createProject, holdActions, isSave, signUp } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer } from "./model";
@@ -52,7 +52,7 @@ test("an owner finds Advanced tuning on Settings → Code changes, where it open
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
 
   // Advanced tuning is a page of its own, reached from Autopilot's settings. On Free the row looks like any other, says
   // which plan it needs to a screen reader, and opens the upgrade prompt instead of the page.

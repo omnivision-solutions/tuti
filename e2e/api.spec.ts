@@ -110,6 +110,8 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await owner.getByRole("button", { name: "Create key" }).click();
   const long = "production-crm-sync-integration-key-for-zapier";
   await name.fill(long);
+  await dialog.getByRole("combobox", { name: "What the key can do" }).click();
+  await owner.getByRole("option", { name: "Read and write" }).click();
   await create.click();
   await expect(dialog.getByRole("alert")).toContainText(`Copy the key for ${long} now`);
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -120,6 +122,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await checkpoint(owner, "settings-api-key-created-phone", { fullPage: false });
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
+  await expect(row).toContainText("Read and write");
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   // The help center's guide, in a new tab.
