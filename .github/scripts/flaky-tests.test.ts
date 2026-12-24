@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { failedTests, flakes, hasTitle, ours, record, table } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
-const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, conclusion, ...(conclusion === "failure" && { tests }) });
+const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
 const run = (id: number, conclusion: string, jobs: ReturnType<typeof job>[] = [], more = {}) => ({ id, sha: `sha${id}`, branch: "main", at: `2026-12-0${id}T10:00:00Z`, conclusion, jobs, ...more });
 
 describe("flaky tests", () => {
@@ -24,7 +24,8 @@ describe("flaky tests", () => {
   it("counts a failure its own commit passes later, in a rerun or another run, even on a pull request", () => {
     const rerun = run(1, "success", [job(10, "failure"), job(11, "success", 2)], { branch: "" });
     const again = [run(2, "failure", [job(20, "failure")], { branch: "" }), run(3, "success", [], { branch: "", sha: "sha2" })];
-    expect(flakes([rerun, ...again]).map(({ job, proven }) => [job, proven])).toEqual([[10, true], [20, true]]);
+    // Dated by the job, which a rerun starts later than its run.
+    expect(flakes([rerun, ...again]).map(({ job, at, proven }) => [job, at, proven])).toEqual([[10, "2026-12-09T10:00:10Z", true], [20, "2026-12-09T10:00:20Z", true]]);
   });
 
   it("counts a one-off on main, not a break that lasts, a failure whose next run isn't in, or one only a pull request saw", () => {

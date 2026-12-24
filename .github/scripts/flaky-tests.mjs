@@ -47,7 +47,7 @@ function ran(run, file) {
 }
 
 /**
- * The flakes among some runs. A run: { id, sha, branch, at, conclusion, jobs: [{ id, name, attempt, conclusion, tests }] },
+ * The flakes among some runs. A run: { id, sha, branch, at, conclusion, jobs: [{ id, name, attempt, at, conclusion, tests }] },
  * where `tests` is what failedTests found in a failed job.
  */
 export function flakes(runs) {
@@ -66,7 +66,7 @@ export function flakes(runs) {
         const before = main.slice(0, Math.max(at, 0)).findLast((other) => ran(other, file));
         const after = main.slice(at + 1).find((other) => ran(other, file));
         const oneOff = at >= 0 && before && after && !failed(before, key) && !failed(after, key);
-        if (passed || oneOff) found.push({ file, title, at: run.at, run: run.id, job: job.id, proven: passed });
+        if (passed || oneOff) found.push({ file, title, at: job.at, run: run.id, job: job.id, proven: passed });
       }
     }
   }
@@ -97,7 +97,7 @@ export function table(ledger, now, exists, repo) {
   // Titles come from logs: as code, so none of them makes a link or an image here.
   const cell = (text) => `\`${text.replaceAll("`", "'").replaceAll("|", "\\|")}\``;
   const lines = (list) => [
-    "| Test | Last 30 days | All time | Proven | Last flaked | CI runs since |",
+    "| Test | Last 30 days | All time | Proven | Last flaked | CI runs on later days |",
     "| --- | ---: | ---: | ---: | --- | ---: |",
     ...list.map((test) => `| ${cell(test.file)}<br>${cell(test.title)} | ${test.recent} | ${test.events.length} | ${test.proven} | [${test.last.at.slice(0, 10)}](https://github.com/${repo}/actions/runs/${test.last.run}) | ${since(test.last.at)} |`),
   ];
@@ -157,7 +157,7 @@ async function update(directory, now = Date.now()) {
         const jobs = (await pages(`actions/runs/${run.id}/jobs?filter=all`, "jobs")).filter((job) => SHARD.test(job.name));
         for (const job of jobs) {
           const failed = job.conclusion === "failure";
-          one.jobs.push({ id: job.id, name: job.name, attempt: job.run_attempt, conclusion: job.conclusion, ...(failed && { tests: failedTests(await github(`actions/jobs/${job.id}/logs`, true)) }) });
+          one.jobs.push({ id: job.id, name: job.name, attempt: job.run_attempt, at: job.started_at, conclusion: job.conclusion, ...(failed && { tests: failedTests(await github(`actions/jobs/${job.id}/logs`, true)) }) });
         }
       }
       runs.push(one);
