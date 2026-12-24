@@ -18,9 +18,20 @@ export function useScrollToEnd(count: number, scroller: () => Element | null = p
     // The page's scroll and load events reach the document, not its scrolling element.
     const target = box === document.scrollingElement ? document : box;
     let atEnd = true;
-    const end = () => box.scrollTo({ top: box.scrollHeight });
+    let top = 0;
+    const end = () => {
+      box.scrollTo({ top: box.scrollHeight });
+      top = box.scrollTop;
+    };
     const onScroll = () => {
-      atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) {
+        atEnd = true;
+      } else if (box.scrollTop < top) {
+        // Up, which only they do. Short of the end without that is an image laid out before this heard of its own scroll
+        // (the event comes a frame later): its load is still to come, and followed.
+        atEnd = false;
+      }
+      top = box.scrollTop;
     };
     const onLoad = (event: Event) => {
       if (atEnd && event.target instanceof HTMLImageElement) {
