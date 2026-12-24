@@ -196,6 +196,8 @@ jobs:
       # Placeholders only: the tests start the app with their own settings and database.
       - run: pnpm test:e2e --shard=${{ matrix.shard }}/10
         env:
+          # The typecheck job checks the app's types: a third of the build here (apps/web/next.config.ts).
+          TYPES_CHECKED_ELSEWHERE: "true"
           APP_URL: https://tuti.example
           PORTAL_URL_TEMPLATE: https://{project}.tuti.example
           BETTER_AUTH_SECRET: ci-build-secret-at-least-32-characters-long
