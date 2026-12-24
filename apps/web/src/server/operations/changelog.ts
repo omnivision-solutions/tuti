@@ -250,7 +250,7 @@ const entrySelect = {
   createdAt: true,
   updatedAt: true,
   sample: true,
-  posts: { select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, heldAt: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
+  posts: { orderBy: { post: { number: "asc" } }, select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, heldAt: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
   pullRequests: { orderBy: { createdAt: "asc" }, select: { repo: true, number: true, url: true, title: true } },
 } as const;
 

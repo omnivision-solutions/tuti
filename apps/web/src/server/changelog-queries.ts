@@ -259,6 +259,7 @@ export async function publishedEntries(
       // off (docs/plan.md ST37): their pages are missing then.
       posts: {
         where: { post: { duplicateOfId: null, visibility: "PUBLIC", heldAt: null, board: { off: false }, project: { NOT: { productsOff: { has: "FEEDBACK" } } } } },
+        orderBy: { post: { number: "asc" } },
         select: { post: { select: { number: true, title: true, voteCount: true, sample: true, board: { select: { slug: true } } } } },
       },
     },

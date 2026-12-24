@@ -156,7 +156,7 @@ export const getChangelogEditor = defineOperation({
         importedPublishedAt: true,
         publishDate: true,
         cover: { select: { id: true, status: true, width: true, height: true } },
-        posts: { select: { post: { select: { number: true } } } },
+        posts: { orderBy: { post: { number: "asc" } }, select: { post: { select: { number: true } } } },
         pullRequests: { select: { repo: true, number: true, title: true, url: true }, orderBy: [{ createdAt: "asc" }, { url: "asc" }] },
       },
     });
