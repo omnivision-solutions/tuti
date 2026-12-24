@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { hashApiKey } from "@/lib/api-keys";
 import { createApiKey, revokeApiKey } from "@/test/developers";
@@ -113,13 +113,14 @@ describe("keys", () => {
   });
 
   test("600 requests a minute per key, then 429 with Retry-After", async () => {
-    await prisma.apiKey.updateMany({
-      where: { projectId: project.id },
-      data: { rateWindowStart: new Date(Math.floor(Date.now() / 60_000) * 60_000), rateCount: 600 },
-    });
+    // Half way through a minute, the clock held there: the limit counts by the clock's minute, which can't turn during the test.
+    const window = Math.floor(Date.now() / 60_000) * 60_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: window + 30_000 });
+    onTestFinished(() => void vi.useRealTimers());
+    await prisma.apiKey.updateMany({ where: { projectId: project.id }, data: { rateWindowStart: new Date(window), rateCount: 600 } });
     const limited = await api("/boards");
     expect(limited).toMatchObject({ status: 429, body: { error: { code: "rate_limited" } } });
-    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(limited.headers.get("retry-after")).toBe("30");
   });
 
   test("only owners and admins create keys; names are required; keys are shown once", async () => {
