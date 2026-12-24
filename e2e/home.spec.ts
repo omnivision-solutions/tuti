@@ -147,9 +147,11 @@ test("Home: what waits on the team in lanes on a rail, the most urgent first, ea
   expect(label.y + label.height).toBeLessThanOrEqual(heading.y);
   const open = (await reply.getByRole("link", { name: "Open inbox" }).boundingBox())!;
   expect(open.width).toBeGreaterThan(390 - 2 * 16 - 2);
-  // Stop and Publish now under the update's title.
+  // Stop and Publish now beside the update's title, within the screen.
   const title = (await change.getByRole("link", { name: "Use the dark theme" }).boundingBox())!;
-  expect((await change.getByRole("button", { name: "Publish now" }).boundingBox())!.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  const publish = (await change.getByRole("button", { name: "Publish now" }).boundingBox())!;
+  expect(publish.y).toBeLessThan(title.y + title.height);
+  expect(publish.x + publish.width).toBeLessThanOrEqual(390);
   await checkpoint(owner, "home-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 

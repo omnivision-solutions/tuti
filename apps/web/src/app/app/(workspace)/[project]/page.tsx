@@ -156,7 +156,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
             first={first}
             title={`Tuti AI will publish ${scheduled.total === 1 ? "1 update" : `${scheduled.total.toLocaleString("en")} updates`}`}
             action={
-              <Link href={scheduled.href} className={first ? buttonVariants() : cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}>
+              <Link href={scheduled.href} className={first ? buttonVariants() : cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mr-2.5 text-muted-foreground")}>
                 {review}
                 <ArrowRightIcon aria-hidden data-icon="inline-end" />
               </Link>
@@ -168,7 +168,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               return (
                 <li key={update.key} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5">
                   <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="flex min-w-0 flex-1 basis-28 flex-wrap items-center gap-x-2 gap-y-1">
                     <Link href={update.href} className="font-medium wrap-anywhere hover:underline">
                       {update.title}
                     </Link>
@@ -280,16 +280,16 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         ) : (
           <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
             <div className="flex min-w-0 flex-1 basis-60 flex-col">
-              <h2 id="setup-next" tabIndex={-1} className={cn("font-heading font-semibold tracking-tight wrap-anywhere outline-none", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-lg")}>
+              <h2 id="setup-next" tabIndex={-1} className={cn("font-heading font-semibold tracking-tight wrap-anywhere outline-none", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-[1.0625rem] @min-[48rem]/app:text-[1.1875rem]")}>
                 {next.title}
               </h2>
-              {/* Done, as Get set up counts them (a skipped step is settled, not done). */}
+              {/* A skipped step counts as done (docs/plan.md, Onboarding and Home), as the header's ring counts it. */}
               <p className="mt-0.5 text-sm text-muted-foreground">
-                {steps.filter((step) => step.done).length} of {steps.length} steps done
+                {settled} of {steps.length} steps done
               </p>
               <div aria-hidden className="mt-2.5 flex w-full max-w-65 gap-1">
                 {steps.map((step) => (
-                  <span key={step.key} className={cn("h-1.5 flex-1 rounded-full", step.done ? "bg-primary/70" : "bg-muted")} />
+                  <span key={step.key} className={cn("h-1.5 flex-1 rounded-full", step.done || step.skipped ? "bg-primary/70" : "bg-muted")} />
                 ))}
               </div>
             </div>
@@ -505,10 +505,10 @@ function Lane({ label, icon: Icon, tone, first, last, children }: { label: strin
 /** A lane's heading, a line under it and its button: the first lane's large, with the page's main button. */
 function LaneHead({ first, title, sub, action }: { first: boolean; title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <div className={cn("flex min-w-0 flex-col gap-0.5", first ? "basis-full @min-[48rem]/app:flex-1 @min-[48rem]/app:basis-0" : "flex-1 basis-56")}>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+      <div className={cn("flex min-w-0 flex-col gap-0.5", first ? "basis-full @min-[48rem]/app:flex-1 @min-[48rem]/app:basis-0" : "flex-1 basis-40")}>
         {/* Takes focus when Get set up's last step is skipped and it goes. */}
-        <h2 tabIndex={-1} className={cn("font-heading font-semibold tracking-tight wrap-anywhere outline-none", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-lg")}>{title}</h2>
+        <h2 tabIndex={-1} className={cn("font-heading font-semibold tracking-tight wrap-anywhere outline-none", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-[1.0625rem] @min-[48rem]/app:text-[1.1875rem]")}>{title}</h2>
         {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
       </div>
       {action && <div className={cn("flex shrink-0", first && "max-sm:w-full max-sm:[&>*]:w-full")}>{action}</div>}
@@ -525,7 +525,7 @@ function LaneRows({ top = true, children }: { top?: boolean; children: ReactNode
 function WaitRow({ time, late = false, title, titleId, at, children }: { time: string; late?: boolean; title: string; titleId?: string; at?: Date; children: ReactNode }) {
   return (
     <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-      <span title={at && formatDate(at)} className={cn("basis-full text-sm font-semibold @min-[48rem]/app:w-20 @min-[48rem]/app:basis-auto @min-[48rem]/app:shrink-0", late && "text-destructive-foreground")}>
+      <span title={at && formatDate(at)} className={cn("basis-full text-sm font-semibold @min-[48rem]/app:w-17 @min-[48rem]/app:basis-auto @min-[48rem]/app:shrink-0", late && "text-destructive-foreground")}>
         {time}
       </span>
       <span id={titleId} className="min-w-0 flex-1 font-medium wrap-anywhere">
@@ -546,7 +546,7 @@ function KindRow({ row }: { row: LaneRow }) {
         <p id={`row-${row.key}`} className="font-medium">
           {row.label}
         </p>
-        {row.titles.length > 0 && <p className="truncate text-sm text-muted-foreground">{row.titles.join(" · ")}</p>}
+        {row.titles.length > 0 && <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">{row.titles.join(" · ")}</p>}
       </div>
       <Link href={row.href} aria-describedby={`row-${row.key}`} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mr-2.5 shrink-0")}>
         {row.action}

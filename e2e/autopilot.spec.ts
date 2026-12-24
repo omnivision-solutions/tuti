@@ -930,11 +930,11 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const catchUp = going.getByRole("listitem").filter({ hasText: article });
   await expect(catchUp.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(catchUp.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/code-changes/articles/`));
-  // On a phone, Stop and Publish now go under the title, within the screen.
+  // On a phone, Stop and Publish now stay beside the title, within the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
   const articleTitle = (await catchUp.getByRole("link", { name: article }).boundingBox())!;
   const publish = (await catchUp.getByRole("button", { name: "Publish now" }).boundingBox())!;
-  expect(publish.y).toBeGreaterThanOrEqual(articleTitle.y + articleTitle.height - 1);
+  expect(publish.y).toBeLessThan(articleTitle.y + articleTitle.height);
   expect(publish.x + publish.width).toBeLessThanOrEqual(390);
   await checkpoint(owner, "home-scheduled-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
