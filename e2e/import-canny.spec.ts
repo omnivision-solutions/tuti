@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 import { FAKE_CANNY_KEY } from "@tuti/testkit";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl } from "./env";
+import { APP_URL, CLOUD_URL, portalUrl } from "./env";
 import { createProject, signUp } from "./helpers";
 
 test("in the first run the team comes from Canny: a bad key is refused, a good one brings its users, feedback and changelog across", async ({ browser }, testInfo) => {
@@ -77,7 +77,7 @@ test("in the first run the team comes from Canny: a bad key is refused, a good o
 test("on a plan with a board limit, the setup step says nothing about the boards past it when Canny is picked", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Canny/ }).check();
   await owner.getByText("Choose what to import").click();

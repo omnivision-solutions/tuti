@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, newPerson, postFeedback, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, newPerson, postFeedback, signUp, trpcRequest } from "./helpers";
 
 test("a board's posts are private to their author and the team; the team makes one public, or keeps a board to itself", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -43,8 +43,7 @@ test("a board's posts are private to their author and the team; the team makes o
   expect((await visitor.goto(postUrl))?.status()).toBe(404);
 
   // Merging it into a public post says its comments will be seen by everyone who sees that one.
-  await ada.goto("/feedback/feature-requests");
-  await postFeedback(ada, "Faster exports");
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Faster exports" });
   await owner.goto(`/app/${slug}/feedback`);
   await owner.getByRole("checkbox", { name: "Select Export crashes on large files" }).check();
   await owner.getByRole("checkbox", { name: "Select Faster exports" }).check();

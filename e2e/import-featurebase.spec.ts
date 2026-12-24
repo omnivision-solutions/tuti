@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 import { FAKE_FEATUREBASE_GERMAN_KEY, FAKE_FEATUREBASE_KEY, FAKE_FEATUREBASE_LIMITED_KEY, FAKE_FEATUREBASE_SLOW_KEY } from "@tuti/testkit";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl } from "./env";
+import { APP_URL, CLOUD_URL, portalUrl } from "./env";
 import { createProject, moreView, newPerson, signUp } from "./helpers";
 
 /** The first run brings everything Featurebase has: "Choose what to import" opened, and only its people left ticked (team, contacts, profile pictures). */
@@ -404,7 +404,7 @@ test("on a plan with a board limit, the setup step and Settings → Import & exp
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await onlyThePeople(owner);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { afterIntersections, apiFor, createProject, signUp } from "./helpers";
 
 test("pages use their own toolbar above tablet width and the sidebar rail works with a keyboard", async ({ browser }, testInfo) => {
@@ -226,7 +226,7 @@ test("a long docs collection and its settings scroll inside their page surface",
 test("billing's usage anchor keeps only its gap below the pane's header, and its plans anchor opens the plans, on a phone too", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.goto(`/app/${slug}/settings/billing`);
   await expectPaneAnchorGap(owner, "#usage", 32);

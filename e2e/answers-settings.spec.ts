@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
-import { CLOUD_URL, cloudPortalUrl } from "./env";
+import { CLOUD_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp } from "./helpers";
 
@@ -11,7 +11,7 @@ test("an owner opens Settings → Tuti AI → Answers by AI answers' old address
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
 
   // AI answers' old address opens How it writes; the menu's Answers is the page, second in Tuti AI's group.
   await owner.goto(`/app/${slug}/settings/ai-answers`);
@@ -98,7 +98,7 @@ test("an owner adds a website to Settings → Tuti AI → Answers' Knowledge, se
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/answers`);
   const sources = owner.locator("#knowledge");
   await expect(sources.getByRole("heading", { name: "Websites and files 0 of 5" })).toBeVisible();

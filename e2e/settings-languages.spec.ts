@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
 import { nextModelReply } from "./model";
@@ -236,7 +236,7 @@ test("on a plan with no room for another language, Add language and Go live offe
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/languages`);
   const add = owner.getByRole("button", { name: "Add language" });
   await expect(add).toHaveAccessibleDescription(/^Projects on the Free plan have 1 language, the default included\. Upgrade to /);

@@ -5,7 +5,7 @@ import pg from "pg";
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { query } from "./db";
 import { apiFor, createProject, holdActions, isSave, signUp, trpcRequest } from "./helpers";
 import { sesComplaint } from "./ses";
@@ -654,7 +654,7 @@ test("Users → Subscribers lists the changelog's email subscribers, users or no
 test("on a server selling plans, Users → Subscribers says when the project's email is paused, private portal or not", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/users?view=subscribers`);
   await expect(owner.getByText("No subscribers yet")).toBeVisible();
   await expect(owner.getByText("Your project's email is paused")).toHaveCount(0);

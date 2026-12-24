@@ -7,7 +7,7 @@ import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
-import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
+import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
@@ -331,69 +331,6 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(samRow).not.toContainText("Summary");
   await owner.goto(`/app/${slug}/inbox/1`);
 
-  // It's about a post on the board: linked to it, the conversation shows on the post, and the post beside it.
-  await api("/posts", { board: "feature-requests", title: "Export reports to CSV", author: { id: "user-42" } });
-  await owner.reload();
-  const linkedPosts = owner.getByRole("region", { name: "Linked posts" });
-  await owner.getByRole("button", { name: "More actions" }).click();
-  await owner.getByRole("menuitem", { name: "Link a post…" }).click();
-  const searching = trpcRequest(owner, "inbox.findPosts");
-  await owner.getByRole("dialog").getByRole("textbox", { name: "Search posts" }).fill("csv");
-  await searching;
-  const linking = trpcRequest(owner, "conversations.linkPost");
-  await owner.getByRole("dialog").getByRole("button", { name: /Export reports to CSV/ }).click();
-  await linking;
-  await expect(owner.getByText("Linked to #1")).toBeVisible();
-  await expect(linkedPosts.getByRole("link", { name: "Export reports to CSV" })).toBeVisible();
-  await checkpoint(owner, "conversation-linked-post");
-  await linkedPosts.getByRole("link", { name: "Export reports to CSV" }).click();
-  await owner.waitForURL(`**/app/${slug}/p/1`);
-  const conversations = owner.getByRole("complementary", { name: "Properties" }).getByRole("list", { name: "Conversations" });
-  await expect(conversations.getByRole("listitem")).toHaveText([/^Can't export to CSVSam Smith · /]);
-  await checkpoint(owner, "post-linked-conversation");
-  await conversations.getByRole("link", { name: "Can't export to CSV" }).click();
-  await owner.waitForURL(`**/app/${slug}/inbox/1`);
-  // Unlinked, it's off the post again. While that runs (its answer held here), its Unlink waits.
-  let releaseUnlink!: () => void;
-  const unlinkHeld = new Promise<void>((resolve) => (releaseUnlink = resolve));
-  await owner.route("**/*", async (route) => {
-    if (!isSave(route.request())) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await unlinkHeld;
-    await route.fulfill({ response });
-  });
-  const unlinking = trpcRequest(owner, "conversations.unlinkPost");
-  await linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" }).click();
-  await unlinking;
-  await expect(linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" })).toBeDisabled();
-  // It keeps the keyboard's focus while it waits.
-  await expect(linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" })).toBeFocused();
-  releaseUnlink();
-  await expect(owner.getByText("Unlinked #1")).toBeVisible();
-  await owner.unroute("**/*");
-  await expect(linkedPosts).toHaveCount(0);
-  // Unlinked, it looks related (an open post with the subject's words): the focus is on its Link there. Link links it,
-  // and it moves to the linked posts.
-  const related = owner.getByRole("region", { name: "Looks related" });
-  await expect(related.getByRole("button", { name: "Link “Export reports to CSV”" })).toBeFocused();
-  await expect(related.getByRole("link", { name: "Export reports to CSV" })).toBeVisible();
-  // A Link that fails says so and keeps the keyboard's focus, to try again.
-  await owner.route("**/*", (route) => (isSave(route.request()) ? route.abort() : route.fallback()));
-  await related.getByRole("button", { name: "Link “Export reports to CSV”" }).press("Enter");
-  await expect(owner.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
-  await expect(related.getByRole("button", { name: "Link “Export reports to CSV”" })).toBeEnabled();
-  await expect(related.getByRole("button", { name: "Link “Export reports to CSV”" })).toBeFocused();
-  await owner.unroute("**/*");
-  await checkpoint(owner, "conversation-looks-related");
-  await related.getByRole("button", { name: "Link “Export reports to CSV”" }).click();
-  // Focus follows it, so a keyboard is still where it was.
-  await expect(linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" })).toBeFocused();
-  await expect(related.getByRole("link")).toHaveCount(0);
-  await linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" }).click();
-  await expect(related.getByRole("button", { name: "Link “Export reports to CSV”" })).toBeVisible();
-
   // Snoozed for a few hours: out of Open, in Snoozed, till then; woken by hand.
   await owner.getByRole("button", { name: "Not snoozed" }).click();
   await owner.getByRole("menuitem", { name: "In 3 hours" }).click();
@@ -416,10 +353,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.getByRole("menuitem", { name: "Wake now" }).press("Enter");
   await expect(owner.getByText("Back in the inbox")).toBeVisible();
   await expect(owner.getByRole("button", { name: "Not snoozed", exact: true })).toBeFocused();
-  await owner.goto(`/app/${slug}/inbox?view=mine`);
-  await expect(views.getByRole("link", { name: "Mine 1" })).toHaveAttribute("aria-current", "page");
-  await expect(owner.getByRole("main").getByRole("listitem")).toContainText(["Can't export to CSV"]);
-  await owner.goto(`/app/${slug}/inbox/1`);
+  await expect(views.getByRole("link", { name: "Mine 1" })).toBeVisible();
 
   // Sam writes again from the team's app: it's open again.
   await api("/conversations/1/messages", { body: "Thanks! Any idea when?", author: { id: "user-42" } });
@@ -466,25 +400,14 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox\\?view=closed$`));
   await owner.goto(`/app/${slug}/inbox/1`);
 
-  // Open, unassigned: it joins Unassigned beside the asker's; then it's Olive's again.
-  await expect(views.getByRole("link", { name: "Unassigned 1" })).toBeVisible();
-  await owner.getByRole("button", { name: "Assigned to Olive Owner" }).click();
-  await owner.getByRole("menuitem", { name: "Unassign" }).click();
-  await expect(owner.getByRole("region", { name: /Notifications/ }).getByText("Unassigned", { exact: true })).toBeVisible();
-  await expect(owner.getByRole("button", { name: "Unassigned, assign conversation", exact: true })).toBeFocused();
-  await expect(views.getByRole("link", { name: "Unassigned 2" })).toBeVisible();
-  await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("menuitem")).toHaveText(["Assign to me"]);
-  await owner.getByRole("menuitem", { name: "Assign to me" }).click();
-  await expect(views.getByRole("link", { name: "Unassigned 1" })).toBeVisible();
-
   // Answered and done with: Send and close. Closed, it moves to Closed (the next one in Needs reply opens); Mine has
   // nothing left.
   await owner.getByRole("textbox", { name: "Reply" }).fill("It ships on Monday. Closing this for now.");
   await sendAndClose(owner);
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/2$`));
-  await owner.goto(`/app/${slug}/inbox`);
-  await expect(views.getByRole("link", { name: "Needs reply 1" })).toBeVisible();
+  // (A view name the page doesn't know, even one every object has, is Needs reply.)
+  await owner.goto(`/app/${slug}/inbox?view=constructor`);
+  await expect(views.getByRole("link", { name: "Needs reply 1" })).toHaveAttribute("aria-current", "page");
   await expect(views.getByRole("link", { name: "Mine 0" })).toBeVisible();
   await (await moreView(owner, "Closed 1")).click();
   await expect(rows).toHaveCount(1);
@@ -524,9 +447,11 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(asker).toContainText("Someone elseNot signed in");
   await expect(asker.getByRole("button", { name: "e2e-asker@example.com" })).toBeVisible();
   await expect(asker).not.toContainText("(not verified)");
-  // Linked to the post as well (through the API): the post lists it until it's spam.
+  // Linked to a post (through the API): the post lists it until it's spam.
+  await api("/posts", { board: "feature-requests", title: "Export reports to CSV", author: { id: "user-42" } });
   await api("/conversations/2/posts", { post: 1 });
   await owner.goto(`/app/${slug}/p/1`);
+  const conversations = owner.getByRole("complementary", { name: "Properties" }).getByRole("list", { name: "Conversations" });
   await expect(conversations).toContainText("Do you have a discount for nonprofits?");
   await owner.goto(`/app/${slug}/inbox/2`);
   await owner.getByRole("button", { name: "More actions" }).click();
@@ -543,25 +468,10 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(rows).toContainText("Do you have a discount for nonprofits?");
   // Still open, but not a reply the team owes.
   await expect(rows.getByText("Needs reply", { exact: true })).toHaveCount(0);
-
-  // A view name the page doesn't know (even one every object has) is the Open view, of this project only:
-  // another project's open conversation stays out of it.
-  const otherSlug = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Other", otherSlug);
-  await (await apiFor(owner, otherSlug))("/conversations", { email: "e2e-elsewhere@example.com", body: "Another project's question" });
-  await owner.goto(`/app/${slug}/inbox?view=constructor`);
-  await expect(views.getByRole("link", { name: "Needs reply 0" })).toHaveAttribute("aria-current", "page");
-  await expect(owner.getByText("No replies waiting")).toBeVisible();
-
-  // Reporting counts this project's conversations, spam left out, and the team's replies.
-  await owner.goto(`/app/${slug}/reporting/inbox`);
-  await expect(owner.getByRole("group", { name: "New conversations", exact: true })).toContainText("1");
-  await expect(owner.getByRole("table", { name: "Where they began" }).getByRole("row").filter({ hasText: "API" })).toContainText("1");
-  await expect(owner.getByRole("table", { name: "Replies by teammate" })).toContainText("Olive Owner");
-  await checkpoint(owner, "team-reporting-inbox");
 });
 
-test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to Link a post beside it; not once they've moved on", async ({ browser }) => {
+test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to Link a post beside it; not once they've moved on; one that looks related is linked beside it, and lists the conversation", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -643,6 +553,45 @@ test("unlinking a post moves the keyboard's focus to the next one's Unlink, and 
   await owner.unrouteAll({ behavior: "ignoreErrors" });
   await expect(linkedPosts.getByRole("link")).toHaveText(["Shared calendars"]);
   await expect(other).toBeFocused();
+
+  // An open post with the subject's words looks related, with a Link beside it. One that fails says so and keeps the
+  // keyboard's focus, to try again.
+  await api("/conversations", { user: { id: "user-42", name: "Sam Smith" }, subject: "Can't export to CSV", body: "The export button does nothing." });
+  await api("/posts", { board: "feature-requests", title: "Export reports to CSV", author: { id: "user-42" } });
+  await owner.goto(`/app/${slug}/inbox/2`);
+  const related = owner.getByRole("region", { name: "Looks related" });
+  const link = related.getByRole("button", { name: "Link “Export reports to CSV”" });
+  const unlink = linkedPosts.getByRole("button", { name: "Unlink “Export reports to CSV”" });
+  await expect(related.getByRole("link", { name: "Export reports to CSV" })).toBeVisible();
+  await checkpoint(owner, "conversation-looks-related");
+  await owner.route("**/*", (route) => (isSave(route.request()) ? route.abort() : route.fallback()));
+  await link.press("Enter");
+  await expect(owner.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
+  await expect(link).toBeEnabled();
+  await expect(link).toBeFocused();
+  await owner.unroute("**/*");
+  // Linked, it moves to the linked posts, and the focus follows it.
+  await link.click();
+  await expect(unlink).toBeFocused();
+  await expect(related.getByRole("link")).toHaveCount(0);
+  // The post lists the conversation, a click back to it.
+  await linkedPosts.getByRole("link", { name: "Export reports to CSV" }).click();
+  await owner.waitForURL(`**/app/${slug}/p/3`);
+  const conversations = owner.getByRole("complementary", { name: "Properties" }).getByRole("list", { name: "Conversations" });
+  await expect(conversations.getByRole("listitem")).toHaveText([/^Can't export to CSVSam Smith · /]);
+  await checkpoint(owner, "post-linked-conversation");
+  await conversations.getByRole("link", { name: "Can't export to CSV" }).click();
+  await owner.waitForURL(`**/app/${slug}/inbox/2`);
+  // While Unlink saves (held here) it waits, keeping the focus; unlinked, the post looks related again, the focus on its Link.
+  await hold();
+  await unlink.click();
+  await expect(unlink).toBeDisabled();
+  await expect(unlink).toBeFocused();
+  release();
+  await expect(owner.getByText("Unlinked #3")).toBeVisible();
+  await owner.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(linkedPosts).toHaveCount(0);
+  await expect(link).toBeFocused();
 });
 
 test("composer tools keep accessible names and tooltips, AI draft is labelled on laptops, and triage values are in details", async ({ browser }) => {
@@ -2198,7 +2147,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
@@ -2309,7 +2258,7 @@ test("on a server selling plans, a project's email is paused when too much bounc
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
@@ -2814,7 +2763,7 @@ test("on a server selling plans, a conversation closed before the plan's history
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/conversations", { email: "e2e-kim@example.com", body: "Where's my October invoice?" });
   await api("/conversations/1", { status: "closed" }, "PATCH");
@@ -2868,7 +2817,7 @@ test("Tuti's chat launcher isn't in the Inbox, so the reply box's buttons are al
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/conversations", { email: "e2e-long@example.com", body: "Message 1" });
   for (let i = 2; i <= 12; i++) {

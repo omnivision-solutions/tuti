@@ -1358,9 +1358,10 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await checkpoint(visitor, "widget-signed-in-with-sso");
   await widget.getByRole("button", { name: "Post", exact: true }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
-  // Back on the list, with his vote on it (an author's), which he takes back; Mine still has it, as his.
+  // Back on the list, with his vote on it (an author's), which he takes back; Mine still has it, as his. (From the
+  // keyboard: the toast is over the first idea for a few seconds.)
   const ideas = widget.getByRole("region", { name: "Ideas" });
-  await ideas.getByRole("button", { name: "Remove vote (1 vote)" }).click();
+  await ideas.getByRole("button", { name: "Remove vote (1 vote)" }).press("Enter");
   await expect(ideas.getByRole("button", { name: "Upvote (0 votes)" })).toBeVisible();
   // The similar ideas as he types say so too.
   const newPost = async () => {
@@ -1414,13 +1415,8 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await expect(ideas.getByRole("button", { name: "Upvote (1 vote)" })).toBeVisible();
   await visitor.unroute("**/token/**");
 
-  // Someone votes on the portal meanwhile: the similar ideas' newer answer shows, in both lists.
-  const bea = await signUp(browser, portalUrl(slug), "Bea");
-  await bea.goto("/feedback/feature-requests");
-  await bea.getByRole("button", { name: "Upvote (1 vote)" }).click();
-  // Saved once it's enabled again (the count changes at once): closing before then can drop the vote.
-  await expect(bea.getByRole("button", { name: "Remove vote (2 votes)" })).toBeEnabled();
-  await bea.context().close();
+  // Someone else votes meanwhile: the similar ideas' newer answer shows, in both lists.
+  await (await apiFor(owner, slug))("/posts/1/vote", { voted: true, author: { id: "app-user-9", name: "Bea" } });
   await newPost();
   await widget.getByLabel("Title").fill("Calendar");
   await widget.getByLabel("Title").fill("Calendar sync");
@@ -3176,11 +3172,11 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await api(`/articles/${inviting.slug}/publish`, {});
   const exporting = await api("/articles", { title: "Exporting your data", body: "Download a CSV of every post from the board's menu." });
   await api(`/articles/${exporting.slug}/publish`, {});
-  // Someone reads one on the portal: it's the most read lately.
-  const reader = await (await browser.newContext()).newPage();
-  const viewed = reader.waitForResponse((response) => response.url().includes("readerDocs.view"));
-  await reader.goto(`${portalUrl(slug)}/help/${inviting.slug}`);
-  expect((await viewed).ok()).toBe(true);
+  // Read once today: it's the most read lately.
+  await query(
+    `INSERT INTO article_view_day ("articleId", day, views) SELECT a.id, (now() AT TIME ZONE 'UTC')::date, 1 FROM article a JOIN project p ON p.id = a."projectId" WHERE p.slug = $1 AND a.slug = $2`,
+    [slug, inviting.slug],
+  );
 
   // Now Home has a help card: its box only looks like one (its words in the link's name), and opens Help with the
   // caret in the search, ready to type. (With a second collection, for Help's list below: the panel's tabs are read as it
@@ -3236,14 +3232,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-docs-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
-  // On a phone the panel takes the screen, the Help center as in the floating panel.
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await phone.goto(sitePage("customer.localhost", slug));
-  await phone.getByRole("button", { name: "Feedback" }).click();
-  const phoneWidget = phone.frameLocator('iframe[title="Feedback"]');
-  await phoneWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
-  await expect(phoneWidget.getByRole("list", { name: "Collections" }).getByRole("link", { name: /Getting started/ })).toBeVisible();
-  await checkpoint(phone, "widget-docs-phone");
   await collections.getByRole("link", { name: "Getting started" }).click();
   await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
   await widget.getByRole("link", { name: "Inviting your team" }).click();

@@ -241,7 +241,7 @@ test("a private portal whose plan no longer has private portals keeps its sign-i
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   // On Tuti's cloud, whose Free plan has no private portals.
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await owner.getByLabel("Your app's sign-in page").fill("https://app.acme.example/tuti");

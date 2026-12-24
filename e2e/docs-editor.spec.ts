@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL, CLOUD_URL } from "./env";
 import { apiFor, createProject, signUp } from "./helpers";
 
 async function editor(browser: Browser) {
@@ -399,7 +399,7 @@ test("Publish all closes with partial success after a publish loses its connecti
 test("Publish all stops at the article limit, reports partial success and keeps refused rows publishable", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, CLOUD_URL, "Tess Team");
-  await createProject(team, "Acme", slug, cloudPortalUrl);
+  await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   await throttleQueue(team);
   for (const title of ["Last draft", "Limit draft", "First draft"]) await api("/articles", { title, body: "Open Settings." });
