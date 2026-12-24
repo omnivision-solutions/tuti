@@ -15,7 +15,9 @@ type Month = { key: string; href: string; label: string; count: string; /** "Oct
  */
 export function ChangelogMonths({ months, current }: { months: Month[]; current?: string }) {
   const at = months.findIndex((month) => month.key === current);
-  const [shown, setShown] = useState(at < 0 ? null : { from: at, to: at });
+  // `tabbed`: a month took the focus as they changed (tabbing to one can scroll the window too).
+  const [shown, setShown] = useState<{ from: number; to: number; tabbed?: boolean } | null>(at < 0 ? null : { from: at, to: at });
+  const tabbed = useRef(false);
   // The months in the accent kept in view in the index's own scroll (a long history in a short window), never the window's:
   // clear of its faded edges.
   const scroller = useRef<HTMLDivElement>(null);
@@ -28,8 +30,11 @@ export function ChangelogMonths({ months, current }: { months: Month[]; current?
     const { top, bottom } = view.getBoundingClientRect();
     const last = marked.at(-1)!.getBoundingClientRect().bottom;
     const first = marked[0]!.getBoundingClientRect().top;
-    if (last > bottom - fade) view.scrollTop += last - (bottom - fade);
-    else if (first < top + fade) view.scrollTop -= top + fade - first;
+    let by = last > bottom - fade ? last - (bottom - fade) : Math.min(0, first - (top + fade));
+    // The month that took the focus stays clear of the edges, where it was just brought.
+    const focused = shown?.tabbed && view.querySelector("a:focus")?.getBoundingClientRect();
+    if (focused) by = Math.min(Math.max(by, focused.bottom - (bottom - fade)), focused.top - (top + fade));
+    if (by !== 0) view.scrollTop += by;
   }, [shown]);
   // It has no scrollbar (it follows the reader, and one would sit over the counts): an edge fades where months are cut off past it.
   const [cut, setCut] = useState({ above: false, below: false });
@@ -63,7 +68,8 @@ export function ChangelogMonths({ months, current }: { months: Month[]; current?
       const from = onScreen[0];
       const to = onScreen.at(-1);
       if (from === undefined || to === undefined) return;
-      setShown((was) => (was?.from === from && was.to === to ? was : { from, to }));
+      const next = { from, to, tabbed: tabbed.current };
+      setShown((was) => (was?.from === from && was.to === to ? was : next));
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -76,6 +82,13 @@ export function ChangelogMonths({ months, current }: { months: Month[]; current?
   return (
     <div
       ref={scroller}
+      onFocus={() => {
+        tabbed.current = true;
+        // The scroll it makes is heard of in the next frame, before that frame's callbacks.
+        requestAnimationFrame(() => {
+          tabbed.current = false;
+        });
+      }}
       data-more-above={cut.above ? "" : undefined}
       data-more-below={cut.below ? "" : undefined}
       // Its scroll padding keeps a month tabbed to clear of a fade.
