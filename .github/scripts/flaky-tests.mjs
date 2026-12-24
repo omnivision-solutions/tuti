@@ -4,7 +4,7 @@
 //
 //   flaky-tests.mjs <directory with flaky.json>   GH_TOKEN and REPO in the environment
 //
-// A failure is a flake when it's proven (the same commit's shard passed in a rerun or another run) or a one-off on
+// A failure is a flake when it's proven (the same commit's shard passed later, in a rerun or another run) or a one-off on
 // main (going out from it, before and after, the test passes before it fails again). A failure only a pull request saw isn't
 // counted: it may be that pull request's own bug. Nor is anything a fork's pull request ran: its logs say what it likes.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -63,7 +63,8 @@ export function flakes(runs) {
       if (!job.tests?.length || job.tests.length > TOGETHER) continue;
       const passed =
         run.jobs.some((other) => other.name === job.name && other.attempt > job.attempt && other.conclusion === "success") ||
-        runs.some((other) => other.id !== run.id && other.sha === run.sha && other.conclusion === "success");
+        // Only a later one: the nightly runs a commit that passed before, to catch what changes without one (browsers, the date).
+        runs.some((other) => other.at > run.at && other.sha === run.sha && other.conclusion === "success");
       const at = main.indexOf(run);
       for (const [file, title] of job.tests) {
         const key = `${file} › ${title}`;
@@ -112,7 +113,7 @@ export function table(ledger, now, exists, repo) {
     "",
     `Updated ${new Date(now).toISOString().slice(0, 10)} by the Flaky tests workflow; don't edit by hand. In the last 30 days: ${active.reduce((sum, test) => sum + test.recent, 0)} flakes in ${runs} completed CI runs, from ${active.length} tests.`,
     "",
-    "Counted: a failure whose commit passed in a rerun or another run (**Proven**), and a one-off failure on `main`. A failure only a pull request saw isn't.",
+    "Counted: a failure whose commit passed later, in a rerun or another run (**Proven**), and a one-off failure on `main`. A failure only a pull request saw isn't.",
     "How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.",
     "",
     "## Flaked in the last 30 days",

@@ -26,6 +26,8 @@ describe("flaky tests", () => {
     const again = [run(2, "failure", [job(20, "failure")], { branch: "" }), run(3, "success", [], { branch: "", sha: "sha2" })];
     // Dated by the job, which a rerun starts later than its run.
     expect(flakes([rerun, ...again]).map(({ job, at, proven }) => [job, at, proven])).toEqual([[10, "2026-12-09T10:00:10Z", true], [20, "2026-12-09T10:00:20Z", true]]);
+    // One that passed before proves nothing: the nightly fails it when a browser or the date changed.
+    expect(flakes([run(1, "success"), run(2, "failure", [job(20, "failure")], { sha: "sha1" })])).toEqual([]);
   });
 
   it("counts a one-off on main, not a break that lasts, a failure whose next run isn't in, or one only a pull request saw", () => {
