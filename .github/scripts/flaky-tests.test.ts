@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, hasTitle, ours, record, table } from "./flaky-tests.mjs";
+import { failedTests, flakes, hasTitle, ours, record, table, toRead } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -66,6 +66,19 @@ describe("flaky tests", () => {
     expect(found).toEqual([true, true, true, false, false]);
     // Short, or nothing but the value.
     expect([hasTitle('it("rejects", () => {});', "PKCE > rejects"), hasTitle('test.each(pages)("%s", async () => {});', "signed out > a/page.tsx"), hasTitle('x("${a}")', "gone")]).toEqual([true, true, false]);
+  });
+
+  it("isn't a one-off when its commit fails it again on a rerun, or while a rerun may still come", () => {
+    const twice = run(2, "failure", [job(20, "failure"), job(21, "failure", 2)]);
+    expect(flakes([run(1, "success"), twice, run(3, "success")])).toEqual([]);
+    const once = [run(1, "success"), run(2, "failure", [job(20, "failure")]), run(3, "success")];
+    expect([flakes(once, "2026-12-02T09:00:00Z").length, flakes(once, "2026-12-02T11:00:00Z").length]).toEqual([0, 1]);
+  });
+
+  it("reads the logs of main's failures, of reruns, and of a commit that passed later; no other pull request's", () => {
+    const listed = (id: number, conclusion: string | null, more = {}) => ({ id, event: "pull_request", head_branch: "a", head_sha: `sha${id}`, run_attempt: 1, conclusion, created_at: `2026-12-0${id}T10:00:00Z`, ...more });
+    const all = [listed(1, "failure"), listed(2, "failure", { event: "push", head_branch: "main" }), listed(3, "success", { run_attempt: 2 }), listed(4, "cancelled"), listed(5, "success", { head_sha: "sha4" }), listed(6, null, { run_attempt: 2 }), listed(7, "failure", { head_sha: "sha5" }), listed(8, "failure", { head_branch: "main" })];
+    expect(all.filter((one) => toRead(one, all)).map((one) => one.id)).toEqual([2, 3, 4]);
   });
 
   it("leaves out a job where more than ten tests failed together", () => {

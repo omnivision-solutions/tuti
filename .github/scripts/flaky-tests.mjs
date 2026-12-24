@@ -36,6 +36,12 @@ export function failedTests(log) {
 /** The runs of this repository's own branches: a fork's, or a deleted fork's (null), never count. */
 export const ours = (listed, repo) => listed.filter((run) => run.head_repository?.full_name === repo);
 
+/** Whether a run's logs can hold a flake. Most failures are a pull request's own, and GitHub's hourly limit wouldn't cover them all. */
+export const toRead = (run, listed) =>
+  Boolean(run.conclusion) &&
+  (run.run_attempt > 1 ||
+    (run.conclusion !== "success" && ((run.event !== "pull_request" && run.head_branch === "main") || listed.some((other) => other.head_sha === run.head_sha && other.conclusion === "success" && other.created_at > run.created_at))));
+
 /** Whether a run passed a file's tests: every shard that could hold them succeeded. A failed one may have stopped before them. */
 function passes(run, file) {
   if (run.conclusion === "success") return true;
@@ -47,9 +53,10 @@ function passes(run, file) {
 
 /**
  * The flakes among some runs. A run: { id, sha, branch, at, conclusion, jobs: [{ id, name, attempt, at, conclusion, tests }] },
- * where `tests` is what failedTests found in a failed job.
+ * where `tests` is what failedTests found in a failed job. One-offs only from runs before `settled`: a newer one may
+ * be rerun yet, and nothing takes an entry off the ledger.
  */
-export function flakes(runs) {
+export function flakes(runs, settled = "9") {
   const main = runs.filter((run) => run.branch === "main" && ["success", "failure", null].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
   const failed = (run, key) => run.jobs.some((job) => job.tests?.some((test) => test.join(" › ") === key));
   // Going out from a failure: whether the test passes before it fails again. A run still going (or running again) may
@@ -69,7 +76,8 @@ export function flakes(runs) {
       const at = main.indexOf(run);
       for (const [file, title] of job.tests) {
         const key = `${file} › ${title}`;
-        const oneOff = at >= 0 && clear(main.slice(0, at).reverse(), file, key) && clear(main.slice(at + 1), file, key);
+        const again = run.jobs.some((other) => other.id !== job.id && other.tests?.some((test) => test.join(" › ") === key));
+        const oneOff = at >= 0 && run.at < settled && !again && clear(main.slice(0, at).reverse(), file, key) && clear(main.slice(at + 1), file, key);
         if (passed || oneOff) found.push({ file, title, at: job.at, run: run.id, job: job.id, proven: passed });
       }
     }
@@ -150,24 +158,26 @@ async function update(directory, now = Date.now()) {
   const path = `${directory}/flaky.json`;
   const ledger = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { runs: {}, tests: [] };
   const read = new Set(ledger.tests.flatMap((test) => test.events.map((event) => `${event.job} ${test.file} ${test.title}`)));
-  const runs = [];
+  const listed = [];
   for (let back = DAYS; back >= 0; back--) {
     const day = new Date(now - back * DAY).toISOString().slice(0, 10);
-    const listed = ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO);
-    ledger.runs[day] = listed.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
-    for (const run of listed) {
-      const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
-      if (run.status === "completed" && (run.conclusion === "failure" || run.run_attempt > 1)) {
-        const jobs = (await pages(`actions/runs/${run.id}/jobs?filter=all`, "jobs")).filter((job) => SHARD.test(job.name));
-        for (const job of jobs) {
-          const failed = job.conclusion === "failure";
-          one.jobs.push({ id: job.id, name: job.name, attempt: job.run_attempt, at: job.started_at, conclusion: job.conclusion, ...(failed && { tests: failedTests(await github(`actions/jobs/${job.id}/logs`, true)) }) });
-        }
-      }
-      runs.push(one);
-    }
+    const days = ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO);
+    ledger.runs[day] = days.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
+    listed.push(...days);
   }
-  record(ledger, flakes(runs));
+  const runs = [];
+  for (const run of listed) {
+    const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
+    if (toRead(run, listed)) {
+      const jobs = (await pages(`actions/runs/${run.id}/jobs?filter=all`, "jobs")).filter((job) => SHARD.test(job.name));
+      for (const job of jobs) {
+        const failed = job.conclusion === "failure";
+        one.jobs.push({ id: job.id, name: job.name, attempt: job.run_attempt, at: job.started_at, conclusion: job.conclusion, ...(failed && { tests: failedTests(await github(`actions/jobs/${job.id}/logs`, true)) }) });
+      }
+    }
+    runs.push(one);
+  }
+  record(ledger, flakes(runs, new Date(now - 2 * DAY).toISOString()));
   const added = ledger.tests.flatMap((test) => test.events.filter((event) => !read.has(`${event.job} ${test.file} ${test.title}`)).map((event) => `${event.at.slice(0, 10)} ${test.file} › ${test.title}`));
   save(ledger, directory, now);
   console.log(added.length ? `New flakes:\n${added.join("\n")}` : "No new flakes.");
