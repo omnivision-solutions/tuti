@@ -4,7 +4,7 @@ import { expect, type Route, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { callsTrpc, createProject, postFeedback, signUp } from "./helpers";
+import { callsTrpc, createProject, nextToast, postFeedback, signUp } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 import { query } from "./db";
 import { ownEmailDomain } from "./ses";
@@ -410,14 +410,11 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   // Sign out on the page: a failed one, refused or never sent (offline), says so and stays, the button ready again; then
   // back on the portal's home, signed out.
   const signOut = cy.getByRole("button", { name: "Sign out" });
-  // Each failure's own toast: ones already shown are marked, so whether the last has gone yet doesn't matter.
-  const toasts = cy.locator("[data-sonner-toast]");
-  const newFailure = cy.locator("[data-sonner-toast]:not([data-seen])", { hasText: "Couldn't sign you out. Try again." });
   for (const fail of [(route: Route) => route.fulfill({ status: 500, json: { message: "Down" } }), (route: Route) => route.abort()]) {
-    await toasts.evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
+    const failed = await nextToast(cy, "Couldn't sign you out. Try again.");
     await cy.route("**/sign-out", fail);
     await signOut.click();
-    await expect(newFailure).toBeVisible();
+    await expect(failed).toBeVisible();
     await expect(signOut).toBeEnabled();
     await expect(cy).toHaveURL(/\/account$/);
     await cy.unroute("**/sign-out");

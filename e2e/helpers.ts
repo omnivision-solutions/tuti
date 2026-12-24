@@ -177,6 +177,15 @@ export async function expectOneRowOfTabs(page: Page, tabs: Locator) {
     .toBe(true);
 }
 
+/**
+ * The next toast that says exactly `text`; ask for it before the step that brings it. Toasts already on screen don't
+ * count: two saves in a row leave two "Saved" there, and the first one's says nothing about the second.
+ */
+export async function nextToast(page: Page, text: string) {
+  await page.locator("[data-sonner-toast]").evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
+  return page.locator("[data-sonner-toast]:not([data-seen])").getByText(text, { exact: true });
+}
+
 /** One of the Inbox's views in its section pane (`name` with its count). */
 export async function moreView(page: Page, name: string | RegExp) {
   return page.getByRole("navigation", { name: "Inbox", exact: true }).getByRole("link", { name });

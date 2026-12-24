@@ -5,7 +5,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, newPerson, nextToast, signUp, trpcRequest } from "./helpers";
 
 /** Groups Posts, Comments and Admin, a server with no host, and four kinds of things the reader can't read (two of one). */
 const SPEC = JSON.stringify({
@@ -180,8 +180,9 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await expect(style("One entry")).toBeChecked();
   await team.unroute(settingsPage);
   // Back to headings for the help center below.
+  const headingsSaved = await nextToast(team, "Groups as headings saved");
   await style("Groups as headings").check();
-  await expect(team.getByText("Groups as headings saved").last()).toBeVisible();
+  await expect(headingsSaved).toBeVisible();
 
   // All kept.
   await team.reload();

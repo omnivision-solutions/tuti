@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, textLook, trpcRequest } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, nextToast, postFeedback, replaceText, signUp, textLook, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { formatDate, shortDate } from "../apps/web/src/lib/format";
@@ -587,10 +587,10 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await version.getByRole("button", { name: "Accept" }).click();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).not.toContainText("even on big boards");
-  // This save's own "Saved": Save draft's can still be up, so the toasts already shown are marked first.
-  await team.locator("[data-sonner-toast]").evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
+  // This save's own "Saved": Save draft's can still be up.
+  const saved = await nextToast(team, "Saved");
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(team.locator("[data-sonner-toast]:not([data-seen])", { hasText: "Saved" })).toBeVisible();
+  await expect(saved).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
@@ -791,8 +791,9 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await field.click();
   await calendar.getByRole("button", { name: new RegExp(`${month} 10th`) }).click();
   await expect(field).toHaveText(`Published on ${day(10)}`);
+  const saved = await nextToast(team, "Saved");
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(saved).toBeVisible();
   await team.reload();
   await expect(field).toHaveText(`Published on ${day(10)}`);
   await checkpoint(team, "team-changelog-publish-date-published");

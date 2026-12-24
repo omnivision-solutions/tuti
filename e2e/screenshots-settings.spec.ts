@@ -8,7 +8,7 @@ import { FAKE_CANT_SIGN_IN, FAKE_SIGN_IN_REFUSED } from "@tuti/testkit";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { callsTrpc, createProject, holdNavigations, signUp, trpcRequest } from "./helpers";
+import { callsTrpc, createProject, holdNavigations, nextToast, signUp, trpcRequest } from "./helpers";
 
 test("an owner sets up screenshots of their app, signing in with a password kept secret, and tests it: the screen it lands on, or why it couldn't sign in", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -235,8 +235,9 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
   await expect(token).toBeHidden();
   await expect(owner.getByLabel("Other domains")).toBeFocused();
   await expect(said).toHaveText("Removed securetoken.googleapis.com.");
+  const saved = await nextToast(owner, "Screenshot settings saved");
   await save.click();
-  await expect(owner.getByText("Screenshot settings saved").last()).toBeVisible();
+  await expect(saved).toBeVisible();
   await expect(save).toBeDisabled();
 });
 
