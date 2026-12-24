@@ -185,6 +185,8 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   // With larger text, folding the sidebar brings back the section pane and still leaves no room: the sheet opens on the same click.
   await owner.setViewportSize({ width: 1480, height: 900 });
   await owner.locator("html").evaluate((element) => { element.style.fontSize = "24px"; });
+  // (The sidebar's width, in the text's size, is animated: until it's there, the section pane still takes the room.)
+  await expect.poll(() => owner.locator("[data-slot=sidebar-gap]").evaluate((gap) => gap.getAnimations().length)).toBe(0);
   await owner.getByRole("button", { name: "Show details" }).click();
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await expect(deskSheet).toHaveAttribute("data-side", "right");

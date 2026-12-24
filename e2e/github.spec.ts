@@ -120,6 +120,9 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.getByRole("switch", { name: "Admins", exact: true }).click();
   await expect(owner.getByText("Emails saved")).toBeVisible();
   await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(1);
+  // The live stream never opens from here on: opening, it refreshes the page, and a refresh after the owner stops being
+  // one below switches everything off before it's pressed.
+  await owner.route("**/api/live?*", () => {});
   await owner.reload();
   await expect(owner.getByRole("switch", { name: "Complete posts" })).toBeChecked();
   await expect(owner.getByLabel("Hold before anything goes out")).toHaveValue("12");
