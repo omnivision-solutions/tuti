@@ -141,6 +141,10 @@ beforeAll(async () => {
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
 // Refused calls never reach the model; allowed ones use the reply they scripted.
 afterEach(() => model.done());
+// Each case's own project goes with everything in it: left, every table a later case reads whole (snapshot) would be longer.
+afterEach(async () => {
+  await prisma.project.deleteMany({ where: { id: { not: otherProject.id } } });
+});
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
 
