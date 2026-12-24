@@ -102,19 +102,32 @@ export function DocsSearchBox({
   // Without JavaScript it can only search (asking the AI needs the assistant): named for that.
   if (!enhanced) {
     return (
-      <form role="search" action={at("/help")} className={cn("relative", className)}>
-        <SearchIcon aria-hidden className={cn("pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground", hero && "left-4 size-5")} />
-        <Input
-          key={query}
-          type="search"
-          name="q"
-          defaultValue={query}
-          maxLength={200}
-          placeholder={t("searchDocs")}
-          aria-label={t("searchTheDocs")}
-          className={cn("pl-8", inHeader && "h-9 md:h-8", hero && "h-14 rounded-lg bg-card pl-11 text-base shadow-sm")}
-        />
-      </form>
+      <>
+        {/* On phones the header's is the button's icon from the start, a link to the help center's own box until the script
+            runs: the whole box would take a second line of the header till then. Without JavaScript, the box. */}
+        {inHeader && (
+          <Link
+            href={at("/help")}
+            aria-label={t("searchTheDocs")}
+            className={cn("hidden size-9 items-center justify-center rounded-lg text-muted-foreground max-sm:[@media(scripting:enabled)]:flex", className)}
+          >
+            <SearchIcon aria-hidden className="size-4" />
+          </Link>
+        )}
+        <form role="search" action={at("/help")} className={cn("relative", className, inHeader && "max-sm:[@media(scripting:enabled)]:hidden")}>
+          <SearchIcon aria-hidden className={cn("pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground", hero && "left-4 size-5")} />
+          <Input
+            key={query}
+            type="search"
+            name="q"
+            defaultValue={query}
+            maxLength={200}
+            placeholder={t("searchDocs")}
+            aria-label={t("searchTheDocs")}
+            className={cn("pl-8", inHeader && "h-9 md:h-8", hero && "h-14 rounded-lg bg-card pl-11 text-base shadow-sm")}
+          />
+        </form>
+      </>
     );
   }
   return (
