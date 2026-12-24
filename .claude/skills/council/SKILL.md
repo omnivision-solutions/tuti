@@ -1,6 +1,6 @@
 ---
 name: council
-description: Send a design or product question to the council, a fixed panel of seven models from three providers that each answer on their own and then blind-rate every answer. Use when asked to "send it to the council", "ask the council" or "council it", or for any design choice that should be judged by more than one model.
+description: Send a design or product question to the council, a fixed panel of seven models from three providers that each answer on their own and then blind-rate every answer. Use only when asked to "send it to the council", "ask the council" or "council it"; for other design choices, suggest it rather than running it.
 ---
 
 # The council
@@ -22,36 +22,44 @@ Run every seat as its own delegated child task on that model, at high effort, al
 fails (no output after the others finish, or a provider error), cancel it and run it again on another route to the
 same model. Never swap in a different model without saying so.
 
+The brief, its data and every screenshot go to all three providers. Use made-up or anonymised data
+(`e2e-…@example.com` style) unless the user has said real data may go to them for this task.
+
 ## 1. Brief
 
-Write one brief file, outside the repository (the T3 attachments folder, e.g. `attachments/<topic>-council/`):
+Write one brief file outside the repository, in a topic folder under the T3 attachments folder
+(`attachments/<topic>-council/`):
 
 - The job: who uses the thing, what they must get done, what's wrong today. Describe the problem, never the
   answer you expect.
-- Real data for each scenario that matters. Real customer data stays out of the repository, PRs and issues.
-- The frame to keep (the app's shell, fonts, colours) so answers compare on ideas, not branding.
-- What to deliver: for designs, 2–3 designs per seat that differ in their core idea, each as self-contained
-  HTML per scenario (1440×900, light), plus `ideas.md` with each design's idea in a few sentences.
-- "Be creative" when it's design work; "work on your own, don't read other seats' folders" always.
+- Data for each scenario that matters (see above). Customer data never goes in the repository, PRs or issues.
+- For screens: the frame to keep (the app's shell, fonts, colours), so answers compare on ideas, not branding.
+- What to deliver: for designs, 2–3 designs per seat that differ in their core idea, each as self-contained HTML per
+  scenario (1440×900, light), plus `ideas.md` with each design's idea in a few sentences. For a product question,
+  one answer in Markdown under fixed headings you give (e.g. Recommendation, Why, Risks, What it costs).
+- "Be creative" when it's design work; "work on your own, don't open other seats' folders" always.
 
-Each seat writes only to its own folder (`designs/m1` … `designs/m7`). Seats never see who the others are.
+Each seat writes only to its own folder (`designs/m1` … `designs/m7`).
 
 ## 2. Blind rating
 
-1. Render every answer the same way (one PNG per page; the same width and mode).
-2. Copy them under random codes (`X3F`, `K7Q`, …) into a `blind/` folder. Include today's version as one more
-   unlabelled entry: it is the control. Keep the code → seat key in a file the raters aren't pointed to.
-3. Give every seat the same rating brief: the job and scenarios again, then for each code a 1–10 score on the
-   criteria that matter for the task (for a screen: glanceability, urgency first, calm, actionability, craft,
-   overall), its best idea, its worst flaw, and a final top 3. Never tell raters a target score, whose work is whose,
-   or that one entry is today's.
-4. A seat may rate its own answer without knowing it; that's part of blind.
+1. Make the answers look alike: render every design the same way (one PNG per page, the same width and mode); for
+   text, rewrite each answer into the same headings and plain Markdown, keeping its substance.
+2. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder (`attachments/<topic>-rate/blind/`)
+   that holds nothing else but the rating brief. Add today's version as one more unlabelled entry, as a control (for
+   a product question, today's behaviour in words, or no control when there's none).
+3. Keep the code → seat key out of every attachments folder (e.g. under `~/tuti-tasks/<topic>/`).
+4. Give every seat the same rating brief, pointing only at the rating folder: the job and scenarios again, then for
+   each code a 1–10 score on the criteria that matter (for a screen: glanceability, urgency first, calm,
+   actionability, craft, overall), its best idea, its worst flaw, and a final top 3. Tell raters to open nothing
+   outside that folder. Never tell them a target score, whose work is whose, or that one entry is today's.
+5. A seat may rate its own answer without knowing it; that's part of blind.
 
 ## 3. Tally and report
 
 - Per entry: mean overall, its spread, and first-place votes. Note where a model's rating of its own work differs
   from the rest's.
-- Report the top entries with screenshots, the ideas the raters liked across entries (often the winner is a mix),
-  and the control's score.
+- Report the top entries (screenshots for designs), the ideas the raters liked across entries (often the winner is
+  a mix), and the control's score.
 - Nothing is built until the user picks. Then follow the build rules in AGENTS.md, and check the build against
   the picked mock.
