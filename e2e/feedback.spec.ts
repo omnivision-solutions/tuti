@@ -2016,7 +2016,9 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   const save = (request: Request) => void (isSave(request) && saves.push(request.url()));
   team.on("request", save);
   await team.keyboard.press("j");
-  // Saved as it's picked: nothing was sent, and what's saved is still what it was.
+  // Saved as it's picked: nothing was sent, and what's saved is still what it was. (A save leaves on a timer set as it's
+  // made, so one set after it, twice over, comes later: the reload can't cut it off unseen.)
+  await team.evaluate(() => new Promise((done) => setTimeout(() => setTimeout(done))));
   await team.reload();
   expect(saves).toEqual([]);
   team.off("request", save);
