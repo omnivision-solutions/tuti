@@ -39,7 +39,9 @@ Write one brief file outside the repository, in a topic folder under the T3 atta
   one answer in Markdown under fixed headings you give (e.g. Recommendation, Why, Risks, What it costs).
 - "Be creative" when it's design work; "work on your own, don't open other seats' folders" always.
 
-Each seat writes only to its own folder (`designs/m1` … `designs/m7`).
+Each seat writes only to its own folder, given as an absolute path outside the repository:
+`attachments/<topic>-council/designs/m1` … `m7` (without a T3 attachments folder, a folder under your home
+directory; never the worktree).
 
 ## 2. Blind rating
 
