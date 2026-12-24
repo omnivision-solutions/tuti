@@ -89,6 +89,9 @@ delete the test.
 
 A flaky test costs a 30–60 minute rerun each time. Fix the cause; never pay its retry tax.
 
+Which tests flake, and how often: the README on the `flaky-tests` branch, updated daily from CI's runs
+(`.github/scripts/flaky-tests.mjs`). A fixed one stays listed; its "CI runs since" grows.
+
 **Banned:** raising a timeout, adding retries, `waitForTimeout` or sleeps, `test.skip`/`fixme`
 or deleting the test, mocking real I/O away, weakening an assertion (`toContain` for
 `toEqual`, dropping a check). They hide the race; it comes back.

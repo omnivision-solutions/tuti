@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// Keeps the list of flaky tests (.github/workflows/flaky-tests.yml): reads the last days' CI runs and adds each
+// flake to the ledger, flaky.json, and its table, README.md, both on the flaky-tests branch.
+//
+//   flaky-tests.mjs <directory with flaky.json>   GH_TOKEN and REPO in the environment
+//
+// A failure is a flake when it's proven (the same commit's shard passed in a rerun or another run) or a one-off on
+// main (the completed runs before and after it didn't fail that test). A failure only a pull request saw isn't
+// counted: it may be that pull request's own bug.
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** How far back a daily run looks: a rerun, or main's next run, can come days after the failure. */
+const DAYS = 7;
+/** More tests than this failing in one job is the job's trouble (a server that never started), not theirs. */
+const TOGETHER = 10;
+const DAY = 86_400_000;
+const SHARD = /^(E2E tests \(|Database tests \(|Unit tests$)/;
+
+/** The tests a job's log names as failed: [file, title] each. */
+export function failedTests(log) {
+  const text = log.replace(/\x1b\[[0-9;]*m/g, "").replace(/^\ufeff?\d{4}-\d\d-\d\dT\S+Z /gm, "");
+  const found = new Map();
+  // Playwright's summary, then Vitest's.
+  for (const [, file, title] of text.matchAll(/^\s+\d+\) \[[\w-]+\] › (\S+?\.spec\.ts):\d+:\d+ › (.+?)\s*─*\s*$/gm)) found.set(`${file} › ${title}`, [file, title]);
+  for (const [, file, title] of text.matchAll(/^\s*FAIL\s+(?:\|?[\w-]+\|?\s+)?(\S+\.test\.tsx?) > (.+?)\s*$/gm)) found.set(`${file} › ${title}`, [file, title]);
+  return [...found.values()];
+}
+
+/**
+ * The flakes among some runs. A run: { id, sha, branch, at, conclusion, jobs: [{ id, name, attempt, conclusion, tests }] },
+ * where `tests` is what failedTests found in a failed job.
+ */
+export function flakes(runs) {
+  const main = runs.filter((run) => run.branch === "main" && ["success", "failure"].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
+  const failed = (run, key) => run.jobs.some((job) => job.tests?.some((test) => test.join(" › ") === key));
+  const found = [];
+  for (const run of runs) {
+    for (const job of run.jobs) {
+      if (!job.tests?.length || job.tests.length > TOGETHER) continue;
+      const passed =
+        run.jobs.some((other) => other.name === job.name && other.attempt > job.attempt && other.conclusion === "success") ||
+        runs.some((other) => other.id !== run.id && other.sha === run.sha && other.conclusion === "success");
+      const at = main.indexOf(run);
+      for (const [file, title] of job.tests) {
+        const key = `${file} › ${title}`;
+        const [before, after] = [main[at - 1], main[at + 1]];
+        const oneOff = at >= 0 && before && after && !failed(before, key) && !failed(after, key);
+        if (passed || oneOff) found.push({ file, title, at: run.at, run: run.id, job: job.id, proven: passed });
+      }
+    }
+  }
+  return found;
+}
+
+/** Adds flakes to the ledger, each job's once. */
+export function record(ledger, found) {
+  for (const { file, title, ...event } of found) {
+    let test = ledger.tests.find((one) => one.file === file && one.title === title);
+    if (!test) ledger.tests.push((test = { file, title, events: [] }));
+    const known = test.events.find((one) => one.job === event.job);
+    if (!known) test.events.push(event);
+    else known.proven ||= event.proven;
+    test.events.sort((a, b) => a.at.localeCompare(b.at));
+  }
+  return ledger;
+}
+
+/** The ledger as the branch's README: what flaked in the last 30 days first, then the quiet ones. */
+export function table(ledger, now, exists, repo) {
+  const since = (at) => Object.entries(ledger.runs).reduce((sum, [day, count]) => sum + (day > at.slice(0, 10) ? count : 0), 0);
+  const month = new Date(now - 30 * DAY).toISOString();
+  const rows = ledger.tests.map((test) => {
+    const last = test.events.at(-1);
+    return { ...test, last, recent: test.events.filter((event) => event.at >= month).length, proven: test.events.filter((event) => event.proven).length };
+  });
+  const cell = (text) => text.replaceAll("|", "\\|").replaceAll("<", "&lt;");
+  const lines = (list) => [
+    "| Test | Last 30 days | All time | Proven | Last flaked | CI runs since |",
+    "| --- | ---: | ---: | ---: | --- | ---: |",
+    ...list.map((test) => `| \`${test.file}\`<br>${cell(test.title)} | ${test.recent} | ${test.events.length} | ${test.proven} | [${test.last.at.slice(0, 10)}](https://github.com/${repo}/actions/runs/${test.last.run}) | ${since(test.last.at)} |`),
+  ];
+  const here = rows.filter((test) => exists(test));
+  const active = here.filter((test) => test.recent).sort((a, b) => b.recent - a.recent || b.last.at.localeCompare(a.last.at));
+  const quiet = here.filter((test) => !test.recent).sort((a, b) => b.events.length - a.events.length);
+  const runs = since(month);
+  return [
+    "# Flaky tests",
+    "",
+    `Updated ${new Date(now).toISOString().slice(0, 10)} by the Flaky tests workflow; don't edit by hand. In the last 30 days: ${active.reduce((sum, test) => sum + test.recent, 0)} flakes in ${runs} completed CI runs, from ${active.length} tests.`,
+    "",
+    "Counted: a failure whose commit passed in a rerun or another run (**Proven**), and a one-off failure on `main`. A failure only a pull request saw isn't.",
+    "How to fix one: `.claude/skills/test-audit/SKILL.md` on `main`, Flaky tests.",
+    "",
+    "## Flaked in the last 30 days",
+    "",
+    ...lines(active),
+    "",
+    "## Quiet for 30 days",
+    "",
+    ...lines(quiet),
+    "",
+    `Not listed: ${rows.length - here.length} tests since renamed or removed (in flaky.json).`,
+    "",
+  ].join("\n");
+}
+
+async function github(path, raw) {
+  const response = await fetch(`https://api.github.com/repos/${process.env.REPO}/${path}`, { headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: "application/vnd.github+json" } });
+  if (raw && response.status === 404) return "";
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
+  return raw ? response.text() : response.json();
+}
+
+async function pages(path, key) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const items = (await github(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`))[key];
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+}
+
+async function update(directory, now = Date.now()) {
+  const path = `${directory}/flaky.json`;
+  const ledger = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { runs: {}, tests: [] };
+  const read = new Set(ledger.tests.flatMap((test) => test.events.map((event) => `${event.job} ${test.file} ${test.title}`)));
+  const runs = [];
+  for (let back = DAYS; back >= 0; back--) {
+    const day = new Date(now - back * DAY).toISOString().slice(0, 10);
+    const listed = await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs");
+    ledger.runs[day] = listed.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
+    for (const run of listed) {
+      const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
+      if (run.status === "completed" && (run.conclusion === "failure" || run.run_attempt > 1)) {
+        const jobs = (await pages(`actions/runs/${run.id}/jobs?filter=all`, "jobs")).filter((job) => SHARD.test(job.name));
+        for (const job of jobs) {
+          const failed = job.conclusion === "failure";
+          one.jobs.push({ id: job.id, name: job.name, attempt: job.run_attempt, conclusion: job.conclusion, ...(failed && { tests: failedTests(await github(`actions/jobs/${job.id}/logs`, true)) }) });
+        }
+      }
+      runs.push(one);
+    }
+  }
+  record(ledger, flakes(runs));
+  const added = ledger.tests.flatMap((test) => test.events.filter((event) => !read.has(`${event.job} ${test.file} ${test.title}`)).map((event) => `${event.at.slice(0, 10)} ${test.file} › ${test.title}`));
+  save(ledger, directory, now);
+  console.log(added.length ? `New flakes:\n${added.join("\n")}` : "No new flakes.");
+}
+
+export function save(ledger, directory, now) {
+  // A title as the code has it: what a reporter prints after the last " > ", cut before any interpolated value.
+  const sources = new Map();
+  const exists = ({ file, title }) => {
+    if (!sources.has(file)) sources.set(file, existsSync(file) ? readFileSync(file, "utf8").replaceAll("\\", "") : "");
+    return sources.get(file).includes(title.split(" > ").at(-1).slice(0, 25));
+  };
+  writeFileSync(`${directory}/flaky.json`, `${JSON.stringify(ledger, null, 1)}\n`);
+  writeFileSync(`${directory}/README.md`, table(ledger, now, exists, process.env.REPO));
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await update(process.argv[2]);

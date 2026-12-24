@@ -1,0 +1,45 @@
+name: Flaky tests
+
+# Once a day, adds the flakes in the last days' CI runs to the list on the flaky-tests branch
+# (its README.md; the data is flaky.json). What counts as a flake: .github/scripts/flaky-tests.mjs.
+on:
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flaky-tests
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the list
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: flaky-tests
+          path: ledger
+          persist-credentials: false
+      - run: node .github/scripts/flaky-tests.mjs ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+      - working-directory: ledger
+        run: |
+          git add flaky.json README.md
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Flaky tests: $(date -u +%F)"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" HEAD:flaky-tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}

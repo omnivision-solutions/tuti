@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { failedTests, flakes, record } from "./flaky-tests.mjs";
+
+const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
+const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, conclusion, ...(conclusion === "failure" && { tests }) });
+const run = (id: number, conclusion: string, jobs: ReturnType<typeof job>[] = [], more = {}) => ({ id, sha: `sha${id}`, branch: "main", at: `2026-12-0${id}T10:00:00Z`, conclusion, jobs, ...more });
+
+describe("flaky tests", () => {
+  it("reads the failed tests from Playwright's and Vitest's logs, each once, colours and times off", () => {
+    const log = [
+      "2026-12-24T01:02:03.0000000Z \x1b[31m  1) [chromium] › e2e/inbox.spec.ts:12:1 › a reply is sent ─────\x1b[39m",
+      "2026-12-24T01:02:03.0000000Z   1) [chromium] › e2e/inbox.spec.ts:12:1 › a reply is sent ─────",
+      "2026-12-24T01:02:03.0000000Z  \x1b[41m FAIL \x1b[49m |db| apps/web/src/server/a.db.test.ts > group > keeps the order",
+      "2026-12-24T01:02:03.0000000Z   ✓  2 [chromium] › e2e/inbox.spec.ts:40:1 › another (2s)",
+    ].join("\n");
+    expect(failedTests(log)).toEqual([TEST, ["apps/web/src/server/a.db.test.ts", "group > keeps the order"]]);
+  });
+
+  it("counts a failure its own commit passes later, in a rerun or another run, even on a pull request", () => {
+    const rerun = run(1, "success", [job(10, "failure"), job(11, "success", 2)], { branch: "" });
+    const again = [run(2, "failure", [job(20, "failure")], { branch: "" }), run(3, "success", [], { branch: "", sha: "sha2" })];
+    expect(flakes([rerun, ...again]).map(({ job, proven }) => [job, proven])).toEqual([[10, true], [20, true]]);
+  });
+
+  it("counts a one-off on main, not a break that lasts, a failure whose next run isn't in, or one only a pull request saw", () => {
+    const failure = (id: number, more = {}) => run(id, "failure", [job(id * 10, "failure")], more);
+    expect(flakes([run(1, "success"), failure(2), run(3, "success")]).map(({ job, proven }) => [job, proven])).toEqual([[20, false]]);
+    expect(flakes([run(1, "success"), failure(2), failure(3), run(4, "success")])).toEqual([]);
+    expect(flakes([run(1, "success"), failure(2)])).toEqual([]);
+    expect(flakes([run(1, "success"), failure(2, { branch: "" }), run(3, "success")])).toEqual([]);
+  });
+
+  it("leaves out a job where more than ten tests failed together", () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => [TEST[0]!, `test ${i}`]);
+    const jobs = (count: number) => [run(1, "success", [job(10, "failure", 1, many(count)), job(11, "success", 2)])];
+    expect([flakes(jobs(10)).length, flakes(jobs(11)).length]).toEqual([10, 0]);
+  });
+
+  it("records a job's flake once, however often its days are read, and takes a later proof", () => {
+    const seen = { file: TEST[0]!, title: TEST[1]!, at: "2026-12-02T10:00:00Z", run: 2, job: 20 };
+    const ledger = record({ runs: {}, tests: [] }, [{ ...seen, proven: false }]);
+    expect(record(ledger, [{ ...seen, proven: true }]).tests).toEqual([{ file: TEST[0], title: TEST[1], events: [{ at: seen.at, run: 2, job: 20, proven: true }] }]);
+  });
+});
