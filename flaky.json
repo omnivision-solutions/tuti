@@ -75,25 +75,25 @@
    "title": "on a phone, the header stays at the top and its buttons on its first line beside a long name; the menu takes the whole screen up to tablet width",
    "events": [
     {
-     "at": "2026-10-31T05:27:10Z",
+     "at": "2026-10-31T05:28:01Z",
      "run": 41172646143,
      "job": 124453765231,
      "proven": true
     },
     {
-     "at": "2026-11-01T11:47:13Z",
+     "at": "2026-11-01T11:47:15Z",
      "run": 41303423712,
      "job": 124838881298,
      "proven": true
     },
     {
-     "at": "2026-11-01T13:10:45Z",
+     "at": "2026-11-01T13:20:35Z",
      "run": 41309996988,
      "job": 124858165609,
      "proven": true
     },
     {
-     "at": "2026-12-15T19:22:15Z",
+     "at": "2026-12-15T19:22:28Z",
      "run": 49626346856,
      "job": 152835223423,
      "proven": false
@@ -105,31 +105,31 @@
    "title": "the reply box stays at the bottom of the screen, and a long conversation opens at its newest message",
    "events": [
     {
-     "at": "2026-10-31T08:40:53Z",
+     "at": "2026-10-31T08:41:20Z",
      "run": 41185586896,
      "job": 124491824354,
      "proven": true
     },
     {
-     "at": "2026-10-31T08:49:41Z",
+     "at": "2026-10-31T08:49:46Z",
      "run": 41186171486,
      "job": 124493436657,
      "proven": true
     },
     {
-     "at": "2026-10-31T11:48:21Z",
+     "at": "2026-10-31T11:48:50Z",
      "run": 41198370111,
      "job": 124529040544,
      "proven": true
     },
     {
-     "at": "2026-10-31T19:06:27Z",
+     "at": "2026-10-31T19:07:05Z",
      "run": 41232620990,
      "job": 124629919466,
      "proven": true
     },
     {
-     "at": "2026-12-15T23:07:08Z",
+     "at": "2026-12-15T23:07:21Z",
      "run": 49670410918,
      "job": 152992803606,
      "proven": true
@@ -141,13 +141,13 @@
    "title": "on Account's notifications, a member picks when they hear of code changes, reached from Code changes' options and its emails; a choice that isn't saved goes back",
    "events": [
     {
-     "at": "2026-10-31T22:17:47Z",
+     "at": "2026-10-31T22:17:49Z",
      "run": 41247532536,
      "job": 124673971048,
      "proven": true
     },
     {
-     "at": "2026-11-25T21:24:41Z",
+     "at": "2026-11-25T21:36:36Z",
      "run": 45704091567,
      "job": 139521436424,
      "proven": true
@@ -159,7 +159,7 @@
    "title": "a team collects feedback, merges a duplicate and plans it",
    "events": [
     {
-     "at": "2026-11-01T00:31:52Z",
+     "at": "2026-11-01T00:32:16Z",
      "run": 41257147726,
      "job": 124702707507,
      "proven": true
@@ -171,7 +171,7 @@
    "title": "on a server that doesn't sell plans, nothing is counted or paused, and a pause from before holds nothing",
    "events": [
     {
-     "at": "2026-11-01T12:22:24Z",
+     "at": "2026-11-01T12:22:27Z",
      "run": 41306176813,
      "job": 124846902406,
      "proven": true
@@ -183,49 +183,49 @@
    "title": "conversations from the API land in the inbox, where the team replies, assigns, closes and marks spam",
    "events": [
     {
-     "at": "2026-11-01T13:13:30Z",
+     "at": "2026-11-01T13:15:55Z",
      "run": 41310219618,
      "job": 124858832656,
      "proven": true
     },
     {
-     "at": "2026-11-07T20:11:23Z",
+     "at": "2026-11-07T20:11:50Z",
      "run": 42409838662,
      "job": 128515479796,
      "proven": true
     },
     {
-     "at": "2026-11-10T13:33:04Z",
+     "at": "2026-11-10T13:33:07Z",
      "run": 42825536058,
      "job": 129861743079,
      "proven": true
     },
     {
-     "at": "2026-11-26T23:15:58Z",
+     "at": "2026-11-26T23:16:55Z",
      "run": 45909901262,
      "job": 140215594084,
      "proven": true
     },
     {
-     "at": "2026-11-27T07:52:42Z",
+     "at": "2026-11-27T08:13:12Z",
      "run": 45961497687,
      "job": 140384671260,
      "proven": true
     },
     {
-     "at": "2026-12-08T17:34:29Z",
+     "at": "2026-12-08T17:34:44Z",
      "run": 48119906490,
      "job": 147667498754,
      "proven": false
     },
     {
-     "at": "2026-12-10T16:00:17Z",
+     "at": "2026-12-10T16:00:33Z",
      "run": 48587190692,
      "job": 149297030663,
      "proven": true
     },
     {
-     "at": "2026-12-11T21:52:40Z",
+     "at": "2026-12-11T21:52:54Z",
      "run": 48883567118,
      "job": 150331317588,
      "proven": false
@@ -237,13 +237,13 @@
    "title": "a portal post: the team's reply stands out, its status history and voters; signed out, a bar to sign in; signed in, the comment box keeps what was written",
    "events": [
     {
-     "at": "2026-11-01T14:30:47Z",
+     "at": "2026-11-01T14:38:44Z",
      "run": 41316558425,
      "job": 124877733236,
      "proven": true
     },
     {
-     "at": "2026-11-01T14:33:16Z",
+     "at": "2026-11-01T14:41:37Z",
      "run": 41316768911,
      "job": 124878508200,
      "proven": true
@@ -255,121 +255,121 @@
    "title": "the team writes what shipped and publishes it",
    "events": [
     {
-     "at": "2026-11-01T15:21:10Z",
+     "at": "2026-11-01T15:31:30Z",
      "run": 41320790699,
      "job": 124892831865,
      "proven": false
     },
     {
-     "at": "2026-11-02T19:37:04Z",
+     "at": "2026-11-02T19:53:42Z",
      "run": 41511600505,
      "job": 125506156884,
      "proven": true
     },
     {
-     "at": "2026-11-09T13:17:27Z",
+     "at": "2026-11-09T13:17:30Z",
      "run": 42624175521,
      "job": 129183545492,
      "proven": true
     },
     {
-     "at": "2026-11-13T01:33:38Z",
+     "at": "2026-11-13T01:56:30Z",
      "run": 43345823843,
      "job": 131633573103,
      "proven": true
     },
     {
-     "at": "2026-11-19T16:43:30Z",
+     "at": "2026-11-19T16:43:33Z",
      "run": 44569310757,
      "job": 135719684927,
      "proven": true
     },
     {
-     "at": "2026-11-19T22:15:10Z",
+     "at": "2026-11-19T22:22:30Z",
      "run": 44626818458,
      "job": 135923347452,
      "proven": false
     },
     {
-     "at": "2026-11-20T09:46:19Z",
+     "at": "2026-11-20T09:56:50Z",
      "run": 44713525432,
      "job": 136212375059,
      "proven": true
     },
     {
-     "at": "2026-11-20T09:51:08Z",
+     "at": "2026-11-20T10:10:44Z",
      "run": 44714198115,
      "job": 136219099044,
      "proven": false
     },
     {
-     "at": "2026-11-20T16:08:02Z",
+     "at": "2026-11-20T16:08:40Z",
      "run": 44770261054,
      "job": 136405711531,
      "proven": true
     },
     {
-     "at": "2026-11-23T22:24:55Z",
+     "at": "2026-11-23T22:28:34Z",
      "run": 45279443679,
      "job": 138061118123,
      "proven": true
     },
     {
-     "at": "2026-11-24T15:53:04Z",
+     "at": "2026-11-24T15:53:06Z",
      "run": 45430635685,
      "job": 138574649137,
      "proven": true
     },
     {
-     "at": "2026-11-24T17:00:28Z",
+     "at": "2026-11-24T17:02:00Z",
      "run": 45443662724,
      "job": 138621786385,
      "proven": true
     },
     {
-     "at": "2026-11-25T09:49:26Z",
+     "at": "2026-11-25T09:53:01Z",
      "run": 45589053012,
      "job": 139118387069,
      "proven": true
     },
     {
-     "at": "2026-11-25T23:35:59Z",
+     "at": "2026-11-26T00:00:11Z",
      "run": 45722607663,
      "job": 139589627641,
      "proven": false
     },
     {
-     "at": "2026-11-26T18:52:23Z",
+     "at": "2026-11-26T19:01:10Z",
      "run": 45879329323,
      "job": 140117419769,
      "proven": true
     },
     {
-     "at": "2026-11-27T00:33:08Z",
+     "at": "2026-11-27T00:42:23Z",
      "run": 45917375534,
      "job": 140240260068,
      "proven": true
     },
     {
-     "at": "2026-11-27T11:10:04Z",
+     "at": "2026-11-27T11:26:24Z",
      "run": 45988207507,
      "job": 140470150845,
      "proven": true
     },
     {
-     "at": "2026-11-28T04:11:14Z",
+     "at": "2026-11-28T04:13:35Z",
      "run": 46106348880,
      "job": 140859857129,
      "proven": true
     },
     {
-     "at": "2026-11-28T06:48:56Z",
+     "at": "2026-11-28T07:18:25Z",
      "run": 46118344484,
      "job": 140899315170,
      "proven": false
     },
     {
-     "at": "2026-11-30T09:25:34Z",
+     "at": "2026-11-30T09:26:43Z",
      "run": 46390388069,
      "job": 141751602772,
      "proven": true
@@ -381,13 +381,13 @@
    "title": "a call SES never answers ends at the deadline",
    "events": [
     {
-     "at": "2026-11-01T21:28:49Z",
+     "at": "2026-11-01T21:38:37Z",
      "run": 41352210357,
      "job": 124985489427,
      "proven": true
     },
     {
-     "at": "2026-11-28T03:53:09Z",
+     "at": "2026-11-28T03:53:42Z",
      "run": 46104954326,
      "job": 140855603618,
      "proven": true
@@ -399,109 +399,109 @@
    "title": "the team puts the portal on its own domain: adds it, verifies it with a TXT record, and people sign up and post there",
    "events": [
     {
-     "at": "2026-11-01T21:32:05Z",
+     "at": "2026-11-01T21:43:30Z",
      "run": 41352492710,
      "job": 124987195699,
      "proven": false
     },
     {
-     "at": "2026-11-01T21:39:41Z",
+     "at": "2026-11-01T21:51:14Z",
      "run": 41353149252,
      "job": 124987473174,
      "proven": true
     },
     {
-     "at": "2026-11-01T22:16:48Z",
+     "at": "2026-11-01T22:18:10Z",
      "run": 41356326110,
      "job": 124997037284,
      "proven": false
     },
     {
-     "at": "2026-11-09T13:41:18Z",
+     "at": "2026-11-09T13:41:20Z",
      "run": 42627658894,
      "job": 129195495332,
      "proven": false
     },
     {
-     "at": "2026-11-09T21:24:58Z",
+     "at": "2026-11-09T21:25:01Z",
      "run": 42702277768,
      "job": 129449817176,
      "proven": true
     },
     {
-     "at": "2026-11-12T20:50:19Z",
+     "at": "2026-11-12T21:06:05Z",
      "run": 43304241720,
      "job": 131483162870,
      "proven": true
     },
     {
-     "at": "2026-11-13T02:06:01Z",
+     "at": "2026-11-13T02:10:17Z",
      "run": 43349699317,
      "job": 131637478189,
      "proven": true
     },
     {
-     "at": "2026-11-18T15:11:46Z",
+     "at": "2026-11-18T15:11:49Z",
      "run": 44332781519,
      "job": 134901334938,
      "proven": false
     },
     {
-     "at": "2026-11-18T17:14:41Z",
+     "at": "2026-11-18T17:16:10Z",
      "run": 44356464588,
      "job": 134986564673,
      "proven": true
     },
     {
-     "at": "2026-11-18T23:31:56Z",
+     "at": "2026-11-18T23:41:32Z",
      "run": 44421538428,
      "job": 135216052973,
      "proven": true
     },
     {
-     "at": "2026-11-19T14:04:19Z",
+     "at": "2026-11-19T14:12:11Z",
      "run": 44539805447,
      "job": 135615408336,
      "proven": true
     },
     {
-     "at": "2026-11-19T18:00:02Z",
+     "at": "2026-11-19T18:00:28Z",
      "run": 44583105947,
      "job": 135769013110,
      "proven": true
     },
     {
-     "at": "2026-11-24T16:28:35Z",
+     "at": "2026-11-24T16:28:38Z",
      "run": 45437547370,
      "job": 138599382125,
      "proven": false
     },
     {
-     "at": "2026-11-24T23:28:09Z",
+     "at": "2026-11-24T23:28:33Z",
      "run": 45510217876,
      "job": 138855881996,
      "proven": false
     },
     {
-     "at": "2026-11-27T08:54:41Z",
+     "at": "2026-11-27T09:30:33Z",
      "run": 45969349790,
      "job": 140406814603,
      "proven": true
     },
     {
-     "at": "2026-11-27T20:00:37Z",
+     "at": "2026-11-27T20:12:34Z",
      "run": 46060630198,
      "job": 140714811158,
      "proven": true
     },
     {
-     "at": "2026-11-28T04:58:09Z",
+     "at": "2026-11-28T04:59:12Z",
      "run": 46109934310,
      "job": 140871151040,
      "proven": true
     },
     {
-     "at": "2026-12-09T19:01:48Z",
+     "at": "2026-12-09T19:02:12Z",
      "run": 48380950826,
      "job": 148578738056,
      "proven": true
@@ -513,115 +513,115 @@
    "title": "an owner invites someone by email, who signs up from the email and joins",
    "events": [
     {
-     "at": "2026-11-02T14:05:06Z",
+     "at": "2026-11-02T14:09:18Z",
      "run": 41458594194,
      "job": 125322125646,
      "proven": true
     },
     {
-     "at": "2026-11-03T14:19:00Z",
+     "at": "2026-11-03T14:24:16Z",
      "run": 41652474978,
      "job": 125974975530,
      "proven": true
     },
     {
-     "at": "2026-11-03T17:05:25Z",
+     "at": "2026-11-03T17:10:35Z",
      "run": 41680765713,
      "job": 126074682658,
      "proven": true
     },
     {
-     "at": "2026-11-04T04:08:56Z",
+     "at": "2026-11-04T04:10:39Z",
      "run": 41771418380,
      "job": 126382266178,
      "proven": true
     },
     {
-     "at": "2026-11-20T14:16:11Z",
+     "at": "2026-11-20T14:24:06Z",
      "run": 44751823947,
      "job": 136345686771,
      "proven": false
     },
     {
-     "at": "2026-11-20T18:03:40Z",
+     "at": "2026-11-20T18:03:48Z",
      "run": 44789175080,
      "job": 136471971466,
      "proven": true
     },
     {
-     "at": "2026-11-24T01:53:15Z",
+     "at": "2026-11-24T01:58:10Z",
      "run": 45308327124,
      "job": 138158829228,
      "proven": false
     },
     {
-     "at": "2026-11-24T02:23:24Z",
+     "at": "2026-11-24T02:31:17Z",
      "run": 45312004354,
      "job": 138172980575,
      "proven": false
     },
     {
-     "at": "2026-11-24T18:23:01Z",
+     "at": "2026-11-24T18:31:56Z",
      "run": 45458930166,
      "job": 138676679143,
      "proven": true
     },
     {
-     "at": "2026-11-25T13:11:33Z",
+     "at": "2026-11-25T13:16:38Z",
      "run": 45621066253,
      "job": 139229027051,
      "proven": false
     },
     {
-     "at": "2026-11-25T23:25:28Z",
+     "at": "2026-11-25T23:29:13Z",
      "run": 45721244692,
      "job": 139580005277,
      "proven": true
     },
     {
-     "at": "2026-11-26T13:35:14Z",
+     "at": "2026-11-26T13:53:35Z",
      "run": 45830579979,
      "job": 139945967722,
      "proven": false
     },
     {
-     "at": "2026-11-27T06:20:50Z",
+     "at": "2026-11-27T07:11:44Z",
      "run": 45951259588,
      "job": 140356090869,
      "proven": false
     },
     {
-     "at": "2026-11-27T09:38:48Z",
+     "at": "2026-11-27T09:56:22Z",
      "run": 45975436279,
      "job": 140430692358,
      "proven": true
     },
     {
-     "at": "2026-11-27T11:10:04Z",
+     "at": "2026-11-27T11:31:25Z",
      "run": 45988207507,
      "job": 140470150983,
      "proven": true
     },
     {
-     "at": "2026-11-28T00:00:36Z",
+     "at": "2026-11-28T00:14:03Z",
      "run": 46085556981,
      "job": 140794648585,
      "proven": true
     },
     {
-     "at": "2026-11-28T07:57:42Z",
+     "at": "2026-11-28T08:27:47Z",
      "run": 46123566673,
      "job": 140913097961,
      "proven": true
     },
     {
-     "at": "2026-11-28T09:57:16Z",
+     "at": "2026-11-28T10:22:02Z",
      "run": 46132852053,
      "job": 140941634872,
      "proven": true
     },
     {
-     "at": "2026-11-28T10:03:29Z",
+     "at": "2026-11-28T11:05:24Z",
      "run": 46133339805,
      "job": 140943133168,
      "proven": true
@@ -633,7 +633,7 @@
    "title": "a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it",
    "events": [
     {
-     "at": "2026-11-02T14:05:06Z",
+     "at": "2026-11-02T14:21:39Z",
      "run": 41458594194,
      "job": 125330108480,
      "proven": true
@@ -645,31 +645,31 @@
    "title": "a customer's site signs its users in to the widget with SSO, and they post from it",
    "events": [
     {
-     "at": "2026-11-02T14:48:30Z",
+     "at": "2026-11-02T14:55:08Z",
      "run": 41465462809,
      "job": 125348217881,
      "proven": false
     },
     {
-     "at": "2026-11-03T20:25:00Z",
+     "at": "2026-11-03T20:26:47Z",
      "run": 41712357811,
      "job": 126184240387,
      "proven": true
     },
     {
-     "at": "2026-11-04T04:07:48Z",
+     "at": "2026-11-04T04:09:43Z",
      "run": 41771301214,
      "job": 126381880134,
      "proven": false
     },
     {
-     "at": "2026-11-06T01:19:32Z",
+     "at": "2026-11-06T01:23:47Z",
      "run": 42143063573,
      "job": 127647864898,
      "proven": false
     },
     {
-     "at": "2026-11-06T12:08:24Z",
+     "at": "2026-11-06T12:09:03Z",
      "run": 42215384177,
      "job": 127884214736,
      "proven": true
@@ -681,61 +681,61 @@
    "title": "with the support inbox on, someone the page signs in messages the team from the widget and sees the reply",
    "events": [
     {
-     "at": "2026-11-02T19:03:11Z",
+     "at": "2026-11-02T19:13:53Z",
      "run": 41506310502,
      "job": 125486410739,
      "proven": true
     },
     {
-     "at": "2026-11-06T09:05:11Z",
+     "at": "2026-11-06T09:05:13Z",
      "run": 42192347229,
      "job": 127807172038,
      "proven": true
     },
     {
-     "at": "2026-11-11T18:31:51Z",
+     "at": "2026-11-11T18:31:53Z",
      "run": 43078638728,
      "job": 130725055390,
      "proven": false
     },
     {
-     "at": "2026-11-17T18:08:51Z",
+     "at": "2026-11-17T18:09:16Z",
      "run": 44144670034,
      "job": 134256673671,
      "proven": true
     },
     {
-     "at": "2026-11-17T20:59:16Z",
+     "at": "2026-11-17T21:17:49Z",
      "run": 44175024271,
      "job": 134363972571,
      "proven": true
     },
     {
-     "at": "2026-11-18T08:52:56Z",
+     "at": "2026-11-18T08:52:59Z",
      "run": 44270804128,
      "job": 134686632323,
      "proven": false
     },
     {
-     "at": "2026-11-29T09:57:50Z",
+     "at": "2026-11-29T09:58:14Z",
      "run": 46249943091,
      "job": 141305707737,
      "proven": true
     },
     {
-     "at": "2026-11-29T10:23:15Z",
+     "at": "2026-11-29T10:36:06Z",
      "run": 46252065943,
      "job": 141315627651,
      "proven": false
     },
     {
-     "at": "2026-11-29T11:39:38Z",
+     "at": "2026-11-29T11:39:51Z",
      "run": 46258331848,
      "job": 141332066086,
      "proven": true
     },
     {
-     "at": "2026-12-07T07:38:17Z",
+     "at": "2026-12-07T07:38:36Z",
      "run": 47773435177,
      "job": 146475066608,
      "proven": false
@@ -747,19 +747,19 @@
    "title": "an article approved on its page, with the keyboard, when nothing else waits: focus stays on the page, on its pull requests",
    "events": [
     {
-     "at": "2026-11-03T01:23:21Z",
+     "at": "2026-11-03T01:23:23Z",
      "run": 41559415121,
      "job": 125666126787,
      "proven": true
     },
     {
-     "at": "2026-11-03T02:29:51Z",
+     "at": "2026-11-03T02:29:54Z",
      "run": 41566471285,
      "job": 125689143340,
      "proven": true
     },
     {
-     "at": "2026-11-03T07:06:29Z",
+     "at": "2026-11-03T07:07:23Z",
      "run": 41594116502,
      "job": 125777348813,
      "proven": true
@@ -771,19 +771,19 @@
    "title": "the team puts the portal under a path of its own site: its site forwards it, Tuti checks it, and people read it there",
    "events": [
     {
-     "at": "2026-11-04T02:15:42Z",
+     "at": "2026-11-04T02:36:07Z",
      "run": 41759566840,
      "job": 126347234253,
      "proven": false
     },
     {
-     "at": "2026-11-06T23:35:26Z",
+     "at": "2026-11-06T23:37:29Z",
      "run": 42312924763,
      "job": 128219033429,
      "proven": true
     },
     {
-     "at": "2026-11-28T23:04:59Z",
+     "at": "2026-11-28T23:05:13Z",
      "run": 46199829115,
      "job": 141149351431,
      "proven": false
@@ -795,79 +795,79 @@
    "title": "the next release waits to be written; its entry gets a featured image readers see, and says how many people it told",
    "events": [
     {
-     "at": "2026-11-04T03:33:53Z",
+     "at": "2026-11-04T03:44:58Z",
      "run": 41767897981,
      "job": 126370840145,
      "proven": false
     },
     {
-     "at": "2026-11-13T23:27:29Z",
+     "at": "2026-11-13T23:46:54Z",
      "run": 43527250161,
      "job": 132237744788,
      "proven": true
     },
     {
-     "at": "2026-11-16T15:24:13Z",
+     "at": "2026-11-16T15:32:18Z",
      "run": 43895932186,
      "job": 133404531504,
      "proven": false
     },
     {
-     "at": "2026-11-16T17:41:44Z",
+     "at": "2026-11-16T17:47:15Z",
      "run": 43921055862,
      "job": 133488135845,
      "proven": false
     },
     {
-     "at": "2026-11-23T23:36:24Z",
+     "at": "2026-11-23T23:36:56Z",
      "run": 45290273872,
      "job": 138097158476,
      "proven": true
     },
     {
-     "at": "2026-11-25T21:49:31Z",
+     "at": "2026-11-25T22:18:41Z",
      "run": 45707841521,
      "job": 139538005076,
      "proven": true
     },
     {
-     "at": "2026-11-26T21:25:13Z",
+     "at": "2026-11-26T21:51:50Z",
      "run": 45898014429,
      "job": 140176619504,
      "proven": true
     },
     {
-     "at": "2026-11-26T23:38:14Z",
+     "at": "2026-11-26T23:40:30Z",
      "run": 45912103833,
      "job": 140222826244,
      "proven": true
     },
     {
-     "at": "2026-11-27T09:38:48Z",
+     "at": "2026-11-27T09:54:12Z",
      "run": 45975436279,
      "job": 140430692229,
      "proven": true
     },
     {
-     "at": "2026-11-27T13:09:08Z",
+     "at": "2026-11-27T13:13:15Z",
      "run": 46004624892,
      "job": 140524573467,
      "proven": true
     },
     {
-     "at": "2026-11-27T16:37:40Z",
+     "at": "2026-11-27T16:53:15Z",
      "run": 46035204891,
      "job": 140632295560,
      "proven": true
     },
     {
-     "at": "2026-11-27T17:16:21Z",
+     "at": "2026-11-27T17:25:48Z",
      "run": 46040505255,
      "job": 140649577607,
      "proven": true
     },
     {
-     "at": "2026-11-27T18:07:51Z",
+     "at": "2026-11-27T18:18:21Z",
      "run": 46047112126,
      "job": 140673470246,
      "proven": false
@@ -879,49 +879,49 @@
    "title": "the team writes install steps as code tabs and a config file as named code; a reader switches tabs, also in the widget",
    "events": [
     {
-     "at": "2026-11-04T03:36:14Z",
+     "at": "2026-11-04T03:39:49Z",
      "run": 41768146645,
      "job": 126371288907,
      "proven": true
     },
     {
-     "at": "2026-11-05T20:49:09Z",
+     "at": "2026-11-05T20:49:12Z",
      "run": 42106906677,
      "job": 127524000656,
      "proven": true
     },
     {
-     "at": "2026-11-05T20:49:09Z",
+     "at": "2026-11-05T21:09:45Z",
      "run": 42106906677,
      "job": 127534977686,
      "proven": true
     },
     {
-     "at": "2026-11-06T03:43:03Z",
+     "at": "2026-11-06T03:47:53Z",
      "run": 42158212210,
      "job": 127697900107,
      "proven": true
     },
     {
-     "at": "2026-11-06T14:44:59Z",
+     "at": "2026-11-06T14:52:37Z",
      "run": 42236686112,
      "job": 127957547182,
      "proven": true
     },
     {
-     "at": "2026-11-06T20:13:26Z",
+     "at": "2026-11-06T20:37:34Z",
      "run": 42286491262,
      "job": 128139166593,
      "proven": true
     },
     {
-     "at": "2026-11-07T22:23:23Z",
+     "at": "2026-11-07T22:39:54Z",
      "run": 42420387453,
      "job": 128549563343,
      "proven": false
     },
     {
-     "at": "2026-11-07T23:31:38Z",
+     "at": "2026-11-07T23:35:10Z",
      "run": 42425642223,
      "job": 128563874048,
      "proven": true
@@ -933,19 +933,19 @@
    "title": "someone signs up with Google, and later in with it again",
    "events": [
     {
-     "at": "2026-11-06T01:19:32Z",
+     "at": "2026-11-06T01:23:47Z",
      "run": 42143063573,
      "job": 127647864898,
      "proven": false
     },
     {
-     "at": "2026-11-06T02:53:59Z",
+     "at": "2026-11-06T02:54:39Z",
      "run": 42153207146,
      "job": 127681128547,
      "proven": true
     },
     {
-     "at": "2026-11-06T12:28:35Z",
+     "at": "2026-11-06T12:28:38Z",
      "run": 42217940068,
      "job": 127892539570,
      "proven": false
@@ -957,7 +957,7 @@
    "title": "a post's email reaches a confirmed or SSO address, not the team, the unsubscribed, the unconfirmed, a missing address or a private portal's outsiders",
    "events": [
     {
-     "at": "2026-11-06T08:14:43Z",
+     "at": "2026-11-06T08:18:18Z",
      "run": 42186286013,
      "job": 127787944290,
      "proven": true
@@ -969,97 +969,97 @@
    "title": "the team sets up the launcher; a customer's site shows it, opens articles from its help links and from its own button",
    "events": [
     {
-     "at": "2026-11-06T13:10:03Z",
+     "at": "2026-11-06T13:12:29Z",
      "run": 42223298027,
      "job": 127911098256,
      "proven": true
     },
     {
-     "at": "2026-11-20T19:17:13Z",
+     "at": "2026-11-20T19:17:16Z",
      "run": 44800705484,
      "job": 136511791446,
      "proven": false
     },
     {
-     "at": "2026-11-20T22:18:01Z",
+     "at": "2026-11-20T22:18:32Z",
      "run": 44827782411,
      "job": 136604912984,
      "proven": true
     },
     {
-     "at": "2026-11-21T00:19:44Z",
+     "at": "2026-11-21T00:19:46Z",
      "run": 44843075409,
      "job": 136656030499,
      "proven": false
     },
     {
-     "at": "2026-11-23T15:12:32Z",
+     "at": "2026-11-23T15:12:35Z",
      "run": 45202622817,
      "job": 137789806225,
      "proven": true
     },
     {
-     "at": "2026-11-23T16:24:47Z",
+     "at": "2026-11-23T16:25:34Z",
      "run": 45216204678,
      "job": 137838215120,
      "proven": true
     },
     {
-     "at": "2026-11-23T22:28:59Z",
+     "at": "2026-11-23T22:32:50Z",
      "run": 45280091403,
      "job": 138062262828,
      "proven": true
     },
     {
-     "at": "2026-11-24T00:00:32Z",
+     "at": "2026-11-24T00:05:51Z",
      "run": 45293578180,
      "job": 138108215517,
      "proven": false
     },
     {
-     "at": "2026-11-24T00:44:21Z",
+     "at": "2026-11-24T00:49:41Z",
      "run": 45299586045,
      "job": 138129132732,
      "proven": true
     },
     {
-     "at": "2026-11-24T16:34:19Z",
+     "at": "2026-11-24T16:35:06Z",
      "run": 45438681379,
      "job": 138603401729,
      "proven": true
     },
     {
-     "at": "2026-11-24T16:34:19Z",
+     "at": "2026-11-24T16:52:04Z",
      "run": 45438681379,
      "job": 138615664524,
      "proven": true
     },
     {
-     "at": "2026-11-24T17:45:26Z",
+     "at": "2026-11-24T17:53:42Z",
      "run": 45452068268,
      "job": 138653021258,
      "proven": true
     },
     {
-     "at": "2026-11-24T18:26:50Z",
+     "at": "2026-11-24T18:30:37Z",
      "run": 45459628390,
      "job": 138679711775,
      "proven": true
     },
     {
-     "at": "2026-11-24T21:47:44Z",
+     "at": "2026-11-24T21:53:06Z",
      "run": 45494659324,
      "job": 138801819113,
      "proven": true
     },
     {
-     "at": "2026-11-24T23:31:33Z",
+     "at": "2026-11-24T23:36:40Z",
      "run": 45510693527,
      "job": 138857577272,
      "proven": true
     },
     {
-     "at": "2026-11-25T00:46:32Z",
+     "at": "2026-11-25T00:47:29Z",
      "run": 45520701116,
      "job": 138891802300,
      "proven": true
@@ -1071,7 +1071,7 @@
    "title": "Feedback comes across with Contacts: the posts with their dates, votes and comments on the portal, and the team's private comment as a note in the app",
    "events": [
     {
-     "at": "2026-11-06T13:14:59Z",
+     "at": "2026-11-06T13:37:09Z",
      "run": 42223967637,
      "job": 127921057527,
      "proven": false
@@ -1083,49 +1083,49 @@
    "title": "the portal shows the project's own widget, until the team turns it off in Settings → Widget",
    "events": [
     {
-     "at": "2026-11-06T14:35:57Z",
+     "at": "2026-11-06T14:42:44Z",
      "run": 42235354650,
      "job": 127952348513,
      "proven": true
     },
     {
-     "at": "2026-11-06T16:12:56Z",
+     "at": "2026-11-06T16:17:52Z",
      "run": 42250261200,
      "job": 128003154081,
      "proven": true
     },
     {
-     "at": "2026-11-07T16:01:33Z",
+     "at": "2026-11-07T16:01:57Z",
      "run": 42389192406,
      "job": 128453055215,
      "proven": true
     },
     {
-     "at": "2026-11-07T19:49:16Z",
+     "at": "2026-11-07T19:56:09Z",
      "run": 42408048340,
      "job": 128509925883,
      "proven": false
     },
     {
-     "at": "2026-11-07T22:15:03Z",
+     "at": "2026-11-07T22:25:30Z",
      "run": 42419715018,
      "job": 128545318514,
      "proven": true
     },
     {
-     "at": "2026-11-07T22:44:41Z",
+     "at": "2026-11-07T22:49:35Z",
      "run": 42422030898,
      "job": 128552627156,
      "proven": true
     },
     {
-     "at": "2026-11-12T21:17:06Z",
+     "at": "2026-11-12T21:23:04Z",
      "run": 43308722611,
      "job": 131498772580,
      "proven": false
     },
     {
-     "at": "2026-11-13T01:57:13Z",
+     "at": "2026-11-13T01:57:39Z",
      "run": 43348633243,
      "job": 131633987043,
      "proven": true
@@ -1137,7 +1137,7 @@
    "title": "a customer's site shows the widget inline in its page, and as a sidebar",
    "events": [
     {
-     "at": "2026-11-06T15:18:55Z",
+     "at": "2026-11-06T15:27:13Z",
      "run": 42241881830,
      "job": 127974729528,
      "proven": true
@@ -1149,7 +1149,7 @@
    "title": "a collection's settings are one page: its name, description, icon and place, then who can read it, with one Save",
    "events": [
     {
-     "at": "2026-11-06T16:12:56Z",
+     "at": "2026-11-06T16:18:14Z",
      "run": 42250261200,
      "job": 128003154251,
      "proven": true
@@ -1161,13 +1161,13 @@
    "title": "Tuti's own portal under its path on the app's domain: one sign-in for the app and the portal, and the rest of the app as it was",
    "events": [
     {
-     "at": "2026-11-06T20:13:26Z",
+     "at": "2026-11-06T20:22:53Z",
      "run": 42286491262,
      "job": 128129007955,
      "proven": true
     },
     {
-     "at": "2026-11-06T22:54:31Z",
+     "at": "2026-11-06T22:55:18Z",
      "run": 42308157421,
      "job": 128202949993,
      "proven": true
@@ -1179,7 +1179,7 @@
    "title": "Needs reply lists the latest message first, as every view does: a new message takes its conversation to the top",
    "events": [
     {
-     "at": "2026-11-07T23:13:45Z",
+     "at": "2026-11-07T23:21:19Z",
      "run": 42424279107,
      "job": 128559096451,
      "proven": true
@@ -1191,13 +1191,13 @@
    "title": "resets that send nothing (no account) don't use up the site's hourly limit",
    "events": [
     {
-     "at": "2026-11-08T16:32:38Z",
+     "at": "2026-11-08T16:37:21Z",
      "run": 42500423330,
      "job": 128792969411,
      "proven": false
     },
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -1209,97 +1209,97 @@
    "title": "an admin connects two projects to one GitHub account, gives each its repositories, and disconnects",
    "events": [
     {
-     "at": "2026-11-09T12:40:39Z",
+     "at": "2026-11-09T12:40:42Z",
      "run": 42619006034,
      "job": 129165996764,
      "proven": true
     },
     {
-     "at": "2026-11-09T13:21:09Z",
+     "at": "2026-11-09T13:21:38Z",
      "run": 42624713350,
      "job": 129185607107,
      "proven": true
     },
     {
-     "at": "2026-11-09T21:50:30Z",
+     "at": "2026-11-09T21:50:34Z",
      "run": 42706296629,
      "job": 129463861402,
      "proven": false
     },
     {
-     "at": "2026-11-10T10:52:13Z",
+     "at": "2026-11-10T10:52:16Z",
      "run": 42802758506,
      "job": 129784179243,
      "proven": true
     },
     {
-     "at": "2026-11-10T12:08:13Z",
+     "at": "2026-11-10T12:08:56Z",
      "run": 42813182970,
      "job": 129819830883,
      "proven": true
     },
     {
-     "at": "2026-11-10T16:00:29Z",
+     "at": "2026-11-10T16:10:21Z",
      "run": 42850282404,
      "job": 129954340229,
      "proven": false
     },
     {
-     "at": "2026-11-10T17:29:43Z",
+     "at": "2026-11-10T17:30:15Z",
      "run": 42865517336,
      "job": 130002999402,
      "proven": true
     },
     {
-     "at": "2026-11-10T23:30:05Z",
+     "at": "2026-11-10T23:30:44Z",
      "run": 42923864277,
      "job": 130205554912,
      "proven": true
     },
     {
-     "at": "2026-11-11T17:13:38Z",
+     "at": "2026-11-11T17:15:02Z",
      "run": 43066069870,
      "job": 130681243937,
      "proven": false
     },
     {
-     "at": "2026-11-11T18:01:32Z",
+     "at": "2026-11-11T18:04:09Z",
      "run": 43073765807,
      "job": 130708159367,
      "proven": true
     },
     {
-     "at": "2026-11-11T21:20:00Z",
+     "at": "2026-11-11T21:20:05Z",
      "run": 43102120676,
      "job": 130795996123,
      "proven": false
     },
     {
-     "at": "2026-11-14T17:37:05Z",
+     "at": "2026-11-14T17:38:57Z",
      "run": 43622085339,
      "job": 132530103600,
      "proven": true
     },
     {
-     "at": "2026-11-16T09:32:27Z",
+     "at": "2026-11-16T09:32:52Z",
      "run": 43840656893,
      "job": 133208355490,
      "proven": true
     },
     {
-     "at": "2026-12-04T10:32:08Z",
+     "at": "2026-12-04T10:32:22Z",
      "run": 47316828720,
      "job": 144986015669,
      "proven": false
     },
     {
-     "at": "2026-12-07T06:12:10Z",
+     "at": "2026-12-07T06:13:12Z",
      "run": 47761930370,
      "job": 146438423790,
      "proven": true
     },
     {
-     "at": "2026-12-14T18:21:17Z",
+     "at": "2026-12-14T18:22:04Z",
      "run": 49359118415,
      "job": 151901508556,
      "proven": true
@@ -1311,19 +1311,19 @@
    "title": "Feedback's split view: a row opens the post beside the list, to triage and reply; J and K step through, Esc closes",
    "events": [
     {
-     "at": "2026-11-10T10:52:13Z",
+     "at": "2026-11-10T10:52:16Z",
      "run": 42802758506,
      "job": 129784179243,
      "proven": true
     },
     {
-     "at": "2026-11-10T16:00:29Z",
+     "at": "2026-11-10T16:10:21Z",
      "run": 42850282404,
      "job": 129954340229,
      "proven": false
     },
     {
-     "at": "2026-11-10T17:29:43Z",
+     "at": "2026-11-10T17:44:02Z",
      "run": 42865517336,
      "job": 130011189113,
      "proven": true
@@ -1335,7 +1335,7 @@
    "title": "an article's settings: its own address (the old one redirects), keywords readers search for, and a meta description",
    "events": [
     {
-     "at": "2026-11-10T19:29:42Z",
+     "at": "2026-11-10T19:29:44Z",
      "run": 42885808047,
      "job": 130073717087,
      "proven": false
@@ -1347,7 +1347,7 @@
    "title": "a run nobody asked for, analysis off: a waiting pull request with updates is kept, one without is deleted",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1359,7 +1359,7 @@
    "title": "gaps > dismissing hides a question (whatever its case and spacing) until it's asked again, and only in its project",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1371,7 +1371,7 @@
    "title": "a new slug is one no tab, collection or article has > a tab named like an article, a collection named like a tab, an article titled like a collection",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1383,7 +1383,7 @@
    "title": "what shipped a post: the Autopilot change that completed it, and the changelog entries listing it",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1395,7 +1395,7 @@
    "title": "a post's sidebar shows them: each voter, how many more, what shipped it and its entries, linked",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1407,7 +1407,7 @@
    "title": "an IPv6 visitor is their whole /64: rotating addresses in it doesn't get more links",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1419,7 +1419,7 @@
    "title": "which runs are the article's last check: FAILED { state: 'FAILED', current: 1 }",
    "events": [
     {
-     "at": "2026-11-11T00:06:02Z",
+     "at": "2026-11-11T00:06:41Z",
      "run": 42928646962,
      "job": 130221770501,
      "proven": true
@@ -1431,61 +1431,61 @@
    "title": "table and code context controls remain reachable on small laptops and phones",
    "events": [
     {
-     "at": "2026-11-11T10:58:05Z",
+     "at": "2026-11-11T10:58:08Z",
      "run": 43008002067,
      "job": 130480225452,
      "proven": false
     },
     {
-     "at": "2026-11-16T00:56:29Z",
+     "at": "2026-11-16T01:10:12Z",
      "run": 43783307321,
      "job": 133025390267,
      "proven": true
     },
     {
-     "at": "2026-11-16T18:03:30Z",
+     "at": "2026-11-16T18:05:30Z",
      "run": 43924806849,
      "job": 133502099922,
      "proven": true
     },
     {
-     "at": "2026-11-18T15:38:11Z",
+     "at": "2026-11-18T15:48:42Z",
      "run": 44337921782,
      "job": 134919574253,
      "proven": true
     },
     {
-     "at": "2026-11-18T16:25:29Z",
+     "at": "2026-11-18T16:28:50Z",
      "run": 44347070919,
      "job": 134952220827,
      "proven": false
     },
     {
-     "at": "2026-11-19T18:26:20Z",
+     "at": "2026-11-19T18:26:23Z",
      "run": 44587790363,
      "job": 135785335774,
      "proven": false
     },
     {
-     "at": "2026-11-25T09:49:26Z",
+     "at": "2026-11-25T09:52:19Z",
      "run": 45589053012,
      "job": 139118387090,
      "proven": true
     },
     {
-     "at": "2026-11-26T18:37:37Z",
+     "at": "2026-11-26T19:12:09Z",
      "run": 45877433564,
      "job": 140113320393,
      "proven": false
     },
     {
-     "at": "2026-11-27T15:48:35Z",
+     "at": "2026-11-27T15:55:01Z",
      "run": 46028170755,
      "job": 140607648558,
      "proven": false
     },
     {
-     "at": "2026-11-28T01:53:19Z",
+     "at": "2026-11-28T01:57:09Z",
      "run": 46095343747,
      "job": 140825584733,
      "proven": true
@@ -1497,7 +1497,7 @@
    "title": "Verify checks an article against the repository: its history, and its fix approved on the article's review",
    "events": [
     {
-     "at": "2026-11-11T17:13:16Z",
+     "at": "2026-11-11T17:13:18Z",
      "run": 43066009331,
      "job": 130681019893,
      "proven": true
@@ -1509,13 +1509,13 @@
    "title": "phone tabs have one switcher popover, restore visible focus, and tablet navigation opens the app sidebar",
    "events": [
     {
-     "at": "2026-11-11T19:04:46Z",
+     "at": "2026-11-11T19:06:20Z",
      "run": 43083792305,
      "job": 130742829329,
      "proven": true
     },
     {
-     "at": "2026-11-12T22:32:44Z",
+     "at": "2026-11-12T22:58:35Z",
      "run": 43320882770,
      "job": 131550285097,
      "proven": false
@@ -1527,25 +1527,25 @@
    "title": "narrowing the article inset closes its tools without losing the Settings draft",
    "events": [
     {
-     "at": "2026-11-12T11:12:08Z",
+     "at": "2026-11-12T11:12:11Z",
      "run": 43207082043,
      "job": 131144865554,
      "proven": true
     },
     {
-     "at": "2026-11-12T12:31:21Z",
+     "at": "2026-11-12T12:31:24Z",
      "run": 43218651757,
      "job": 131184245826,
      "proven": true
     },
     {
-     "at": "2026-11-12T12:31:21Z",
+     "at": "2026-11-12T12:44:02Z",
      "run": 43218651757,
      "job": 131190840389,
      "proven": true
     },
     {
-     "at": "2026-11-12T21:37:21Z",
+     "at": "2026-11-12T21:49:04Z",
      "run": 43312066503,
      "job": 131513318434,
      "proven": false
@@ -1557,7 +1557,7 @@
    "title": "an editor open as Autopilot's edit lands: saving the same paragraph is refused, the teammate's text kept with the newest beside it; saved again, theirs goes on top",
    "events": [
     {
-     "at": "2026-11-12T13:53:03Z",
+     "at": "2026-11-12T13:55:17Z",
      "run": 43231565950,
      "job": 131229169067,
      "proven": true
@@ -1569,7 +1569,7 @@
    "title": "Feedback announces each search even when the result count stays the same",
    "events": [
     {
-     "at": "2026-11-12T16:32:33Z",
+     "at": "2026-11-12T16:33:05Z",
      "run": 43259791788,
      "job": 131327985473,
      "proven": true
@@ -1581,13 +1581,13 @@
    "title": "a short window keeps Save and Publish in reach while editing the end of a long article",
    "events": [
     {
-     "at": "2026-11-12T16:32:33Z",
+     "at": "2026-11-12T16:33:50Z",
      "run": 43259791788,
      "job": 131327985730,
      "proven": true
     },
     {
-     "at": "2026-11-13T01:33:38Z",
+     "at": "2026-11-13T01:34:29Z",
      "run": 43345823843,
      "job": 131624830731,
      "proven": true
@@ -1599,13 +1599,13 @@
    "title": "applies a dependency change: package.json (modify)",
    "events": [
     {
-     "at": "2026-11-12T20:50:19Z",
+     "at": "2026-11-12T21:01:42Z",
      "run": 43304241720,
      "job": 131483162471,
      "proven": true
     },
     {
-     "at": "2026-12-08T21:02:37Z",
+     "at": "2026-12-08T21:03:03Z",
      "run": 48160645964,
      "job": 147812190888,
      "proven": true
@@ -1617,13 +1617,13 @@
    "title": "inbox cards keep triage in details, context folded, and phone details in a sheet",
    "events": [
     {
-     "at": "2026-11-12T22:32:44Z",
+     "at": "2026-11-12T22:57:59Z",
      "run": 43320882770,
      "job": 131550284932,
      "proven": false
     },
     {
-     "at": "2026-12-14T14:26:41Z",
+     "at": "2026-12-14T14:31:01Z",
      "run": 49308882487,
      "job": 151721225402,
      "proven": true
@@ -1635,7 +1635,7 @@
    "title": "inviting by email > the day's invites are counted per sender too, across their projects",
    "events": [
     {
-     "at": "2026-11-13T10:59:08Z",
+     "at": "2026-11-13T10:59:43Z",
      "run": 43413345255,
      "job": 131845039394,
      "proven": true
@@ -1647,7 +1647,7 @@
    "title": "resumed, the posts' and replies' emails the pause held aren't sent: a pause holds its email for good",
    "events": [
     {
-     "at": "2026-11-13T11:53:51Z",
+     "at": "2026-11-13T11:53:53Z",
      "run": 43420691761,
      "job": 131869633603,
      "proven": true
@@ -1659,13 +1659,13 @@
    "title": "an article ends with the previous and next in reading order, related ones, and “Still stuck?” with only what the team set up",
    "events": [
     {
-     "at": "2026-11-13T15:09:28Z",
+     "at": "2026-11-13T15:12:03Z",
      "run": 43449732781,
      "job": 131968829790,
      "proven": true
     },
     {
-     "at": "2026-11-28T11:36:39Z",
+     "at": "2026-11-28T12:00:52Z",
      "run": 46140696420,
      "job": 140967266994,
      "proven": true
@@ -1677,31 +1677,31 @@
    "title": "Feedback's picked rows moved to a board and merged; Completed asks first",
    "events": [
     {
-     "at": "2026-11-13T23:27:52Z",
+     "at": "2026-11-13T23:56:18Z",
      "run": 43527296278,
      "job": 132238504585,
      "proven": false
     },
     {
-     "at": "2026-11-14T22:48:57Z",
+     "at": "2026-11-14T22:48:59Z",
      "run": 43650046608,
      "job": 132616259299,
      "proven": false
     },
     {
-     "at": "2026-11-29T13:21:37Z",
+     "at": "2026-11-29T13:23:37Z",
      "run": 46267036736,
      "job": 141359234233,
      "proven": true
     },
     {
-     "at": "2026-11-29T23:52:00Z",
+     "at": "2026-11-29T23:56:35Z",
      "run": 46325603015,
      "job": 141544802604,
      "proven": false
     },
     {
-     "at": "2026-11-30T09:10:25Z",
+     "at": "2026-11-30T09:10:37Z",
      "run": 46388043931,
      "job": 141743310802,
      "proven": true
@@ -1713,7 +1713,7 @@
    "title": "lists of 120 posts are read in full, a page of 50 at a time",
    "events": [
     {
-     "at": "2026-11-14T17:12:44Z",
+     "at": "2026-11-14T17:12:47Z",
      "run": 43619865681,
      "job": 132522876891,
      "proven": true
@@ -1725,91 +1725,91 @@
    "title": "a portal's Account: email settings the emails follow, and the reader's posts and votes",
    "events": [
     {
-     "at": "2026-11-15T00:40:27Z",
+     "at": "2026-11-15T00:45:30Z",
      "run": 43659343143,
      "job": 132646202234,
      "proven": false
     },
     {
-     "at": "2026-11-15T12:59:10Z",
+     "at": "2026-11-15T12:59:13Z",
      "run": 43716600841,
      "job": 132819398652,
      "proven": false
     },
     {
-     "at": "2026-11-16T09:42:16Z",
+     "at": "2026-11-16T09:51:30Z",
      "run": 43842125438,
      "job": 133217369531,
      "proven": false
     },
     {
-     "at": "2026-11-18T19:38:49Z",
+     "at": "2026-11-18T19:38:51Z",
      "run": 44382430974,
      "job": 135078024482,
      "proven": true
     },
     {
-     "at": "2026-11-19T15:03:36Z",
+     "at": "2026-11-19T15:03:39Z",
      "run": 44550509635,
      "job": 135652641943,
      "proven": true
     },
     {
-     "at": "2026-11-20T15:45:13Z",
+     "at": "2026-11-20T15:52:49Z",
      "run": 44766423756,
      "job": 136396594831,
      "proven": false
     },
     {
-     "at": "2026-11-24T16:34:19Z",
+     "at": "2026-11-24T16:35:06Z",
      "run": 45438681379,
      "job": 138603401729,
      "proven": true
     },
     {
-     "at": "2026-11-24T17:00:28Z",
+     "at": "2026-11-24T17:01:01Z",
      "run": 45443662724,
      "job": 138621785059,
      "proven": true
     },
     {
-     "at": "2026-11-25T22:54:46Z",
+     "at": "2026-11-25T23:07:14Z",
      "run": 45717161942,
      "job": 139566485967,
      "proven": false
     },
     {
-     "at": "2026-11-27T00:29:34Z",
+     "at": "2026-11-27T01:14:31Z",
      "run": 45917015195,
      "job": 140247604855,
      "proven": false
     },
     {
-     "at": "2026-11-27T07:31:56Z",
+     "at": "2026-11-27T08:02:07Z",
      "run": 45959093197,
      "job": 140376239448,
      "proven": false
     },
     {
-     "at": "2026-11-27T08:41:03Z",
+     "at": "2026-11-27T09:07:56Z",
      "run": 45967574763,
      "job": 140399843514,
      "proven": true
     },
     {
-     "at": "2026-11-27T18:30:06Z",
+     "at": "2026-11-27T18:31:31Z",
      "run": 46049930239,
      "job": 140678445731,
      "proven": true
     },
     {
-     "at": "2026-11-28T03:10:50Z",
+     "at": "2026-11-28T03:23:56Z",
      "run": 46101596453,
      "job": 140848359264,
      "proven": false
     },
     {
-     "at": "2026-11-28T07:57:42Z",
+     "at": "2026-11-28T08:18:07Z",
      "run": 46123566673,
      "job": 140913097958,
      "proven": true
@@ -1821,19 +1821,19 @@
    "title": "the sidebar starts collapsed and remembers the user's choice across pages and reloads",
    "events": [
     {
-     "at": "2026-11-16T10:55:34Z",
+     "at": "2026-11-16T10:55:37Z",
      "run": 43853150228,
      "job": 133250591815,
      "proven": false
     },
     {
-     "at": "2026-11-24T12:01:54Z",
+     "at": "2026-11-24T12:03:12Z",
      "run": 45389615010,
      "job": 138429535203,
      "proven": false
     },
     {
-     "at": "2026-11-29T10:45:59Z",
+     "at": "2026-11-29T10:46:39Z",
      "run": 46253916197,
      "job": 141318274474,
      "proven": true
@@ -1845,37 +1845,37 @@
    "title": "the sitemap never lists more than 50,000 URLs: past that, the oldest posts are left out, never the docs",
    "events": [
     {
-     "at": "2026-11-16T15:16:35Z",
+     "at": "2026-11-16T15:18:23Z",
      "run": 43894580055,
      "job": 133394538329,
      "proven": false
     },
     {
-     "at": "2026-11-24T12:01:54Z",
+     "at": "2026-11-24T12:01:57Z",
      "run": 45389615010,
      "job": 138429534881,
      "proven": false
     },
     {
-     "at": "2026-11-24T18:11:15Z",
+     "at": "2026-11-24T18:19:14Z",
      "run": 45456752548,
      "job": 138671971017,
      "proven": false
     },
     {
-     "at": "2026-11-24T21:32:45Z",
+     "at": "2026-11-24T21:32:47Z",
      "run": 45492175635,
      "job": 138793082886,
      "proven": false
     },
     {
-     "at": "2026-11-25T02:10:00Z",
+     "at": "2026-11-25T02:10:19Z",
      "run": 45530977910,
      "job": 138925916139,
      "proven": false
     },
     {
-     "at": "2026-11-25T17:43:01Z",
+     "at": "2026-11-25T17:44:24Z",
      "run": 45667666673,
      "job": 139394931750,
      "proven": false
@@ -1887,19 +1887,19 @@
    "title": "from the project's updates@ address under its tenant; Reply-To its support address once its inbox is on",
    "events": [
     {
-     "at": "2026-11-16T19:18:10Z",
+     "at": "2026-11-16T19:18:13Z",
      "run": 43937900365,
      "job": 133547260080,
      "proven": true
     },
     {
-     "at": "2026-11-27T16:53:02Z",
+     "at": "2026-11-27T17:16:40Z",
      "run": 46037314878,
      "job": 140637562190,
      "proven": true
     },
     {
-     "at": "2026-11-28T17:09:44Z",
+     "at": "2026-11-28T17:13:37Z",
      "run": 46168989626,
      "job": 141053949645,
      "proven": false
@@ -1923,7 +1923,7 @@
    "title": "the toolbar's Insert menu opens over the article and inserts where the cursor is",
    "events": [
     {
-     "at": "2026-11-17T23:47:37Z",
+     "at": "2026-11-17T23:53:18Z",
      "run": 44202439205,
      "job": 134460979274,
      "proven": true
@@ -1935,43 +1935,43 @@
    "title": "who can read: an article for signed-in readers, and a tab for a group",
    "events": [
     {
-     "at": "2026-11-18T11:42:40Z",
+     "at": "2026-11-18T11:42:43Z",
      "run": 44297148315,
      "job": 134777035245,
      "proven": true
     },
     {
-     "at": "2026-11-18T17:28:32Z",
+     "at": "2026-11-18T17:29:21Z",
      "run": 44359077009,
      "job": 134995442339,
      "proven": true
     },
     {
-     "at": "2026-11-24T15:53:04Z",
+     "at": "2026-11-24T15:53:06Z",
      "run": 45430635685,
      "job": 138574649099,
      "proven": true
     },
     {
-     "at": "2026-11-24T16:34:19Z",
+     "at": "2026-11-24T16:52:04Z",
      "run": 45438681379,
      "job": 138615664524,
      "proven": true
     },
     {
-     "at": "2026-11-26T17:05:08Z",
+     "at": "2026-11-26T17:31:34Z",
      "run": 45864625232,
      "job": 140068215923,
      "proven": true
     },
     {
-     "at": "2026-11-28T23:10:30Z",
+     "at": "2026-11-28T23:10:41Z",
      "run": 46200295900,
      "job": 141150780432,
      "proven": true
     },
     {
-     "at": "2026-11-29T00:11:28Z",
+     "at": "2026-11-29T00:12:26Z",
      "run": 46205184327,
      "job": 141166257996,
      "proven": true
@@ -1983,43 +1983,43 @@
    "title": "An API reference's Endpoints: switches for the help center, a new version's New, unpublishing and deleting",
    "events": [
     {
-     "at": "2026-11-19T01:43:26Z",
+     "at": "2026-11-19T01:43:29Z",
      "run": 44439040578,
      "job": 135275020335,
      "proven": false
     },
     {
-     "at": "2026-11-19T17:35:28Z",
+     "at": "2026-11-19T17:35:31Z",
      "run": 44578820576,
      "job": 135753535942,
      "proven": false
     },
     {
-     "at": "2026-11-20T14:16:11Z",
+     "at": "2026-11-20T14:24:06Z",
      "run": 44751823947,
      "job": 136345687106,
      "proven": false
     },
     {
-     "at": "2026-11-25T18:32:09Z",
+     "at": "2026-11-25T18:33:06Z",
      "run": 45676141124,
      "job": 139424078271,
      "proven": false
     },
     {
-     "at": "2026-11-26T23:17:13Z",
+     "at": "2026-11-26T23:22:45Z",
      "run": 45910027319,
      "job": 140215881676,
      "proven": true
     },
     {
-     "at": "2026-11-28T09:42:02Z",
+     "at": "2026-11-28T09:53:22Z",
      "run": 46131686933,
      "job": 140938078462,
      "proven": true
     },
     {
-     "at": "2026-11-28T11:51:26Z",
+     "at": "2026-11-28T12:54:04Z",
      "run": 46141835044,
      "job": 140969249263,
      "proven": true
@@ -2031,19 +2031,19 @@
    "title": "updates going out by themselves: Dismiss beside Stop on an article's and a post's; stopped, each says who and when it would have gone out",
    "events": [
     {
-     "at": "2026-11-19T16:43:30Z",
+     "at": "2026-11-19T16:43:33Z",
      "run": 44569310757,
      "job": 135719684927,
      "proven": true
     },
     {
-     "at": "2026-11-25T09:49:26Z",
+     "at": "2026-11-25T10:15:45Z",
      "run": 45589053012,
      "job": 139132420843,
      "proven": true
     },
     {
-     "at": "2026-12-09T23:52:13Z",
+     "at": "2026-12-09T23:52:31Z",
      "run": 48434511741,
      "job": 148769737327,
      "proven": false
@@ -2055,7 +2055,7 @@
    "title": "Feedback's picked row that leaves the list and comes back (its status set from the pane) isn't picked any more",
    "events": [
     {
-     "at": "2026-11-19T18:30:35Z",
+     "at": "2026-11-19T18:39:32Z",
      "run": 44588553322,
      "job": 135793578973,
      "proven": false
@@ -2067,31 +2067,31 @@
    "title": "the check before an edit is proposed (E5) > out of credits by the time it's checked, the edit isn't reviewed and waits for a person",
    "events": [
     {
-     "at": "2026-11-19T21:03:29Z",
+     "at": "2026-11-19T21:03:58Z",
      "run": 44614898369,
      "job": 135881088214,
      "proven": true
     },
     {
-     "at": "2026-11-20T18:03:40Z",
+     "at": "2026-11-20T18:03:43Z",
      "run": 44789175080,
      "job": 136471971740,
      "proven": true
     },
     {
-     "at": "2026-11-26T13:13:45Z",
+     "at": "2026-11-26T13:19:49Z",
      "run": 45827096547,
      "job": 139935031996,
      "proven": true
     },
     {
-     "at": "2026-11-27T05:20:16Z",
+     "at": "2026-11-27T05:41:28Z",
      "run": 45945198679,
      "job": 140328184132,
      "proven": false
     },
     {
-     "at": "2026-11-27T07:52:42Z",
+     "at": "2026-11-27T08:26:55Z",
      "run": 45961497687,
      "job": 140384671349,
      "proven": true
@@ -2103,7 +2103,7 @@
    "title": "conversations still going and the closed ones Tuti keeps come across, numbered in Featurebase's order, with their status, people and messages; nothing is emailed",
    "events": [
     {
-     "at": "2026-11-19T22:33:18Z",
+     "at": "2026-11-19T22:38:10Z",
      "run": 44629713015,
      "job": 135932792771,
      "proven": true
@@ -2115,7 +2115,7 @@
    "title": "the team syncs its users over the API and finds them on the Users page, by name and by group",
    "events": [
     {
-     "at": "2026-11-20T11:40:32Z",
+     "at": "2026-11-20T11:40:34Z",
      "run": 44729522514,
      "job": 136265396536,
      "proven": true
@@ -2127,25 +2127,25 @@
    "title": "what a teammate saves in another tab is what Save changes compares with, once this tab hears of it: fields not edited here follow it, what's typed here stays",
    "events": [
     {
-     "at": "2026-11-20T17:19:31Z",
+     "at": "2026-11-20T17:19:33Z",
      "run": 44782187371,
      "job": 136447506076,
      "proven": true
     },
     {
-     "at": "2026-11-20T17:46:51Z",
+     "at": "2026-11-20T17:46:53Z",
      "run": 44786544548,
      "job": 136462804672,
      "proven": false
     },
     {
-     "at": "2026-11-20T22:18:01Z",
+     "at": "2026-11-20T22:18:32Z",
      "run": 44827782411,
      "job": 136604912735,
      "proven": true
     },
     {
-     "at": "2026-11-28T18:52:52Z",
+     "at": "2026-11-28T18:53:04Z",
      "run": 46178222761,
      "job": 141081704318,
      "proven": true
@@ -2157,49 +2157,49 @@
    "title": "Autopilot's limits read as sentences with their unit in the field and save with the header's Save changes; its emails are a switch and chips; nothing overflows on a phone",
    "events": [
     {
-     "at": "2026-11-21T11:01:53Z",
+     "at": "2026-11-21T11:01:55Z",
      "run": 44897118678,
      "job": 136825050507,
      "proven": false
     },
     {
-     "at": "2026-11-24T18:23:01Z",
+     "at": "2026-11-24T18:28:46Z",
      "run": 45458930166,
      "job": 138676679201,
      "proven": true
     },
     {
-     "at": "2026-11-25T08:30:18Z",
+     "at": "2026-11-25T08:32:06Z",
      "run": 45576847019,
      "job": 139076793800,
      "proven": true
     },
     {
-     "at": "2026-11-25T14:50:17Z",
+     "at": "2026-11-25T14:54:17Z",
      "run": 45638423369,
      "job": 139290701937,
      "proven": true
     },
     {
-     "at": "2026-11-26T18:52:23Z",
+     "at": "2026-11-26T19:01:10Z",
      "run": 45879329323,
      "job": 140117419769,
      "proven": true
     },
     {
-     "at": "2026-11-27T00:33:08Z",
+     "at": "2026-11-27T01:21:54Z",
      "run": 45917375534,
      "job": 140254448705,
      "proven": true
     },
     {
-     "at": "2026-11-27T01:30:35Z",
+     "at": "2026-11-27T01:39:51Z",
      "run": 45922958406,
      "job": 140258043138,
      "proven": true
     },
     {
-     "at": "2026-11-29T01:09:34Z",
+     "at": "2026-11-29T01:10:51Z",
      "run": 46209842338,
      "job": 141180923789,
      "proven": true
@@ -2211,7 +2211,7 @@
    "title": "webhooks hear of new conversations and of the user's messages, not the team's replies",
    "events": [
     {
-     "at": "2026-11-23T22:14:12Z",
+     "at": "2026-11-23T22:19:20Z",
      "run": 45277706174,
      "job": 138053691685,
      "proven": false
@@ -2223,13 +2223,13 @@
    "title": "An API reference read from a URL: added from its address, Sync now brings what's new, and a failed sync says so",
    "events": [
     {
-     "at": "2026-11-23T22:28:59Z",
+     "at": "2026-11-23T22:32:22Z",
      "run": 45280091403,
      "job": 138062262382,
      "proven": true
     },
     {
-     "at": "2026-11-25T00:46:32Z",
+     "at": "2026-11-25T00:47:17Z",
      "run": 45520701116,
      "job": 138891802201,
      "proven": true
@@ -2241,37 +2241,37 @@
    "title": "readers comment on an entry's page: they edit and delete their own, the team deletes any in the app, and signed out are asked to sign in",
    "events": [
     {
-     "at": "2026-11-24T00:47:41Z",
+     "at": "2026-11-24T00:55:11Z",
      "run": 45300036275,
      "job": 138129971828,
      "proven": false
     },
     {
-     "at": "2026-11-24T02:23:24Z",
+     "at": "2026-11-24T02:31:17Z",
      "run": 45312004354,
      "job": 138172980625,
      "proven": false
     },
     {
-     "at": "2026-11-24T17:45:26Z",
+     "at": "2026-11-24T17:52:12Z",
      "run": 45452068268,
      "job": 138653021209,
      "proven": true
     },
     {
-     "at": "2026-11-24T19:35:52Z",
+     "at": "2026-11-24T19:37:54Z",
      "run": 45471895150,
      "job": 138721744847,
      "proven": true
     },
     {
-     "at": "2026-11-24T19:35:52Z",
+     "at": "2026-11-24T20:13:50Z",
      "run": 45471895150,
      "job": 138741814845,
      "proven": true
     },
     {
-     "at": "2026-11-25T00:46:32Z",
+     "at": "2026-11-25T00:47:17Z",
      "run": 45520701116,
      "job": 138891802201,
      "proven": true
@@ -2283,31 +2283,31 @@
    "title": "Billing says a project's plan comes from its license, and the \"Powered by tuti\" add-on is bought, shown again and removed on its own",
    "events": [
     {
-     "at": "2026-11-24T00:47:41Z",
+     "at": "2026-11-24T01:02:32Z",
      "run": 45300036275,
      "job": 138129972084,
      "proven": false
     },
     {
-     "at": "2026-11-24T21:47:30Z",
+     "at": "2026-11-24T21:47:32Z",
      "run": 45494619360,
      "job": 138801681198,
      "proven": true
     },
     {
-     "at": "2026-11-26T18:00:25Z",
+     "at": "2026-11-26T18:06:53Z",
      "run": 45872408206,
      "job": 140090920900,
      "proven": true
     },
     {
-     "at": "2026-11-27T05:20:16Z",
+     "at": "2026-11-27T05:42:49Z",
      "run": 45945198679,
      "job": 140328184134,
      "proven": false
     },
     {
-     "at": "2026-12-10T20:27:12Z",
+     "at": "2026-12-10T20:27:52Z",
      "run": 48640104632,
      "job": 149487436274,
      "proven": true
@@ -2319,37 +2319,37 @@
    "title": "the team builds its docs in the tree: a tab, a collection and an article from its +, moves, and a tab's and a collection's page",
    "events": [
     {
-     "at": "2026-11-24T00:51:29Z",
+     "at": "2026-11-24T00:58:47Z",
      "run": 45300536414,
      "job": 138133297262,
      "proven": true
     },
     {
-     "at": "2026-11-24T18:23:01Z",
+     "at": "2026-11-24T18:27:08Z",
      "run": 45458930166,
      "job": 138676678972,
      "proven": true
     },
     {
-     "at": "2026-11-25T14:43:10Z",
+     "at": "2026-11-25T14:49:32Z",
      "run": 45637109617,
      "job": 139285433473,
      "proven": false
     },
     {
-     "at": "2026-11-27T02:01:03Z",
+     "at": "2026-11-27T02:21:03Z",
      "run": 45925838908,
      "job": 140268560766,
      "proven": false
     },
     {
-     "at": "2026-11-28T00:10:30Z",
+     "at": "2026-11-28T00:31:39Z",
      "run": 46086465729,
      "job": 140799386079,
      "proven": false
     },
     {
-     "at": "2026-11-28T04:58:09Z",
+     "at": "2026-11-28T05:41:22Z",
      "run": 46109934310,
      "job": 140881193902,
      "proven": true
@@ -2361,55 +2361,55 @@
    "title": "an owner finds Advanced tuning on Settings → Code changes, where it opens the upgrade prompt until Business, then changes values on its page and resets them",
    "events": [
     {
-     "at": "2026-11-24T02:13:28Z",
+     "at": "2026-11-24T02:13:30Z",
      "run": 45310781880,
      "job": 138165687718,
      "proven": false
     },
     {
-     "at": "2026-11-29T09:28:29Z",
+     "at": "2026-11-29T09:28:42Z",
      "run": 46247574116,
      "job": 141298134608,
      "proven": false
     },
     {
-     "at": "2026-11-29T10:45:59Z",
+     "at": "2026-11-29T10:46:36Z",
      "run": 46253916197,
      "job": 141318274480,
      "proven": true
     },
     {
-     "at": "2026-11-29T10:45:59Z",
-     "run": 46253916197,
-     "job": 141322194674,
-     "proven": true
-    },
-    {
-     "at": "2026-11-29T10:46:54Z",
+     "at": "2026-11-29T10:47:36Z",
      "run": 46253988202,
      "job": 141318517982,
      "proven": true
     },
     {
-     "at": "2026-11-29T11:13:56Z",
+     "at": "2026-11-29T11:02:14Z",
+     "run": 46253916197,
+     "job": 141322194674,
+     "proven": true
+    },
+    {
+     "at": "2026-11-29T11:23:19Z",
      "run": 46256212411,
      "job": 141327729806,
      "proven": false
     },
     {
-     "at": "2026-11-29T13:07:39Z",
+     "at": "2026-11-29T13:08:21Z",
      "run": 46265806051,
      "job": 141355557990,
      "proven": true
     },
     {
-     "at": "2026-12-01T14:04:23Z",
+     "at": "2026-12-01T14:04:36Z",
      "run": 46663224666,
      "job": 142698205978,
      "proven": true
     },
     {
-     "at": "2026-12-02T23:53:08Z",
+     "at": "2026-12-02T23:53:23Z",
      "run": 46998593486,
      "job": 143884793870,
      "proven": true
@@ -2421,67 +2421,67 @@
    "title": "someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded",
    "events": [
     {
-     "at": "2026-11-24T16:28:35Z",
+     "at": "2026-11-24T16:28:38Z",
      "run": 45437547370,
      "job": 138599381773,
      "proven": false
     },
     {
-     "at": "2026-11-24T19:35:52Z",
+     "at": "2026-11-24T19:47:41Z",
      "run": 45471895150,
      "job": 138721745268,
      "proven": true
     },
     {
-     "at": "2026-11-26T14:30:50Z",
+     "at": "2026-11-26T14:44:29Z",
      "run": 45839765971,
      "job": 139983273493,
      "proven": false
     },
     {
-     "at": "2026-11-27T01:54:47Z",
+     "at": "2026-11-27T01:58:43Z",
      "run": 45925255541,
      "job": 140264962171,
      "proven": true
     },
     {
-     "at": "2026-11-30T01:27:02Z",
+     "at": "2026-11-30T01:27:16Z",
      "run": 46334955867,
      "job": 141573103107,
      "proven": false
     },
     {
-     "at": "2026-11-30T01:55:49Z",
+     "at": "2026-11-30T01:58:41Z",
      "run": 46337759230,
      "job": 141582225007,
      "proven": false
     },
     {
-     "at": "2026-11-30T02:16:37Z",
+     "at": "2026-11-30T02:24:46Z",
      "run": 46339864474,
      "job": 141591415552,
      "proven": false
     },
     {
-     "at": "2026-11-30T02:37:59Z",
+     "at": "2026-11-30T02:38:42Z",
      "run": 46342080461,
      "job": 141596026215,
      "proven": true
     },
     {
-     "at": "2026-11-30T03:06:40Z",
+     "at": "2026-11-30T03:09:12Z",
      "run": 46344970857,
      "job": 141605871644,
      "proven": false
     },
     {
-     "at": "2026-11-30T06:48:30Z",
+     "at": "2026-11-30T06:48:47Z",
      "run": 46368992061,
      "job": 141681302589,
      "proven": false
     },
     {
-     "at": "2026-12-08T21:14:52Z",
+     "at": "2026-12-08T21:15:38Z",
      "run": 48162986389,
      "job": 147820662655,
      "proven": true
@@ -2493,7 +2493,7 @@
    "title": "the Account's changelog switch > a confirmed reader turns it on (confirmed at once, no email asks) and an entry arrives; off is the unsubscribe link's way, and the next doesn't",
    "events": [
     {
-     "at": "2026-11-24T17:38:20Z",
+     "at": "2026-11-24T17:44:36Z",
      "run": 45450776321,
      "job": 138646945268,
      "proven": true
@@ -2505,7 +2505,7 @@
    "title": "held for a month that has reset, a shipped email whose send fails is due from now, not retried every run for months",
    "events": [
     {
-     "at": "2026-11-24T17:38:20Z",
+     "at": "2026-11-24T17:44:36Z",
      "run": 45450776321,
      "job": 138646945268,
      "proven": true
@@ -2517,7 +2517,7 @@
    "title": "a synced user who signs in through the project's SSO is the same user, and keeps what the API set",
    "events": [
     {
-     "at": "2026-11-24T17:38:20Z",
+     "at": "2026-11-24T17:44:36Z",
      "run": 45450776321,
      "job": 138646945268,
      "proven": true
@@ -2529,7 +2529,7 @@
    "title": "a portal post: Subscribe, for people who don't vote, and they hear when it ships; similar ideas under it",
    "events": [
     {
-     "at": "2026-11-24T23:31:33Z",
+     "at": "2026-11-24T23:54:59Z",
      "run": 45510693527,
      "job": 138868006921,
      "proven": true
@@ -2541,7 +2541,7 @@
    "title": "someone writes a formatted post with a video, and a comment with a link",
    "events": [
     {
-     "at": "2026-11-24T23:31:33Z",
+     "at": "2026-11-24T23:54:59Z",
      "run": 45510693527,
      "job": 138868006921,
      "proven": true
@@ -2553,19 +2553,19 @@
    "title": "a group from conditions: readers whose properties match read its collection",
    "events": [
     {
-     "at": "2026-11-25T01:31:15Z",
+     "at": "2026-11-25T01:32:15Z",
      "run": 45526344675,
      "job": 138910810602,
      "proven": true
     },
     {
-     "at": "2026-11-29T22:25:39Z",
+     "at": "2026-11-29T22:25:52Z",
      "run": 46317717885,
      "job": 141518408328,
      "proven": false
     },
     {
-     "at": "2026-12-07T07:38:17Z",
+     "at": "2026-12-07T07:38:36Z",
      "run": 47773435177,
      "job": 146475066608,
      "proven": false
@@ -2577,19 +2577,19 @@
    "title": "Your background is offered once the team has a background, and draws on it; nobody picking, the team's design comes first where the entry has what it needs",
    "events": [
     {
-     "at": "2026-11-25T03:11:17Z",
+     "at": "2026-11-25T03:11:38Z",
      "run": 45538207764,
      "job": 138949957286,
      "proven": true
     },
     {
-     "at": "2026-11-25T13:55:06Z",
+     "at": "2026-11-25T13:57:27Z",
      "run": 45628465837,
      "job": 139255359846,
      "proven": true
     },
     {
-     "at": "2026-11-25T13:55:06Z",
+     "at": "2026-11-25T14:24:37Z",
      "run": 45628465837,
      "job": 139273491855,
      "proven": true
@@ -2601,19 +2601,19 @@
    "title": "in-process, a ruled-out pull request analysed some other way before its turn comes isn't analysed again",
    "events": [
     {
-     "at": "2026-11-25T13:11:33Z",
+     "at": "2026-11-25T13:13:47Z",
      "run": 45621066253,
      "job": 139229026743,
      "proven": false
     },
     {
-     "at": "2026-11-27T00:41:22Z",
+     "at": "2026-11-27T00:58:28Z",
      "run": 45918187610,
      "job": 140242850280,
      "proven": true
     },
     {
-     "at": "2026-11-28T16:05:50Z",
+     "at": "2026-11-28T16:06:04Z",
      "run": 46163306196,
      "job": 141035270864,
      "proven": true
@@ -2625,19 +2625,19 @@
    "title": "an entry's posts in the editor: a merged one doesn't block saving, and unpublishing shows the saved ones",
    "events": [
     {
-     "at": "2026-11-25T20:19:03Z",
+     "at": "2026-11-25T20:26:47Z",
      "run": 45693782678,
      "job": 139488245570,
      "proven": true
     },
     {
-     "at": "2026-11-25T21:24:41Z",
+     "at": "2026-11-25T21:36:36Z",
      "run": 45704091567,
      "job": 139521436424,
      "proven": true
     },
     {
-     "at": "2026-12-04T08:04:43Z",
+     "at": "2026-12-04T08:07:38Z",
      "run": 47294404553,
      "job": 144911674272,
      "proven": false
@@ -2649,7 +2649,7 @@
    "title": "end to end: Team and Feedback imported, the admin's invitation sent and accepted, and what they wrote in Featurebase is theirs",
    "events": [
     {
-     "at": "2026-11-26T03:50:51Z",
+     "at": "2026-11-26T03:59:22Z",
      "run": 45751485479,
      "job": 139680063451,
      "proven": true
@@ -2661,7 +2661,7 @@
    "title": "search engines and AI tools get only what's for everyone, and restricted .md files aren't cached for others",
    "events": [
     {
-     "at": "2026-11-26T03:50:51Z",
+     "at": "2026-11-26T03:59:22Z",
      "run": 45751485479,
      "job": 139680063451,
      "proven": true
@@ -2673,13 +2673,13 @@
    "title": "the team arranges the docs: collections three levels deep, moves with the keyboard and by dragging, and the portal and widget follow",
    "events": [
     {
-     "at": "2026-11-26T05:19:00Z",
+     "at": "2026-11-26T05:24:21Z",
      "run": 45760784213,
      "job": 139710007014,
      "proven": true
     },
     {
-     "at": "2026-11-29T01:45:15Z",
+     "at": "2026-11-29T01:45:47Z",
      "run": 46212620802,
      "job": 141189529053,
      "proven": true
@@ -2691,31 +2691,31 @@
    "title": "Not spam on a conversation from a blocked address says it unblocks it, a long address wrapping inside More actions and on the Spam line",
    "events": [
     {
-     "at": "2026-11-26T15:48:09Z",
+     "at": "2026-11-26T16:13:28Z",
      "run": 45852671198,
      "job": 140028537625,
      "proven": true
     },
     {
-     "at": "2026-11-26T20:19:26Z",
+     "at": "2026-11-26T20:31:53Z",
      "run": 45890197724,
      "job": 140152023624,
      "proven": true
     },
     {
-     "at": "2026-11-26T20:58:56Z",
+     "at": "2026-11-26T21:07:29Z",
      "run": 45894886964,
      "job": 140167724221,
      "proven": true
     },
     {
-     "at": "2026-11-26T21:35:49Z",
+     "at": "2026-11-26T21:53:45Z",
      "run": 45899226580,
      "job": 140184029779,
      "proven": true
     },
     {
-     "at": "2026-11-26T23:15:58Z",
+     "at": "2026-11-27T01:51:16Z",
      "run": 45909901262,
      "job": 140261851217,
      "proven": true
@@ -2727,31 +2727,31 @@
    "title": "screenshots taken while the article editor is open come in once they're done, and text not saved yet is kept and saved beside them",
    "events": [
     {
-     "at": "2026-11-26T23:15:58Z",
+     "at": "2026-11-26T23:16:42Z",
      "run": 45909901262,
      "job": 140215593907,
      "proven": true
     },
     {
-     "at": "2026-11-26T23:17:13Z",
+     "at": "2026-11-26T23:22:45Z",
      "run": 45910027319,
      "job": 140215881676,
      "proven": true
     },
     {
-     "at": "2026-11-27T00:41:22Z",
+     "at": "2026-11-27T01:07:51Z",
      "run": 45918187610,
      "job": 140242850396,
      "proven": true
     },
     {
-     "at": "2026-11-27T00:41:22Z",
+     "at": "2026-11-27T01:37:32Z",
      "run": 45918187610,
      "job": 140258807579,
      "proven": true
     },
     {
-     "at": "2026-11-27T02:01:03Z",
+     "at": "2026-11-27T02:35:33Z",
      "run": 45925838908,
      "job": 140268561314,
      "proven": false
@@ -2763,7 +2763,7 @@
    "title": "an admin brands the portal: logos, favicon, colour and links; Powered by tuti stays without a licence",
    "events": [
     {
-     "at": "2026-11-27T00:29:34Z",
+     "at": "2026-11-27T01:06:59Z",
      "run": 45917015195,
      "job": 140247604655,
      "proven": false
@@ -2775,25 +2775,25 @@
    "title": "an owner makes a priority workflow in its editor, for a group and a word in the message, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too",
    "events": [
     {
-     "at": "2026-11-27T00:29:34Z",
+     "at": "2026-11-27T01:14:31Z",
      "run": 45917015195,
      "job": 140247604855,
      "proven": false
     },
     {
-     "at": "2026-11-27T14:26:32Z",
+     "at": "2026-11-27T14:47:25Z",
      "run": 46015961035,
      "job": 140563016491,
      "proven": false
     },
     {
-     "at": "2026-11-27T16:38:52Z",
+     "at": "2026-11-27T17:13:21Z",
      "run": 46035368833,
      "job": 140634108467,
      "proven": false
     },
     {
-     "at": "2026-11-27T17:16:21Z",
+     "at": "2026-11-27T17:28:10Z",
      "run": 46040505255,
      "job": 140649577797,
      "proven": true
@@ -2805,13 +2805,13 @@
    "title": "someone a customer's site signs in sees what's new on one device, and it isn't new on their others",
    "events": [
     {
-     "at": "2026-11-27T02:05:17Z",
+     "at": "2026-11-27T02:43:35Z",
      "run": 45926255189,
      "job": 140268130333,
      "proven": true
     },
     {
-     "at": "2026-12-09T18:48:48Z",
+     "at": "2026-12-09T18:49:03Z",
      "run": 48378354846,
      "job": 148569348339,
      "proven": true
@@ -2823,13 +2823,13 @@
    "title": "the portal's roadmap: votes from the cards, signed in",
    "events": [
     {
-     "at": "2026-11-27T05:20:16Z",
+     "at": "2026-11-27T05:42:49Z",
      "run": 45945198679,
      "job": 140328184134,
      "proven": false
     },
     {
-     "at": "2026-11-30T16:01:31Z",
+     "at": "2026-11-30T16:09:57Z",
      "run": 46457044114,
      "job": 141984191278,
      "proven": true
@@ -2841,49 +2841,49 @@
    "title": "sample content from the setup, left out of Home's numbers, removed from Home in one go",
    "events": [
     {
-     "at": "2026-11-27T05:20:16Z",
+     "at": "2026-11-27T05:42:49Z",
      "run": 45945198679,
      "job": 140328184134,
      "proven": false
     },
     {
-     "at": "2026-11-27T22:45:13Z",
+     "at": "2026-11-27T22:51:21Z",
      "run": 46078521510,
      "job": 140771809939,
      "proven": true
     },
     {
-     "at": "2026-11-28T01:22:49Z",
+     "at": "2026-11-28T01:26:58Z",
      "run": 46092810364,
      "job": 140817374205,
      "proven": true
     },
     {
-     "at": "2026-11-29T01:37:36Z",
+     "at": "2026-11-29T01:37:47Z",
      "run": 46212042229,
      "job": 141187725749,
      "proven": true
     },
     {
-     "at": "2026-11-30T10:18:20Z",
+     "at": "2026-11-30T10:21:37Z",
      "run": 46398737572,
      "job": 141781079010,
      "proven": false
     },
     {
-     "at": "2026-11-30T12:24:37Z",
+     "at": "2026-11-30T12:25:18Z",
      "run": 46418353171,
      "job": 141847113506,
      "proven": true
     },
     {
-     "at": "2026-11-30T13:10:58Z",
+     "at": "2026-11-30T13:11:11Z",
      "run": 46425801415,
      "job": 141872392508,
      "proven": true
     },
     {
-     "at": "2026-11-30T16:01:31Z",
+     "at": "2026-11-30T16:09:57Z",
      "run": 46457044114,
      "job": 141984191278,
      "proven": true
@@ -2895,43 +2895,43 @@
    "title": "the team edits an image in an article's text with AI, replaces it and publishes; readers see the new one",
    "events": [
     {
-     "at": "2026-11-27T05:52:51Z",
+     "at": "2026-11-27T06:05:45Z",
      "run": 45948404579,
      "job": 140338321139,
      "proven": true
     },
     {
-     "at": "2026-11-27T09:13:15Z",
+     "at": "2026-11-27T09:39:07Z",
      "run": 45971877689,
      "job": 140414857790,
      "proven": false
     },
     {
-     "at": "2026-11-27T18:23:37Z",
+     "at": "2026-11-27T18:37:07Z",
      "run": 46049122066,
      "job": 140681236668,
      "proven": false
     },
     {
-     "at": "2026-11-27T19:24:20Z",
+     "at": "2026-11-27T19:25:37Z",
      "run": 46056464665,
      "job": 140700208403,
      "proven": true
     },
     {
-     "at": "2026-11-27T20:00:37Z",
+     "at": "2026-11-27T20:12:53Z",
      "run": 46060630198,
      "job": 140714811247,
      "proven": true
     },
     {
-     "at": "2026-11-28T04:58:09Z",
+     "at": "2026-11-28T04:59:13Z",
      "run": 46109934310,
      "job": 140871151019,
      "proven": true
     },
     {
-     "at": "2026-11-28T04:58:09Z",
+     "at": "2026-11-28T05:22:44Z",
      "run": 46109934310,
      "job": 140876851804,
      "proven": true
@@ -2943,25 +2943,25 @@
    "title": "an app that signs in through Firebase: the settings suggest its hosts, and Add puts them in Other domains once the password is entered again",
    "events": [
     {
-     "at": "2026-11-27T07:41:46Z",
+     "at": "2026-11-27T08:05:53Z",
      "run": 45960233882,
      "job": 140377383197,
      "proven": true
     },
     {
-     "at": "2026-11-27T08:41:03Z",
+     "at": "2026-11-27T09:39:23Z",
      "run": 45967574763,
      "job": 140424746017,
      "proven": true
     },
     {
-     "at": "2026-11-27T08:41:03Z",
+     "at": "2026-11-27T10:06:04Z",
      "run": 45967574763,
      "job": 140434456943,
      "proven": true
     },
     {
-     "at": "2026-11-27T14:26:32Z",
+     "at": "2026-11-27T14:47:25Z",
      "run": 46015961035,
      "job": 140563016491,
      "proven": false
@@ -2973,25 +2973,25 @@
    "title": "the team asks AI to rewrite part of a changelog entry, sees its version in place, accepts it and saves; undo takes it back",
    "events": [
     {
-     "at": "2026-11-27T09:13:15Z",
+     "at": "2026-11-27T09:42:48Z",
      "run": 45971877689,
      "job": 140414857557,
      "proven": false
     },
     {
-     "at": "2026-11-27T09:48:36Z",
+     "at": "2026-11-27T10:20:24Z",
      "run": 45976796480,
      "job": 140430426669,
      "proven": true
     },
     {
-     "at": "2026-11-27T15:45:38Z",
+     "at": "2026-11-27T16:09:14Z",
      "run": 46027745497,
      "job": 140606538455,
      "proven": true
     },
     {
-     "at": "2026-11-27T17:16:55Z",
+     "at": "2026-11-27T17:23:17Z",
      "run": 46040575934,
      "job": 140649362806,
      "proven": true
@@ -3003,7 +3003,7 @@
    "title": "the team member's own action taking the open conversation out of its view opens the next one there, or the view's numbers after the last; one keeping it there stays",
    "events": [
     {
-     "at": "2026-11-27T10:02:27Z",
+     "at": "2026-11-27T10:29:56Z",
      "run": 45978702971,
      "job": 140436840201,
      "proven": true
@@ -3015,7 +3015,7 @@
    "title": "the two triggers never fire for the same message, and nothing a workflow or a teammate changed starts one",
    "events": [
     {
-     "at": "2026-11-27T21:42:59Z",
+     "at": "2026-11-27T21:53:56Z",
      "run": 46072079349,
      "job": 140753233038,
      "proven": false
@@ -3027,7 +3027,7 @@
    "title": "while a new version's sections are being embedded, search by meaning finds nothing of the old version's",
    "events": [
     {
-     "at": "2026-11-28T03:43:23Z",
+     "at": "2026-11-28T03:46:55Z",
      "run": 46104202042,
      "job": 140853175094,
      "proven": true
@@ -3039,13 +3039,13 @@
    "title": "the team edits an image in a changelog entry's text with AI, replaces it and publishes; readers see the new one",
    "events": [
     {
-     "at": "2026-11-28T04:58:09Z",
+     "at": "2026-11-28T04:59:13Z",
      "run": 46109934310,
      "job": 140871151019,
      "proven": true
     },
     {
-     "at": "2026-11-29T21:22:07Z",
+     "at": "2026-11-29T21:22:20Z",
      "run": 46311753427,
      "job": 141499536432,
      "proven": true
@@ -3057,7 +3057,7 @@
    "title": "a translation that can't be queued is marked as failed, not left looking untranslatable",
    "events": [
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -3069,7 +3069,7 @@
    "title": "a failed translation: the message shows as written with why; a reply is never sent untranslated unless the team says so",
    "events": [
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -3081,7 +3081,7 @@
    "title": "the API's posts, a post, its comments, the roadmap and the boards' counts: each caller sees only the posts they may",
    "events": [
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -3093,7 +3093,7 @@
    "title": "out of credits, Verify is refused with the credits message, before anything is read",
    "events": [
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -3105,7 +3105,7 @@
    "title": "on an article with a pull request's edit waiting, Verify checks the newest version, builds its fix on it, and holds the edit for someone",
    "events": [
     {
-     "at": "2026-11-28T11:38:15Z",
+     "at": "2026-11-28T11:42:01Z",
      "run": 46140817800,
      "job": 140966677487,
      "proven": true
@@ -3117,7 +3117,7 @@
    "title": "article settings keep collection changes unpublished, preserve a typed title and retain a concurrent move",
    "events": [
     {
-     "at": "2026-11-28T11:46:04Z",
+     "at": "2026-11-28T13:15:10Z",
      "run": 46141420096,
      "job": 140967980898,
      "proven": true
@@ -3129,7 +3129,7 @@
    "title": "Feedback's picked rows go by the list as it is now: Merge keeps the one with the most votes after they changed",
    "events": [
     {
-     "at": "2026-11-28T16:37:59Z",
+     "at": "2026-11-28T16:38:09Z",
      "run": 46166189096,
      "job": 141044162775,
      "proven": true
@@ -3141,25 +3141,25 @@
    "title": "the changelog's tags filter it, a page further are older entries, and a phone's menu lists them",
    "events": [
     {
-     "at": "2026-11-28T18:36:47Z",
+     "at": "2026-11-28T18:37:00Z",
      "run": 46176805194,
      "job": 141077288520,
      "proven": true
     },
     {
-     "at": "2026-11-28T20:34:17Z",
+     "at": "2026-11-28T20:39:07Z",
      "run": 46187093577,
      "job": 141110616599,
      "proven": false
     },
     {
-     "at": "2026-11-29T04:04:32Z",
+     "at": "2026-11-29T04:04:43Z",
      "run": 46223169760,
      "job": 141222250837,
      "proven": false
     },
     {
-     "at": "2026-12-19T00:04:39Z",
+     "at": "2026-12-19T00:04:59Z",
      "run": 50415257641,
      "job": 155551619336,
      "proven": false
@@ -3171,7 +3171,7 @@
    "title": "the team writes a docs article in a collection, publishes it, and a visitor reads it",
    "events": [
     {
-     "at": "2026-11-28T19:50:27Z",
+     "at": "2026-11-28T19:55:50Z",
      "run": 46183250154,
      "job": 141098757398,
      "proven": true
@@ -3183,13 +3183,13 @@
    "title": "the team lets someone outside it read the private portal by email: they're emailed, sign in with a link and read it",
    "events": [
     {
-     "at": "2026-11-28T23:11:47Z",
+     "at": "2026-11-28T23:19:40Z",
      "run": 46200405601,
      "job": 141153027815,
      "proven": false
     },
     {
-     "at": "2026-11-28T23:49:41Z",
+     "at": "2026-11-28T23:50:20Z",
      "run": 46203451884,
      "job": 141160676746,
      "proven": true
@@ -3201,19 +3201,19 @@
    "title": "a board's settings show its name in each language, after its details: German kept up to date, French added by the team; on a phone too",
    "events": [
     {
-     "at": "2026-11-28T23:18:02Z",
+     "at": "2026-11-28T23:18:18Z",
      "run": 46200915685,
      "job": 141152741845,
      "proven": true
     },
     {
-     "at": "2026-11-28T23:18:02Z",
+     "at": "2026-11-28T23:31:56Z",
      "run": 46200915685,
      "job": 141156232983,
      "proven": true
     },
     {
-     "at": "2026-11-28T23:32:28Z",
+     "at": "2026-11-28T23:32:39Z",
      "run": 46202091862,
      "job": 141156413804,
      "proven": false
@@ -3225,7 +3225,7 @@
    "title": "a reply they haven't seen a minute on is emailed from the project's address, Reply-To the conversation's, threaded",
    "events": [
     {
-     "at": "2026-11-29T00:04:09Z",
+     "at": "2026-11-29T00:11:15Z",
      "run": 46204594924,
      "job": 141166044007,
      "proven": false
@@ -3237,7 +3237,7 @@
    "title": "a session a portal on its team's own site starts doesn't work on the app host",
    "events": [
     {
-     "at": "2026-11-29T00:04:09Z",
+     "at": "2026-11-29T00:11:15Z",
      "run": 46204594924,
      "job": 141166044007,
      "proven": false
@@ -3249,19 +3249,19 @@
    "title": "each kind of page has its own drawing: a page for the docs, ideas for feedback, columns for the roadmap, a timeline for the changelog, a post's votes",
    "events": [
     {
-     "at": "2026-11-29T13:02:44Z",
+     "at": "2026-11-29T13:02:57Z",
      "run": 46265372885,
      "job": 141354096222,
      "proven": false
     },
     {
-     "at": "2026-11-29T17:34:12Z",
+     "at": "2026-11-29T17:35:28Z",
      "run": 46290327935,
      "job": 141432432906,
      "proven": true
     },
     {
-     "at": "2026-11-29T18:03:06Z",
+     "at": "2026-11-29T18:03:18Z",
      "run": 46292995361,
      "job": 141440634158,
      "proven": false
@@ -3273,7 +3273,7 @@
    "title": "each subscriber gets an entry in their language where its version there is current, else in the default language",
    "events": [
     {
-     "at": "2026-11-29T13:36:23Z",
+     "at": "2026-11-29T13:38:43Z",
      "run": 46268350907,
      "job": 141363380218,
      "proven": true
@@ -3285,13 +3285,13 @@
    "title": "procedure posts.create",
    "events": [
     {
-     "at": "2026-11-29T14:14:28Z",
+     "at": "2026-11-29T14:15:49Z",
      "run": 46271727443,
      "job": 141374305861,
      "proven": false
     },
     {
-     "at": "2026-11-30T06:14:53Z",
+     "at": "2026-11-30T06:15:05Z",
      "run": 46364980358,
      "job": 141668544329,
      "proven": true
@@ -3303,13 +3303,13 @@
    "title": "the team reviews article history, changes visibility and restores a deleted article",
    "events": [
     {
-     "at": "2026-11-29T16:04:04Z",
+     "at": "2026-11-29T16:04:22Z",
      "run": 46281895626,
      "job": 141405811358,
      "proven": true
     },
     {
-     "at": "2026-11-30T10:51:06Z",
+     "at": "2026-11-30T10:51:19Z",
      "run": 46403825327,
      "job": 141796942702,
      "proven": false
@@ -3321,7 +3321,7 @@
    "title": "a save that changes the app's address starts one read of its sign-in, not another when the address arrives",
    "events": [
     {
-     "at": "2026-11-29T22:48:17Z",
+     "at": "2026-11-29T22:48:28Z",
      "run": 46319800814,
      "job": 141525065385,
      "proven": true
@@ -3333,7 +3333,7 @@
    "title": "with the mail server down, signing up still works but asking to resend, or signing in before verifying, says it failed",
    "events": [
     {
-     "at": "2026-11-30T05:02:20Z",
+     "at": "2026-11-30T05:02:31Z",
      "run": 46356959926,
      "job": 141643222893,
      "proven": true
@@ -3345,19 +3345,19 @@
    "title": "a save's read for an address changed elsewhere before its refresh lands isn't kept: that address read again when it arrives, or is saved",
    "events": [
     {
-     "at": "2026-11-30T09:43:34Z",
+     "at": "2026-11-30T09:48:00Z",
      "run": 46393249224,
      "job": 141762980089,
      "proven": false
     },
     {
-     "at": "2026-11-30T10:49:28Z",
+     "at": "2026-11-30T10:50:03Z",
      "run": 46403575759,
      "job": 141796279556,
      "proven": true
     },
     {
-     "at": "2026-12-01T22:22:58Z",
+     "at": "2026-12-01T22:23:11Z",
      "run": 46759105384,
      "job": 143042741563,
      "proven": true
@@ -3369,13 +3369,13 @@
    "title": "a section taken out of the draft whose English changed since, published without keep, comes back translated",
    "events": [
     {
-     "at": "2026-11-30T09:45:49Z",
+     "at": "2026-11-30T09:46:28Z",
      "run": 46393606947,
      "job": 141762226242,
      "proven": true
     },
     {
-     "at": "2026-11-30T13:41:27Z",
+     "at": "2026-11-30T13:42:33Z",
      "run": 46430945260,
      "job": 141890555965,
      "proven": true
@@ -3387,43 +3387,43 @@
    "title": "an app that signs in through Firebase: its hosts are found and allowed by themselves, found again for its address, and one removed without the password",
    "events": [
     {
-     "at": "2026-11-30T09:53:42Z",
+     "at": "2026-11-30T09:59:31Z",
      "run": 46394836827,
      "job": 141769117583,
      "proven": false
     },
     {
-     "at": "2026-11-30T10:18:20Z",
+     "at": "2026-11-30T10:21:37Z",
      "run": 46398737572,
      "job": 141781079010,
      "proven": false
     },
     {
-     "at": "2026-11-30T12:24:37Z",
+     "at": "2026-11-30T12:25:18Z",
      "run": 46418353171,
      "job": 141847113506,
      "proven": true
     },
     {
-     "at": "2026-11-30T12:28:50Z",
+     "at": "2026-11-30T12:29:03Z",
      "run": 46419035901,
      "job": 141849196297,
      "proven": true
     },
     {
-     "at": "2026-11-30T13:10:58Z",
+     "at": "2026-11-30T13:11:11Z",
      "run": 46425801415,
      "job": 141872392508,
      "proven": true
     },
     {
-     "at": "2026-11-30T14:15:14Z",
+     "at": "2026-11-30T14:15:31Z",
      "run": 46436887729,
      "job": 141911266963,
      "proven": true
     },
     {
-     "at": "2026-11-30T16:01:31Z",
+     "at": "2026-11-30T16:09:57Z",
      "run": 46457044114,
      "job": 141984191278,
      "proven": true
@@ -3435,13 +3435,13 @@
    "title": "a team member switches projects, edits their account, signs out and back in",
    "events": [
     {
-     "at": "2026-11-30T16:27:20Z",
+     "at": "2026-11-30T16:28:08Z",
      "run": 46462071412,
      "job": 142001128135,
      "proven": true
     },
     {
-     "at": "2026-12-01T14:04:23Z",
+     "at": "2026-12-01T14:04:36Z",
      "run": 46663224666,
      "job": 142698205978,
      "proven": true
@@ -3453,19 +3453,19 @@
    "title": "a team enables SSO; their app signs people into the portal, once per token",
    "events": [
     {
-     "at": "2026-11-30T22:57:47Z",
+     "at": "2026-11-30T22:58:24Z",
      "run": 46532158142,
      "job": 142248921737,
      "proven": true
     },
     {
-     "at": "2026-12-08T17:06:53Z",
+     "at": "2026-12-08T17:07:43Z",
      "run": 48114297955,
      "job": 147647985520,
      "proven": true
     },
     {
-     "at": "2026-12-10T17:47:39Z",
+     "at": "2026-12-10T18:00:04Z",
      "run": 48608456003,
      "job": 149382677045,
      "proven": false
@@ -3477,7 +3477,7 @@
    "title": "This month counts down the month's email to the project's users from its plan's limit; without plans, nothing, and the page's line promises no plan",
    "events": [
     {
-     "at": "2026-11-30T23:58:18Z",
+     "at": "2026-12-01T00:00:49Z",
      "run": 46541233223,
      "job": 142280740165,
      "proven": false
@@ -3489,31 +3489,31 @@
    "title": "on wide screens a board has a sidebar: the boards with their counts and the latest shipped; Get updates is a bell in its card; your votes are filled in, and Mine lists yours",
    "events": [
     {
-     "at": "2026-12-01T00:58:01Z",
+     "at": "2026-12-01T01:02:46Z",
      "run": 46549503251,
      "job": 142311082460,
      "proven": false
     },
     {
-     "at": "2026-12-01T17:10:54Z",
+     "at": "2026-12-01T17:11:07Z",
      "run": 46700093995,
      "job": 142831003642,
      "proven": true
     },
     {
-     "at": "2026-12-03T20:52:45Z",
+     "at": "2026-12-03T20:53:21Z",
      "run": 47200626439,
      "job": 144591284135,
      "proven": true
     },
     {
-     "at": "2026-12-03T22:13:06Z",
+     "at": "2026-12-03T22:15:41Z",
      "run": 47215006646,
      "job": 144643017548,
      "proven": true
     },
     {
-     "at": "2026-12-03T22:13:06Z",
+     "at": "2026-12-03T22:28:49Z",
      "run": 47215006646,
      "job": 144651689756,
      "proven": true
@@ -3525,43 +3525,43 @@
    "title": "a new announcement pops up by the launcher, once, for visitors who were here before it, with the setting on",
    "events": [
     {
-     "at": "2026-12-01T01:21:52Z",
+     "at": "2026-12-01T01:22:06Z",
      "run": 46552735446,
      "job": 142320084154,
      "proven": true
     },
     {
-     "at": "2026-12-01T15:19:21Z",
+     "at": "2026-12-01T15:24:47Z",
      "run": 46677675399,
      "job": 142750847640,
      "proven": true
     },
     {
-     "at": "2026-12-03T20:30:20Z",
+     "at": "2026-12-03T20:30:33Z",
      "run": 47196644369,
      "job": 144576612849,
      "proven": false
     },
     {
-     "at": "2026-12-03T20:36:22Z",
+     "at": "2026-12-03T20:37:03Z",
      "run": 47197724721,
      "job": 144580809243,
      "proven": true
     },
     {
-     "at": "2026-12-14T02:06:58Z",
+     "at": "2026-12-14T02:07:37Z",
      "run": 49196187636,
      "job": 151342835195,
      "proven": true
     },
     {
-     "at": "2026-12-14T13:28:03Z",
+     "at": "2026-12-14T13:35:37Z",
      "run": 49297238687,
      "job": 151683622075,
      "proven": false
     },
     {
-     "at": "2026-12-14T13:47:49Z",
+     "at": "2026-12-14T13:48:02Z",
      "run": 49301043835,
      "job": 151693233222,
      "proven": true
@@ -3573,7 +3573,7 @@
    "title": "An API reference's Settings: its name and address, base address, tree, group order and Try it",
    "events": [
     {
-     "at": "2026-12-01T14:04:23Z",
+     "at": "2026-12-01T14:04:36Z",
      "run": 46663224666,
      "job": 142698205978,
      "proven": true
@@ -3585,7 +3585,7 @@
    "title": "an admin creates an API key, reads posts with it and revokes it",
    "events": [
     {
-     "at": "2026-12-01T14:04:23Z",
+     "at": "2026-12-01T14:04:36Z",
      "run": 46663224666,
      "job": 142698205978,
      "proven": true
@@ -3597,13 +3597,13 @@
    "title": "the team writes a published article's German from its editor's language picker, in the same frame as its English",
    "events": [
     {
-     "at": "2026-12-01T14:04:23Z",
+     "at": "2026-12-01T14:04:36Z",
      "run": 46663224666,
      "job": 142698205978,
      "proven": true
     },
     {
-     "at": "2026-12-10T23:57:52Z",
+     "at": "2026-12-11T00:03:54Z",
      "run": 48677256398,
      "job": 149621579738,
      "proven": false
@@ -3615,7 +3615,7 @@
    "title": "a keydown meanwhile (focus put somewhere, then on the page itself) keeps it from taking the focus",
    "events": [
     {
-     "at": "2026-12-01T14:48:13Z",
+     "at": "2026-12-01T14:50:02Z",
      "run": 46671586715,
      "job": 142728312662,
      "proven": true
@@ -3627,22 +3627,22 @@
    "title": "Make it yours: Skip opens Home without saving the logo or colour picked, and Skip setup asks first",
    "events": [
     {
-     "at": "2026-12-01T17:25:25Z",
+     "at": "2026-12-01T17:26:21Z",
      "run": 46702953442,
      "job": 142841821022,
      "proven": false
     },
     {
-     "at": "2026-12-01T17:42:04Z",
-     "run": 46706201079,
-     "job": 142861264701,
-     "proven": false
-    },
-    {
-     "at": "2026-12-01T17:50:48Z",
+     "at": "2026-12-01T17:55:42Z",
      "run": 46707878197,
      "job": 142861011027,
      "proven": true
+    },
+    {
+     "at": "2026-12-01T17:59:42Z",
+     "run": 46706201079,
+     "job": 142861264701,
+     "proven": false
     }
    ]
   },
@@ -3651,13 +3651,13 @@
    "title": "an owner adds block rules of a few kinds in Settings → Spam filter, tries a message, and the next emails are filed by them; a rule removed lets its sender in again",
    "events": [
     {
-     "at": "2026-12-03T00:07:54Z",
+     "at": "2026-12-03T00:08:30Z",
      "run": 47000685384,
      "job": 143892452432,
      "proven": true
     },
     {
-     "at": "2026-12-08T17:06:53Z",
+     "at": "2026-12-08T17:07:43Z",
      "run": 48114297955,
      "job": 147647985520,
      "proven": true
@@ -3669,19 +3669,19 @@
    "title": "on a server selling plans, a new project's email is capped in its first week, and paused when too much bounces till the operator resumes it",
    "events": [
     {
-     "at": "2026-12-06T00:27:47Z",
+     "at": "2026-12-06T00:28:30Z",
      "run": 47587868297,
      "job": 145887274139,
      "proven": true
     },
     {
-     "at": "2026-12-08T12:51:04Z",
+     "at": "2026-12-08T12:51:16Z",
      "run": 48063884227,
      "job": 147468807721,
      "proven": false
     },
     {
-     "at": "2026-12-08T22:43:14Z",
+     "at": "2026-12-08T22:43:25Z",
      "run": 48179372004,
      "job": 147877984183,
      "proven": false
@@ -3693,7 +3693,7 @@
    "title": "the changelog's AI settings shape the next draft; the list groups, filters and searches its entries",
    "events": [
     {
-     "at": "2026-12-07T11:59:12Z",
+     "at": "2026-12-07T12:03:06Z",
      "run": 47815431396,
      "job": 146617312082,
      "proven": true
@@ -3705,13 +3705,13 @@
    "title": "inbox: a conversation with more than 500 messages comes whole, none said to be missing (UserJot's timeline has them all)",
    "events": [
     {
-     "at": "2026-12-07T13:47:05Z",
+     "at": "2026-12-07T13:49:20Z",
      "run": 47834337870,
      "job": 146682561823,
      "proven": false
     },
     {
-     "at": "2026-12-13T00:48:13Z",
+     "at": "2026-12-13T00:48:52Z",
      "run": 49047624971,
      "job": 150868929296,
      "proven": true
@@ -3723,37 +3723,37 @@
    "title": "a German conversation: the customer's message read in English, the reply previewed and sent in German",
    "events": [
     {
-     "at": "2026-12-07T14:36:26Z",
+     "at": "2026-12-07T14:36:41Z",
      "run": 47843909880,
      "job": 146714629553,
      "proven": true
     },
     {
-     "at": "2026-12-08T17:34:29Z",
+     "at": "2026-12-08T17:34:44Z",
      "run": 48119906490,
      "job": 147667498754,
      "proven": false
     },
     {
-     "at": "2026-12-10T16:00:17Z",
+     "at": "2026-12-10T16:00:33Z",
      "run": 48587190692,
      "job": 149297030663,
      "proven": true
     },
     {
-     "at": "2026-12-15T23:29:33Z",
+     "at": "2026-12-15T23:29:45Z",
      "run": 49674255078,
      "job": 153006411128,
      "proven": false
     },
     {
-     "at": "2026-12-20T19:23:25Z",
+     "at": "2026-12-20T19:23:47Z",
      "run": 50669160548,
      "job": 156349073999,
      "proven": false
     },
     {
-     "at": "2026-12-24T01:02:32Z",
+     "at": "2026-12-24T01:02:56Z",
      "run": 51478625015,
      "job": 159085558118,
      "proven": true
@@ -3765,7 +3765,7 @@
    "title": "a visitor asks the docs' AI in the widget's assistant: an answer with its source, asking a person after a thumbs-down, a follow-up, or “I don't know” and posting it from the widget",
    "events": [
     {
-     "at": "2026-12-07T18:38:07Z",
+     "at": "2026-12-07T18:43:08Z",
      "run": 47892953442,
      "job": 146888636256,
      "proven": true
@@ -3777,19 +3777,19 @@
    "title": "a customer's site shows its docs in the widget: search, read, and open an article from the page",
    "events": [
     {
-     "at": "2026-12-07T20:35:16Z",
+     "at": "2026-12-07T20:35:37Z",
      "run": 47913114534,
      "job": 146955842317,
      "proven": true
     },
     {
-     "at": "2026-12-08T21:41:15Z",
+     "at": "2026-12-08T21:41:28Z",
      "run": 48168000016,
      "job": 147838119705,
      "proven": false
     },
     {
-     "at": "2026-12-09T14:51:50Z",
+     "at": "2026-12-09T14:52:03Z",
      "run": 48329067296,
      "job": 148392285843,
      "proven": true
@@ -3801,19 +3801,19 @@
    "title": "the docs span the window, and moving between articles with and without sections keeps the text in place",
    "events": [
     {
-     "at": "2026-12-08T01:33:53Z",
+     "at": "2026-12-08T01:36:41Z",
      "run": 47963612307,
      "job": 147133213016,
      "proven": false
     },
     {
-     "at": "2026-12-09T20:49:10Z",
+     "at": "2026-12-09T20:49:23Z",
      "run": 48402001883,
      "job": 148654088577,
      "proven": false
     },
     {
-     "at": "2026-12-09T21:34:11Z",
+     "at": "2026-12-09T21:34:27Z",
      "run": 48410609638,
      "job": 148684979922,
      "proven": true
@@ -3825,19 +3825,19 @@
    "title": "the widget's Home: a help card that opens Help's search, with the most read articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas",
    "events": [
     {
-     "at": "2026-12-08T15:11:09Z",
+     "at": "2026-12-08T15:11:46Z",
      "run": 48090408081,
      "job": 147562601856,
      "proven": true
     },
     {
-     "at": "2026-12-09T22:24:39Z",
+     "at": "2026-12-09T22:30:47Z",
      "run": 48419904835,
      "job": 148721886856,
      "proven": false
     },
     {
-     "at": "2026-12-10T00:00:36Z",
+     "at": "2026-12-10T00:01:20Z",
      "run": 48435776002,
      "job": 148774434696,
      "proven": true
@@ -3849,19 +3849,19 @@
    "title": "with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting",
    "events": [
     {
-     "at": "2026-12-08T21:52:26Z",
+     "at": "2026-12-08T21:52:47Z",
      "run": 48170064239,
      "job": 147845514236,
      "proven": true
     },
     {
-     "at": "2026-12-09T22:24:39Z",
+     "at": "2026-12-09T22:30:47Z",
      "run": 48419904835,
      "job": 148721886856,
      "proven": false
     },
     {
-     "at": "2026-12-10T18:53:18Z",
+     "at": "2026-12-10T18:55:59Z",
      "run": 48621546589,
      "job": 149422765974,
      "proven": false
@@ -3873,7 +3873,7 @@
    "title": "a broken link's \"Add redirect\" opens Old addresses with its old address filled in",
    "events": [
     {
-     "at": "2026-12-09T11:03:32Z",
+     "at": "2026-12-09T11:04:10Z",
      "run": 48287468940,
      "job": 148246245704,
      "proven": true
@@ -3885,7 +3885,7 @@
    "title": "a pull request that needs a new article: its draft shows formatted, as readers will see it",
    "events": [
     {
-     "at": "2026-12-09T11:43:41Z",
+     "at": "2026-12-09T11:44:20Z",
      "run": 48294313705,
      "job": 148269932167,
      "proven": true
@@ -3897,19 +3897,19 @@
    "title": "the team approves a held comment from Home's Waiting on you, and approves and rejects others on its post",
    "events": [
     {
-     "at": "2026-12-09T18:00:26Z",
+     "at": "2026-12-09T18:06:45Z",
      "run": 48368549348,
      "job": 148538683852,
      "proven": false
     },
     {
-     "at": "2026-12-10T16:25:19Z",
+     "at": "2026-12-10T16:35:56Z",
      "run": 48592513459,
      "job": 149324044223,
      "proven": false
     },
     {
-     "at": "2026-12-20T09:23:38Z",
+     "at": "2026-12-20T09:23:58Z",
      "run": 50607186781,
      "job": 156155142375,
      "proven": false
@@ -3921,13 +3921,13 @@
    "title": "an entry for some groups only: their readers see it on the changelog, everyone else doesn't, nor its page; the editor picks them",
    "events": [
     {
-     "at": "2026-12-09T18:10:24Z",
+     "at": "2026-12-09T18:11:10Z",
      "run": 48370564490,
      "job": 148541874072,
      "proven": true
     },
     {
-     "at": "2026-12-20T17:38:22Z",
+     "at": "2026-12-20T17:38:46Z",
      "run": 50657876823,
      "job": 156313914389,
      "proven": true
@@ -3939,37 +3939,37 @@
    "title": "an article's page finds it at its exact slug only: an old slug, its id, or one too long for any article, is a 404",
    "events": [
     {
-     "at": "2026-12-09T20:49:10Z",
+     "at": "2026-12-09T20:49:24Z",
      "run": 48402001883,
      "job": 148654088115,
      "proven": false
     },
     {
-     "at": "2026-12-09T22:42:59Z",
+     "at": "2026-12-09T22:45:09Z",
      "run": 48423153320,
      "job": 148730856691,
      "proven": false
     },
     {
-     "at": "2026-12-10T00:00:36Z",
+     "at": "2026-12-10T00:01:20Z",
      "run": 48435776002,
      "job": 148774434488,
      "proven": true
     },
     {
-     "at": "2026-12-10T00:00:36Z",
-     "run": 48435776002,
-     "job": 148782667110,
-     "proven": true
-    },
-    {
-     "at": "2026-12-10T00:14:32Z",
+     "at": "2026-12-10T00:14:44Z",
      "run": 48437928685,
      "job": 148781673245,
      "proven": true
     },
     {
-     "at": "2026-12-10T00:17:14Z",
+     "at": "2026-12-10T00:16:33Z",
+     "run": 48435776002,
+     "job": 148782667110,
+     "proven": true
+    },
+    {
+     "at": "2026-12-10T00:17:25Z",
      "run": 48438350681,
      "job": 148783134670,
      "proven": true
@@ -3981,13 +3981,13 @@
    "title": "a long conversation opens at its latest fifty messages; Show earlier messages loads the ones before, where they were read stays in view",
    "events": [
     {
-     "at": "2026-12-09T23:32:59Z",
+     "at": "2026-12-09T23:33:13Z",
      "run": 48431514970,
      "job": 148759181510,
      "proven": true
     },
     {
-     "at": "2026-12-20T17:55:14Z",
+     "at": "2026-12-20T17:55:36Z",
      "run": 50659657887,
      "job": 156319451214,
      "proven": false
@@ -3999,7 +3999,7 @@
    "title": "inline link trigger retains keyboard focus when dismissed while saving",
    "events": [
     {
-     "at": "2026-12-10T17:46:16Z",
+     "at": "2026-12-10T17:51:05Z",
      "run": 48608187864,
      "job": 149374799511,
      "proven": true
@@ -4011,13 +4011,13 @@
    "title": "unassigning a license says its project's add-on stops with it, and asks first while it gives its plan",
    "events": [
     {
-     "at": "2026-12-10T20:27:12Z",
+     "at": "2026-12-10T20:27:52Z",
      "run": 48640104632,
      "job": 149487436274,
      "proven": true
     },
     {
-     "at": "2026-12-11T19:06:36Z",
+     "at": "2026-12-11T19:14:49Z",
      "run": 48854635078,
      "job": 150234166389,
      "proven": true
@@ -4029,7 +4029,7 @@
    "title": "a board's posts are private to their author and the team; the team makes one public, or keeps a board to itself",
    "events": [
     {
-     "at": "2026-12-10T20:27:12Z",
+     "at": "2026-12-10T20:27:52Z",
      "run": 48640104632,
      "job": 149487436274,
      "proven": true
@@ -4041,7 +4041,7 @@
    "title": "Tuti's own widget in the team app signs people in with their account once SSO is on, and isn't on the signed-out pages",
    "events": [
     {
-     "at": "2026-12-11T22:01:40Z",
+     "at": "2026-12-11T22:02:19Z",
      "run": 48884977856,
      "job": 150336583329,
      "proven": true
@@ -4053,19 +4053,19 @@
    "title": "moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection, an article (the panel resizing from the click) or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen",
    "events": [
     {
-     "at": "2026-12-12T18:29:36Z",
+     "at": "2026-12-12T18:30:50Z",
      "run": 49010254306,
      "job": 150747848155,
      "proven": true
     },
     {
-     "at": "2026-12-19T22:08:29Z",
+     "at": "2026-12-19T22:08:51Z",
      "run": 50545924962,
      "job": 155964031220,
      "proven": false
     },
     {
-     "at": "2026-12-21T10:35:36Z",
+     "at": "2026-12-21T10:35:59Z",
      "run": 50781705463,
      "job": 156709595891,
      "proven": true
@@ -4077,13 +4077,13 @@
    "title": "a panel in the customer's page reads none of its tabs ahead until the visitor comes to it",
    "events": [
     {
-     "at": "2026-12-13T02:52:33Z",
+     "at": "2026-12-13T02:52:44Z",
      "run": 49058604596,
      "job": 150904640362,
      "proven": false
     },
     {
-     "at": "2026-12-14T00:15:22Z",
+     "at": "2026-12-14T00:18:37Z",
      "run": 49183778991,
      "job": 151302822052,
      "proven": false
@@ -4095,7 +4095,7 @@
    "title": "the widget's tabs open without waiting on the server: each prefetched while the bar shows, the clicked one lit at once, one prefetched a while ago read again as it shows",
    "events": [
     {
-     "at": "2026-12-13T07:26:04Z",
+     "at": "2026-12-13T07:26:20Z",
      "run": 49081761640,
      "job": 150978205253,
      "proven": false
@@ -4107,7 +4107,7 @@
    "title": "an entry's publish date: a draft's is today until one is picked, which publishing uses; published, it's changed with Save",
    "events": [
     {
-     "at": "2026-12-13T17:44:18Z",
+     "at": "2026-12-13T17:44:38Z",
      "run": 49142321502,
      "job": 151169976028,
      "proven": true
@@ -4119,13 +4119,13 @@
    "title": "each kind of mail goes from its sender on the project's domains, the rest from the default sender",
    "events": [
     {
-     "at": "2026-12-14T14:26:52Z",
+     "at": "2026-12-14T14:27:08Z",
      "run": 49308919931,
      "job": 151721032148,
      "proven": true
     },
     {
-     "at": "2026-12-19T16:00:56Z",
+     "at": "2026-12-19T16:01:22Z",
      "run": 50508291833,
      "job": 155846762136,
      "proven": true
@@ -4137,7 +4137,7 @@
    "title": "the team's own domain: add it, its two records in a dialog, put them in DNS, check, a sender set, a test email comes from it, and its forwarded emails land in the Inbox",
    "events": [
     {
-     "at": "2026-12-14T15:03:04Z",
+     "at": "2026-12-14T15:07:29Z",
      "run": 49316550704,
      "job": 151751425436,
      "proven": false
@@ -4149,25 +4149,25 @@
    "title": "PostShiba: a lapsed domain's check: a team's asks from the teams' share once an hour per project (past it, the short job asks when the hour allows), one held back by the hourly limit is asked by the short job; not asked, it waits, never told its record is lost",
    "events": [
     {
-     "at": "2026-12-14T19:16:32Z",
+     "at": "2026-12-14T19:16:46Z",
      "run": 49370502868,
      "job": 151941832547,
      "proven": true
     },
     {
-     "at": "2026-12-15T16:15:11Z",
+     "at": "2026-12-15T16:15:27Z",
      "run": 49586725461,
      "job": 152692792609,
      "proven": true
     },
     {
-     "at": "2026-12-15T18:15:56Z",
+     "at": "2026-12-15T18:16:35Z",
      "run": 49612698496,
      "job": 152786527325,
      "proven": true
     },
     {
-     "at": "2026-12-20T17:17:51Z",
+     "at": "2026-12-20T17:18:12Z",
      "run": 50655667302,
      "job": 156307003800,
      "proven": true
