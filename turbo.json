@@ -36,6 +36,9 @@
         "$TURBO_DEFAULT$",
         ".env*"
       ],
+      "env": [
+        "TYPES_CHECKED_ELSEWHERE"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",
