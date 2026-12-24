@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type Prisma, prisma } from "@tuti/db";
 import { FAILED_SEARCHES_PER_DAY, handlers } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import DocsInsightsPage from "@/app/app/(workspace)/[project]/help-center/insights/page";
 import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/unanswered/page";
@@ -28,7 +28,13 @@ const dismissDocsGap = async (project: string, question: string) =>
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 
+afterEach(() => {
+  vi.useRealTimers();
+});
 beforeEach(async () => {
+  // Midday on a day of its own, so no test starts on one day and ends on the next: everything here is counted by the
+  // calendar day, and by the app's clock, not the database's.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T12:00:00Z") });
   owner = await signUp("Owner");
   project = await createProject(owner);
   request.userAgent = "";
@@ -292,8 +298,6 @@ test("a dismissed failed search leaves the list until someone searches it again 
   actAs(owner);
   expect(await dismissDocsGap(project.slug, "Hellp")).toEqual({});
   expect((await insights()).searches.topFailed).toEqual([{ query: "refunds", count: 1 }]);
-  // Dismissed today, by the test's clock (the database's may have passed midnight).
-  await prisma.docsGapDismissal.updateMany({ where: { projectId: project.id }, data: { dismissedAt: daysAgo(0) } });
   // Searched again today: on the day of the dismissal it stays hidden; tomorrow it's back.
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: daysAgo(0), query: "hellp", count: 1 } });
   expect((await insights()).searches.topFailed).toEqual([{ query: "refunds", count: 1 }]);
@@ -460,7 +464,7 @@ describe("gaps", () => {
   });
 
   test("dismissing works whatever the database's time zone: the dismissal is kept in UTC, as Prisma keeps the questions", async () => {
-    // New sessions behind UTC, where a bare now() would be hours before the question.
+    // New sessions behind UTC, where a time taken as theirs would be hours before the question.
     const [{ name }] = await prisma.$queryRaw<[{ name: string }]>`SELECT current_database() AS name`;
     const zone = async (tz: string) => {
       await prisma.$executeRawUnsafe(`ALTER DATABASE "${name}" SET timezone = '${tz}'`);

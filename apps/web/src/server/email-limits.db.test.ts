@@ -45,8 +45,13 @@ beforeEach(() => {
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { owner: OPERATOR } }));
+  // Caps and rates are by the calendar day: the clock stands still, so no test starts on one day and ends on the next.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 const today = () => new Date(new Date().toISOString().slice(0, 10));
 const emailsTo = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
@@ -226,7 +231,7 @@ test("too many bounces pause the project's email: replies and shipped wait, sign
   expect(await pausedAt(project.id)).not.toBeNull();
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
   // And the link was for that pause: it can't undo a later one.
-  await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date(), emailPausedReason: "5 people marked emails as spam in the last 2 weeks" } });
+  await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date(Date.now() + 1000), emailPausedReason: "5 people marked emails as spam in the last 2 weeks" } });
   expect(await resumeEmailSending(token)).toEqual({ error: "This pause is over" });
   expect(await pausedAt(project.id)).not.toBeNull();
   // Its page, opened again then (history, a bookmark), says that pause is over, not that email is on.

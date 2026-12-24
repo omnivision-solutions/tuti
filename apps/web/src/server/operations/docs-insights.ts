@@ -234,7 +234,7 @@ export const gapFields = z.object({
 export async function dismissGap(projectId: string, question: string) {
   await prisma.$executeRaw`
     INSERT INTO docs_gap_dismissal ("projectId", question, "dismissedAt")
-    VALUES (${projectId}, ${normalized(Prisma.sql`${question}`)}, now() AT TIME ZONE 'UTC')
+    VALUES (${projectId}, ${normalized(Prisma.sql`${question}`)}, ${new Date()})
     ON CONFLICT ("projectId", question) DO UPDATE SET "dismissedAt" = EXCLUDED."dismissedAt"`;
   return { dismissed: question };
 }

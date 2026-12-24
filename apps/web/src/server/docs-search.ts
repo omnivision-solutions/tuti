@@ -226,8 +226,8 @@ export function logSearch(projectId: string, query: string, results: number) {
     return;
   }
   const failed = results === 0;
-  // Both under one now(): the transaction's, so a search near midnight counts on one day.
-  const today = Prisma.sql`(now() AT TIME ZONE 'UTC')::date`;
+  // One day (UTC) for both, so a search near midnight counts on one, and the app's, as the insights read it.
+  const today = Prisma.sql`${new Date().toISOString().slice(0, 10)}::date`;
   const writing = prisma
     .$transaction([
       prisma.$executeRaw`

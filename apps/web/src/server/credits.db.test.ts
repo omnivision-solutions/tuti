@@ -37,6 +37,8 @@ const left = async () =>
   );
 
 test("off unless credits.enabled: requests are recorded without credits, and usage is in dollars", async () => {
+  // Usage is by the calendar month: asked for in the month of the request, whenever this runs.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T10:00:00Z") });
   vi.stubEnv("TUTI_CONFIG", configFile({ credits: { free: 100 } }));
   await answered(0.01);
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { credits: true } })).toEqual([{ credits: null }]);
@@ -48,11 +50,14 @@ test("off unless credits.enabled: requests are recorded without credits, and usa
 });
 
 test("each request is charged its cost at the usage rate; the team's usage is in credits, not dollars", async () => {
+  // Both requests in one calendar month, as above.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T10:00:00Z") });
   await grantCredits(project.id, "MANUAL", 10, { days: null });
   await answered(0.01);
   // The default: 100 credits per dollar.
   expect(await balance()).toBeCloseTo(9, 6);
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perUsageDollar: 200 }));
+  vi.setSystemTime(Date.now() + 1000);
   await answered(0.01);
   expect(await balance()).toBeCloseTo(7, 6);
   // Charged at the rate of the time: changing it later doesn't rewrite what was charged.

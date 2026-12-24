@@ -168,7 +168,7 @@ export const countReaderArticleView = defineOperation({
     const reader = await currentReader(context.projectId);
     await prisma.$executeRaw`
       INSERT INTO article_view_day ("articleId", day, views)
-      SELECT a.id, (now() AT TIME ZONE 'UTC')::date, 1
+      SELECT a.id, ${new Date().toISOString().slice(0, 10)}::date, 1
       FROM article a
       WHERE a."projectId" = ${context.projectId} AND a.slug = ${slug} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
         AND a.listing IN ('EVERYWHERE', 'UNLISTED') AND ${visibleArticleSql(reader)}

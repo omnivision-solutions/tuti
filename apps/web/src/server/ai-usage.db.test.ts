@@ -36,6 +36,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   model.done();
 });
 
@@ -76,6 +77,8 @@ test("every answered request is recorded for its project: the feature, the model
 });
 
 test("usage.get sums each month by feature, newest first, for this project only; unpriced requests are counted", async () => {
+  // The clock stands still, so "this month" is one month from start to end.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   const other = await createProject(owner);
   const at = (iso: string) => new Date(iso);
   const thisMonth = new Date();
