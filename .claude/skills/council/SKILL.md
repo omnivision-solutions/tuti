@@ -51,11 +51,11 @@ directory; never the worktree). Random names, not seat numbers: the folder → s
 ## 2. Blind rating
 
 1. Make the answers look alike: render every design the same way (one PNG per page, the same width and mode, in
-   a headless browser with JavaScript off and nothing loaded from the network but Google Fonts); for
-   text, rewrite each answer into the same headings and plain Markdown, keeping its substance.
+   a headless browser with JavaScript off and nothing loaded from the network but Google Fonts; a page that breaks that way is rated as it renders, since the brief told its
+   seat). For text, rewrite each answer into the same headings and plain Markdown, keeping its substance.
 2. Add today's version as a control, made the same way as the answers: for a screen, today's layout rebuilt as HTML
-   from the brief's scenario data, not a screenshot of the running app; for a product question, today's behaviour in
-   words (or no control when there's none).
+   from the brief's scenario data, not a screenshot of the running app; for a product question, today's behaviour
+   written as an answer under the same headings (or no control when there's none).
 3. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder beside the brief's (`attachments/<topic>-rate/blind/`, an absolute path outside the
    repository like the seats' folders)
    that holds nothing else but the rating brief.
