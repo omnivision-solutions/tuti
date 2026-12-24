@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { expect, type Locator, type Page, type Request, type Route, test } from "./fixtures";
+import { type Browser, expect, type Locator, type Page, type Request, type Route, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
@@ -40,10 +40,8 @@ async function expectClearOfLauncher(page: Page, button: Locator) {
   await page.evaluate(() => document.querySelector('style[data-app-widget="stand-in"]')?.remove());
 }
 
-test("a merged pull request becomes a code change; the team completes the post it resolves and publishes the article edit", async ({ browser }, testInfo) => {
-  // Two pull requests, three approvals and the post and article checked: longer than most.
-  test.setTimeout(60_000);
-  const checkpoint = checkpoints(testInfo);
+/** A merged pull request that completes a post and edits an article, both waiting for the team: nobody's opened Code changes yet. */
+async function darkThemeToReview(browser: Browser) {
   const id = randomUUID().slice(0, 8);
   // Its own pull request numbers: GitHub (the fake) is shared by every journey.
   const number = randomInt(1_000, 1_000_000);
@@ -76,6 +74,12 @@ test("a merged pull request becomes a code change; the team completes the post i
     article,
   );
   await mergePullRequest(installationId, { number, title: pr, files: [{ filename: "src/theme.css", patch: "+.dark { --background: #111; }" }] });
+  return { id, number, slug, owner, api, title, article, after, articleSlug, installationId, pr, summary, list: owner.getByRole("complementary", { name: "Changes" }) };
+}
+
+test("a merged pull request's updates to review: on Home, and in Code changes' list, which opens its first by itself, once; its tabs, its tree, and on a tablet a pane of its own", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { slug, owner, title, article, pr, list } = await darkThemeToReview(browser);
 
   // Home's Waiting on you, filtered to To review, has what it updates as To review lists them, each with Review: the
   // post and the article wait for the team (not 95% sure, and completing a post asks first). The changelog line was
@@ -86,7 +90,6 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(catchUp).not.toContainText("goes out");
   await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/code-changes/feedback/`));
   await checkpoint(owner, "home-catch-up");
-  const list = owner.getByRole("complementary", { name: "Changes" });
   // From laptop width up, To review opens its first beside the list (Feedback's post), never an empty page. A tab
   // picked while it opens (its page held back till then) opens its own first instead: the pull request.
   let release = () => {};
@@ -170,7 +173,6 @@ test("a merged pull request becomes a code change; the team completes the post i
   await owner.getByRole("region", { name: "Review changes" }).getByRole("link", { name: new RegExp(title) }).click();
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(list.getByRole("tab", { name: "To review 2" })).toHaveAttribute("aria-selected", "true");
-  await expect(list.getByRole("tab", { name: "To review 2" })).toHaveAttribute("aria-selected", "true");
   // The tabs fit, whole, even where the list is taller than the window.
   await owner.setViewportSize({ width: 1280, height: 160 });
   const tabs = list.getByRole("tablist");
@@ -213,6 +215,14 @@ test("a merged pull request becomes a code change; the team completes the post i
   await owner.locator("[data-scroll-room]").evaluate((element) => element.remove());
   await owner.evaluate(() => window.scrollTo(0, 0));
   await owner.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("a merged pull request becomes a code change; the team completes the post it resolves and publishes the article edit", async ({ browser }, testInfo) => {
+  // Two pull requests, three approvals and the post and article checked: longer than most.
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const { id, number, slug, owner, api, title, article, after, articleSlug, installationId, pr, summary, list } = await darkThemeToReview(browser);
+  await owner.goto(`/app/${slug}/code-changes`);
 
   // The post's review has what's needed to decide: what its users asked, and that the same pull request's article
   // edit still waits.
