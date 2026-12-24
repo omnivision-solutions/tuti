@@ -53,9 +53,10 @@ directory; never the worktree). Random names, not seat numbers: the folder → s
    words (or no control when there's none).
 3. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder (`attachments/<topic>-rate/blind/`)
    that holds nothing else but the rating brief.
-4. Write the code → folder → seat key nowhere a seat can read until every rating is in: seats can read the whole
-   home directory. Keep it in your own context, and save it with the results afterwards. With the seat folders
-   randomly named, an answer matched to its code still names no one.
+4. Don't write the code → folder → seat key to a file until every rating is in; keep it in your own conversation
+   and save it with the results afterwards. Seats can read the home directory, session transcripts included, so the
+   blind rests on the raters' brief (open nothing outside the rating folder), not on hiding files. With the seat
+   folders randomly named, an answer matched to its code still names no one.
 5. Give every seat the same rating brief in a new task, never a message to the task that wrote its answer (it
    would know which entry is its own), with its own random output path outside the rating folder, so no rater
    reads another's scores. Point it only at the rating folder: the job and scenarios again, then for each code a
