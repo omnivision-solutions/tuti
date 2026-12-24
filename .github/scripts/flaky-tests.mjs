@@ -24,6 +24,12 @@ export function failedTests(log) {
   // Playwright's summary, then Vitest's.
   for (const [, file, title] of text.matchAll(/^\s+\d+\) \[[\w-]+\] › (\S+?\.spec\.ts):\d+:\d+ › (.+?)\s*─*\s*$/gm)) found.set(`${file} › ${title}`, [file, title]);
   for (const [, file, title] of text.matchAll(/^\s*FAIL\s+(?:\|?[\w-]+\|?\s+)?(\S+\.test\.tsx?) > (.+?)\s*$/gm)) found.set(`${file} › ${title}`, [file, title]);
+  // Jest's (the mobile app): a file's line, then its failed tests'.
+  let file = "";
+  for (const [, failed, title] of text.matchAll(/^\s*FAIL\s+(__tests__\/\S+-test\.tsx?)|^\s+● (.+?)\s*$/gm)) {
+    if (failed) file = `apps/mobile/${failed}`;
+    else if (file && title.includes(" › ")) found.set(`${file} › ${title}`, [file, title]);
+  }
   return [...found.values()];
 }
 
@@ -165,9 +171,9 @@ async function update(directory, now = Date.now()) {
 
 /** Whether a test file's source still has a test by its printed title, the values filled into it (`${n}`, %s, $name) aside. */
 export function hasTitle(source, title) {
-  for (const [, , literal] of source.matchAll(/(["'`])((?:\\.|(?!\1|\\).)+)\1/g)) {
+  // A title is a call's first argument, with more after it.
+  for (const [, , literal] of source.matchAll(/\(\s*(["'`])((?:\\.|(?!\1|\\).)+)\1\s*,/g)) {
     const parts = literal.replace(/\\(.)/g, "$1").split(/\$\{[^}]*\}|%[sdifjo]|\$[a-z][\w.]*/i);
-    if (parts.join("").length < 8) continue;
     if (new RegExp(`(^| [>›] )${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(title)) return true;
   }
   return false;

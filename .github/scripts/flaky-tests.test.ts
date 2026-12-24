@@ -16,6 +16,11 @@ describe("flaky tests", () => {
     expect(failedTests(log)).toEqual([TEST, ["apps/web/src/server/a.db.test.ts", "group > keeps the order"]]);
   });
 
+  it("reads the mobile app's failed tests from Jest's log, under their file", () => {
+    const log = [" FAIL  __tests__/inbox-test.tsx (5.2 s)", "  ● the inbox › opens a row", "    expect(received).toBe(expected)", " PASS  __tests__/about-test.tsx", " FAIL  __tests__/snooze-test.tsx", "  ● Test suite failed to run", "  ● snoozing › asks when"].join("\n");
+    expect(failedTests(log)).toEqual([["apps/mobile/__tests__/inbox-test.tsx", "the inbox › opens a row"], ["apps/mobile/__tests__/snooze-test.tsx", "snoozing › asks when"]]);
+  });
+
   it("counts a failure its own commit passes later, in a rerun or another run, even on a pull request", () => {
     const rerun = run(1, "success", [job(10, "failure"), job(11, "success", 2)], { branch: "" });
     const again = [run(2, "failure", [job(20, "failure")], { branch: "" }), run(3, "success", [], { branch: "", sha: "sha2" })];
@@ -52,6 +57,8 @@ describe("flaky tests", () => {
     const source = ["test(`a link expires after ${MINUTES} minutes`, async () => {});", 'test("the team\'s \\"Saved\\" note shows", () => {});', 'it.each(rows)("$name keeps its %s order", () => {});'].join("\n");
     const found = ["a link expires after 15 minutes", 'group > the team\'s "Saved" note shows', "Posts keeps its first order", "a link expires", "the team's note shows"].map((title) => hasTitle(source, title));
     expect(found).toEqual([true, true, true, false, false]);
+    // Short, or nothing but the value.
+    expect([hasTitle('it("rejects", () => {});', "PKCE > rejects"), hasTitle('test.each(pages)("%s", async () => {});', "signed out > a/page.tsx"), hasTitle('x("${a}")', "gone")]).toEqual([true, true, false]);
   });
 
   it("leaves out a job where more than ten tests failed together", () => {
