@@ -36,17 +36,19 @@ describe("flaky tests", () => {
     expect(flakes([run(1, "success"), failure(2, { branch: "" }), run(3, "success")])).toEqual([]);
   });
 
-  it("looks past a main run that never ran the test: its shard died before any test, or was cancelled", () => {
+  it("looks past a main run that may not have run the test: its shard died before any, was cancelled, or failed another", () => {
     const failure = (id: number) => run(id, "failure", [job(id * 10, "failure")]);
-    for (const dead of [job(30, "failure", 1, []), job(30, "cancelled")]) {
+    for (const dead of [job(30, "failure", 1, []), job(30, "cancelled"), job(30, "failure", 1, [[TEST[0]!, "another"]])]) {
       const died = run(3, "failure", [dead]);
-      expect(flakes([run(1, "success"), failure(2), died])).toEqual([]);
-      expect(flakes([run(1, "success"), failure(2), died, failure(4), run(5, "success")])).toEqual([]);
-      expect(flakes([run(1, "success"), failure(2), died, run(4, "success")]).map((flake) => flake.job)).toEqual([20]);
+      // This test's flakes; the other one, failing once, may be a flake of its own.
+      const counted = (...runs: ReturnType<typeof run>[]) => flakes(runs).filter((flake) => flake.title === TEST[1]).map((flake) => flake.job);
+      expect(counted(run(1, "success"), failure(2), died)).toEqual([]);
+      expect(counted(run(1, "success"), failure(2), died, failure(4), run(5, "success"))).toEqual([]);
+      expect(counted(run(1, "success"), failure(2), died, run(4, "success"))).toEqual([20]);
     }
-    // One whose shard failed another test did run it.
-    const other = run(3, "failure", [job(30, "failure", 1, [[TEST[0]!, "another"]])]);
-    expect(flakes([run(1, "success"), failure(2), other]).map((flake) => flake.job)).toEqual([20]);
+    // Another suite's failure says nothing against this one's shards, which passed.
+    const elsewhere = run(3, "failure", [job(30, "success"), { ...job(31, "failure"), name: "Unit tests", tests: [["a.test.ts", "adds"]] }]);
+    expect(flakes([run(1, "success"), failure(2), elsewhere]).map((flake) => flake.job)).toEqual([20]);
   });
 
   it("takes only this repository's runs: no fork's, nor a deleted fork's", () => {

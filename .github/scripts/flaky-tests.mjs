@@ -5,7 +5,7 @@
 //   flaky-tests.mjs <directory with flaky.json>   GH_TOKEN and REPO in the environment
 //
 // A failure is a flake when it's proven (the same commit's shard passed in a rerun or another run) or a one-off on
-// main (the nearest runs before and after it that ran the test passed it). A failure only a pull request saw isn't
+// main (going out from it, before and after, the test passes before it fails again). A failure only a pull request saw isn't
 // counted: it may be that pull request's own bug. Nor is anything a fork's pull request ran: its logs say what it likes.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -36,14 +36,13 @@ export function failedTests(log) {
 /** The runs of this repository's own branches: a fork's, or a deleted fork's (null), never count. */
 export const ours = (listed, repo) => listed.filter((run) => run.head_repository?.full_name === repo);
 
-/** Whether a run says anything about a file's tests: every shard that could hold them ran its tests to the end. */
-function ran(run, file) {
+/** Whether a run passed a file's tests: every shard that could hold them succeeded. A failed one may have stopped before them. */
+function passes(run, file) {
   if (run.conclusion === "success") return true;
   const suite = file.startsWith("e2e/") ? "E2E tests" : file.includes(".db.test.") ? "Database tests" : "Unit tests";
   const last = new Map();
   for (const job of run.jobs) if (job.name.startsWith(suite) && job.attempt >= (last.get(job.name)?.attempt ?? 0)) last.set(job.name, job);
-  // Failed with no test named: it died installing or building, before any test.
-  return last.size > 0 && [...last.values()].every((job) => job.conclusion === "success" || job.tests?.length);
+  return last.size > 0 && [...last.values()].every((job) => job.conclusion === "success");
 }
 
 /**
@@ -53,6 +52,11 @@ function ran(run, file) {
 export function flakes(runs) {
   const main = runs.filter((run) => run.branch === "main" && ["success", "failure"].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
   const failed = (run, key) => run.jobs.some((job) => job.tests?.some((test) => test.join(" › ") === key));
+  // Going out from a failure: whether the test passes before it fails again.
+  const clear = (others, file, key) => {
+    const next = others.find((run) => failed(run, key) || passes(run, file));
+    return Boolean(next) && !failed(next, key);
+  };
   const found = [];
   for (const run of runs) {
     for (const job of run.jobs) {
@@ -63,9 +67,7 @@ export function flakes(runs) {
       const at = main.indexOf(run);
       for (const [file, title] of job.tests) {
         const key = `${file} › ${title}`;
-        const before = main.slice(0, Math.max(at, 0)).findLast((other) => ran(other, file));
-        const after = main.slice(at + 1).find((other) => ran(other, file));
-        const oneOff = at >= 0 && before && after && !failed(before, key) && !failed(after, key);
+        const oneOff = at >= 0 && clear(main.slice(0, at).reverse(), file, key) && clear(main.slice(at + 1), file, key);
         if (passed || oneOff) found.push({ file, title, at: job.at, run: run.id, job: job.id, proven: passed });
       }
     }
