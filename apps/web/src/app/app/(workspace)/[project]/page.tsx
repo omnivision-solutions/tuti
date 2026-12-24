@@ -68,14 +68,16 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   const base = `/app/${slug}`;
   const importShown = imported && onHome(imported);
 
-  // Setup, for owners and admins while a step is left: a lane at the end while fewer than half are done or skipped (or
-  // its steps are open, ?steps), else a ring in the header.
+  // Setup, for owners and admins while a step is left: a lane at the end while fewer than half are done or skipped, else
+  // a ring in the header; either opens Get set up (?steps) in the lane, and closes it again. Neither goes while it's
+  // open, so the link that opened it keeps the focus that Get set up then takes.
   const steps = admin ? overview.setup : null;
   const settled = steps?.filter((step) => step.done || step.skipped).length ?? 0;
   const next = steps && (steps.find((step) => !step.done && !step.skipped && !step.inProgress) ?? steps.find((step) => !step.done && !step.skipped)!);
   const stepsOpen = searchParams.steps !== undefined && !!steps;
-  const setupLane = steps && next && (settled < steps.length / 2 || stepsOpen) ? { steps, next } : null;
-  const ring = steps && next && !setupLane ? { steps, next } : null;
+  const ring = steps && next && settled >= steps.length / 2 ? { steps, next } : null;
+  const setupLane = steps && next && (!ring || stepsOpen) ? { steps, next } : null;
+  const toggleSteps = stepsOpen ? base : `${base}?steps`;
   // A new project's main action is sample content: the step's button an outline beside it.
   const offerSample = admin && !sample && !overview.started;
   const can = { answers: answersEnabled(), autopilot: included && codeChangesEnabled() };
@@ -251,40 +253,38 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       key: "setup",
       label: "Setup",
       icon: ListChecksIcon,
-      body: (first) =>
-        stepsOpen ? (
-          <div className="flex flex-col gap-3">
-            <Link href={base} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "self-end text-muted-foreground")}>
-              Hide steps
-              <ChevronDownIcon aria-hidden data-icon="inline-end" className="rotate-180" />
-            </Link>
-            <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={offerSample} can={can} />
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-            <div className="flex min-w-0 flex-1 basis-60 flex-col">
-              <h2 id="setup-next" tabIndex={-1} className={cn("font-heading font-semibold tracking-tight wrap-anywhere outline-none", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-[1.0625rem] @min-[48rem]/app:text-[1.1875rem]")}>
-                {next.title}
-              </h2>
-              {/* A skipped step counts as done (docs/plan.md, Onboarding and Home), as the header's ring counts it. */}
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {settled} of {steps.length} steps done
-              </p>
-              <div aria-hidden className="mt-2.5 flex w-full max-w-65 gap-1">
-                {steps.map((step) => (
-                  <span key={step.key} className={cn("h-1.5 flex-1 rounded-full", step.done || step.skipped ? "bg-primary/70" : "bg-muted")} />
-                ))}
+      body: (first) => (
+        <div className="flex flex-col gap-5">
+          {/* With the ring in the header, it's the way in and out: here only Get set up. */}
+          {!ring && (
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              <div className="flex min-w-0 flex-1 basis-60 flex-col">
+                <h2 id="setup-lane-next" className={cn("font-heading font-semibold tracking-tight wrap-anywhere", first ? "text-[1.75rem] leading-tight @min-[48rem]/app:text-[1.875rem]" : "text-[1.0625rem] @min-[48rem]/app:text-[1.1875rem]")}>
+                  {next.title}
+                </h2>
+                {/* A skipped step counts as done (docs/plan.md, Onboarding and Home), as the header's ring counts it. */}
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {settled} of {steps.length} steps done
+                </p>
+                <div aria-hidden className="mt-2.5 flex w-full max-w-65 gap-1">
+                  {steps.map((step) => (
+                    <span key={step.key} className={cn("h-1.5 flex-1 rounded-full", step.done || step.skipped ? "bg-primary/70" : "bg-muted")} />
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <Link href={toggleSteps} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}>
+                  {stepsOpen ? "Hide steps" : "View steps"}
+                  <ChevronDownIcon aria-hidden data-icon="inline-end" className={cn(stepsOpen && "rotate-180")} />
+                </Link>
+                {/* Get set up has it while open. */}
+                {!stepsOpen && <StepLink step={next} quiet={offerSample || !first} describedBy="setup-lane-next" />}
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <Link href={`${base}?steps`} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground")}>
-                View steps
-                <ChevronDownIcon aria-hidden data-icon="inline-end" />
-              </Link>
-              <StepLink step={next} quiet={offerSample || !first} describedBy="setup-next" />
-            </div>
-          </div>
-        ),
+          )}
+          {stepsOpen && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={offerSample} can={can} focusOnOpen />}
+        </div>
+      ),
     });
   }
 
@@ -296,10 +296,10 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           actions={
             ring ? (
               <>
-                <Link href={`${base}?steps`} className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-muted-foreground hover:text-foreground">
+                <Link href={toggleSteps} className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-muted-foreground hover:text-foreground">
                   <SmallRing value={settled} max={ring.steps.length} />
                   Setup {settled}/{ring.steps.length}
-                  <span className="sr-only">: view steps</span>
+                  <span className="sr-only">: {stepsOpen ? "hide" : "view"} steps</span>
                 </Link>
                 <span className="max-sm:hidden">
                   <span id="setup-ring-next" className="sr-only">

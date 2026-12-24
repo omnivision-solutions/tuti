@@ -240,7 +240,7 @@ test("Home's Publish now on a progress update going out by itself asks first, na
   await expect(owner.getByRole("combobox", { name: "Status" })).toContainText("In progress");
 });
 
-test("Get set up wraps a long project name inside its card, on a laptop and a phone", async ({ browser }) => {
+test("Get set up wraps a long project name inside its card, on a laptop and a phone; skipping its last step, the focus goes to Home's title", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "AcmeAnalyticsPlatformForEnterpriseTeamsAndPartnersWorldwide", slug);
@@ -278,6 +278,15 @@ test("Get set up wraps a long project name inside its card, on a laptop and a ph
   await expect(page.locator("[data-panes]")).toBeAttached();
   expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe("auto");
+
+  // Every step but the last skipped, and nothing else on Home: skipping it, focus goes to the page's title, which stays.
+  await query(`UPDATE project SET "setupSkipped" = ARRAY['import', 'brand', 'article', 'ask', 'github', 'changelog', 'widget', 'support', 'sso'] WHERE slug = $1`, [slug]);
+  await owner.setViewportSize({ width: 1280, height: 720 });
+  await owner.goto(`/app/${slug}?steps`);
+  await setup.getByRole("button", { name: "Get set up" }).click();
+  await setup.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(setup).toHaveCount(0);
+  await expect(owner.getByRole("heading", { name: "Home", level: 1 })).toBeFocused();
 });
 
 test("a new project: Home leads with sample content and setup's next step, no numbers; View steps opens every step's action; empty Feedback and Changelog each say what to do", async ({ browser }, testInfo) => {
@@ -303,6 +312,9 @@ test("a new project: Home leads with sample content and setup's next step, no nu
   await checkpoint(owner, "home-new-project-lane");
   await setupLane.getByRole("link", { name: "View steps" }).click();
   await owner.waitForURL(`**/app/${slug}?steps`);
+  // Opened, Get set up takes the focus; the link stays, to hide them again.
+  await expect(owner.getByRole("heading", { name: "Get set up" })).toBeFocused();
+  await expect(setupLane.getByRole("link", { name: "Hide steps" })).toHaveAttribute("href", `/app/${slug}`);
   // Get set up: its title and how far along; every step in a list by stage, in the order a team does them; the next one shown beside it with its button.
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("heading", { level: 2, name: "Get set up" })).toBeVisible();
@@ -474,6 +486,8 @@ test("a new project: Home leads with sample content and setup's next step, no nu
   // Opened: the first stage done, one line, the steps done or skipped as a ring, the next step and its button.
   await header.getByRole("link", { name: "Setup 7/10: view steps" }).click();
   await owner.waitForURL(`**/app/${slug}?steps`);
+  await expect(owner.getByRole("heading", { name: "Get set up" })).toBeFocused();
+  await expect(header.getByRole("link", { name: "Setup 7/10: hide steps" })).toHaveAttribute("href", `/app/${slug}`);
   await expect(owner.getByRole("progressbar", { name: "Steps done" })).toHaveAttribute("aria-valuenow", "7");
   await expect(setup.getByText("Add the widget", { exact: true }).first()).toBeVisible();
   await expect(setup.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);

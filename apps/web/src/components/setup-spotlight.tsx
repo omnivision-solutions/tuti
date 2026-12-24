@@ -41,6 +41,7 @@ export function SetupSpotlight({
   steps,
   quiet,
   can,
+  focusOnOpen = false,
 }: {
   projectSlug: string;
   projectName: string;
@@ -49,8 +50,16 @@ export function SetupSpotlight({
   quiet: boolean;
   /** What the server and plan can do, so a picture promises nothing they can't. */
   can: Can;
+  /** Opened from a link (Home's View steps): its title takes the focus, and so comes into view. */
+  focusOnOpen?: boolean;
 }) {
   const section = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusOnOpen) title.current?.focus();
+    // Once, as it opens: a refresh (Skip) keeps the focus where it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // A step in progress (an import running) has nothing for the team to do: the next is the one after it, unless it's the last left.
   const next = steps.find((step) => !settled(step) && !step.inProgress) ?? steps.find((step) => !settled(step))!;
   const [opened, setOpened] = useState<SetupStepKey | null>(null);
@@ -124,7 +133,7 @@ export function SetupSpotlight({
                   // (a notice's, a lane's), else to the page's title, which stays.
                   if (steps.filter((step) => !settled(step)).length === 1) {
                     const pane = section.current?.closest<HTMLElement>('[data-slot="pane"]');
-                    const heading = pane?.querySelector<HTMLElement>("h2[tabindex]") ?? pane?.querySelector<HTMLElement>("h1");
+                    const heading = [...(pane?.querySelectorAll<HTMLElement>("h2[tabindex]") ?? [])].find((h2) => !section.current?.contains(h2)) ?? pane?.querySelector<HTMLElement>("h1");
                     if (heading) {
                       heading.tabIndex = -1;
                       heading.focus();
@@ -231,11 +240,15 @@ export function SetupSpotlight({
     <section ref={section} aria-label="Get set up" className="@container/setup">
       <div className="overflow-hidden rounded-xl bg-card shadow-xs ring-1 ring-card-edge">
         {short ? (
-          <h2 className="sr-only">Get set up</h2>
+          <h2 ref={title} tabIndex={-1} className="sr-only">
+            Get set up
+          </h2>
         ) : (
           // The card's title bar: how many steps are done, and a bar in two parts, a stage each, as wide as its share of the steps.
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 @min-[44rem]/setup:px-5">
-            <h2 className="flex-1 font-heading text-base font-semibold whitespace-nowrap">Get set up</h2>
+            <h2 ref={title} tabIndex={-1} className="flex-1 font-heading text-base font-semibold whitespace-nowrap outline-none">
+              Get set up
+            </h2>
             <p className="text-xs whitespace-nowrap text-muted-foreground">
               {steps.filter((step) => step.done).length} of {steps.length} done
             </p>
