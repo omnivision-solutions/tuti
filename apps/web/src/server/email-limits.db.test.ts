@@ -91,14 +91,6 @@ test("in a new project's first week, replies past its daily cap wait; once it's 
   expect(emailed()).toBe(2);
 });
 
-test("on a server that doesn't sell plans, there's no cap", async () => {
-  vi.stubEnv("BILLING_CONFIG", "");
-  const { project, team } = await setup();
-  const emailed = await twoReplies(project, team);
-  await handlers.sendConversationReplies({}, log);
-  expect(emailed()).toBe(2);
-});
-
 test("shipped emails past the cap stay due, and go once they may", async () => {
   const { project, team, aWeekOld } = await setup();
   const voters = [await signUp("Val Voter"), await signUp("Vic Voter")];

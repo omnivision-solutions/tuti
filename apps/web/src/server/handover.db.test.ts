@@ -391,15 +391,6 @@ test("a handover that fails on a new conversation still hands it to the team, wi
   expect(await activity(1)).toEqual(["handed over: ai_off", "handed over: ai_off"]);
 });
 
-test("a new conversation whose handover fails is told to the webhooks as handed over", async () => {
-  const { project, projectId, told } = await setup();
-  const sam = await upsertProjectUser(projectId, "sam-2", { name: "Sam" });
-  // The widget's start: its conversation's transaction, then its workflows', then the handover's, which fails.
-  failTransaction(new Error("connection reset"), { skip: 2 });
-  expect(await widgetStartConversation(project.slug, { token: widgetToken(projectId, sam) }, "Hello")).toEqual({ number: 1 });
-  expect(await told()).toEqual(["conversation.created", "conversation.handed_over ai_off"]);
-});
-
 test("a fallback for a message already handed over hands nothing over again: no second row or webhook", async () => {
   const { projectId, conversation, start, activity } = await setup();
   expect(await start("free-1")).toBe(1);

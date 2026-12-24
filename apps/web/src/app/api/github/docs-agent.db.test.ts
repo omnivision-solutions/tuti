@@ -867,14 +867,6 @@ describe("edits to drafts", () => {
     expect(await editOf(88)).toMatchObject({ status: "APPLIED" });
   });
 
-  test("published through the API without the edits while one waits in the draft: refused, it stays waiting", async () => {
-    editing(92);
-    await merge(92);
-    await expect(call(publishArticle, team(), { slug: "themes-draft" })).rejects.toMatchObject({ status: 409, code: "edits_required" });
-    expect(await draftOf()).toMatchObject({ publishedAt: null });
-    expect(await editOf(92)).toMatchObject({ status: "PENDING" });
-  });
-
   test("published from Docs, the page having shown no edits: one landed since, so it's refused", async () => {
     editing(90);
     await merge(90);

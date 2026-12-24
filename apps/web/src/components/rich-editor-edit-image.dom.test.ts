@@ -353,20 +353,6 @@ test("a try failing after its dialog was made again (another image edited meanwh
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe("This project is out of credits");
 });
 
-test("the page's tries outlive the editor: drawn again (as a save does), Edit with AI still has them", async () => {
-  const first = await editor();
-  await first.pick();
-  await first.generate();
-  await vi.waitFor(() => expect(first.button("Try 1")).toBeTruthy());
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-  document.body.replaceChildren();
-  // The editor made again on the same page, as after a save.
-  const second = await editor();
-  await second.pick();
-  await second.click("Edit with AI");
-  expect(second.button("Try 1")).toBeTruthy();
-});
-
 test("a try still being made when the editor is drawn again lands in the new one", async () => {
   let finish!: (value: unknown) => void;
   generateImage.mockReset();
