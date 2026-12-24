@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, postFeedback, signUp } from "./helpers";
+import { createProject, nextToast, postFeedback, signUp } from "./helpers";
 
 test("the team approves a post held for approval and rejects another from Feedback's Awaiting approval", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -123,8 +123,9 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   await expect(team.getByRole("button", { name: "Actions for Ada's comment" })).toHaveCount(1);
   await checkpoint(team, "post-held-comment");
   // Approved here: it gains Reply, which takes focus.
+  const approved = await nextToast(team, "Comment approved");
   await team.getByRole("button", { name: "Approve comment “Offline too, please”" }).click();
-  await expect(team.getByText("Comment approved")).toBeVisible();
+  await expect(approved).toBeVisible();
   await expect(team.getByRole("button", { name: /^Reply to Ada/ })).toHaveCount(2);
   await expect(team.locator('[data-comment]:has-text("Offline too, please") :focus')).toHaveCount(1);
   await team.getByRole("button", { name: "Reject comment “Cheap watches here”" }).click();

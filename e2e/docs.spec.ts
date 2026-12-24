@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, holdActions, isSave, newPerson, signUp, textLook, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, isSave, newPerson, nextToast, signUp, textLook, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -867,9 +867,9 @@ test("the team reviews article history, changes visibility and restores a delete
   await expect(visitor.getByText(/^Updated \d+ \w+ \d{4}$/)).toBeVisible();
   await team.getByRole("button", { name: "Settings" }).click();
   await articleSettings.getByRole("checkbox", { name: /^Show the updated date/ }).uncheck();
+  const settingsSaved = await nextToast(team, "Settings saved");
   await articleSettings.getByRole("button", { name: "Save changes" }).click();
-  // (An earlier save's toast may still be up.)
-  await expect(team.getByText("Settings saved").first()).toBeVisible();
+  await expect(settingsSaved).toBeVisible();
   await expect(articleSettings).toBeHidden();
   await expect(unpublished).toHaveCount(0);
   await visitor.reload();
@@ -1758,8 +1758,9 @@ test("article settings keep collection changes unpublished, preserve a typed tit
   await api("/articles/team-invites", { collection: "team-basics" }, "PATCH");
   await dialog.getByLabel("Listed in").click();
   await team.getByRole("option", { name: "Unlisted" }).click();
+  const listingSaved = await nextToast(team, "Settings saved");
   await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(team.getByText("Settings saved").first()).toBeVisible();
+  await expect(listingSaved).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(team.locator('[data-slot="docs-page-header"]')).toContainText("Unlisted");
   await team.getByRole("button", { name: "Settings" }).click();
