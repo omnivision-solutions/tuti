@@ -20,7 +20,8 @@ beforeAll(() => {
   }
   git(template, "init", "-q");
   git(template, "add", ".");
-  git(template, "-c", "user.name=Test", "-c", "user.email=e2e-dependencies@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture");
+  // No maintenance after it: git runs it in the background, and its lock file coming and going in .git/objects fails a copy of the directory.
+  git(template, "-c", "maintenance.auto=false", "-c", "user.name=Test", "-c", "user.email=e2e-dependencies@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture");
 });
 afterAll(() => rmSync(template, { recursive: true, force: true }));
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
