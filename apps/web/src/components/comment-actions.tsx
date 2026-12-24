@@ -36,7 +36,8 @@ const Thread = createContext<ThreadState>({ openedBy: null, openedFor: "", asked
 
 /**
  * A top-level comment and its replies: Reply on any of them opens one box, under the last reply (focused, again on each
- * Reply). Closed (posted or Cancel), the focus goes back to the Reply that opened it.
+ * Reply). Closed (posted or Cancel), the focus goes back to the Reply that opened it, unless they've gone on elsewhere
+ * while it was posted.
  */
 export function ReplyThread({ children }: { children: React.ReactNode }) {
   const [openedBy, setOpenedBy] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function ReplyThread({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (openedBy === null && closing.current) {
       closing.current = false;
-      opener.current?.focus();
+      if (document.activeElement === document.body) opener.current?.focus();
     }
   }, [openedBy]);
   const reply = (commentId: string, author: string, button: HTMLButtonElement) => {
