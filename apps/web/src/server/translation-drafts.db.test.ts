@@ -32,7 +32,9 @@ beforeEach(async () => {
   // Its first board out of the way: boards are translated too (docs/plan.md L14), so this file's replies stay its own pages'.
   await prisma.board.deleteMany({ where: { projectId: project.id } });
 });
-afterEach(() => {
+afterEach(async () => {
+  // A translation still running would take the answers the next test gives the model.
+  await languageTranslationsDone();
   vi.unstubAllEnvs();
   model.requests.length = 0;
   model.done();

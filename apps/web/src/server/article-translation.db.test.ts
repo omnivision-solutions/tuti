@@ -544,6 +544,7 @@ test("the product setting changing marks manual versions behind before languages
   const fr = await translation("fr");
   expect(Object.values(fr.behind as Record<string, string>)).toEqual([PRODUCT_SETTING_CHANGED]);
   expect(await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "fr" } })).toMatchObject({ productAvailable: true, productVersion: 1 });
+  await languageTranslationsDone();
   expect(model.requests).toHaveLength(0);
 });
 
