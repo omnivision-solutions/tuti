@@ -582,13 +582,13 @@ function SenderRow({
   const [editing, setEditing] = useState(false);
   // While it's open: who it would come from, as its fields say.
   const [draft, setDraft] = useState("");
-  // Closed by Cancel or Save: focus goes back to its Edit button.
+  // Closed by Cancel or Save: focus goes back to its Edit button, unless they've gone on elsewhere while it saved.
   const closed = useRef(false);
   const edit = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!editing && closed.current) {
       closed.current = false;
-      edit.current?.focus();
+      if (document.activeElement === document.body) edit.current?.focus();
     }
   }, [editing]);
   const current = own.senders.find((sender) => sender.kind === kind);

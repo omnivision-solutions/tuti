@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -2332,7 +2332,14 @@ test("on a server selling plans, a new project's email is capped in its first we
   await expect(paused).toHaveCount(0);
 });
 
-test("the team's own domain: add it, its two records in a dialog, put them in DNS, check, a sender set, a test email comes from it, and its forwarded emails land in the Inbox", async ({ browser }, testInfo) => {
+/** Puts a record its DNS dialog shows into DNS (the fake). */
+async function publishRecord(record: Locator) {
+  const value = async (field: string) =>
+    (await record.getByRole("definition").filter({ has: record.page().getByRole("button", { name: new RegExp(` ${field}$`) }) }).locator("code").innerText()).replace(/\s/g, "");
+  await publishCname(await value("name"), await value("content"));
+}
+
+test("the team's own domain: add it, its two records in a dialog, put them in DNS, and check till it's verified", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const domain = `${slug}.example.com`;
@@ -2420,9 +2427,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   // The team adds its DKIM record: Tuti finds it and gives SES the domain with the server's key, and SES finds the key
   // as soon as it has it. Without its return path it sends, and the dialog says which record is missing.
   await domainRow.getByRole("button", { name: "View DNS records" }).click();
-  const value = (record: Locator, field: string) => record.getByRole("definition").filter({ has: owner.getByRole("button", { name: new RegExp(` ${field}$`) }) }).locator("code").innerText();
-  const publish = async (record: Locator) => publishCname((await value(record, "name")).replace(/\s/g, ""), (await value(record, "content")).replace(/\s/g, ""));
-  await publish(records.nth(0));
+  await publishRecord(records.nth(0));
   await verifySesDomain(domain);
   await dialog.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`Your return path record, rp.${domain}, isn't found yet.`)).toBeVisible();
@@ -2432,7 +2437,7 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   // Where rp. holds the team's other records it can't go: the domain sends without it.
   await expect(dialog).toContainText(`Already using rp.${domain} for something else? Leave it: ${domain} still sends, signed, without it.`);
   await checkpoint(owner, "own-domain-return-path-missing");
-  await publish(records.nth(1));
+  await publishRecord(records.nth(1));
   await dialog.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`${domain} is verified`)).toBeVisible();
   // Verified: the dialog closes, and its row shows no records, only its state; the miss is cleared, and with it the deadline.
@@ -2449,6 +2454,38 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(adding.getByText(`${domain} is already added`)).toBeVisible();
   await adding.getByRole("button", { name: "Cancel" }).click();
   await expect(adding).toHaveCount(0);
+});
+
+test("the team's own domain, verified: a sender set, a test email comes from it, its forwarded emails land in the Inbox, and it's removed", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const domain = `${slug}.example.com`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const desktop = owner.viewportSize()!;
+  const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
+  const add = row("Domains").getByRole("button", { name: "Add domain" });
+  const domainRow = row(domain);
+  // Its email is at Google Workspace, to forward from.
+  await publishMx(domain, ["aspmx.l.google.com", "alt1.aspmx.l.google.com"]);
+  await owner.goto(`/app/${slug}/settings/email`);
+  await owner.getByRole("button", { name: "Get a support address" }).click();
+  const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  await expect(owner.getByText(supportAddress).first()).toBeVisible();
+  await add.click();
+  const adding = owner.getByRole("dialog", { name: "Add domain" });
+  await adding.getByRole("textbox", { name: "Domain" }).fill(domain);
+  await adding.getByRole("button", { name: "Add domain" }).click();
+  await domainRow.getByRole("button", { name: "View DNS records" }).click();
+  const dialog = owner.getByRole("dialog", { name: `DNS records for ${domain}` });
+  const records = dialog.getByRole("list", { name: `DNS records for ${domain}` }).getByRole("listitem");
+  await expect(records).toHaveCount(2);
+  await publishRecord(records.nth(0));
+  await publishRecord(records.nth(1));
+  await verifySesDomain(domain);
+  await dialog.getByRole("button", { name: "Check DNS" }).click();
+  await expect(domainRow.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 
   // Senders: none set, replies come from the domain's address and the rest from updates@ it, as each row says.
   await expect(row("Default sender")).toContainText(`Acme <updates@${domain}>`);
@@ -2565,10 +2602,17 @@ test("the team's own domain: add it, its two records in a dialog, put them in DN
   await expect(row("Changelog")).toContainText(`news@${domain}`);
   await row("Changelog").getByRole("button", { name: "Edit Changelog" }).click();
   await row("Changelog").locator("label").filter({ hasText: "Use default" }).click();
+  const releaseSave = await holdActions(owner);
   await row("Changelog").getByRole("button", { name: "Save" }).click();
+  // Gone on to the domain's menu button while it saves: saved, the row closes, and focus stays where they are (taken back
+  // to Edit, it would close a menu just opening).
+  const actions = domainRow.getByRole("button", { name: `Actions for ${domain}` });
+  await actions.focus();
+  await releaseSave();
+  await expect(row("Changelog").getByRole("button", { name: "Edit Changelog" })).toBeVisible();
+  // (Enter goes where the focus is: on Edit it would open the row again.)
+  await owner.keyboard.press("Enter");
   await expect(row("Changelog")).toContainText("Use default");
-
-  await domainRow.getByRole("button", { name: `Actions for ${domain}` }).click();
   await owner.getByRole("menuitem", { name: "Remove domain" }).click();
   // The removal names the domain the dialog shows, so a stale tab's never removes one moved in since.
   const removed = trpcRequest(owner, "support.removeEmailDomain");
