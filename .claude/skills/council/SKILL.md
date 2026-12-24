@@ -19,7 +19,7 @@ One model's taste can't win by default.
 | 7 | Gemini 4 Neon |
 
 Run every seat as its own delegated child task on that model, at high effort, all at once. If a seat's provider
-fails (its task hasn't returned once the others have, whatever it has written, or a provider error), cancel it and run it again on another route to the
+fails (its task hasn't returned an hour after the first seat's did, whatever it has written, or a provider error), cancel it and run it again on another route to the
 same model, into a new folder; the cancelled run's folder is never rated. Never swap in a different model without
 saying so.
 
@@ -53,14 +53,15 @@ directory; never the worktree). Random names, not seat numbers: the folder → s
 2. Add today's version as a control, made the same way as the answers: for a screen, today's layout rebuilt as HTML
    from the brief's scenario data, not a screenshot of the running app; for a product question, today's behaviour in
    words (or no control when there's none).
-3. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder (`attachments/<topic>-rate/blind/`)
+3. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder beside the brief's (`attachments/<topic>-rate/blind/`, an absolute path outside the
+   repository like the seats' folders)
    that holds nothing else but the rating brief.
 4. Don't write the code → folder → seat key to a file until every rating is in; keep it in your own conversation
    and save it with the results afterwards. Seats can read the home directory, session transcripts included, so the
    blind rests on the raters' brief (open nothing outside the rating folder), not on hiding files. With the seat
    folders randomly named, an answer matched to its code still names no one.
 5. Give every seat the same rating brief in a new task, never a message to the task that wrote its answer (it
-   would know which entry is its own), with its own random output path outside the rating folder, so no rater
+   would know which entry is its own), with its own random output path, absolute and outside both the rating folder and the repository, so no rater
    reads another's scores. Point it only at the rating folder: the job and scenarios again (without what's wrong today, which would
    point at the control), then for each code a
    1–10 score on the criteria that matter (for a screen: glanceability, urgency first, calm, actionability, craft,
@@ -75,5 +76,5 @@ directory; never the worktree). Random names, not seat numbers: the folder → s
   from the rest's.
 - Report the top entries (screenshots for designs), the ideas the raters liked across entries (often the winner is
   a mix), and the control's score.
-- Nothing is built until the user picks. Then mock the picked design at phone width (390px) and in dark mode, get
+- Nothing is built until the user picks. Then mock the picked design at 390px and 1440px, each in light and dark, for every scenario, get
   the user's approval, follow the build rules in AGENTS.md, and check the build against every one of those mocks.
