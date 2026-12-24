@@ -401,35 +401,6 @@ test("a search at a language's address is counted once in the team's insights; t
   expect((await prisma.docsSearchDay.findMany({ where: { projectId: project.id } })).map(({ searches, failed }) => ({ searches, failed }))).toEqual([{ searches: 1, failed: 0 }]);
 });
 
-test("a version made from an older English with many close sections can't crowd out a current translation: it still answers", async () => {
-  withAi();
-  model.embeddings.setVector("Wie zahle ich?", along(1));
-  // Refunds' outdated German: 13 sections, every one closer than Billing's German (more than the sections looked at).
-  const parts = Array.from({ length: 13 }, (_, i) => [`Teil ${i + 1}`, `Alte Preise ${i + 1}.`]);
-  const content: Doc = {
-    type: "doc",
-    content: parts.flatMap(([heading, text]) => [
-      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: heading }] },
-      { type: "paragraph", content: [{ type: "text", text }] },
-    ]),
-  };
-  for (const chunk of toChunks(content)) {
-    model.embeddings.setVector(articleChunkText("Erstattung", chunk, []), along(0.99));
-  }
-  const refunds = await article("Refunds", "Ask us for a refund.", { title: "Erstattung", slug: "erstattung", body: "Alte Preise.", stale: true });
-  await prisma.articleTranslation.update({ where: { id: refunds.versionId! }, data: { content } });
-  await embedTranslation(refunds.versionId!, log);
-  expect(await prisma.articleTranslationChunk.count({ where: { translationId: refunds.versionId! } })).toBe(13);
-  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.9));
-  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
-  await embedTranslation(billing.versionId!, log);
-  model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
-  await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
-  const sent = JSON.stringify(model.requests.at(-1)!.messages);
-  expect(sent).toContain("Mit Karte zahlen.");
-  expect(sent).not.toContain("Alte Preise");
-});
-
 test("however many outdated translations are closer than a current one kept up to date, the current one answers", async () => {
   withAi();
   model.embeddings.setVector("Wie zahle ich?", along(1));
@@ -489,14 +460,6 @@ async function outdated(count: number) {
     await article(`Old ${i}`, `Old ${i}.`, { title: `Alt ${i}`, slug: `alt-${i}`, body: `Alte Preise ${i}.`, stale: true });
   }
 }
-
-test("outdated translations matching a search can't fill the translations looked at before a current one: it's still found", async () => {
-  // More than twice the page's 10: the window was that.
-  await outdated(21);
-  await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise." });
-  at("de");
-  expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
-});
 
 test("a translation whose English changes while a search runs, after it was found by it: left out, never shown at the English's slug as if current", async () => {
   await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });

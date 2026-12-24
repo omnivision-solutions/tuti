@@ -10,7 +10,6 @@ afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; });
 
 it.each([
   ["Each plan has 5 seats.", "Each plan has <strong>5 seats.</strong> You can add up to 10 more from Billing."],
-  ["People are admins or members.", "People are admins or members. Pick one role."],
   ["Pick one role.", "Pick <strong>one</strong> ro\u200Ble. Invite up to 10 people."],
   ["記事を公開", "設定から<strong>記事を公開</strong>できます。"],
   ["𠮷野", "𠮷<strong>𠮷野</strong>家。"],

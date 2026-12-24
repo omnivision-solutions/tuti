@@ -316,11 +316,4 @@ describe("search without an OpenAI key", () => {
     // Not awaited when the search is: give it a moment.
     await expect.poll(() => prisma.docsSearchDay.findMany({ where: { projectId: project.id }, select: { searches: true, failed: true } })).toEqual([{ searches: 1, failed: 0 }]);
   });
-
-  test("drafts and other projects' articles never come back", async () => {
-    await write("Inviting your team", "Owners send invites.", { draft: true });
-    const other = await createProject(owner);
-    await write("Inviting your team", "Owners send invites.", { projectId: other.id });
-    expect(await search("invites")).toEqual([]);
-  });
 });

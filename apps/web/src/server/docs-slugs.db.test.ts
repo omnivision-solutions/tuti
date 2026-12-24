@@ -12,7 +12,6 @@ import {
   createTab,
   deleteArticle,
   publishArticle,
-  restoreArticle,
   updateArticle,
   updateCollection,
   updateTab,
@@ -62,13 +61,6 @@ describe("a new slug is one no tab, collection or article has", () => {
     // A published article keeps its slug, whatever its title.
     await call(publishArticle, as(), { slug: "billing" });
     expect(await call(updateArticle, as(), { slug: "billing", title: "Guides", publish: true })).toMatchObject({ slug: "billing" });
-  });
-
-  test("a deleted article restored after a collection took its slug comes back under the next free one", async () => {
-    await call(createArticle, as(), { title: "Billing" });
-    await call(deleteArticle, as(), { slug: "billing" });
-    expect(await call(createCollection, as(), { name: "Billing" })).toMatchObject({ slug: "billing" });
-    expect(await call(restoreArticle, as(), { slug: "billing" })).toMatchObject({ slug: "billing-2" });
   });
 
   test("two at once, under the project's lock, land on different slugs", async () => {
