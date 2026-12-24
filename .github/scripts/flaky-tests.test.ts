@@ -48,6 +48,8 @@ describe("flaky tests", () => {
       expect(counted(run(1, "success"), failure(2), died, failure(4), run(5, "success"))).toEqual([]);
       expect(counted(run(1, "success"), failure(2), died, run(4, "success"))).toEqual([20]);
     }
+    // Stopped by hand once it was red: it did fail the test again.
+    expect(flakes([run(1, "success"), failure(2), run(3, "cancelled", [job(30, "failure")]), run(4, "success")])).toEqual([]);
     // One still going may fail it yet: left for another day.
     expect(flakes([run(1, "success"), failure(2), run(3, null), run(4, "success")])).toEqual([]);
     // Another suite's failure says nothing against this one's shards, which passed.

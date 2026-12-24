@@ -57,7 +57,7 @@ function passes(run, file) {
  * be rerun yet, and nothing takes an entry off the ledger.
  */
 export function flakes(runs, settled = "9") {
-  const main = runs.filter((run) => run.branch === "main" && ["success", "failure", null].includes(run.conclusion)).sort((a, b) => a.at.localeCompare(b.at));
+  const main = runs.filter((run) => run.branch === "main").sort((a, b) => a.at.localeCompare(b.at));
   const failed = (run, key) => run.jobs.some((job) => job.tests?.some((test) => test.join(" › ") === key));
   // Going out from a failure: whether the test passes before it fails again. A run still going (or running again) may
   // fail it yet: not counted today, the failure is looked at again tomorrow.
