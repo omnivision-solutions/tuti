@@ -137,7 +137,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await expect(blocked.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await checkpoint(owner, "home-paused");
 
-  // The operator gives the project credits; Home's Blocked lane leads to Code changes' Activity, where Resume analyses it.
+  // The operator gives the project credits; Resume all on Home's Blocked lane analyses it.
   expect(await grantCredits(slug, 50)).toBe(`grant: 50 credits for ${slug}, for good`);
   await owner.goto(`/app/${slug}/settings/billing`);
   await expect(owner.getByRole("table", { name: "Credits left" }).getByRole("row", { name: /Given by Tuti/ })).toContainText("Never");
@@ -147,14 +147,11 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await nextDocsAgentAnswer(number, {});
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toHaveCount(0);
-  await expect(blocked).toContainText("Paused. Resume them in Code changes.");
-  await blocked.getByRole("link", { name: "Resume" }).click();
-  await owner.waitForURL(`**/app/${slug}/code-changes/activity`);
-  await owner.getByRole("listitem").filter({ hasText: pr }).getByRole("button", { name: "Resume" }).click();
-  await expect(owner.getByText("Analysed")).toBeVisible();
-  // Home: nothing blocked now.
-  await owner.goto(`/app/${slug}`);
-  await expect(owner.getByText(/merged pull requests? needs? analysis/)).toHaveCount(0);
+  await expect(blocked).toContainText("Paused while the project was out of credits.");
+  await blocked.getByRole("button", { name: "Resume all" }).click();
+  await expect(owner.getByText("Resumed")).toBeVisible();
+  // Home reads it again by itself: nothing blocked now.
+  await expect(owner.getByRole("region", { name: "Blocked" })).toHaveCount(0);
   await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("tab", { name: "Activity" }).click();
   await expect(owner.getByText("Nothing to do · 1", { exact: true })).toBeVisible();

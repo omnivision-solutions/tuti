@@ -65,6 +65,38 @@ export function AnalyseCodeChangeButton({
   );
 }
 
+/** "Resume all": every merged pull request Autopilot paused for want of credits (Home's Blocked lane; `primary` when it leads the page). */
+export function ResumeAllButton({ projectSlug, primary = false }: { projectSlug: string; primary?: boolean }) {
+  const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      variant={primary ? "default" : "outline"}
+      size={primary ? "default" : "sm"}
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          const result = await actions.resume();
+          if (result.error) {
+            toast.error(result.error);
+            return;
+          }
+          if (result.failed) {
+            toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Code changes.`);
+          } else {
+            toast.success("Resumed");
+          }
+          // Home's Blocked lane as it is now.
+          router.refresh();
+        })
+      }
+    >
+      {pending ? "Resuming…" : "Resume all"}
+    </Button>
+  );
+}
+
 /**
  * Publish now and Stop for scheduled updates (one on the review page; a change's on Home): they go out
  * at once, or wait for the team. One that emails people (completing a post) asks first.

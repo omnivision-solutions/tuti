@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const analyse = vi.fn();
-const client = { codeChanges: { analyse: { mutate: analyse } } };
+const resume = vi.fn();
+const client = { codeChanges: { analyse: { mutate: analyse }, resume: { mutate: resume } } };
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
 // One router for the page, as Next's: the same object on every render.
 const router = { refresh: vi.fn(), push: vi.fn() };
@@ -12,7 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const toast = { error: vi.fn(), success: vi.fn(), warning: vi.fn() };
 vi.mock("sonner", () => ({ toast }));
 
-const { AnalyseCodeChangeButton } = await import("./code-changes");
+const { AnalyseCodeChangeButton, ResumeAllButton } = await import("./code-changes");
 
 /** Analyse again (Autopilot's list, a pull request's page) and Home's Resume all: done, the page is read again, its notice and button as they are now. */
 
@@ -48,4 +49,17 @@ test("still analysing once asked (queued: on Hatchet the job runs later), it say
   await render(h(AnalyseCodeChangeButton, { projectSlug: "acme", codeChangeId: "c1", label: "Write it again", queued: "Writing it again… It shows here once it's written." }));
   await click();
   expect(toast.success).toHaveBeenCalledWith("Writing it again… It shows here once it's written.");
+});
+
+test("Resume all: resumed, Home is read again; refused, it says why and stays", async () => {
+  resume.mockResolvedValueOnce({ failed: 0 });
+  await render(h(ResumeAllButton, { projectSlug: "acme" }));
+  await click();
+  expect(toast.success).toHaveBeenCalledWith("Resumed");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+
+  resume.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click();
+  expect(toast.error).toHaveBeenCalledWith("Something went wrong. Try again.");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
 });

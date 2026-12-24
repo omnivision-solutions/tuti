@@ -116,6 +116,13 @@ test("Home: what waits on the team in lanes on a rail, the most urgent first, ea
   await expect(setupLane).toContainText("0 of 10 steps done");
   await expect(setupLane.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
   await expect(setupLane.getByRole("link", { name: "View steps" })).toHaveAttribute("href", `/app/${slug}?steps`);
+  // Opened below another lane, Get set up's buttons are outlines: the page keeps its one main button.
+  await setupLane.getByRole("link", { name: "View steps" }).click();
+  await expect(owner.getByRole("heading", { name: "Get set up" })).toBeFocused();
+  await expect(home.locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Open inbox"]);
+  await owner.goto(`/app/${slug}`);
+  // A customer waits: no "No replies waiting".
+  await expect(home.getByText("No replies waiting")).toHaveCount(0);
   // Under way with posts of its own: no sample content offered.
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
   // People wait in the Inbox: its count in the sidebar is filled lime; Feedback's (the team's own queue) is not.
@@ -147,7 +154,7 @@ test("Home: what waits on the team in lanes on a rail, the most urgent first, ea
   const heading = (await reply.getByRole("heading", { level: 2 }).boundingBox())!;
   expect(label.y + label.height).toBeLessThanOrEqual(heading.y);
   const open = (await reply.getByRole("link", { name: "Open inbox" }).boundingBox())!;
-  expect(open.width).toBeGreaterThan(390 - 2 * 16 - 2);
+  expect(open.width).toBeGreaterThan((await reply.boundingBox())!.width - 2);
   // Stop and Publish now beside the update's title, within the screen.
   const title = (await change.getByRole("link", { name: "Use the dark theme" }).boundingBox())!;
   const publish = (await change.getByRole("button", { name: "Publish now" }).boundingBox())!;
@@ -558,7 +565,14 @@ test("a product switched off: its setup steps, numbers and what waits on the tea
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  // The Inbox on, nobody waiting for a reply but the post to triage: the header says so.
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.locator('[data-slot="pane-header"]').getByText("No replies waiting")).toBeVisible();
+  // A customer writes in: their Reply lane instead.
   await api("/conversations", { email: "e2e-asker@example.com", body: "Do you have a discount for nonprofits?" });
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.getByRole("region", { name: "Reply" })).toBeVisible();
+  await expect(owner.getByText("No replies waiting")).toHaveCount(0);
   // Nothing in the app switches a product off yet (Project › General will): the switch, set as it would.
   await query(`UPDATE project SET "productsOff" = '{INBOX}' WHERE slug = $1`, [slug]);
 

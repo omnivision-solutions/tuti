@@ -1752,9 +1752,9 @@ Decided (2026-12-24):
 - **Lanes on a rail, the most urgent first**, each only while it has something: Reply (customers waiting), "In <time>" (Tuti AI's updates that go out by themselves), Blocked (merged pull requests paused), Next (decisions: held posts and comments, posts to triage, Tuti AI's updates to review), Later (housekeeping: possible duplicates, searches that found nothing), and Setup while fewer than half its steps are done (else a ring in the header). The first lane gets the large heading and the page's main button.
 - **A row a kind in Next and Later**, with its count, the first few titles and a link to its list; held posts and comments are approved where they're listed (Feedback's held posts, the post page), not on Home.
 - **Quieter under the lanes:** trending feedback and the last 30 days' numbers; on a plan without Reporting, one locked line.
-- **Not doing:** a briefing sentence; filters by kind (an old `?show=` link opens Home); Resume all on Home (Code changes resumes paused merges).
+- **Not doing:** a briefing sentence; filters by kind (an old `?show=` link opens Home).
 
-- [x] HR1. Home as the urgency rail: the lanes grouped on the server (`homeOverview`: `replies`, `scheduled`, `next`, `later`, with bounded queries: counts and a few rows), the page as the mocks, "Get set up" behind View steps (`?steps`), the numbers under the lanes. Held items link to where they're approved; Resume all leaves Home for Code changes' own Resume
+- [x] HR1. Home as the urgency rail: the lanes grouped on the server (`homeOverview`: `replies`, `scheduled`, `next`, `later`, with bounded queries: counts and a few rows), the page as the mocks, "Get set up" behind View steps (`?steps`), the numbers under the lanes. Held items link to where they're approved; Resume all stays, on the Blocked lane once credits are back
 - [ ] HR2. A new post with its recent possible duplicates as one incident in its own lane ("5 reports about X in 2 days"), the posts behind it listed under it
 - [ ] HR3. People apart from automated mail in the Reply lane (recaps, notices and stats counted as "Likely automated", out of "customers waiting")
 

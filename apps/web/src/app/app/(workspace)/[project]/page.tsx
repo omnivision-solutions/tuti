@@ -23,7 +23,7 @@ import Link from "next/link";
 import { type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
-import { ScheduledButtons } from "@/components/code-changes";
+import { ResumeAllButton, ScheduledButtons } from "@/components/code-changes";
 import { EmptyState } from "@/components/empty-state";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { ImportDetails, InvitationsToSend, RefreshWhile } from "@/components/setup-import";
@@ -176,8 +176,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       icon: CircleAlertIcon,
       tone: "danger",
       body: (first) => {
-        // Out of credits: Billing adds them; with credits again, Code changes resumes them; a plan without it: the plans.
-        const action = !included ? (admin ? { href: `${base}/settings/billing`, label: "See plans" } : null) : out ? (admin ? { href: `${base}/settings/billing`, label: "Add credits" } : null) : { href: `${base}/code-changes/activity`, label: "Resume" };
+        // Out of credits: Billing adds them; with credits again, Resume all here; a plan without it: the plans.
+        const action = !included ? (admin ? { href: `${base}/settings/billing`, label: "See plans" } : null) : out ? (admin ? { href: `${base}/settings/billing`, label: "Add credits" } : null) : null;
         return (
           <LaneHead
             first={first}
@@ -191,14 +191,18 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                   {!admin && " · An owner or admin can add credits."}
                 </>
               ) : (
-                "Paused. Resume them in Code changes."
+                "Paused while the project was out of credits."
               )
             }
             action={
-              action && (
+              included && !out ? (
+                <ResumeAllButton projectSlug={slug} primary={first} />
+              ) : (
+                action && (
                 <Link href={action.href} className={buttonVariants({ variant: first ? "default" : "outline", size: first ? "default" : "sm" })}>
                   {action.label}
                 </Link>
+                )
               )
             }
           />
@@ -282,7 +286,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </div>
             </div>
           )}
-          {stepsOpen && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={offerSample} can={can} focusOnOpen />}
+          {stepsOpen && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={steps} quiet={offerSample || !first} can={can} focusOnOpen />}
         </div>
       ),
     });
@@ -296,10 +300,13 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           actions={
             ring ? (
               <>
-                <Link href={toggleSteps} className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-muted-foreground hover:text-foreground">
+                <Link
+                  href={toggleSteps}
+                  aria-label={`Setup ${settled}/${ring.steps.length}: ${stepsOpen ? "hide" : "view"} steps`}
+                  className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
+                >
                   <SmallRing value={settled} max={ring.steps.length} />
                   Setup {settled}/{ring.steps.length}
-                  <span className="sr-only">: {stepsOpen ? "hide" : "view"} steps</span>
                 </Link>
                 <span className="max-sm:hidden">
                   <span id="setup-ring-next" className="sr-only">
