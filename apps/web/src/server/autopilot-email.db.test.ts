@@ -748,6 +748,19 @@ test("what went out by itself during a mail outage stays news when the change is
   expect(email!.text).toMatch(/✅ Published already\s+Progress update Dark mode \d+\s+97% sure\s+In progress, with this comment\s+\+ Out soon/);
 });
 
+test("an update decided long before the email but only made Autopilot's own since (its voters were being emailed) is news: when it was marked counts", async () => {
+  const one = await change("Add a dark theme");
+  await queueAutopilotNotices(one.id);
+  const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
+  await prisma.autopilotNotice.updateMany({ where: { codeChangeId: one.id }, data: { createdAt: ago(11) } });
+  await prisma.codeChangeAction.updateMany({
+    where: { codeChangeId: one.id, status: "SCHEDULED" },
+    data: { status: "APPLIED", dueAt: null, decidedAt: ago(120), payload: { comment: "Out soon", auto: true, autoAt: ago(5).toISOString() } },
+  });
+  expect(await sendAutopilotEmails()).toBe(1);
+  expect(to(owner)[0]!.text).toContain("Published already");
+});
+
 test("what goes out by itself while an email is being sent (read before it) is in the next one", async () => {
   expect(await setAutopilotEmails("OFF")).toEqual({});
   const one = await change("Add a dark theme");
