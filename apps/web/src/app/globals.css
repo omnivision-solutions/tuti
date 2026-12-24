@@ -73,6 +73,16 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
     transform: translateY(6px);
   }
 }
+/* The screen moving in the panel's own state (widget-screen.tsx's moveScreen); React names the others. */
+[data-widget-scroll][data-moving] {
+  view-transition-name: widget-screen;
+}
+[data-widget-scroll][data-moving="forward"] {
+  view-transition-class: widget-forward;
+}
+[data-widget-scroll][data-moving="back"] {
+  view-transition-class: widget-back;
+}
 ::view-transition-group(.widget-forward),
 ::view-transition-group(.widget-back),
 ::view-transition-group(.widget-tab) {

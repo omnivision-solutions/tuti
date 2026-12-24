@@ -86,10 +86,11 @@ export function moveScreen(direction: "forward" | "back", move: () => void) {
     move();
     return;
   }
-  screen.style.viewTransitionName = "widget-screen";
-  screen.style.viewTransitionClass = `widget-${direction}`;
+  // Named by the stylesheet (globals.css), not in its style: React clears the names it finds there after any commit of
+  // its own transitions (the router catching up with the address, say), which can land before the move's new picture is
+  // taken, and the screen would come without rising.
+  screen.dataset.moving = direction;
   document.startViewTransition(() => flushSync(move)).finished.finally(() => {
-    screen.style.viewTransitionName = "";
-    screen.style.viewTransitionClass = "";
+    delete screen.dataset.moving;
   });
 }

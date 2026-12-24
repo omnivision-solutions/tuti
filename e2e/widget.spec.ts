@@ -6586,7 +6586,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
     let sentAt = (await recorded()).replaced.length;
     await widget.getByRole("button", { name: "Send" }).click();
-    const reply = widget.getByRole("textbox", { name: "Reply" });
+    // (Exactly: "Where should we reply?" is still there while it sends.)
+    const reply = widget.getByRole("textbox", { name: "Reply", exact: true });
     await expect(reply).toBeVisible();
     // It opens in place, a screen without the tab bar as the new message's was: nothing moves as the address catches up
     // (the router settling on it), nor for what changes within the screen in a transition of its own (the message sending).
@@ -6832,6 +6833,8 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   const trending = visitor.getByRole("region", { name: "Trending" });
   await expect(trending.getByRole("listitem").filter({ hasText: "Offline mode" })).toBeVisible();
   // Into a post, not another tab: Home leaves as before, in 150ms, the post rising in over 200ms.
+  // (Home's own move is over first: still starting, it would be counted after this.)
+  await visitor.waitForFunction(() => !document.activeViewTransition);
   const moved = (await visitor.evaluate(() => (window as unknown as { fades: Fades }).fades)).length;
   await trending.getByRole("link", { name: "Dark mode" }).click();
   await expect(visitor.getByRole("article", { name: "Dark mode" })).toBeVisible();
