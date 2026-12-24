@@ -317,27 +317,30 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   expect(await handoverReasons(conversation)).toEqual(["unreadable_file"]);
   // Never sent to the model: only the first question's images were (read for the search, then with the question).
   expect(model.requests.filter((request) => request.images)).toHaveLength(2);
+});
 
-  // An SVG sent as a PNG: never rendered, handed over as well.
-  const svg = await setup();
-  const drawn = await upload(svg.project.slug, svg.auth, "error.png", "image/png", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>'));
-  expect(await widgetStartConversation(svg.project.slug, svg.auth, QUESTION, undefined, [drawn])).toEqual({ number: 1 });
+test("an SVG sent as a PNG is never rendered: handed over", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  const drawn = await upload(project.slug, auth, "error.png", "image/png", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>'));
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [drawn])).toEqual({ number: 1 });
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply("They sent an image.", undefined, QUESTION);
-  expect(await svg.turn()).toBe("handed_over");
-  expect(await handoverReasons(svg.conversation)).toEqual(["unreadable_file"]);
+  expect(await turn()).toBe("handed_over");
+  expect(await handoverReasons(conversation)).toEqual(["unreadable_file"]);
+  expect(model.requests.filter((request) => request.images)).toEqual([]);
+});
 
-  // The media storage failing, not the file: handed over as the AI's answer failing.
-  const lost = await setup();
-  const fine = await upload(lost.project.slug, lost.auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
-  expect(await widgetStartConversation(lost.project.slug, lost.auth, QUESTION, undefined, [fine])).toEqual({ number: 1 });
-  const [stored] = await prisma.conversationAttachment.findMany({ where: { projectId: lost.project.id }, select: { key: true } });
+test("the media storage failing, not the file: handed over as the AI's answer failing", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  const fine = await upload(project.slug, auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [fine])).toEqual({ number: 1 });
+  const [stored] = await prisma.conversationAttachment.findMany({ where: { projectId: project.id }, select: { key: true } });
   s3.objects.delete(stored!.key);
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply("They sent an image.", undefined, QUESTION);
-  expect(await lost.turn()).toBe("handed_over");
-  expect(await handoverReasons(lost.conversation)).toEqual(["answer_failed"]);
-  expect(model.requests.filter((request) => request.images)).toHaveLength(2);
+  expect(await turn()).toBe("handed_over");
+  expect(await handoverReasons(conversation)).toEqual(["answer_failed"]);
+  expect(model.requests.filter((request) => request.images)).toEqual([]);
 });
 
 test("thanks with a screenshot the docs can't be searched for is handed over, not logged as a gap in the docs; a question with one is a gap", async () => {

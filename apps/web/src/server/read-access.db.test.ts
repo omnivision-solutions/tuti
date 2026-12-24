@@ -215,18 +215,23 @@ const everyWay = (slugs: string[], signedIn = true) => ({
 });
 
 describe("each level restricts what's under it", () => {
-  test("a tab for signed-in readers: hidden from people signed out, there for anyone signed in", async () => {
+  test("a tab for signed-in readers: hidden from people signed out", async () => {
     await restrict("tab", "api", "SIGNED_IN");
     expect(await seen(null)).toEqual(everyWay(["contact", "getting-started"], false));
-    const stranger = await signUp("Stranger");
-    expect(await seen(stranger)).toEqual(everyWay(ALL));
-    expect(await seen(await ssoReader([]))).toEqual(everyWay(ALL));
-    expect(await seen(owner)).toEqual(everyWay(ALL));
     // Its tab and collection pages too.
     actAs(null);
     expect(await docsPage(project.slug, "api")).toBeNull();
     expect(await docsPage(project.slug, "reference")).toBeNull();
     expect((await docsContents(project.slug)).tabs.map((t) => t.slug)).toEqual(["guides"]);
+  });
+
+  test("a tab for signed-in readers: there for anyone signed in", async () => {
+    await restrict("tab", "api", "SIGNED_IN");
+    const stranger = await signUp("Stranger");
+    expect(await seen(stranger)).toEqual(everyWay(ALL));
+    expect(await seen(await ssoReader([]))).toEqual(everyWay(ALL));
+    expect(await seen(owner)).toEqual(everyWay(ALL));
+    // Its tab and collection pages too.
     actAs(stranger);
     expect(await docsPage(project.slug, "api")).toMatchObject({ kind: "tab" });
     expect(await docsPage(project.slug, "reference")).toMatchObject({ kind: "collection" });
@@ -238,11 +243,15 @@ describe("each level restricts what's under it", () => {
     expect(await seen(await signUp("Stranger"))).toEqual(everyWay(ALL));
   });
 
-  test("a collection for a group: only readers in it (and the team)", async () => {
+  test("a collection for a group: not readers outside it", async () => {
     await restrict("collection", "basics", "GROUPS", ["enterprise"]);
     const others = everyWay(["contact", "endpoints"]);
     expect(await seen(await signUp("Stranger"))).toEqual(others);
     expect(await seen(await ssoReader(["beta"]))).toEqual(others);
+  });
+
+  test("a collection for a group: readers in it, and the team", async () => {
+    await restrict("collection", "basics", "GROUPS", ["enterprise"]);
     expect(await seen(await ssoReader(["enterprise"]))).toEqual(everyWay(ALL));
     expect(await seen(owner)).toEqual(everyWay(ALL));
   });

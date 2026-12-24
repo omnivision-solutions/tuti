@@ -27,6 +27,8 @@ const adminOnly = (file: string) => /^\[project\]\/(customize\/|settings\/\(admi
 const pages = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith("page.tsx"))
   .sort();
+// Loaded with the test file: the first test to open a page would otherwise load it, and all it imports, in its own time.
+await Promise.all(pages.map((file) => import(`./${file}`)));
 
 let project: Awaited<ReturnType<typeof createProject>>;
 let outsider: TestUser;

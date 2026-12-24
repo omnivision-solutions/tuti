@@ -444,10 +444,11 @@ test("at the site's limit, an address with an account and one without get the sa
 });
 
 test("resets that send nothing (no account) don't use up the site's hourly limit", async () => {
-  for (let i = 0; i < SIGN_IN_LINKS_PER_PORTAL_PER_HOUR; i++) {
-    const unknown = newAddress();
-    expect(await ask(unknown)).toEqual({ sentTo: unknown });
-  }
+  const unknown = newAddress();
+  expect(await ask(unknown)).toEqual({ sentTo: unknown });
+  // The hour's others: what that one left behind, for as many other addresses.
+  const left = await prisma.signInLink.findFirstOrThrow({ orderBy: { createdAt: "desc" }, select: { projectId: true, clientHash: true, sent: true } });
+  await prisma.signInLink.createMany({ data: Array.from({ length: SIGN_IN_LINKS_PER_PORTAL_PER_HOUR }, (_, i) => ({ ...left, emailHash: `h${i}` })) });
   expect(await ask(user.email)).toEqual({ sentTo: user.email });
   expect(sentTo(user.email)).toBe(1);
 });

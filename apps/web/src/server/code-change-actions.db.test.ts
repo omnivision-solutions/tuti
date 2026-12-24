@@ -23,7 +23,7 @@ import { createComment, createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { ARTICLE_REVISIONS_KEPT, createArticle, deleteArticle, discardChanges, listRevisions, publishArticle, publishChanges, unpublishArticle, updateArticle } from "@/server/operations/docs";
 import { call } from "@/test/call";
-import { actAs, createProject, failTeamLookupAfterComment, failTransaction, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addVersions, createProject, failTeamLookupAfterComment, failTransaction, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 let owner: TestUser;
@@ -953,10 +953,13 @@ describe("docs", () => {
     const article = await sectioned();
     const one = await landArticleEdit(project.id, article.id, 42, rewrite("Light", "Pick Light or Dark in Settings."));
     await call(applyCodeChangeAction, team(), { id: one.id });
-    for (let n = 1; n <= ARTICLE_REVISIONS_KEPT + 1; n++) {
+    const save = async (n: number) => {
       const now = docOf(await prisma.article.findUniqueOrThrow({ where: { id: article.id } }));
       await call(updateArticle, team(), { slug: article.slug, content: rewrite("Dark", `Dark is coming, take ${n}.`)(now), publish: true });
-    }
+    };
+    await save(1);
+    await addVersions(article.id, Array.from({ length: ARTICLE_REVISIONS_KEPT - 1 }, (_, i) => `Dark is coming, take ${i + 2}.`));
+    await save(ARTICLE_REVISIONS_KEPT + 1);
     expect(await prisma.articleRevision.count({ where: { articleId: article.id } })).toBe(ARTICLE_REVISIONS_KEPT + 2);
     await call(undoCodeChangeAction, team(), { id: one.id });
     expect((await texts(article.id)).published).toBe(`Themes change how the app looks.\nLight\nPick Light in Settings.\nDark\nDark is coming, take ${ARTICLE_REVISIONS_KEPT + 1}.`);

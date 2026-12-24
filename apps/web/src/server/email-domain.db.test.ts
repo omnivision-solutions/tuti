@@ -41,6 +41,8 @@ afterAll(() => Promise.all([ses.close(), dns.close()]));
 beforeEach(async () => {
   // The provider's hourly limit is the server's: each test starts with this hour's calls unspent, whatever ran before it.
   await prisma.emailProviderHour.deleteMany();
+  // The jobs check every domain there is: without this, each test's run also checks all the earlier tests' domains, and the last ones take seconds.
+  await prisma.$transaction([prisma.projectEmailDomain.deleteMany(), prisma.emailDomain.deleteMany()]);
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
   vi.stubEnv("DNS_LOOKUP_URL", dns.url);
@@ -1540,14 +1542,15 @@ test("past a step's hour the team's own check calls SES once an hour at most, fr
 });
 
 test("a change of key run by hand past the hourly limit: what's left is given by the short job once the limit resets, each key once", async () => {
-  const teams = [];
-  for (let i = 0; i < 6; i++) {
-    const s = await setup();
-    const domain = `${s.project.slug}.example.com`;
-    await call(setEmailDomain, s.team, { address: `support@${domain}` });
-    await verify(domain, s.team);
-    teams.push({ ...s, domain });
-  }
+  const teams = await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      const s = await setup();
+      const domain = `${s.project.slug}.example.com`;
+      await call(setEmailDomain, s.team, { address: `support@${domain}` });
+      await verify(domain, s.team);
+      return { ...s, domain };
+    }),
+  );
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { domainCallsPerHour: 10 } }));
   const next = newKey();
   vi.stubEnv("PROJECT_EMAIL_DKIM_KEY", next.env);

@@ -421,9 +421,13 @@ test("email.changelogPerDay: 0, where the sender's section isn't set, clears the
   // so 400 rows to make them from, not 40,000).
   const old = await prisma.changelogEntry.createManyAndReturn({ data: Array.from({ length: 200 }, (_, n) => ({ projectId, number: 1000 + n, title: "Old news" })), select: { id: true } });
   const readers = await prisma.changelogSubscriber.createManyAndReturn({ data: Array.from({ length: 200 }, (_, n) => ({ projectId, email: `e2e-old-${n}@example.com` })), select: { id: true } });
-  await prisma.$executeRaw`
-    INSERT INTO "changelog_email" ("entryId", "subscriberId", "claimedAt", "slotAt", "sentAt")
-    SELECT e, s, ${at}, ${at}, ${at} FROM unnest(${old.map((entry) => entry.id)}::text[]) e, unnest(${readers.map((reader) => reader.id)}::text[]) s`;
+  // Without checking each row's foreign keys, which is most of the statement's time.
+  await prisma.$transaction([
+    prisma.$executeRaw`SET LOCAL session_replication_role = replica`,
+    prisma.$executeRaw`
+      INSERT INTO "changelog_email" ("entryId", "subscriberId", "claimedAt", "slotAt", "sentAt")
+      SELECT e, s, ${at}, ${at}, ${at} FROM unnest(${old.map((entry) => entry.id)}::text[]) e, unnest(${readers.map((reader) => reader.id)}::text[]) s`,
+  ]);
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
   expect(got()).toEqual([1]);
   // Out of the next tests' 24 hours.

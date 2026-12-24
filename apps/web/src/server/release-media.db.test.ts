@@ -237,20 +237,15 @@ test("thousands of rows: one release over a project's content", async () => {
   });
   const used = media.slice(0, 1000);
   const board = project.boards[0]!.id;
-  await prisma.post.createMany({
-    data: Array.from({ length: 3000 }, (_, i) => ({
-      projectId: project.id,
-      boardId: board,
-      authorId: owner.id,
-      number: i + 1,
-      title: `Post ${i + 1}`,
-      content: i % 3 === 0 ? doc(used[i / 3]!.id) : doc(),
-    })),
-  });
-  const posts = await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true }, take: 2000 });
-  await prisma.comment.createMany({
-    data: posts.map((p) => ({ projectId: project.id, postId: p.id, authorId: owner.id, body: "", content: doc() })),
-  });
+  // Made by Postgres: thousands of rows through Prisma take seconds on a busy runner. Every third post has an upload.
+  await prisma.$executeRaw`
+    INSERT INTO post (id, "projectId", "boardId", "authorId", number, title, content, "updatedAt")
+    SELECT 'many-' || n, ${project.id}, ${board}, ${owner.id}, n, 'Post ' || n,
+      CASE WHEN n % 3 = 0 THEN replace(${JSON.stringify(doc("MEDIA"))}, 'MEDIA', (${used.map((m) => m.id)}::text[])[n / 3])::jsonb ELSE ${JSON.stringify(doc())}::jsonb END, now()
+    FROM generate_series(1, 3000) n`;
+  await prisma.$executeRaw`
+    INSERT INTO comment (id, "projectId", "postId", "authorId", body, content, "updatedAt")
+    SELECT 'many-' || n, ${project.id}, 'many-' || n, ${owner.id}, '', ${JSON.stringify(doc())}::jsonb, now() FROM generate_series(1, 2000) n`;
 
   // The time is logged, not asserted: a busy CI machine mustn't fail a correct release.
   const started = performance.now();
