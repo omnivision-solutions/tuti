@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, record, table } from "./flaky-tests.mjs";
+import { failedTests, flakes, hasTitle, ours, record, table } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -28,6 +28,30 @@ describe("flaky tests", () => {
     expect(flakes([run(1, "success"), failure(2), failure(3), run(4, "success")])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2)])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2, { branch: "" }), run(3, "success")])).toEqual([]);
+  });
+
+  it("looks past a main run that never ran the test: its shard died before any test, or was cancelled", () => {
+    const failure = (id: number) => run(id, "failure", [job(id * 10, "failure")]);
+    for (const dead of [job(30, "failure", 1, []), job(30, "cancelled")]) {
+      const died = run(3, "failure", [dead]);
+      expect(flakes([run(1, "success"), failure(2), died])).toEqual([]);
+      expect(flakes([run(1, "success"), failure(2), died, failure(4), run(5, "success")])).toEqual([]);
+      expect(flakes([run(1, "success"), failure(2), died, run(4, "success")]).map((flake) => flake.job)).toEqual([20]);
+    }
+    // One whose shard failed another test did run it.
+    const other = run(3, "failure", [job(30, "failure", 1, [[TEST[0]!, "another"]])]);
+    expect(flakes([run(1, "success"), failure(2), other]).map((flake) => flake.job)).toEqual([20]);
+  });
+
+  it("takes only this repository's runs: no fork's, nor a deleted fork's", () => {
+    const from = (id: number, name: string | null) => ({ id, head_repository: name && { full_name: name } });
+    expect(ours([from(1, "o/r"), from(2, "fork/r"), from(3, null)], "o/r").map((run: { id: number }) => run.id)).toEqual([1]);
+  });
+
+  it("finds a printed title in its source, in a group, quoted or with values filled in; not one that's gone", () => {
+    const source = ["test(`a link expires after ${MINUTES} minutes`, async () => {});", 'test("the team\'s \\"Saved\\" note shows", () => {});', 'it.each(rows)("$name keeps its %s order", () => {});'].join("\n");
+    const found = ["a link expires after 15 minutes", 'group > the team\'s "Saved" note shows', "Posts keeps its first order", "a link expires", "the team's note shows"].map((title) => hasTitle(source, title));
+    expect(found).toEqual([true, true, true, false, false]);
   });
 
   it("leaves out a job where more than ten tests failed together", () => {

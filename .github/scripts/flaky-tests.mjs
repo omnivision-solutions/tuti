@@ -5,7 +5,7 @@
 //   flaky-tests.mjs <directory with flaky.json>   GH_TOKEN and REPO in the environment
 //
 // A failure is a flake when it's proven (the same commit's shard passed in a rerun or another run) or a one-off on
-// main (the completed runs before and after it didn't fail that test). A failure only a pull request saw isn't
+// main (the nearest runs before and after it that ran the test passed it). A failure only a pull request saw isn't
 // counted: it may be that pull request's own bug. Nor is anything a fork's pull request ran: its logs say what it likes.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,19 @@ export function failedTests(log) {
   return [...found.values()];
 }
 
+/** The runs of this repository's own branches: a fork's, or a deleted fork's (null), never count. */
+export const ours = (listed, repo) => listed.filter((run) => run.head_repository?.full_name === repo);
+
+/** Whether a run says anything about a file's tests: every shard that could hold them ran its tests to the end. */
+function ran(run, file) {
+  if (run.conclusion === "success") return true;
+  const suite = file.startsWith("e2e/") ? "E2E tests" : file.includes(".db.test.") ? "Database tests" : "Unit tests";
+  const last = new Map();
+  for (const job of run.jobs) if (job.name.startsWith(suite) && job.attempt >= (last.get(job.name)?.attempt ?? 0)) last.set(job.name, job);
+  // Failed with no test named: it died installing or building, before any test.
+  return last.size > 0 && [...last.values()].every((job) => job.conclusion === "success" || job.tests?.length);
+}
+
 /**
  * The flakes among some runs. A run: { id, sha, branch, at, conclusion, jobs: [{ id, name, attempt, conclusion, tests }] },
  * where `tests` is what failedTests found in a failed job.
@@ -44,7 +57,8 @@ export function flakes(runs) {
       const at = main.indexOf(run);
       for (const [file, title] of job.tests) {
         const key = `${file} › ${title}`;
-        const [before, after] = [main[at - 1], main[at + 1]];
+        const before = main.slice(0, Math.max(at, 0)).findLast((other) => ran(other, file));
+        const after = main.slice(at + 1).find((other) => ran(other, file));
         const oneOff = at >= 0 && before && after && !failed(before, key) && !failed(after, key);
         if (passed || oneOff) found.push({ file, title, at: run.at, run: run.id, job: job.id, proven: passed });
       }
@@ -129,7 +143,7 @@ async function update(directory, now = Date.now()) {
   const runs = [];
   for (let back = DAYS; back >= 0; back--) {
     const day = new Date(now - back * DAY).toISOString().slice(0, 10);
-    const listed = (await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs")).filter((run) => run.head_repository?.full_name === process.env.REPO);
+    const listed = ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO);
     ledger.runs[day] = listed.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
     for (const run of listed) {
       const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
@@ -149,12 +163,21 @@ async function update(directory, now = Date.now()) {
   console.log(added.length ? `New flakes:\n${added.join("\n")}` : "No new flakes.");
 }
 
+/** Whether a test file's source still has a test by its printed title, the values filled into it (`${n}`, %s, $name) aside. */
+export function hasTitle(source, title) {
+  for (const [, , literal] of source.matchAll(/(["'`])((?:\\.|(?!\1|\\).)+)\1/g)) {
+    const parts = literal.replace(/\\(.)/g, "$1").split(/\$\{[^}]*\}|%[sdifjo]|\$[a-z][\w.]*/i);
+    if (parts.join("").length < 8) continue;
+    if (new RegExp(`(^| [>›] )${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(title)) return true;
+  }
+  return false;
+}
+
 export function save(ledger, directory, now) {
-  // A title as the code has it: what a reporter prints after the last " > ", cut before any interpolated value.
   const sources = new Map();
   const exists = ({ file, title }) => {
-    if (!sources.has(file)) sources.set(file, existsSync(file) ? readFileSync(file, "utf8").replaceAll("\\", "") : "");
-    return sources.get(file).includes(title.split(" > ").at(-1).slice(0, 25));
+    if (!sources.has(file)) sources.set(file, existsSync(file) ? readFileSync(file, "utf8") : "");
+    return hasTitle(sources.get(file), title);
   };
   writeFileSync(`${directory}/flaky.json`, `${JSON.stringify(ledger, null, 1)}\n`);
   writeFileSync(`${directory}/README.md`, table(ledger, now, exists, process.env.REPO));
