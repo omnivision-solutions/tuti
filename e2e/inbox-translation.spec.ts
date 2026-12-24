@@ -15,14 +15,13 @@ const needsTranslation = (match: string) => nextDecision({ needs_translation: 0.
 /** The model's answer to a translation request: the language it says (when asked) and the one segment's text. */
 const translated = (text: string, language?: string) => JSON.stringify({ ...(language && { language }), segments: { "1": text } });
 
-test("a German conversation: the customer's message read in English, the reply previewed and sent in German", async ({ browser }, testInfo) => {
+test("Settings → Languages: Translate conversations off and on, and the team language saved as it's picked, by mouse or keyboard", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  const api = await apiFor(owner, slug);
 
-  // Settings → Languages: on by default, turned off and on again there; the team language is English.
+  // On by default, turned off and on again there; the team language is English.
   await owner.goto(`/app/${slug}/settings/languages`);
   const translate = owner.getByRole("switch", { name: "Translate conversations" });
   await expect(translate).toBeChecked();
@@ -45,7 +44,7 @@ test("a German conversation: the customer's message read in English, the reply p
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "settings-translation-on-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
-  // The team language is saved as it's picked; back to English for the conversation.
+  // The team language is saved as it's picked.
   const language = owner.getByRole("combobox", { name: "Team language" });
   for (const name of ["Deutsch", "English"]) {
     await language.click();
@@ -64,11 +63,14 @@ test("a German conversation: the customer's message read in English, the reply p
   await expect(language).not.toHaveAttribute("aria-readonly");
   await expect(language).toContainText("Deutsch");
   await expect(language).toBeFocused();
-  // Back to English for the conversation.
-  const backToEnglish = owner.waitForResponse((response) => response.url().includes("support.update") && response.ok());
-  await language.click();
-  await owner.getByRole("option", { name: "English" }).click();
-  await backToEnglish;
+});
+
+test("a German conversation: the customer's message read in English, the reply previewed and sent in German", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
 
   // Its own words, so journeys side by side don't take each other's replies.
   const german = `Der Export-Knopf auf der Berichtsseite tut nichts (${slug}).`;

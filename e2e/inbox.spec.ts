@@ -20,6 +20,22 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const meta = (page: Page) => page.locator(".inbox-conversation-meta");
 
+/** The team's next messages in a project's first conversation, `count` of them ("Message 4", "Message 5", … from `first`), or notes: many at once, where a request each takes seconds. */
+async function addTeamMessages(slug: string, text: string, first: number, count: number, note = false) {
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(
+      `INSERT INTO conversation_message (id, "projectId", "conversationId", author, channel, body, note, "createdAt")
+       SELECT gen_random_uuid()::text, c."projectId", c.id, 'TEAM', 'APP', $2 || ' ' || n, $5, now() + (n - $3) * interval '1 millisecond'
+       FROM conversation c, generate_series($3::int, $4::int) n WHERE c.number = 1 AND c."projectId" = (SELECT id FROM project WHERE slug = $1)`,
+      [slug, text, first, first + count - 1, note],
+    );
+  } finally {
+    await db.end();
+  }
+}
+
 /** Sends the reply and closes the conversation: Send and close, in Send's menu. */
 async function sendAndClose(page: Page) {
   await page.getByRole("button", { name: "More ways to send" }).click();
@@ -1623,9 +1639,7 @@ test("a long conversation opens at its latest fifty messages; Show earlier messa
   await owner.getByRole("textbox", { name: "Reply" }).fill("Message 3");
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await expect(messages).toHaveCount(3);
-  for (let i = 4; i <= 55; i++) {
-    await api("/conversations/1/messages", { body: `Message ${i}` });
-  }
+  await addTeamMessages(slug, "Message", 4, 52);
   await owner.goto(`/app/${slug}/inbox/1`);
   const earlier = owner.getByRole("link", { name: "Show earlier messages" });
   await expect(messages).toHaveCount(50);
@@ -1703,15 +1717,7 @@ test("a long conversation opens at its latest fifty messages; Show earlier messa
 
   // Notes filling the latest fifty: the team still wrote last, so it can still be marked as waiting on the user.
   await api("/conversations/1", { status: "open" }, "PATCH");
-  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-  await db.connect();
-  await db.query(
-    `INSERT INTO conversation_message (id, "projectId", "conversationId", author, channel, body, note, "createdAt")
-     SELECT gen_random_uuid()::text, c."projectId", c.id, 'TEAM', 'APP', 'Note ' || n, true, now() + n * interval '1 millisecond'
-     FROM conversation c, generate_series(1, 50) n WHERE c.number = 1 AND c."projectId" = (SELECT id FROM project WHERE slug = $1)`,
-    [slug],
-  );
-  await db.end();
+  await addTeamMessages(slug, "Note", 1, 50, true);
   await owner.goto(`/app/${slug}/inbox/1`);
   await expect(messages.last()).toContainText("Note 50");
   await expect(messages.first()).toContainText("Note 1");
@@ -2188,7 +2194,7 @@ function emailWithAttachments(from: string, subject: string) {
   ].join("\r\n");
 }
 
-test("on a server selling plans, a new project's email is capped in its first week, and paused when too much bounces till the operator resumes it", async ({ browser }, testInfo) => {
+test("on a server selling plans, a new project's email is capped in its first week and by its plan's month: a reply past either says when it's emailed", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -2297,8 +2303,25 @@ test("on a server selling plans, a new project's email is capped in its first we
   await owner.reload();
   await expect(owner.getByRole("textbox", { name: "Reply" })).toBeVisible();
   await expect(waits).toHaveCount(0);
-  await sample(false);
-  await setThisMonthsEmails(slug, 0);
+});
+
+test("on a server selling plans, a project's email is paused when too much bounces, till the operator resumes it", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await owner.goto(`/app/${slug}/settings/email`);
+  await owner.getByRole("button", { name: "Get a support address" }).click();
+  await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
+  // A reply that waits (past the first week's daily cap), for what the pause says of it.
+  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, rawEmail("Kim Lee <e2e-kim@example.com>", "Invoice missing", "Where's my October invoice?"));
+  await setTodaysEmails(slug, { claimed: 200 });
+  await owner.goto(`/app/${slug}/inbox/1`);
+  const waits = owner.locator(".inbox-email-waits");
+  await owner.getByRole("textbox", { name: "Reply" }).fill("It's under Billing.");
+  await owner.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(owner.getByRole("list", { name: "Messages" })).toContainText("It's under Billing.");
+  await expect(owner.getByRole("region", { name: /Notifications/ })).toContainText("Emailed tomorrow");
 
   // 2 of 100 bounced: paused, and the operator is told.
   const projectId = await setTodaysEmails(slug, { sent: 100, bounced: 1 });
