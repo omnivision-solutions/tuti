@@ -40,8 +40,8 @@ Write one brief file outside the repository, in a topic folder under the T3 atta
 - "Be creative" when it's design work; "work on your own, don't open other seats' folders" always.
 
 Each seat writes only to its own folder, given as an absolute path outside the repository:
-`attachments/<topic>-council/designs/m1` … `m7` (without a T3 attachments folder, a folder under your home
-directory; never the worktree).
+`attachments/<topic>-council/designs/<random name>` (without a T3 attachments folder, a folder under your home
+directory; never the worktree). Random names, not seat numbers: the folder → seat map goes in the key.
 
 ## 2. Blind rating
 
@@ -50,8 +50,10 @@ directory; never the worktree).
 2. Copy them under random codes (`X3F`, `K7Q`, …) into a separate rating folder (`attachments/<topic>-rate/blind/`)
    that holds nothing else but the rating brief. Add today's version as one more unlabelled entry, as a control (for
    a product question, today's behaviour in words, or no control when there's none).
-3. Keep the code → seat key out of every attachments folder (e.g. under `~/tuti-tasks/<topic>/`).
-4. Give every seat the same rating brief, pointing only at the rating folder: the job and scenarios again, then for
+3. Keep the code → seat key out of every attachments folder (e.g. under `~/tuti-tasks/<topic>/`), and move the
+   seats' original answers there too before rating starts: a rater who finds them can match them to the codes.
+4. Give every seat the same rating brief in a new task, never a message to the task that wrote its answer (it
+   would know which entry is its own). Point it only at the rating folder: the job and scenarios again, then for
    each code a 1–10 score on the criteria that matter (for a screen: glanceability, urgency first, calm,
    actionability, craft, overall), its best idea, its worst flaw, and a final top 3. Tell raters to open nothing
    outside that folder. Never tell them a target score, whose work is whose, or that one entry is today's.
