@@ -71,7 +71,9 @@ beforeEach(async () => {
   const installation = await prisma.githubInstallation.create({ data: { projectId: project.id, installationId: repoId, accountLogin: "acme", createdById: owner.id } });
   await prisma.githubRepository.create({ data: { connectionId: installation.id, repoId, fullName: repo } });
 });
-afterEach(() => {
+afterEach(async () => {
+  // None still running into the next test.
+  await addedPullRequestsAnalysed();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   queue.enqueue.mockReset();

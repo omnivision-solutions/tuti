@@ -172,6 +172,7 @@ test("in a version the team writes, the sections that use a changed term are mar
   expect(Object.values(behind)).toEqual([glossaryChangedFor("Board")]);
   expect(Object.keys(behind)[0]).toMatch(/^Boards/);
   expect((await version("setup")).behind).toEqual({});
+  await languageTranslationsDone();
   expect(model.requests).toHaveLength(0);
 });
 
