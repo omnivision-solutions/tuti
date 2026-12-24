@@ -1059,6 +1059,19 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
       .poll(() => scrolling.evaluate((view) => view.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().bottom))
       .toBeGreaterThanOrEqual(27);
   }
+  // From the page's top the focus scrolls the window as well as the index, which brings other months on screen: the index
+  // doesn't scroll back to those, dimming the one just reached.
+  await reader.evaluate(() => {
+    (document.activeElement as HTMLElement).blur();
+    window.scrollTo(0, 0);
+  });
+  await expect(months.locator("[data-on-screen]")).toHaveCount(2);
+  await expect(scrolling).toHaveJSProperty("scrollTop", 0);
+  await months.getByRole("link").nth(17).focus();
+  await expect(months.locator("[data-on-screen]")).not.toHaveCount(2);
+  // (Two frames on: the index has followed them by then.)
+  await reader.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await scrolling.evaluate((view) => view.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(27);
   await main.getByRole("heading", { name: "Release 2", exact: true }).scrollIntoViewIfNeeded();
   await expect(months.getByRole("link", { name: "March 2025, 1 entry" })).toBeInViewport();
   // Scrolled, the top fades too, and "Jump to month" stays above the months.
