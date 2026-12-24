@@ -121,14 +121,14 @@ describe("held posts and comments aren't counted", () => {
     ["a board's status menu, for the author too", async (f) => boardStatusCounts(f.board.id, await viewerOf(f, "author")), { OPEN: 1 }],
     ["the sidebar's posts to triage", async (f) => (await listMyProjects(f.owner.id))[0]!.toTriage, 1],
     ["Feedback's tabs", async (f) => (await teamPostCounts(f.project.id, {})).all, 1],
-    ["Home's posts to triage", async (f) => (await homeOverview(f.project.id, f.project.slug, "triage")).kinds.find((kind) => kind.key === "triage")?.total, 1],
+    ["Home's posts to triage", async (f) => (await homeOverview(f.project.id, f.project.slug)).next.find((row) => row.key === "triage")?.count, 1],
     // This week's votes: Carol's on her idea; Bob's and Carol's on the held one don't make it trend.
     ["Home's trending", async (f) => (await homeOverview(f.project.id, f.project.slug)).trending.map((post) => post.number), [1]],
     [
       "Home's possible duplicates",
       async (f) => {
         await prisma.duplicateSuggestion.create({ data: { projectId: f.project.id, postId: f.held.id, originalId: f.open.id, similarity: 0.9 } });
-        return (await homeOverview(f.project.id, f.project.slug, "duplicates")).kinds.find((kind) => kind.key === "duplicates")?.total ?? 0;
+        return (await homeOverview(f.project.id, f.project.slug)).later.find((row) => row.key === "duplicates")?.count ?? 0;
       },
       0,
     ],

@@ -1743,6 +1743,21 @@ Tests: one contract test runs each provider against its fake in `@tuti/testkit` 
 
 - [x] Pick conversations in the Inbox's list and change them together (the picked mock: flat tinted rows). A row's avatar turns into its checkbox on hover (on touch screens a tap on it picks the row), and a bar over the list's title shows how many are picked, Select all and Clear. Its actions are Close (Reopen when every picked one is closed), Priority (Remove priority when every one is), Assign (to me, a teammate, or nobody), Snooze (not for closed ones, nor in Spam) and Spam (Not spam in Spam). Each conversation is saved through `conversations.update` as if changed on its own. If some fail, the toast says which, and the rest still change.
 
+## Home: urgency rail (V5C) (asked 2026-12-24)
+
+Home was an info dump: everything that waited was listed in one list, nothing in order of urgency, with setup's large card and the numbers above it. A blind rating by seven models picked the design "V5C" (one column, an urgency rail), and it was picked as is.
+
+Decided (2026-12-24):
+
+- **Lanes on a rail, the most urgent first**, each only while it has something: Reply (customers waiting), "In <time>" (Tuti AI's updates that go out by themselves), Blocked (merged pull requests paused), Next (decisions: held posts and comments, posts to triage, Tuti AI's updates to review), Later (housekeeping: possible duplicates, searches that found nothing), and Setup while fewer than half its steps are done (else a ring in the header). The first lane gets the large heading and the page's main button.
+- **A row a kind in Next and Later**, with its count, the first few titles and a link to its list; held posts and comments are approved where they're listed (Feedback's held posts, the post page), not on Home.
+- **Quieter under the lanes:** trending feedback and the last 30 days' numbers; on a plan without Reporting, one locked line.
+- **Not doing:** a briefing sentence; filters by kind (an old `?show=` link opens Home); Resume all on Home (Code changes resumes paused merges).
+
+- [x] HR1. Home as the urgency rail: the lanes grouped on the server (`homeOverview`: `replies`, `scheduled`, `next`, `later`, with bounded queries: counts and a few rows), the page as the mocks, "Get set up" behind View steps (`?steps`), the numbers under the lanes. Held items link to where they're approved; Resume all leaves Home for Code changes' own Resume
+- [ ] HR2. A new post with its recent possible duplicates as one incident in its own lane ("5 reports about X in 2 days"), the posts behind it listed under it
+- [ ] HR3. People apart from automated mail in the Reply lane (recaps, notices and stats counted as "Likely automated", out of "customers waiting")
+
 ## Later
 
 - [ ] Move each project's first domain from `email_domain` into the table of its further ones (`project_email_domain`), and their rows at each provider from `email_domain_key` into `project_email_domain_key`, then drop `email_domain` and `email_domain_key` once no released code reads or writes them (EP3, Email providers)

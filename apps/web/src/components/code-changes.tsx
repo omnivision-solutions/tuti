@@ -65,38 +65,6 @@ export function AnalyseCodeChangeButton({
   );
 }
 
-/** "Resume all": every merged pull request Autopilot paused for want of credits (Home). */
-export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
-  const router = useRouter();
-  const actions = useAutopilotActions(projectSlug);
-  const [pending, startTransition] = useTransition();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          const result = await actions.resume();
-          if (result.error) {
-            toast.error(result.error);
-            return;
-          }
-          if (result.failed) {
-            toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Code changes.`);
-          } else {
-            toast.success("Resumed");
-          }
-          // Home's Paused section as it is now.
-          router.refresh();
-        })
-      }
-    >
-      {pending ? "Resuming…" : "Resume all"}
-    </Button>
-  );
-}
-
 /**
  * Publish now and Stop for scheduled updates (one on the review page; a change's on Home): they go out
  * at once, or wait for the team. One that emails people (completing a post) asks first.
@@ -111,6 +79,7 @@ export function ScheduledButtons({
   disabled = false,
   className,
   warning,
+  quietStop = false,
 }: {
   projectSlug: string;
   actionIds: string[];
@@ -122,8 +91,10 @@ export function ScheduledButtons({
   before?: (busy: boolean) => ReactNode;
   /** While the rest of the bar works (a Dismiss under way). */
   disabled?: boolean;
-  /** The buttons' row (`contents` puts them in the row of the page's own, Home's). */
+  /** The buttons' row. */
   className?: string;
+  /** Stop as a plain text button beside Publish now (Home's rows). */
+  quietStop?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -145,7 +116,7 @@ export function ScheduledButtons({
   return (
     <div className={cn("flex gap-2", className)}>
       {before?.(pending)}
-      <Button variant="outline" size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => run(actions.stop, one ? "Stopped: it waits for you" : "Stopped: they wait for you")}>
+      <Button variant={quietStop ? "ghost" : "outline"} size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => run(actions.stop, one ? "Stopped: it waits for you" : "Stopped: they wait for you")}>
         Stop
       </Button>
       <Button variant="outline" size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => (emails > 0 ? setAsking(true) : publish())}>

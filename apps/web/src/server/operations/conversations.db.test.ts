@@ -239,7 +239,7 @@ test("the team reads a translated message's line, and a subject made from one, i
   await prisma.conversationMessage.delete({ where: { id: again.id } });
   // Translations from 3 characters (teamText's trigram index): 2 find only stored subjects.
   expect((await call(searchApp, team, { q: "ev" })).results).toEqual([]);
-  expect((await homeOverview(project.id, project.slug, "replies")).attention.map((a) => a.title)).toEqual(["good evening", "Factura"]);
+  expect((await homeOverview(project.id, project.slug)).replies?.rows.map((row) => row.title)).toEqual(["good evening", "Factura"]);
   // Beside another of Sam's conversations, the panel lists this one so too.
   await call(createConversation, context, { user: sam, body: "otra pregunta" });
   const other = { number: 1, subject: "good evening", line: "I'd like to know if it's possible" };
@@ -620,7 +620,7 @@ test("a snoozed conversation isn't counted as open (the sidebar, the tab's title
   await call(createConversation, context, { user: sam, body: "Can I export my reports?" });
   const counts = async () => [
     (await listMyProjects(owner.id)).find((p) => p.slug === project.slug)!.openConversations,
-    (await homeOverview(project.id, project.slug)).kinds.find((kind) => kind.key === "replies")?.total ?? 0,
+    (await homeOverview(project.id, project.slug)).replies?.total ?? 0,
   ];
   expect(await counts()).toEqual([1, 1]);
   await call(updateConversation, context, { number: 1, snoozedUntil: new Date(Date.now() + 3_600_000).toISOString() });
@@ -983,7 +983,7 @@ test("a conversation the AI has isn't counted as waiting on the team: the sideba
   await call(createConversation, context, { user: sam, body: "Can I export my reports?" });
   const counts = async () => [
     (await listMyProjects(owner.id)).find((p) => p.slug === project.slug)!.openConversations,
-    (await homeOverview(project.id, project.slug)).kinds.find((kind) => kind.key === "replies")?.total ?? 0,
+    (await homeOverview(project.id, project.slug)).replies?.total ?? 0,
     (await inboxStats(project.id)).waiting,
   ];
   expect(await counts()).toEqual([1, 1, 1]);

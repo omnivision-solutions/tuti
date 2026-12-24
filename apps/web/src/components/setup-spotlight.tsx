@@ -120,9 +120,9 @@ export function SetupSpotlight({
                 step={shown}
                 // The next step takes its place; the card stays open (as one line it would hide the focused Skip).
                 onSkipped={() => {
-                  // The last step left: Get set up goes with the refresh, so focus goes to the heading of Home's next part, whichever follows it.
+                  // The last step left: Get set up goes with the refresh, so focus goes to the first of Home's headings that takes it (a notice's, a lane's).
                   if (steps.filter((step) => !settled(step)).length === 1) {
-                    section.current?.nextElementSibling?.querySelector<HTMLElement>("h2")?.focus();
+                    section.current?.closest<HTMLElement>('[data-slot="pane"]')?.querySelector<HTMLElement>("h2[tabindex]")?.focus();
                     return;
                   }
                   show(null);
@@ -274,9 +274,22 @@ export function SetupSpotlight({
   );
 }
 
-/** A step's button: its page, or the portal (another site) in a new tab. */
-function StepLink({ step, quiet, describedBy, hidden = false }: { step: Step; quiet: boolean; /** Its step's title: read with it ("Set up", Set up single sign-on). */ describedBy: string; hidden?: boolean }) {
-  const className = buttonVariants({ variant: quiet ? "outline" : "default" });
+/** A step's button (Get set up's, and Home's setup lane and header): its page, or the portal (another site) in a new tab. */
+export function StepLink({
+  step,
+  quiet,
+  describedBy,
+  hidden = false,
+  size,
+}: {
+  step: Pick<Step, "href" | "action">;
+  quiet: boolean;
+  /** Its step's title: read with it ("Set up", Set up single sign-on). */
+  describedBy?: string;
+  hidden?: boolean;
+  size?: "sm";
+}) {
+  const className = buttonVariants({ variant: quiet ? "outline" : "default", size });
   if (step.href.startsWith("/")) {
     return (
       <Link href={step.href} className={className} aria-describedby={describedBy} hidden={hidden}>

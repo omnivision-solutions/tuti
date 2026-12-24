@@ -16,8 +16,6 @@ export function useAutopilotActions(projectSlug: string) {
     /** "Analyse anyway" (nothing to do) or "Analyse again" (failed): `queued` while it's still being analysed (on Hatchet the job runs later). */
     analyse: (id: string): Promise<{ error?: string; queued?: boolean }> =>
       client.codeChanges.analyse.mutate({ project, id }).then((change) => ({ queued: change.state === "analysing" }), said),
-    /** "Resume all" on Home: every code change paused for want of credits; `failed`, those that stopped. */
-    resume: (): Promise<{ error?: string; failed?: number }> => client.codeChanges.resume.mutate({ project }).then(({ failed }) => ({ failed }), said),
     /**
      * An article's edit approved (`revision`, the version reviewed, and `reviewedAs`), or a new article's draft created
      * (`collection`, the one picked instead of its place; `publishDraft`, published at once): `published`, whether it published; `notPublished`, why not when asked.

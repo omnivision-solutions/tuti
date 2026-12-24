@@ -464,14 +464,13 @@ test("time in the queue doesn't count toward the 30 minutes: a run that started 
   expect([states.get(live.id), states.get(queued.id), states.get(lost.id)]).toEqual(["running", "running", "failed"]);
 });
 
-test("a waiting Verify fix is on Home's list of what needs the team, opening its article's review", async () => {
+test("a waiting Verify fix is on Home's list of what needs the team, named by its article", async () => {
   const article = await published();
   model.reply(PICK);
   model.reply(CHECK);
   await call(verifyArticle, team(), { slug: article.slug });
   const home = await homeOverview(project.id, project.slug);
-  expect(home.kinds.find((kind) => kind.key === "review")?.total).toBe(1);
-  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/code-changes/articles/${article.id}` })]);
+  expect(home.next).toEqual([expect.objectContaining({ key: "review", count: 1, titles: ["Your team"], action: "Review", href: `/app/${project.slug}/code-changes` })]);
 });
 
 test("starting Verify while one runs returns it, even out of credits", async () => {
@@ -562,7 +561,7 @@ test("a Verify fix on a sample article isn't on Home: neither listed nor counted
   model.reply(CHECK);
   expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ fix: { status: "waiting" } });
   const home = await homeOverview(project.id, project.slug);
-  expect(home.kinds.find((kind) => kind.key === "review")).toBeUndefined();
+  expect(home.next.find((row) => row.key === "review")).toBeUndefined();
 });
 
 test("a second execution of the same run (a redelivered job) does nothing: nothing read again, no second AI call", async () => {

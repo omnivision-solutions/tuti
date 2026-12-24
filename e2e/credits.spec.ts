@@ -126,15 +126,18 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await row.getByRole("button", { name: "Resume" }).click();
   await expect(owner.getByText("This project is out of credits. See Settings → Billing.")).toBeVisible();
 
-  // Home says so, and lists what's paused.
+  // Home says so: its Blocked lane counts what waits, out of credits, with Add credits (Settings → Billing).
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toContainText(
     "Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused",
   );
-  await expect(owner.getByRole("listitem").filter({ hasText: pr })).toContainText("Paused");
+  const blocked = owner.getByRole("region", { name: "Blocked" });
+  await expect(blocked.getByRole("heading", { name: "1 merged pull request needs analysis" })).toBeVisible();
+  await expect(blocked).toContainText("Out of AI credits");
+  await expect(blocked.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await checkpoint(owner, "home-paused");
 
-  // The operator gives the project credits; Resume all on Home analyses it.
+  // The operator gives the project credits; Home's Blocked lane leads to Code changes' Activity, where Resume analyses it.
   expect(await grantCredits(slug, 50)).toBe(`grant: 50 credits for ${slug}, for good`);
   await owner.goto(`/app/${slug}/settings/billing`);
   await expect(owner.getByRole("table", { name: "Credits left" }).getByRole("row", { name: /Given by Tuti/ })).toContainText("Never");
@@ -144,11 +147,14 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await nextDocsAgentAnswer(number, {});
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toHaveCount(0);
-  await owner.getByRole("button", { name: "Resume all" }).click();
-  await expect(owner.getByText("Resumed")).toBeVisible();
-  // Home reads it again by itself: nothing is paused now.
-  await expect(owner.getByText("Merged pull requests not analysed yet")).toHaveCount(0);
-  await expect(owner.getByRole("button", { name: "Resume all" })).toHaveCount(0);
+  await expect(blocked).toContainText("Paused while the project was out of credits.");
+  await blocked.getByRole("link", { name: "Resume" }).click();
+  await owner.waitForURL(`**/app/${slug}/code-changes/activity`);
+  await owner.getByRole("listitem").filter({ hasText: pr }).getByRole("button", { name: "Resume" }).click();
+  await expect(owner.getByText("Analysed")).toBeVisible();
+  // Home: nothing blocked now.
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.getByText(/merged pull requests? needs? analysis/)).toHaveCount(0);
   await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("tab", { name: "Activity" }).click();
   await expect(owner.getByText("Nothing to do · 1", { exact: true })).toBeVisible();

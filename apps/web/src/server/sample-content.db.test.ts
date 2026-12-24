@@ -147,7 +147,7 @@ test("adds the sample content for the products that are on (the first run's pick
   const home = await homeOverview(project.id, project.slug);
   const feedback = await feedbackReport(project.id, reportRange("30d"));
   expect([feedback.daily.posts, feedback.daily.votes].map((days) => days.reduce((a, b) => a + b, 0))).toEqual([0, 0]);
-  expect(home.attention).toEqual([]);
+  expect([home.replies, home.scheduled, home.next, home.later]).toEqual([null, null, [], []]);
   // Not the project's own: Home still says how to start, with Get set up.
   expect(home.started).toBe(false);
   expect(home.trending).toEqual([]);

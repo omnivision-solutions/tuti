@@ -259,25 +259,25 @@ test("a changelog line or a link waiting (left by the previous release) isn't co
   await update(one.id, "LINKS", { postId: linked.id }, "PENDING", { probability: 0.7 });
   await update((await pullRequest(2, 1)).id, "LINKS", { postId: linked.id }, "PENDING", { probability: 0.66 });
   const counts = async () => {
-    const home = await homeOverview(project.id, project.slug, "review");
+    const home = await homeOverview(project.id, project.slug);
     const sidebar = (await listMyProjects(owner.id)).find((mine) => mine.slug === project.slug)!;
-    return { updates: home.kinds.find((kind) => kind.key === "review")?.total ?? 0, home: home.attention.length, sidebar: sidebar.changesWaiting };
+    return { updates: home.next.find((row) => row.key === "review")?.count ?? 0, scheduled: home.scheduled, sidebar: sidebar.changesWaiting };
   };
-  expect(await counts()).toEqual({ updates: 0, home: 0, sidebar: 0 });
+  expect(await counts()).toEqual({ updates: 0, scheduled: null, sidebar: 0 });
   expect(await call(listCodeChangeTargets, team(), {})).toEqual({ feedback: [], helpCenter: [] });
   expect(await call(listCodeChangeTargets, team(), { view: "decided" })).toEqual({ feedback: [], helpCenter: [] });
   await expect(call(getCodeChangeTarget, team(), { type: "feedback", id: linked.id })).rejects.toMatchObject({ status: 404 });
   expect((await waitingUpdates(project.id, [one.id])).get(one.id)!.updates).toEqual([]);
 
-  // Something else waiting on it: that's counted, and Home's Review opens the post's review.
+  // Something else waiting on it: that's counted, Home's row naming the post.
   const waiting = await post("Dark mode");
   await update(one.id, "MOVES_FORWARD", { postId: waiting.id }, "PENDING", { payload: { comment: "Dark is on its way." } });
-  expect(await counts()).toEqual({ updates: 1, home: 1, sidebar: 1 });
-  const home = await homeOverview(project.id, project.slug, "review");
-  expect(home.attention[0]).toMatchObject({ href: `/app/${project.slug}/code-changes/feedback/${waiting.id}` });
+  expect(await counts()).toEqual({ updates: 1, scheduled: null, sidebar: 1 });
+  const home = await homeOverview(project.id, project.slug);
+  expect(home.next.find((row) => row.key === "review")).toMatchObject({ label: "1 Tuti AI update to review", titles: ["Dark mode"], href: `/app/${project.slug}/code-changes` });
 });
 
-test("one count of what waits: the sidebar, Home's number, Home's rows and To review count posts and articles to review, whatever pull requests or Verify runs are behind them", async () => {
+test("one count of what waits: the sidebar, Home's lanes and To review count posts and articles to review, whatever pull requests or Verify runs are behind them", async () => {
   const [one, two, three] = [await pullRequest(1, 3), await pullRequest(2, 2), await pullRequest(3, 1)];
   // Two pull requests' progress updates on one post (one going out by itself), and one of them also completes another.
   const recurring = await post("Recurring events");
@@ -296,20 +296,16 @@ test("one count of what waits: the sidebar, Home's number, Home's rows and To re
   await prisma.post.update({ where: { id: sample.id }, data: { sample: true } });
   await update(two.id, "MOVES_FORWARD", { postId: sample.id }, "PENDING", { payload: { comment: "Soon." } });
 
-  const home = await homeOverview(project.id, project.slug, "review");
+  const home = await homeOverview(project.id, project.slug);
   const sidebar = (await listMyProjects(owner.id)).find((mine) => mine.slug === project.slug)!;
   const toReview = await call(listCodeChangeTargets, team(), {});
-  const group = { total: home.kinds.find((kind) => kind.key === "review")!.total, items: home.attention };
+  const review = home.next.find((row) => row.key === "review")!;
   const listed = [...toReview.feedback, ...toReview.helpCenter].filter((target) => !target.sample);
-  expect([group.total, sidebar.changesWaiting, listed.length]).toEqual([3, 3, 3]);
-  // Home's rows are To review's, in its order, each opening its review; the post going out partly by itself says so.
-  expect(group.items.map((item) => [item.title, item.href])).toEqual([
-    ["Recurring events", `/app/${project.slug}/code-changes/feedback/${recurring.id}`],
-    ["Dark mode", `/app/${project.slug}/code-changes/feedback/${dark.id}`],
-    ["Change the theme", `/app/${project.slug}/code-changes/articles/${read.id}`],
-  ]);
-  expect(group.items[0]!.scheduled).toMatchObject({ ids: [expect.any(String)], emails: 0, posts: 0 });
-  expect(group.items[1]!.scheduled).toBeUndefined();
+  expect([home.scheduled!.total + review.count, sidebar.changesWaiting, listed.length]).toEqual([3, 3, 3]);
+  // The post going out partly by itself in the lane of what goes out, opening its review, with its scheduled update;
+  // the rest to review, in To review's order.
+  expect(home.scheduled!.updates).toEqual([expect.objectContaining({ title: "Recurring events", href: `/app/${project.slug}/code-changes/feedback/${recurring.id}`, ids: [expect.any(String)], emails: 0, posts: 0 })]);
+  expect(review).toMatchObject({ count: 2, titles: ["Dark mode", "Change the theme"] });
 });
 
 test("Home's Autopilot rows keep To review's order when a sample post leads a board", async () => {
@@ -331,8 +327,8 @@ test("Home's Autopilot rows keep To review's order when a sample post leads a bo
     await update(change.id, "MOVES_FORWARD", { postId: target.id }, "PENDING", { payload: { comment: "Soon." } });
   }
   // To review: the first board (led by the sample post), then Bugs. Home: the same, the sample post left out.
-  const home = await homeOverview(project.id, project.slug, "review");
-  expect(home.attention.map((item) => item.title)).toEqual(["Week numbers", "Reminder emails"]);
+  const home = await homeOverview(project.id, project.slug);
+  expect(home.next.find((row) => row.key === "review")?.titles).toEqual(["Week numbers", "Reminder emails"]);
 });
 
 test("a post's review with a progress update and links Autopilot wasn't sure of shows only the progress update", async () => {
@@ -348,7 +344,7 @@ test("a post's review with a progress update and links Autopilot wasn't sure of 
   // In the list, one update waits on it, from one pull request.
   expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${dark.id}`, waiting: 1, pullRequests: [expect.objectContaining({ number: 1 })] })]);
   const home = await homeOverview(project.id, project.slug);
-  expect(home.kinds.find((kind) => kind.key === "review")?.total).toBe(1);
+  expect(home.next.find((row) => row.key === "review")?.count).toBe(1);
 });
 
 test("approving an article from the list approves it once (one edit publishes them all), and not with a teammate's edit in it", async () => {

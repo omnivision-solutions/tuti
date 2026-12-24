@@ -1,7 +1,7 @@
-import { Prisma, prisma, type Product } from "@tuti/db";
+import { prisma, type Product } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
-import { firstLine, heldCommentName } from "@/lib/format";
+import { firstLine } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
 import { type ProjectUse, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
@@ -22,55 +22,50 @@ const USE_PRODUCTS: Record<ProjectUse, Product> = { feedback: "FEEDBACK", docs: 
  */
 export const homeUses = (off: Product[], any: readonly ProjectUse[]) => any.some((use) => !off.includes(USE_PRODUCTS[use]));
 
-/** Each kind of "Waiting on you"'s product (To review's rows: their own, a post's or an article's). */
+/** Each of the lanes' kinds' product (Tuti AI's reviews: their own, a post's or an article's). */
 const KIND_PRODUCTS: Record<Exclude<HomeKind, "review">, Product> = { replies: "INBOX", held: "FEEDBACK", triage: "FEEDBACK", duplicates: "FEEDBACK", docs: "HELP_CENTER" };
 
-/** What needs the team (by kind, oldest first), what's left to set up and the trending feedback. */
+/** What waits on the team, lane by lane, what's left to set up and the trending feedback. */
 export type HomeOverview = Awaited<ReturnType<typeof homeOverview>>;
 
-/** How many rows "Waiting on you" lists, for All and for one kind; past it, a kind's "See all" opens its list. */
-const ATTENTION = 8;
+/** How many conversations the Reply lane lists one by one, Tuti AI's updates going out the "In" lane lists, and titles a row's muted line names. */
+const REPLY_ROWS = 3;
+const SCHEDULED_ROWS = 4;
+const TITLES = 3;
 const DAY = 86_400_000;
 
-/** One thing waiting for the team, with what to do about it. */
-export type AttentionItem = {
-  key: string;
-  kind: HomeKind;
-  at: Date;
-  title: string;
-  /** What its muted line says after its kind, instead of its age (a search's "26 searches"). */
-  detail?: string;
-  /** What its muted line says after its kind, before its age (a held comment's post). */
-  about?: string;
-  action: string;
-  href: string;
-  /** Autopilot's updates going out by themselves, with when the first goes (Publish now, Stop). */
-  /** `warning`: what Publish now's confirm says instead of completing's (a progress update's). */
-  scheduled?: { ids: string[]; dueAt: string; emails: number; posts: number; warning?: string };
-  /** Held for approval: Approve and Reject on the row (a comment's with its id), in place of its action. */
-  held?: { number: number; title: string; commentId?: string };
-};
+/** One conversation waiting for a reply: how long, its subject, and where to reply. */
+export type ReplyRow = { number: number; title: string; at: Date; href: string };
+
+/** One of the Next and Later lanes' rows: a kind, how many, the first few's titles, and the list that has them all. */
+export type LaneRow = { key: HomeKind; count: number; label: string; titles: string[]; action: string; href: string };
+
+/** "2 posts to triage", "1 comment held for approval". */
+const counted = (n: number, one: string, many: string) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
 /**
- * A project's Home (docs/plan.md, the redesign's step 3; its numbers are operations/home.ts's): what
- * waits on the team as one list, oldest first (conversations needing a reply, Autopilot's posts and articles to review,
- * posts and comments held for approval, posts to triage, possible duplicates, docs searches that found nothing), each with its action: with `show`, that kind's
- * first few (as its own list ranks them: the oldest; Autopilot's in To review's order, the searches the most searched);
- * without, the most recent few across kinds. With how many of each kind (its filter) and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
- * isn't a step: the strip above every page in /app asks for it), with sample content offered until the project has content of its own; and the ideas with the most
- * votes this week.
- * Sample content (server/sample-content.ts) is left out of all of it.
+ * A project's Home (docs/plan.md, "Home: urgency rail (V5C)"; its numbers are operations/home.ts's): what waits on the
+ * team in lanes, the most urgent first, each only while it has something.
+ * - `replies`: conversations needing a reply (the Inbox's Open view): how many, how many have nobody assigned, the
+ *   recent ones (under a week) oldest first, and those waiting longer as one count with the oldest.
+ * - `scheduled`: Tuti AI's updates that go out by themselves, the soonest first, with what Stop and Publish now need.
+ * - `next`: decisions only the team makes (held posts and comments, posts to triage, Tuti AI's updates to review);
+ *   `later`: housekeeping (possible duplicates, help center searches that found nothing). A row a kind.
+ * With "Get set up"'s steps while one is neither done nor skipped (verifying the person's own email isn't a step: the
+ * strip above every page in /app asks for it), whether the project has content of its own yet, and the ideas with
+ * the most votes this week. Sample content (server/sample-content.ts) is left out of all of it.
  */
-export async function homeOverview(projectId: string, slug: string, show?: HomeKind) {
-  // All: each kind's newest, the newest of them shown; one kind: its first few.
-  const order = show ? "asc" : "desc";
+export async function homeOverview(projectId: string, slug: string) {
   const now = Date.now();
   const week = new Date(now - 7 * DAY);
-  // Searches as Reporting → Searches counts them (the page their number opens): its days.
+  // Searches as Reporting → Searches counts them (the page its row opens): its days.
   const month = insightsSince(new Date(now));
   const base = `/app/${slug}`;
-  // What waits for a reply: the Inbox's Open view (and the sidebar's count).
+  // What waits for a reply: the Inbox's Open view (and the sidebar's count). Set back to Open by hand, one has no
+  // `waitingSince`: its last message says how long.
   const needsReply = { projectId, spam: false, sample: false, handledBy: "TEAM" as const, status: "OPEN" as const, ...awake() };
+  const since = { waitingSince: { not: null } };
+  const reopened = { waitingSince: null };
   const conversationSelect = { id: true, number: true, subject: true, waitingSince: true, lastMessageAt: true } as const;
   // Not held ones (heldAt): they wait for approval, not triage.
   const toTriage = { projectId, sample: false, duplicateOfId: null, heldAt: null, status: "OPEN" as const };
@@ -79,28 +74,29 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // Held for approval (Feedback's Awaiting approval lists the posts); a comment on a post still held waits for its post.
   const heldPost = { projectId, sample: false, duplicateOfId: null, heldAt: { not: null } };
   const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
-  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
+  const [recent, oldest, replyCount, longCount, unassigned, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
-    // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
+    // Waiting under a week, the longest first; and the longest of all. Each kind of wait's, merged below.
     Promise.all([
-      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { not: null } }, orderBy: { waitingSince: order }, take: ATTENTION, select: conversationSelect }),
-      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: null }, orderBy: { lastMessageAt: order }, take: ATTENTION, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { gte: week } }, orderBy: { waitingSince: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...needsReply, ...reopened, lastMessageAt: { gte: week } }, orderBy: { lastMessageAt: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
     ]).then((lists) => lists.flat()),
+    Promise.all([
+      prisma.conversation.findFirst({ where: { ...needsReply, ...since }, orderBy: { waitingSince: "asc" }, select: conversationSelect }),
+      prisma.conversation.findFirst({ where: { ...needsReply, ...reopened }, orderBy: { lastMessageAt: "asc" }, select: conversationSelect }),
+    ]),
     prisma.conversation.count({ where: needsReply }),
-    prisma.post.findMany({ where: toTriage, orderBy: { createdAt: order }, take: ATTENTION, select: { number: true, title: true, createdAt: true } }),
+    prisma.conversation.count({ where: { ...needsReply, AND: [{ OR: [{ waitingSince: { lt: week } }, { ...reopened, lastMessageAt: { lt: week } }] }] } }),
+    prisma.conversation.count({ where: { ...needsReply, assigneeId: null } }),
+    prisma.post.findMany({ where: toTriage, orderBy: { createdAt: "asc" }, take: TITLES, select: { title: true } }),
     prisma.post.count({ where: toTriage }),
-    prisma.duplicateSuggestion.findMany({
-      where: duplicate,
-      orderBy: { createdAt: order },
-      take: ATTENTION,
-      select: { id: true, createdAt: true, post: { select: { number: true, title: true } }, original: { select: { title: true } } },
-    }),
+    prisma.duplicateSuggestion.findMany({ where: duplicate, orderBy: { createdAt: "desc" }, take: TITLES, select: { post: { select: { title: true } } } }),
     prisma.duplicateSuggestion.count({ where: duplicate }),
-    // Autopilot's To review (posts and articles, the sidebar's count too), ordered below.
+    // Tuti AI's To review (posts and articles, the sidebar's count too), ordered below.
     autopilotTargets(projectId),
-    // The queries that found nothing in the last 30 days and weren't dismissed since: the most searched first, as Reporting →
-    // Searches lists them (the page its link opens); for All, the newest.
-    prisma.$queryRaw<{ query: string; count: number; firstDay: Date }[]>`SELECT * FROM (${failedSearchesSql(projectId, month)}) s ORDER BY ${show ? Prisma.sql`count DESC` : Prisma.sql`"firstDay" DESC, count DESC`}, query LIMIT ${ATTENTION}`,
+    // The queries that found nothing in the last 30 days and weren't dismissed since: the most searched first, as
+    // Reporting → Searches lists them (the page its row opens).
+    prisma.$queryRaw<{ query: string }[]>`SELECT query FROM (${failedSearchesSql(projectId, month)}) s ORDER BY count DESC, query LIMIT ${TITLES}`,
     prisma.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS count FROM (${failedSearchesSql(projectId, month)}) s`,
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
@@ -134,26 +130,29 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     hasOwnContent(projectId),
     supportEmailReceived(projectId),
     portalAddress(slug),
-    prisma.post.findMany({ where: heldPost, orderBy: { heldAt: order }, take: ATTENTION, select: { number: true, title: true, heldAt: true } }),
+    prisma.post.findMany({ where: heldPost, orderBy: { heldAt: "asc" }, take: TITLES, select: { title: true, heldAt: true } }),
     prisma.post.count({ where: heldPost }),
-    prisma.comment.findMany({ where: heldComment, orderBy: { heldAt: order }, take: ATTENTION, select: { id: true, body: true, heldAt: true, post: { select: { number: true, title: true } } } }),
+    prisma.comment.findMany({ where: heldComment, orderBy: { heldAt: "asc" }, take: TITLES, select: { body: true, heldAt: true, post: { select: { number: true } } } }),
     prisma.comment.count({ where: heldComment }),
   ]);
 
   // A product switched off: nothing of it waits on Home, and nothing links into it.
   const on = (product: Product) => !setup.productsOff.includes(product);
-  // Autopilot's To review in its order, an off product's and sample content left out: a sample row leading its board keeps the board's place.
+  // Tuti AI's To review in its order, an off product's and sample content left out.
   const targets = treeOrder([...(on("FEEDBACK") ? targetsByProduct.feedback : []), ...(on("HELP_CENTER") ? targetsByProduct.helpCenter : [])]).filter((target) => !target.sample);
+  // Going out by themselves, the soonest first; the rest wait for a review.
+  const going = targets.filter((target) => target.nextDueAt).sort((a, b) => a.nextDueAt!.localeCompare(b.nextDueAt!));
+  const toReview = targets.filter((target) => !target.nextDueAt);
 
   // Publish now on what completes a post emails people: Home asks first, saying how many.
-  const shown = (show ? targets : [...targets].sort((a, b) => b.since.localeCompare(a.since))).slice(0, ATTENTION);
+  const shown = going.slice(0, SCHEDULED_ROWS);
   const completions = await prisma.codeChangeAction.findMany({
     where: { id: { in: shown.flatMap((target) => target.scheduled) }, kind: "RESOLVES", post: { status: { not: "COMPLETED" }, duplicateOfId: null } },
     select: { postId: true },
   });
   const completing = new Set(completions.flatMap((action) => (action.postId ? [action.postId] : [])));
   // And on a progress update that moves its post on to In progress (by itself it emails nobody; Publish now is the
-  // teammate's, so it does), counted as Autopilot's review counts it.
+  // teammate's, so it does), counted as Tuti AI's review counts it.
   const progressing = await prisma.codeChangeAction.findMany({
     where: { id: { in: shown.flatMap((target) => target.scheduled) }, kind: "MOVES_FORWARD", post: { status: { in: ["OPEN", "UNDER_REVIEW", "PLANNED"] }, duplicateOfId: null } },
     select: { post: { select: { id: true, status: true } } },
@@ -163,114 +162,83 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     emailedOnMove(projectId, progressing.flatMap((action) => (action.post && !completing.has(action.post.id) ? [action.post] : []))),
   ]);
 
+  // Customers waiting: the recent ones a row each, the longest first; those waiting over a week one row, opening the oldest.
+  const at = (c: { waitingSince: Date | null; lastMessageAt: Date }) => c.waitingSince ?? c.lastMessageAt;
+  const listed = recent.sort((a, b) => at(a).getTime() - at(b).getTime()).slice(0, REPLY_ROWS);
   // In the team's language where Tuti translated it, as the Inbox's list says it.
-  const replySubjects = await teamSubjects(replies);
-  // Each kind with the list that has them all (`link`: "See all" unless it says otherwise); kinds with nothing waiting are left out.
-  const everyKind: { key: HomeKind; title: string; total: number; href: string; link?: string; items: AttentionItem[] }[] = [
-    {
-      key: "replies",
-      title: "Needs reply",
-      total: replyCount,
-      href: `${base}/inbox`,
-      items: replies
-        .map((c): AttentionItem => ({ key: `c${c.number}`, kind: "replies", at: c.waitingSince ?? c.lastMessageAt, title: replySubjects.get(c.id) ?? c.subject, action: "Reply", href: `${base}/inbox/${c.number}` }))
-        .sort((a, b) => a.at.getTime() - b.at.getTime())
-        // All takes the newest of every kind below.
-        .slice(0, show ? ATTENTION : undefined),
-    },
-    {
-      // To review's rows: a post or article each (whatever pull requests and Verify runs are behind it), opening its review.
-      key: "review",
-      title: "To review",
-      total: targets.length,
-      href: `${base}/code-changes`,
-      items: shown.map((target): AttentionItem => {
-        // A post's path is `feedback/<its id>`.
-        const completes = completing.has(target.path.slice("feedback/".length));
-        const moving = progress.get(target.path.slice("feedback/".length))?.IN_PROGRESS ?? 0;
-        return {
-          key: `t${target.path}`,
-          kind: "review",
-          at: new Date(target.since),
-          title: target.title,
-          action: "Review",
-          href: `${base}/code-changes/${target.path}`,
-          ...(target.nextDueAt && {
-            scheduled: completes
-              ? { ids: target.scheduled, dueAt: target.nextDueAt, emails: emails.get(target.path.slice("feedback/".length)) ?? 0, posts: 1 }
-              : { ids: target.scheduled, dueAt: target.nextDueAt, emails: moving, posts: 0, ...(moving > 0 && { warning: progressWarning(moving) }) },
+  const replySubjects = await teamSubjects(listed);
+  const first = oldest.flatMap((c) => (c ? [c] : [])).sort((a, b) => at(a).getTime() - at(b).getTime())[0];
+  const replies =
+    on("INBOX") && replyCount > 0
+      ? {
+          total: replyCount,
+          unassigned,
+          href: `${base}/inbox`,
+          rows: listed.map((c): ReplyRow => ({ number: c.number, title: replySubjects.get(c.id) ?? c.subject, at: at(c), href: `${base}/inbox/${c.number}` })),
+          long: longCount > 0 && first ? { count: longCount, at: at(first), href: `${base}/inbox/${first.number}` } : null,
+        }
+      : null;
+
+  const scheduled =
+    going.length > 0
+      ? {
+          total: going.length,
+          dueAt: going[0]!.nextDueAt!,
+          href: `${base}/code-changes`,
+          updates: shown.map((target) => {
+            // A post's path is `feedback/<its id>`.
+            const postId = target.path.slice("feedback/".length);
+            const moving = progress.get(postId)?.IN_PROGRESS ?? 0;
+            return {
+              key: target.path,
+              title: target.title,
+              section: target.section,
+              badge: target.badge,
+              href: `${base}/code-changes/${target.path}`,
+              ids: target.scheduled,
+              ...(completing.has(postId) ? { emails: emails.get(postId) ?? 0, posts: 1 } : { emails: moving, posts: 0, ...(moving > 0 && { warning: progressWarning(moving) }) }),
+            };
           }),
-        };
-      }),
-    },
-    {
-      key: "held",
-      title: "Awaiting approval",
-      total: heldPostCount + heldCommentCount,
-      // Feedback's list has the posts, not the comments: "See held posts", and only while there are some.
-      href: heldPostCount > 0 ? `${base}/feedback?show=held` : "",
-      link: "See held posts",
-      items: [
-        ...heldPosts.map((p): AttentionItem => ({ key: `h${p.number}`, kind: "held", at: p.heldAt!, title: p.title, action: "Open", href: `${base}/p/${p.number}`, held: { number: p.number, title: p.title } })),
-        ...heldComments.map((c): AttentionItem => ({
-          key: `hc${c.id}`,
-          kind: "held",
-          at: c.heldAt!,
-          // An image alone has no words: named as one.
-          title: firstLine(c.body) ? `“${firstLine(c.body)}”` : "A comment with an image",
-          about: `Comment on ${c.post.title}`,
-          action: "Open",
-          href: `${base}/p/${c.post.number}`,
-          // Named by its words, as on the post page: two on one post apart.
-          held: { number: c.post.number, title: heldCommentName(c.body), commentId: c.id },
-        })),
-      ]
-        .sort((a, b) => (show ? a.at.getTime() - b.at.getTime() : b.at.getTime() - a.at.getTime()))
-        .slice(0, ATTENTION),
-    },
-    {
-      key: "triage",
-      title: "To triage",
-      total: triageCount,
-      href: `${base}/feedback`,
-      items: triage.map((p): AttentionItem => ({ key: `p${p.number}`, kind: "triage", at: p.createdAt, title: p.title, action: "Triage", href: `${base}/p/${p.number}` })),
-    },
-    {
-      key: "duplicates",
-      title: "Duplicates",
-      total: duplicateCount,
-      href: `${base}/feedback?show=duplicates`,
-      items: duplicates.map((d): AttentionItem => ({ key: `d${d.id}`, kind: "duplicates", at: d.createdAt, title: `${d.post.title} → ${d.original.title}`, action: "Merge", href: `${base}/feedback?show=duplicates` })),
-    },
-    {
-      key: "docs",
-      title: "Missing from the help center",
-      total: failedQueries[0].count,
-      href: `${base}/reporting/searches`,
-      // It lists only the most searched.
-      link: "Open Searches",
-      items: failedSearches.map((s): AttentionItem => ({
-        key: `s${s.query}`,
-        kind: "docs",
-        // Counted by day: All ranks it by the end of its first one (or now), not that day's midnight.
-        at: new Date(Math.min(now, s.firstDay.getTime() + DAY)),
-        title: `“${s.query}”`,
-        detail: `${s.count} ${s.count === 1 ? "search" : "searches"}`,
-        action: "Write",
-        href: `${base}/help-center/new?title=${encodeURIComponent(s.query)}`,
-      })),
-    },
-  ];
-  // A kind with rows stays even if its count (a query of its own, not a snapshot with them) came back 0: the page looks each row's kind up.
-  const kinds = everyKind.filter((kind) => (kind.total > 0 || kind.items.length > 0) && (kind.key === "review" || on(KIND_PRODUCTS[kind.key])));
-  // One kind: its rows as its list has them. All: the newest across kinds, oldest first.
-  const attention = show
-    ? (kinds.find((kind) => kind.key === show)?.items ?? [])
-    : kinds
-        .flatMap((kind) => kind.items)
-        .sort((a, b) => b.at.getTime() - a.at.getTime())
-        .slice(0, ATTENTION)
-        .reverse();
+        }
+      : null;
+
+  // Held: Feedback's list has the posts, not the comments; with comments alone, the first one's post.
+  const heldTitles = [...heldPosts.map((p) => ({ at: p.heldAt!, title: p.title })), ...heldComments.map((c) => ({ at: c.heldAt!, title: firstLine(c.body) ? `“${firstLine(c.body)}”` : "A comment with an image" }))]
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(0, TITLES)
+    .map((held) => held.title);
+  const rows = (
+    [
+      {
+        key: "held",
+        count: heldPostCount + heldCommentCount,
+        // Both kinds held: two or more, so "posts and comments".
+        label: counted(heldPostCount + heldCommentCount, heldCommentCount === 0 ? "post" : "comment", heldCommentCount === 0 ? "posts" : heldPostCount === 0 ? "comments" : "posts and comments") + " held for approval",
+        titles: heldTitles,
+        action: "Review",
+        href: heldPostCount > 0 || !heldComments[0] ? `${base}/feedback?show=held` : `${base}/p/${heldComments[0].post.number}`,
+      },
+      { key: "triage", count: triageCount, label: counted(triageCount, "post", "posts") + " to triage", titles: triage.map((p) => p.title), action: "Triage", href: `${base}/feedback` },
+      { key: "review", count: toReview.length, label: counted(toReview.length, "Tuti AI update", "Tuti AI updates") + " to review", titles: toReview.slice(0, TITLES).map((t) => t.title), action: "Review", href: `${base}/code-changes` },
+      {
+        key: "duplicates",
+        count: duplicateCount,
+        label: counted(duplicateCount, "possible duplicate pair", "possible duplicate pairs"),
+        titles: [...new Set(duplicates.map((d) => d.post.title))],
+        action: "Review pairs",
+        href: `${base}/feedback?show=duplicates`,
+      },
+      {
+        key: "docs",
+        count: failedQueries[0].count,
+        label: counted(failedQueries[0].count, "help center search", "help center searches") + " with no results",
+        titles: failedSearches.map((s) => `“${s.query}”`),
+        action: "View searches",
+        href: `${base}/reporting/searches`,
+      },
+    ] satisfies LaneRow[]
+  ).filter((row) => row.count > 0 && (row.key === "review" || on(KIND_PRODUCTS[row.key])));
+  const LATER: HomeKind[] = ["duplicates", "docs"];
 
   const trendingPosts = await prisma.post.findMany({
     where: { id: { in: trendingVotes.map((v) => v.postId) }, duplicateOfId: null },
@@ -321,10 +289,10 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   });
 
   return {
-    // Each kind's name, how many and its list (the filters), and the rows shown.
-    kinds: kinds.map(({ items: _, ...kind }) => kind),
-    attention,
-    show: show ?? null,
+    replies,
+    scheduled,
+    next: rows.filter((row) => !LATER.includes(row.key)),
+    later: rows.filter((row) => LATER.includes(row.key)),
     // Nothing of its own yet (sample content aside): Home offers sample content, and says how to start rather than "all caught up".
     started,
     // Get set up's pictures show it.
