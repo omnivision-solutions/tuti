@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, record } from "./flaky-tests.mjs";
+import { failedTests, flakes, record, table } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -40,5 +40,23 @@ describe("flaky tests", () => {
     const seen = { file: TEST[0]!, title: TEST[1]!, at: "2026-12-02T10:00:00Z", run: 2, job: 20 };
     const ledger = record({ runs: {}, tests: [] }, [{ ...seen, proven: false }]);
     expect(record(ledger, [{ ...seen, proven: true }]).tests).toEqual([{ file: TEST[0], title: TEST[1], events: [{ at: seen.at, run: 2, job: 20, proven: true }] }]);
+  });
+
+  it("lists the last 30 days' flakes, then the quiet ones, with the runs since; a renamed test only in the count; no title makes a link", () => {
+    const flaked = (title: string, ...days: string[]) => ({ file: "e2e/inbox.spec.ts", title, events: days.map((day, i) => ({ at: `${day}T10:00:00Z`, run: i + 1, job: i + 1, proven: i === 0 })) });
+    const ledger = {
+      runs: { "2026-10-01": 5, "2026-12-01": 10, "2026-12-02": 3, "2026-12-03": 4 },
+      tests: [flaked("quiet", "2026-10-01"), flaked("once", "2026-12-03"), flaked("a [link](https://example.com) `x` | y", "2026-10-01", "2026-12-01", "2026-12-02"), flaked("renamed", "2026-12-02")],
+    };
+    const text = table(ledger, Date.parse("2026-12-20T00:00:00Z"), (test: { title: string }) => test.title !== "renamed", "o/r");
+    const link = (day: string, run: number) => `[${day}](https://github.com/o/r/actions/runs/${run})`;
+    expect(text.split("\n").filter((line: string) => /^(## |\| `|Not listed)/.test(line))).toEqual([
+      "## Flaked in the last 30 days",
+      `| \`e2e/inbox.spec.ts\`<br>\`a [link](https://example.com) 'x' \\| y\` | 2 | 3 | 1 | ${link("2026-12-02", 3)} | 4 |`,
+      `| \`e2e/inbox.spec.ts\`<br>\`once\` | 1 | 1 | 1 | ${link("2026-12-03", 1)} | 0 |`,
+      "## Quiet for 30 days",
+      `| \`e2e/inbox.spec.ts\`<br>\`quiet\` | 0 | 1 | 1 | ${link("2026-10-01", 1)} | 17 |`,
+      "Not listed: 1 tests since renamed or removed (in flaky.json).",
+    ]);
   });
 });

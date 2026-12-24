@@ -6,7 +6,7 @@
 //
 // A failure is a flake when it's proven (the same commit's shard passed in a rerun or another run) or a one-off on
 // main (the completed runs before and after it didn't fail that test). A failure only a pull request saw isn't
-// counted: it may be that pull request's own bug.
+// counted: it may be that pull request's own bug. Nor is anything a fork's pull request ran: its logs say what it likes.
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -74,11 +74,12 @@ export function table(ledger, now, exists, repo) {
     const last = test.events.at(-1);
     return { ...test, last, recent: test.events.filter((event) => event.at >= month).length, proven: test.events.filter((event) => event.proven).length };
   });
-  const cell = (text) => text.replaceAll("|", "\\|").replaceAll("<", "&lt;");
+  // Titles come from logs: as code, so none of them makes a link or an image here.
+  const cell = (text) => `\`${text.replaceAll("`", "'").replaceAll("|", "\\|")}\``;
   const lines = (list) => [
     "| Test | Last 30 days | All time | Proven | Last flaked | CI runs since |",
     "| --- | ---: | ---: | ---: | --- | ---: |",
-    ...list.map((test) => `| \`${test.file}\`<br>${cell(test.title)} | ${test.recent} | ${test.events.length} | ${test.proven} | [${test.last.at.slice(0, 10)}](https://github.com/${repo}/actions/runs/${test.last.run}) | ${since(test.last.at)} |`),
+    ...list.map((test) => `| ${cell(test.file)}<br>${cell(test.title)} | ${test.recent} | ${test.events.length} | ${test.proven} | [${test.last.at.slice(0, 10)}](https://github.com/${repo}/actions/runs/${test.last.run}) | ${since(test.last.at)} |`),
   ];
   const here = rows.filter((test) => exists(test));
   const active = here.filter((test) => test.recent).sort((a, b) => b.recent - a.recent || b.last.at.localeCompare(a.last.at));
@@ -128,7 +129,7 @@ async function update(directory, now = Date.now()) {
   const runs = [];
   for (let back = DAYS; back >= 0; back--) {
     const day = new Date(now - back * DAY).toISOString().slice(0, 10);
-    const listed = await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs");
+    const listed = (await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs")).filter((run) => run.head_repository?.full_name === process.env.REPO);
     ledger.runs[day] = listed.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
     for (const run of listed) {
       const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
