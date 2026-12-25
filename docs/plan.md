@@ -1766,6 +1766,14 @@ Decided (2026-12-24):
   - **An Inbox view, "Likely automated"** (after With AI): Needs reply's that are. They stay in Needs reply and every other view and count; the team's emails and pushes are as before.
   - **On Home, apart from the people.** The Reply lane's count, unassigned count and rows are people's only; under them, one quiet row on a muted fill, "Likely automated · N", its senders grouped by email domain (a domain named by its commonest From name, else the domain), the most first, up to three and "+N more", and an outlined "Check emails" to the Inbox's view. When only such mail waits, there's no Reply lane ("No replies waiting") and the row is in Later; it's never the page's filled button.
 
+  Decided (2026-12-25), for HR3:
+
+  - **By signs only, no AI and no categories.** Mail that passes the noise rules (out-of-office, bounces, Auto-Submitted, Precedence bulk or list: dropped at arrival as before) is likely automated when it has a `List-Unsubscribe` or `List-Id` header (not `Feedback-ID`: Amazon SES puts one on every email, people's too), or comes from a no-reply or notification address (noreply, donotreply, notifications, notify, alerts, mailer, news, newsletter and the like, separators and a +tag left out). A mailing list's `List-Id` always is. Otherwise never when it names a Reply-To at another domain than its From's that isn't a no-reply address: a website's form relaying a person (a service's own Reply-To, like GitHub's reply+…@reply.github.com, is at its From's domain).
+  - **On the conversation, from the email that starts it** (`conversation.likelyAutomated`); widget and portal conversations never are. It turns back into a person for good when a teammate replies (not a note) or the sender writes again with an email that doesn't look automated.
+  - **Older conversations aren't marked.** An email's headers are deleted once read, so only the address is left, and a form relaying a person sends from a no-reply address too (its Reply-To, the person, isn't kept): marking by address would take waiting customers out of the count. Older ones leave Needs reply as the team answers them.
+  - **An Inbox view, "Likely automated"** (after With AI): Needs reply's that are. They stay in Needs reply and every other view and count; the team's emails and pushes are as before.
+  - **Next PR:** the Home's Reply lane leaves them out of "customers waiting", as one row grouped by sender. That PR ticks HR3.
+
 ## Later
 
 - [ ] Move each project's first domain from `email_domain` into the table of its further ones (`project_email_domain`), and their rows at each provider from `email_domain_key` into `project_email_domain_key`, then drop `email_domain` and `email_domain_key` once no released code reads or writes them (EP3, Email providers)
