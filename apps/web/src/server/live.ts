@@ -34,11 +34,12 @@ export async function notifyInboxNow(change: InboxChange) {
 /** `changed` gets the change, or nothing when what changed is unknown (the listener has just started listening). */
 type Subscriber = { wants: (change: InboxChange) => boolean; changed: (change?: InboxChange) => void };
 
-// One listener and one set of streams per instance (kept across hot reloads in dev).
+// One listener and one set of streams per instance: this module is in many of the server's bundles, each with its own copy
+// (and kept across hot reloads in dev). `open` ends each open stream.
 const state = globalThis as unknown as {
-  tutiInbox?: { subscribers: Set<Subscriber>; stop: (() => Promise<void>) | null; listening: Promise<void> | null };
+  tutiInbox?: { subscribers: Set<Subscriber>; open: Set<() => void>; stop: (() => Promise<void>) | null; listening: Promise<void> | null };
 };
-const inbox = (state.tutiInbox ??= { subscribers: new Set(), stop: null, listening: null });
+const inbox = (state.tutiInbox ??= { subscribers: new Set(), open: new Set(), stop: null, listening: null });
 
 /** Tells one subscriber; its error (a stream closing as it's told) stays its own, so the others still hear. */
 function tell(subscriber: Subscriber, change?: InboxChange) {
@@ -96,6 +97,11 @@ export function listening(): Promise<void> {
 /** Comments that keep proxies (Cloudflare closes idle connections after 100 seconds) from dropping a stream. */
 export const KEEPALIVE_MS = 25_000;
 
+/** Ends every open stream (the server is stopping: server/shutdown.ts); their clients open them again. */
+export function endStreams() {
+  inbox.open.forEach((end) => end());
+}
+
 /**
  * A Server-Sent Events response: `ready` once open (fetch the current state), `change` when there's
  * something new (`{ "conversation": <number> }` for one conversation, `{}` when it could be anything), and a comment every KEEPALIVE_MS, when `stillAllowed` is checked again (the stream
@@ -133,6 +139,7 @@ export function inboxStream(
           return;
         }
         open = false;
+        inbox.open.delete(cleanup);
         clearInterval(timer);
         unsubscribe();
         try {
@@ -141,6 +148,7 @@ export function inboxStream(
           // Already cancelled by the client.
         }
       };
+      inbox.open.add(cleanup);
       request.signal.addEventListener("abort", cleanup);
       send("retry: 3000\nevent: ready\ndata: {}\n\n");
     },
