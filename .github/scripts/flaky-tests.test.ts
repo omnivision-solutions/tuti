@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, hasTitle, ours, record, skipped, table, toRead } from "./flaky-tests.mjs";
+import { completed, failedTests, flakes, hasTitle, ours, record, table, toRead } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -21,13 +21,6 @@ describe("flaky tests", () => {
     expect(failedTests(log)).toEqual([["apps/mobile/__tests__/inbox-test.tsx", "the inbox › opens a row"], ["apps/mobile/__tests__/snooze-test.tsx", "snoozing › asks when"]]);
   });
 
-  it("knows a run that skipped its shards from one that ran them", () => {
-    // A skipped matrix is one job, its name not filled in.
-    expect(skipped([job(1, "success"), { name: "E2E tests", conclusion: "success" }])).toBe(false);
-    expect(skipped([{ name: "E2E tests (${{ matrix.shard }}/10)", conclusion: "skipped" }, { name: "E2E tests", conclusion: "success" }])).toBe(true);
-    expect(skipped([job(1, "success"), { name: "Report nightly failure", conclusion: "skipped" }])).toBe(false);
-  });
-
   it("counts a failure its own commit passes later, in a rerun or another run, even on a pull request", () => {
     const rerun = run(1, "success", [job(10, "failure"), job(11, "success", 2)], { branch: "" });
     const again = [run(2, "failure", [job(20, "failure")], { branch: "" }), run(3, "success", [], { branch: "", sha: "sha2" })];
@@ -43,6 +36,17 @@ describe("flaky tests", () => {
     expect(flakes([run(1, "success"), failure(2), failure(3), run(4, "success")])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2)])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2, { branch: "" }), run(3, "success")])).toEqual([]);
+  });
+
+  it("takes a main run that skipped a suite as no pass of its tests, yet reads the unit tests it ran", () => {
+    // A skipped matrix is one job, its name not filled in.
+    const skipping = (id: number, unit: ReturnType<typeof job>) => run(id, unit.conclusion, [{ ...job(id * 10, "skipped"), name: "E2E tests (${{ matrix.shard }}/10)" }, { ...unit, name: "Unit tests" }]);
+    const failure = run(2, "failure", [job(20, "failure")]);
+    expect(flakes([run(1, "success"), failure, skipping(3, job(31, "success"))])).toEqual([]);
+    expect(flakes([run(1, "success"), failure, skipping(3, job(31, "success")), run(4, "success")]).map((flake) => flake.job)).toEqual([20]);
+    const unit = skipping(2, job(21, "failure", 1, [["a.test.ts", "adds"]]));
+    expect(flakes([run(1, "success"), unit, skipping(3, job(31, "success"))]).map((flake) => flake.job)).toEqual([21]);
+    expect([completed([failure], "2026-12-02"), completed([unit], "2026-12-02"), completed([run(2, "cancelled")], "2026-12-02")]).toEqual([1, 0, 0]);
   });
 
   it("looks past a main run that may not have run the test: its shard died before any, was cancelled, or failed another", () => {
