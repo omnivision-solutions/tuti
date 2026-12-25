@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 
 import { CUSTOMIZE } from "@/lib/portal-base";
+import { startPortalShell } from "@/lib/portal-shell-metadata";
 import { MAX_DOCS_SLUG } from "@/server/operations/docs-portal";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
 
@@ -16,15 +17,20 @@ export const portalDocsPage = cache(async (project: string, slug: string | null)
   if (slug !== null && !docsName(slug)) {
     return null;
   }
+  startPortalShell();
   // Customize's preview shows Popular articles as its unsaved setting says.
   const preview = (await headers()).get(CUSTOMIZE.header) === CUSTOMIZE.value;
   return unlessForbidden((caller) => caller.docs.portalPage({ project, slug, preview }));
 });
 
 /** An API reference's operation as this reader sees it (docs.portalOperation), once per request; none for a name no page could have. */
-export const portalDocsOperation = cache(async (project: string, reference: string, operation: string) =>
-  !docsName(reference) || !docsName(operation) ? null : unlessForbidden((caller) => caller.docs.portalOperation({ project, reference, operation })),
-);
+export const portalDocsOperation = cache(async (project: string, reference: string, operation: string) => {
+  if (!docsName(reference) || !docsName(operation)) {
+    return null;
+  }
+  startPortalShell();
+  return unlessForbidden((caller) => caller.docs.portalOperation({ project, reference, operation }));
+});
 
 /** `?q=` on /help, as its search takes it: up to 200 characters, without a NUL (Postgres can't hold one); none, "". */
 export const docsSearchQuery = (q: string | string[] | undefined) => (typeof q === "string" ? q.replaceAll("\0", "").trim().slice(0, 200) : "");
