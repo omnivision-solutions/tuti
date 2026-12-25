@@ -245,8 +245,11 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
     <nav
       aria-label="Main"
       data-tab-bar
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-around gap-1 bg-sidebar px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden [:root:has([data-pinned-actions],[data-hides-tab-bar])_&]:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 [display:var(--tab-bar,flex)] justify-around gap-1 bg-sidebar px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
     >
+      {/* Over the bar: the page's end (AppShell's column), and Tuti's own chat launcher where it is (AppWidget), its popup
+          and floating panel (wider than 640px) above that. */}
+      <style>{`@media (width < 48rem) { [data-slot="page-column"] { padding-bottom: calc(var(--spacing) * 24); } [data-slot="page-column"]:has([data-app-widget]) { padding-bottom: calc(var(--spacing) * 44); } body > button[aria-controls="tuti-widget"] { bottom: calc(5rem + env(safe-area-inset-bottom)) !important; } #tuti-popup { bottom: calc(5rem + 68px + env(safe-area-inset-bottom)) !important; max-height: calc(100dvh - 5rem - 88px - env(safe-area-inset-bottom)) !important; } } @media (640px < width < 48rem) { #tuti-widget { bottom: calc(5rem + 68px + env(safe-area-inset-bottom)) !important; max-height: calc(100dvh - 5rem - 68px - 1.5rem - env(safe-area-inset-bottom)) !important; } }`}</style>
       {bar.tabs.map((item) => (
         <Link
           key={item.href}

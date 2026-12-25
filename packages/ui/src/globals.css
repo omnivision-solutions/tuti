@@ -11,15 +11,12 @@
     }
   }
 }
-/* Where Tuti's own chat launcher is over the window's bottom right (AppWidget, by data-app-widget): what's held at the
-   bottom of the screen leaves its corner (56px, 20px in) clear. The right-hand corner, where Tuti's help project keeps
-   it: moved to the left (Customize → Widget), this would need its side too (docs/design.md, PageActions). */
-@custom-variant launcher (:root:has([data-app-widget]) &);
-/* On phones, where the app's tab bar is at the bottom of the screen (AppTabBar, on a part's own page). */
-@custom-variant tabbar (:root:has([data-tab-bar]) &);
-/* On the public portal's pages (PortalTop marks them) and the widget's panel (`data-portal-look`): its own look for shared
-   controls, the admin's untouched (docs/design.md → Portals). */
-@custom-variant portal (:root:has([data-portal-top], [data-portal-look]) &);
+/* On the public portal's pages and the widget's panel (`data-portal` on <html>, app/layout.tsx): its own look for shared
+   controls, the admin's untouched (docs/design.md → Portals).
+   Not `:root:has(…) &`, nor for anything else the app shows: once a browser has looked at such a rule for one element, met
+   or not, it restyles the whole page on each key typed and each menu opened, until a reload. `:has()` is cheap where it
+   styles its own element: `:root:has(…)` sets a token, and what's on the page reads that. */
+@custom-variant portal (:root[data-portal] &);
 /* In the app on phones, where a page's actions are a menu from the top bar (PageActions). */
 @custom-variant phonebar {
   @media (width < 48rem) {
@@ -296,7 +293,8 @@
  * count where people wait and its dot. What says something by its colour keeps it: statuses, kinds, the
  * destructive red, the amber `highlight` (pending, unpublished, an internal note) and people's initials.
  * Portals, the widget, the account pages (account-look.css) and the marketing site have no shell, so they keep theirs.
- * `data-app-look` on a `.light` or `.dark` panel gives it the same look without a shell (the panes gallery, /app/design/panes).
+ * `data-app-look` on a `.light` or `.dark` panel gives it the same look without a shell (the panes gallery, /app/design/panes);
+ * AppShell sets it on <html>, for the rules below about what's on the page.
  * The dark block is the more specific one, so it wins in dark mode; it names every colour the light one does.
  */
 :root:has([data-slot="sidebar-wrapper"]),
@@ -388,7 +386,7 @@
    Button's and Badge's link variants, a line's own link) is underlined at rest: nothing else tells it from the text
    around it for someone who can't hover. Not one that's off: it isn't a link then. In dark it is lime, a colour apart
    (colours.test.ts). */
-:root:not(.dark):has([data-slot="sidebar-wrapper"]) .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]),
+:root[data-app-look]:not(.dark) .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]),
 [data-app-look].light .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]) {
   text-decoration-line: underline;
   text-underline-offset: 4px;
@@ -399,12 +397,12 @@
    while it isn't focused: one that stays in reach (focusableWhenDisabled: Send while a file uploads) keeps the focus
    ring, which is drawn with them. By its variant, not its slot: a button that opens a menu or has a tooltip carries
    that part's slot (Send's "More ways to send"). Menu items have a variant too, and aren't buttons. */
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
+[data-app-look] button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
   background-color: var(--muted);
   color: var(--muted-foreground);
   opacity: 0.6;
 }
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
+[data-app-look] button[data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
   border-color: transparent;
   box-shadow: none;
 }
@@ -550,7 +548,7 @@
     scroll-margin-top: calc(var(--roadmap-sticky-height, 6rem) + 0.5rem);
   }
   /* The portal's hairlines (between rows, under the header): the lighter divider. Controls keep their edge (`border-input`). */
-  :root:has([data-portal-top], [data-portal-look]) * {
+  :root[data-portal] * {
     border-color: var(--divider);
   }
   /* The marketing site's sticky 64px header: focus and anchor targets clear it. */
@@ -896,21 +894,42 @@
   }
 }
 /*
- * Pinned actions on phones (PageActions) hide while text is being typed: the keyboard is up, and the caret could sit
- * under the bar. Back once focus leaves. Outside the layers, so it wins over the bar's own display utility.
+ * Where Tuti's own chat launcher is over the window's bottom right (AppWidget, by data-app-widget), what's held at the
+ * bottom of the screen leaves its corner (56px, 20px in) clear. The right-hand corner, where Tuti's help project keeps
+ * it: moved to the left (Customize → Widget), this would need its side too (docs/design.md, PageActions). Outside the
+ * layers, so it wins over the bar's own padding; without a launcher, that padding.
  */
+:root:has([data-app-widget]) {
+  --launcher-room: calc(var(--spacing) * 24);
+  --launcher-wrap: wrap;
+}
+.clear-of-launcher {
+  padding-right: var(--launcher-room, revert-layer);
+}
 @media (width < 48rem) {
-  /* Text entry only: a checkbox, select, date or range input brings up no keyboard. */
-  html:has(
+  [data-pinned-actions] {
+    padding-right: var(--launcher-room, revert-layer);
+    flex-wrap: var(--launcher-wrap, revert-layer);
+    display: var(--pinned-actions, revert-layer);
+  }
+  /* No tab bar (AppTabBar) where a page pins its actions there, or is of one thing (HidesTabBar). */
+  :root:has([data-pinned-actions], [data-hides-tab-bar]) {
+    --tab-bar: none;
+  }
+  /*
+   * Pinned actions on phones (PageActions) hide while text is being typed: the keyboard is up, and the caret could sit
+   * under the bar. Back once focus leaves.
+   * Text entry only: a checkbox, select, date or range input brings up no keyboard.
+   */
+  html:has([data-pinned-actions]):has(
       :is(
           input:not([type]),
           input:is([type="text"], [type="search"], [type="url"], [type="email"], [type="number"], [type="tel"], [type="password"]),
           textarea,
           [contenteditable="true"]
         ):focus
-    )
-    [data-pinned-actions] {
-    display: none;
+    ) {
+    --pinned-actions: none;
   }
 }
 

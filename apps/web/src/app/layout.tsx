@@ -6,6 +6,7 @@ import { PortalIntl } from "@/components/portal-language";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { languageFrom } from "@/lib/language-addresses";
+import { WIDGET_PANEL } from "@/lib/portal-base";
 
 import "./globals.css";
 
@@ -16,10 +17,13 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // A portal page's address's language (proxy.ts says which); the app's own pages are English.
-  const { language, defaultLanguage } = languageFrom(await headers());
+  const requestHeaders = await headers();
+  const { language, defaultLanguage } = languageFrom(requestHeaders);
+  // Only a portal's pages have one. Theirs, and the widget's panel's, are marked for globals.css (the `portal:` look).
+  const portal = language ? (requestHeaders.get(WIDGET_PANEL.header) === WIDGET_PANEL.value ? "widget" : "") : undefined;
   return (
     // next-themes sets the theme class on <html> before hydration.
-    <html lang={language ?? "en"} className={`${brandFonts} h-full antialiased`} suppressHydrationWarning>
+    <html lang={language ?? "en"} data-portal={portal} className={`${brandFonts} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {/* The portal's messages in English wherever no page gives the reader's (the app, the widget): components shared

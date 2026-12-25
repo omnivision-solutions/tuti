@@ -4,7 +4,7 @@ import { LockIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { CHANGELOG_SEEN } from "@/components/changelog-seen";
 import { DocsSearchBox } from "@/components/docs-search-box";
@@ -126,6 +126,14 @@ export function PortalParts({ boards, newChangelog = false, off }: { boards: Boa
  */
 export function PortalTop({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // The root layout marks the page a portal's on full loads. Tuti's own portal shares the app's origin: a link between them
+  // keeps that layout, so the mark comes and goes with this too.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.portal = "";
+    return () => {
+      delete document.documentElement.dataset.portal;
+    };
+  }, []);
   useEffect(() => {
     const element = ref.current!;
     const root = document.documentElement;
