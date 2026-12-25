@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, hasTitle, ours, record, table, toRead } from "./flaky-tests.mjs";
+import { failedTests, flakes, hasTitle, ours, record, skipped, table, toRead } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -19,6 +19,13 @@ describe("flaky tests", () => {
   it("reads the mobile app's failed tests from Jest's log, under their file", () => {
     const log = [" FAIL  __tests__/inbox-test.tsx (5.2 s)", "  ● the inbox › opens a row", "    expect(received).toBe(expected)", " PASS  __tests__/about-test.tsx", " FAIL  __tests__/snooze-test.tsx", "  ● Test suite failed to run", "  ● snoozing › asks when"].join("\n");
     expect(failedTests(log)).toEqual([["apps/mobile/__tests__/inbox-test.tsx", "the inbox › opens a row"], ["apps/mobile/__tests__/snooze-test.tsx", "snoozing › asks when"]]);
+  });
+
+  it("knows a run that skipped its shards from one that ran them", () => {
+    // A skipped matrix is one job, its name not filled in.
+    expect(skipped([job(1, "success"), { name: "E2E tests", conclusion: "success" }])).toBe(false);
+    expect(skipped([{ name: "E2E tests (${{ matrix.shard }}/10)", conclusion: "skipped" }, { name: "E2E tests", conclusion: "success" }])).toBe(true);
+    expect(skipped([job(1, "success"), { name: "Report nightly failure", conclusion: "skipped" }])).toBe(false);
   });
 
   it("counts a failure its own commit passes later, in a rerun or another run, even on a pull request", () => {

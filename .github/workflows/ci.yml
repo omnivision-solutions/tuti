@@ -363,11 +363,11 @@ jobs:
       - run: pnpm build --filter=!@tuti/web
 
   # Says which tree a pull request's run tested, for the changes job on main. Only when every check
-  # main would skip passed here.
+  # main would skip ran and passed here: not when this pull request skipped the journeys or the database tests.
   tested:
     name: Record the tested tree
     needs: [changes, lint, typecheck, test, test-db, e2e, build]
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.journeys == 'true' && needs.changes.outputs.database == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
