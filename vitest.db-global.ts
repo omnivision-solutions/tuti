@@ -46,20 +46,29 @@ export default async function setup(project: TestProject) {
     for (const name of unused) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
   };
 
-  // One run at a time: two would both migrate the template, or drop the same database.
-  await admin.query("SELECT pg_advisory_lock(1)");
-  const existing = await databases();
-  await drop(unusedDatabases(existing, await names("SELECT application_name AS name FROM pg_stat_activity")));
-  if (!existing.includes(template)) {
-    const building = `building_${template}`;
-    await admin.query(`CREATE DATABASE ${building}`);
-    const target = new URL(url);
-    target.pathname = `/${building}`;
-    migrate(target.href);
-    // Renamed only once migrated, so a run killed halfway leaves no half-migrated template.
-    await admin.query(`ALTER DATABASE ${building} RENAME TO ${template}`);
+  try {
+    // One run at a time: two would both migrate the template, or drop the same database.
+    await admin.query("SELECT pg_advisory_lock(1)");
+    const existing = await databases();
+    await drop(unusedDatabases(existing, await names("SELECT application_name AS name FROM pg_stat_activity")));
+    if (!existing.includes(template)) {
+      const building = `building_${template}`;
+      await admin.query(`CREATE DATABASE ${building}`);
+      const target = new URL(url);
+      target.pathname = `/${building}`;
+      migrate(target.href);
+      // Edited since the name was made from them: under that name, every checkout with the earlier ones would copy the wrong schema.
+      if (template !== `tuti_${migrationsHash()}`) throw new Error("The migrations changed while the test database was being made. Run the tests again.");
+      // Renamed only once migrated, so a run killed halfway leaves no half-migrated template.
+      await admin.query(`ALTER DATABASE ${building} RENAME TO ${template}`);
+    }
+    await admin.query("SELECT pg_advisory_unlock(1)");
+  } catch (error) {
+    // Said here, its text alone: Vitest crashes formatting a setup error's stack, and shows that crash instead.
+    console.error((error as Error).message);
+    await admin.end();
+    throw error;
   }
-  await admin.query("SELECT pg_advisory_unlock(1)");
 
   project.provide("adminDatabaseUrl", url.href);
   project.provide("templateDatabase", template);
