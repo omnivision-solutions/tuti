@@ -195,7 +195,8 @@ jobs:
           name: web-build
           path: ${{ runner.temp }}/web-build.tar.zst
           compression-level: 0
-          retention-days: 1
+          # As long as someone may re-run a failed shard, which takes the build from here.
+          retention-days: 7
           if-no-files-found: error
 
   # The journeys split ten ways by journey (fullyParallel), each on its own runner with its own
