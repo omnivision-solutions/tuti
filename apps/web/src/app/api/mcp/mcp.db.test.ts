@@ -104,6 +104,16 @@ test("with a read and write key, an assistant can post, triage and answer", asyn
   expect((await firstPost(client)).structuredContent).toMatchObject({ title: "Dark mode", status: "planned" });
 });
 
+test("each key gets its own tools, whichever key listed them before it", async () => {
+  const [write, read] = [await connect("WRITE"), await connect("READ")];
+  const first = await write.listTools();
+  expect(first.tools.some((tool) => !tool.annotations?.readOnlyHint)).toBe(true);
+  const { tools } = await read.listTools();
+  expect(tools.length).toBeGreaterThan(0);
+  expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual([]);
+  expect(await write.listTools()).toEqual(first);
+});
+
 test("bad arguments, missing posts and a product switched off come back as tool errors, not crashes", async () => {
   const client = await connect("WRITE");
   expect(await client.callTool({ name: "posts_get", arguments: { number: 99 } })).toMatchObject({
