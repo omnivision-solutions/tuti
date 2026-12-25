@@ -33,8 +33,7 @@ jobs:
   # A push to main skips the same jobs when a pull request's green run already tested exactly these
   # files: most squash merges, since main rarely moves between the last run and the merge. That
   # run's `tested` job left an artifact named after the tree it checked out (the pull request merged
-  # into main). Any doubt (main moved, no artifact, an API error) runs everything. Only runs of
-  # branches in this repository count: a fork's could upload any name.
+  # into main). Any doubt (main moved, no artifact, an API error, a fork's run) runs everything.
   # The Docker images build on a pull request only when it changes what the Production build
   # (each app with its Dockerfile's build settings) doesn't prove for them: the Dockerfiles, the
   # ignore files (.dockerignore, Dockerfile.dockerignore, .gitignore, which turbo prune reads) and
@@ -74,10 +73,14 @@ jobs:
             if ! grep -qE "$DOCKER" <<< "$files"; then docker=false; fi
           fi
           if [[ "$EVENT" == push ]]; then
-            tree=$(git rev-parse 'HEAD^{tree}')
-            run=$(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '[.artifacts[]
-              | select(.expired | not) | .workflow_run
-              | select(.head_repository_id == .repository_id)][0].id // empty') || run=
+            tree=$(git rev-parse 'HEAD^{tree}') run=
+            # Any workflow can upload an artifact by this name: only a green run of this one on a pull request counts.
+            for id in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '.artifacts[]
+              | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id'); do
+              run=$(gh api "repos/$REPO/actions/runs/$id" --jq 'select(.path == ".github/workflows/ci.yml"
+                and .event == "pull_request" and .conclusion == "success") | .id') || run=
+              if [ -n "$run" ]; then break; fi
+            done
             if [ -n "$run" ]; then
               code=false
               echo "Run $run tested this tree ($tree) on its pull request." >> "$GITHUB_STEP_SUMMARY"
