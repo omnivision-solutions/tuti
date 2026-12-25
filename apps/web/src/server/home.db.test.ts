@@ -428,6 +428,31 @@ test("Home's lanes stay short however much waits: a few customers waiting, Tuti 
   expect(home.later).toEqual([]);
 });
 
+test("mail from services leaves the Reply lane for one Likely automated row, its senders grouped by domain, the most first; with no person waiting, the row is in Later", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const base = `/app/${project.slug}`;
+  let number = 0;
+  const conversation = (data: { email: string; name?: string; likelyAutomated?: boolean; waitingSince?: Date }) =>
+    prisma.conversation.create({ data: { projectId: project.id, number: ++number, subject: `Email ${number}`, status: "OPEN", origin: "EMAIL", lastMessageAt: data.waitingSince ?? ago(1), waitingSince: ago(1), ...data } });
+  // Notices: one service's two addresses under its From name, another's unnamed (its domain), three more with one each.
+  for (const email of ["billing@pay.example.com", "receipts@pay.example.com", "billing@pay.example.com"]) await conversation({ email, name: "Paybox", likelyAutomated: true });
+  for (let i = 0; i < 2; i += 1) await conversation({ email: "noreply@deploys.example.com", likelyAutomated: true });
+  for (const [email, name] of [["news@a.example.com", "Alpha"], ["news@b.example.com", "Beta"], ["news@c.example.com", "Gamma"]]) await conversation({ email: email!, name, likelyAutomated: true });
+  // Only notices wait: no Reply lane; the row in Later, naming the three most, then how many senders more.
+  const automated = { count: 8, senders: "Paybox 3 · deploys.example.com 2 · Alpha 1 · +2 more", href: `${base}/inbox?view=automated` };
+  const quiet = await homeOverview(project.id, project.slug);
+  expect([quiet.replies, quiet.automated]).toEqual([null, automated]);
+
+  // A customer waiting, and one over a week, assigned: the Reply lane counts and lists the people only.
+  await conversation({ email: "e2e-carol@example.com", name: "Carol" });
+  await conversation({ email: "e2e-dan@example.com", name: "Dan", waitingSince: ago(9) });
+  await prisma.conversation.update({ where: { projectId_number: { projectId: project.id, number } }, data: { assigneeId: owner.id } });
+  const home = await homeOverview(project.id, project.slug);
+  expect(home.replies).toMatchObject({ total: 2, unassigned: 1, rows: [{ number: 9 }], long: { count: 1, href: `${base}/inbox/10` } });
+  expect(home.automated).toEqual(automated);
+});
+
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);

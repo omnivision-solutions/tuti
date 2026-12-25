@@ -528,7 +528,7 @@ test("a new project: Home leads with sample content and setup's next step, no nu
   await expect(owner.getByRole("heading", { name: "The import from Canny stopped" })).toBeFocused();
 });
 
-test("Get set up's support step waits for the inbox's first email once it's on, and is done when it arrives", async ({ browser }, testInfo) => {
+test("Get set up's support step waits for the inbox's first email once it's on, and is done when it arrives; a newsletter after it is Likely automated, not a customer waiting", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -556,6 +556,22 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.reload();
   await expect(row).toHaveText("Set up the inbox(done)");
   await expect(setup.getByText("Waiting for your first email")).toHaveCount(0);
+
+  // A newsletter: not a customer waiting. Home's Reply lane counts the person, and the newsletter is one quiet row naming its
+  // sender, opening the Inbox's Likely automated view; Open inbox stays the one filled button.
+  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, `List-Unsubscribe: <mailto:leave@digest.example.com>\r\n${rawEmail("Weekly Digest <news@digest.example.com>", "This week", "Five things you missed.")}`);
+  await owner.goto(`/app/${slug}`);
+  const reply = owner.getByRole("region", { name: "Reply" });
+  await expect(reply.getByRole("heading", { level: 2 })).toHaveText("1 customer waiting");
+  await expect(reply.getByText("Likely automated · 1")).toBeVisible();
+  await expect(reply.getByText("Weekly Digest 1", { exact: true })).toBeVisible();
+  await expect(owner.locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Open inbox"]);
+  await checkpoint(owner, "home-likely-automated");
+  await reply.getByRole("link", { name: "Check emails" }).click();
+  await owner.waitForURL(`**/app/${slug}/inbox?view=automated`);
+  // Only the newsletter is in it.
+  await expect(owner.getByRole("link", { name: /Weekly Digest: / })).toBeVisible();
+  await expect(owner.getByRole("link", { name: /Kim Lee: / })).toHaveCount(0);
 });
 
 test("a product switched off: its setup steps, numbers and what waits on the team go from Home; the rest stay; a burst of reports about one problem in its own Triage lane", async ({ browser }, testInfo) => {

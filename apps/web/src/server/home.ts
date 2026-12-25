@@ -38,6 +38,10 @@ const INCIDENT_REPORTS = 3;
 const INCIDENT_ROWS = 5;
 // ponytail: this week's pending pairs, the newest 500; a project with more in a week shows the biggest among those.
 const INCIDENT_PAIRS = 500;
+/** Senders the Likely automated row names, and the addresses (with a name) it groups by domain. */
+const SENDERS = 3;
+// ponytail: the 200 commonest address-and-name pairs; past that, a domain's count and "+N more" can come out low.
+const SENDER_GROUPS = 200;
 
 /** One conversation waiting for a reply: how long, its subject, and where to reply. */
 export type ReplyRow = { number: number; title: string; at: Date; href: string };
@@ -51,8 +55,9 @@ const counted = (n: number, one: string, many: string) => `${n.toLocaleString("e
 /**
  * A project's Home (docs/plan.md, "Home: urgency rail (V5C)"; its numbers are operations/home.ts's): what waits on the
  * team in lanes, the most urgent first, each only while it has something.
- * - `replies`: conversations needing a reply (the Inbox's Open view): how many, how many have nobody assigned, the
- *   recent ones (under a week) oldest first, and those waiting longer as one count with the oldest.
+ * - `replies`: people's conversations needing a reply (the Inbox's Open view, less Likely automated): how many, how many
+ *   have nobody assigned, the recent ones (under a week) oldest first, and those waiting longer as one count with the oldest.
+ * - `automated`: the Inbox's Likely automated (Open's that a service's notice started): how many, and their senders.
  * - `incident`: a burst of reports about one problem (a new post to triage and its possible duplicates from this week), the
  *   biggest, with the posts behind it; they leave `next`'s triage row.
  * - `scheduled`: Tuti AI's updates that go out by themselves, the soonest first, with what Stop and Publish now need.
@@ -71,6 +76,9 @@ export async function homeOverview(projectId: string, slug: string) {
   // What waits for a reply: the Inbox's Open view (and the sidebar's count). Set back to Open by hand, one has no
   // `waitingSince`: its last message says how long.
   const needsReply = { projectId, spam: false, sample: false, handledBy: "TEAM" as const, status: "OPEN" as const, ...awake() };
+  // The Reply lane's are people's; those a service's notice started (the Inbox's Likely automated view) are one row apart.
+  const people = { ...needsReply, likelyAutomated: false };
+  const notices = { ...needsReply, likelyAutomated: true };
   const since = { waitingSince: { not: null } };
   const reopened = { waitingSince: null };
   const conversationSelect = { id: true, number: true, subject: true, waitingSince: true, lastMessageAt: true } as const;
@@ -83,20 +91,22 @@ export async function homeOverview(projectId: string, slug: string) {
   const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
   // This week's posts that could be an incident's reports: neither merged nor held, nor sample content.
   const thisWeek = { sample: false, duplicateOfId: null, heldAt: null, createdAt: { gte: week } };
-  const [recent, oldest, replyCount, longCount, unassigned, pairs, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
+  const [recent, oldest, replyCount, longCount, unassigned, automatedCount, automatedSenders, pairs, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
     // Waiting under a week, the longest first; and the longest of all. Each kind of wait's, merged below.
     Promise.all([
-      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { gte: week } }, orderBy: { waitingSince: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
-      prisma.conversation.findMany({ where: { ...needsReply, ...reopened, lastMessageAt: { gte: week } }, orderBy: { lastMessageAt: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...people, waitingSince: { gte: week } }, orderBy: { waitingSince: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...people, ...reopened, lastMessageAt: { gte: week } }, orderBy: { lastMessageAt: "asc" }, take: REPLY_ROWS, select: conversationSelect }),
     ]).then((lists) => lists.flat()),
     Promise.all([
-      prisma.conversation.findFirst({ where: { ...needsReply, ...since }, orderBy: { waitingSince: "asc" }, select: conversationSelect }),
-      prisma.conversation.findFirst({ where: { ...needsReply, ...reopened }, orderBy: { lastMessageAt: "asc" }, select: conversationSelect }),
+      prisma.conversation.findFirst({ where: { ...people, ...since }, orderBy: { waitingSince: "asc" }, select: conversationSelect }),
+      prisma.conversation.findFirst({ where: { ...people, ...reopened }, orderBy: { lastMessageAt: "asc" }, select: conversationSelect }),
     ]),
-    prisma.conversation.count({ where: needsReply }),
-    prisma.conversation.count({ where: { ...needsReply, AND: [{ OR: [{ waitingSince: { lt: week } }, { ...reopened, lastMessageAt: { lt: week } }] }] } }),
-    prisma.conversation.count({ where: { ...needsReply, assigneeId: null } }),
+    prisma.conversation.count({ where: people }),
+    prisma.conversation.count({ where: { ...people, AND: [{ OR: [{ waitingSince: { lt: week } }, { ...reopened, lastMessageAt: { lt: week } }] }] } }),
+    prisma.conversation.count({ where: { ...people, assigneeId: null } }),
+    prisma.conversation.count({ where: notices }),
+    prisma.conversation.groupBy({ by: ["email", "name"], where: notices, _count: { _all: true }, orderBy: [{ _count: { id: "desc" } }, { email: "asc" }], take: SENDER_GROUPS }),
     prisma.duplicateSuggestion.findMany({
       where: { ...duplicate, post: thisWeek, original: thisWeek },
       orderBy: { createdAt: "desc" },
@@ -235,6 +245,29 @@ export async function homeOverview(projectId: string, slug: string) {
         }
       : null;
 
+  // Mail from services: how many, and who from by email domain (one service's addresses count once), the most first,
+  // each named by its commonest From name, else its domain.
+  const domains = new Map<string, { count: number; names: Map<string, number> }>();
+  for (const group of automatedSenders) {
+    const domain = group.email?.split("@")[1] ?? "";
+    const entry = domains.get(domain) ?? { count: 0, names: new Map<string, number>() };
+    entry.count += group._count._all;
+    if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
+    domains.set(domain, entry);
+  }
+  const senders = [...domains]
+    .map(([domain, { count, names }]) => ({ label: [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] ?? domain, count }))
+    .filter((sender) => sender.label)
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const automated =
+    on("INBOX") && automatedCount > 0
+      ? {
+          count: automatedCount,
+          senders: [...senders.slice(0, SENDERS).map((s) => `${s.label} ${s.count.toLocaleString("en")}`), ...(senders.length > SENDERS ? [`+${(senders.length - SENDERS).toLocaleString("en")} more`] : [])].join(" · "),
+          href: `${base}/inbox?view=automated`,
+        }
+      : null;
+
   const scheduled =
     going.length > 0
       ? {
@@ -347,6 +380,8 @@ export async function homeOverview(projectId: string, slug: string) {
 
   return {
     replies,
+    // Shown in the Reply lane, or in Later when no person waits.
+    automated,
     incident,
     scheduled,
     next: rows.filter((row) => !LATER.includes(row.key)),

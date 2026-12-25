@@ -1756,7 +1756,7 @@ Decided (2026-12-24):
 
 - [x] HR1. Home as the urgency rail: the lanes grouped on the server (`homeOverview`: `replies`, `scheduled`, `next`, `later`, with bounded queries: counts and a few rows), the page as the mocks, "Get set up" behind View steps (`?steps`), the numbers under the lanes. Held items link to where they're approved; Resume all stays, on the Blocked lane once credits are back
 - [x] HR2. A new post with its recent possible duplicates as one incident in its own lane ("5 reports about X in 2 days"), the posts behind it listed under it. Done: a post to triage from the last 7 days with the posts from those 7 days its pending possible duplicates link it to (either side, neither merged nor held), at least 3 reports in all; the biggest (ties: the newest), from this week's newest 500 pairs. The Triage lane comes right after Reply: the reports from the oldest to the newest in whole days ("today" while the oldest is under a day old), "1 new post to triage · N possible duplicates", Triage post opening the new post, the new post then the rest (the newest first, 5 at most, then "+N more"). "About X" is the word every title shares (case-insensitive, a trailing "s" ignored, 4 letters or more, not a common word), as the newest title writes it; none: "N similar reports". No AI. Its posts leave Next's triage row; Later's pairs count stays, saying "Includes N about X" (the pairs among its posts; "in Triage" without a word). Its button is the page's filled one when it's the first lane, as every lane's
-- [ ] HR3. People apart from automated mail in the Reply lane (recaps, notices and stats counted as "Likely automated", out of "customers waiting")
+- [x] HR3. People apart from automated mail in the Reply lane (recaps, notices and stats counted as "Likely automated", out of "customers waiting")
 
   Decided (2026-12-25), for HR3:
 
@@ -1764,7 +1764,7 @@ Decided (2026-12-24):
   - **On the conversation, from the email that starts it** (`conversation.likelyAutomated`); widget and portal conversations never are. It turns back into a person for good when a teammate replies (not a note) or the sender writes again with an email that doesn't look automated.
   - **Older conversations aren't marked.** An email's headers are deleted once read, so only the address is left, and a form relaying a person sends from a no-reply address too (its Reply-To, the person, isn't kept): marking by address would take waiting customers out of the count. Older ones leave Needs reply as the team answers them.
   - **An Inbox view, "Likely automated"** (after With AI): Needs reply's that are. They stay in Needs reply and every other view and count; the team's emails and pushes are as before.
-  - **Next PR:** the Home's Reply lane leaves them out of "customers waiting", as one row grouped by sender. That PR ticks HR3.
+  - **On Home, apart from the people.** The Reply lane's count, unassigned count and rows are people's only; under them, one quiet row on a muted fill, "Likely automated · N", its senders grouped by email domain (a domain named by its commonest From name, else the domain), the most first, up to three and "+N more", and an outlined "Check emails" to the Inbox's view. When only such mail waits, there's no Reply lane ("No replies waiting") and the row is in Later; it's never the page's filled button.
 
 ## Later
 
