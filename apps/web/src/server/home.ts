@@ -39,7 +39,6 @@ const INCIDENT_ROWS = 5;
 // ponytail: this week's pending pairs, the newest 500; a project with more in a week shows the biggest among those.
 const INCIDENT_PAIRS = 500;
 
-
 /** One conversation waiting for a reply: how long, its subject, and where to reply. */
 export type ReplyRow = { number: number; title: string; at: Date; href: string };
 
@@ -212,7 +211,8 @@ export async function homeOverview(projectId: string, slug: string) {
       includes: `Includes ${included.toLocaleString("en")} ${topic ? `about ${topic}` : "in Triage"}`,
     };
   })();
-  const notIncident = { ...toTriage, id: { notIn: reports.map((post) => post.id) } };
+  // Only the posts the lane lists leave Next's triage row: those past its "+N more" stay counted there.
+  const notIncident = { ...toTriage, number: { notIn: incident?.posts.map((post) => post.number) ?? [] } };
   const [triage, triageCount] = await Promise.all([
     prisma.post.findMany({ where: notIncident, orderBy: { createdAt: "asc" }, take: TITLES, select: { title: true } }),
     prisma.post.count({ where: notIncident }),
