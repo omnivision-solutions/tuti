@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 const BOTS = { "review:coderabbit": "CodeRabbit", "review:greptile": "Greptile Review" };
 // Paths SKILL.md's reviewed-commit exception lets change after the bot's review.
 // The review gate and the rules it reads: a PR changing them is reviewed by its own version, so that pass alone never merges it.
-const GATE = /^\.github\/|^\.claude\/skills\/pr-watch\/|(^|\/)(AGENTS|CLAUDE)\.md$|^docs\/design\.md$/;
+const GATE = /^\.github\/|^\.claude\/|(^|\/)(AGENTS|CLAUDE)\.md$|^docs\/design\.md$/;
 const TESTS_OR_DOCS = /\.md$|^docs\/|^e2e\/|\.test\.tsx?$/;
 const PASSED = ["success", "neutral", "skipped"];
 // Greptile out of credits says so, or posts nothing at all: either way, move the PR to CodeRabbit.

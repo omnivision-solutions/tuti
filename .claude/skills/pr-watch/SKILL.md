@@ -53,7 +53,7 @@ Use it instead of reading checks and comments with `gh api` or T3's `pull_reques
 ## Wait without polling
 
 - In T3 Code, call `watch_pull_request` with the PR URL and end your turn. You're woken when checks finish, someone comments or reviews, or the branch conflicts; run the digest on each wake.
-- Elsewhere, run `node .claude/skills/pr-watch/pr-digest.mjs --watch <n>` as one background command. It waits until nothing is pending or a new failure or comment arrives, then prints the digest. Never sleep-and-poll in the foreground.
+- Elsewhere, run `PR_DIGEST_DEADLINE=540 node .claude/skills/pr-watch/pr-digest.mjs --watch <n>` in the foreground with the Bash tool's longest timeout (600000 ms), and again while the verdict is `pending`. It waits until nothing is pending, a new failure or comment arrives, or the 9 minutes are up, then prints the digest. Never write your own sleep-and-poll loop.
 
 ## On each wake
 
@@ -80,7 +80,7 @@ Use it instead of reading checks and comments with `gh api` or T3's `pull_reques
   A bot that's slow, stuck or out of credits never holds a PR: 30 minutes after it was asked (the push, the PR marked ready, or the last
   `@coderabbitai review`) with no review, and with `Claude review` passed on the head, stop waiting, high risk too. The digest's `BOT` line
   says so. Note on the PR that it merged without the bot's review; findings that come later are answered then. Keep waiting for the bot where
-  the Claude review was skipped (a fork's PR: nothing has read the code) or the PR changes the gate itself (`.github/`, this skill, `AGENTS.md`,
+  the Claude review was skipped (a fork's PR: nothing has read the code) or the PR changes the gate itself (`.github/`, `.claude/`, `AGENTS.md`,
   `CLAUDE.md` or `docs/design.md`: it was read by its own version of the review).
 
   The digest checks this down to files: if only tests and docs changed since the reviewed commit, the `BOT` line says so and it counts. Comment-only code changes and rebases it leaves `pending`, listing the changed files; judge those yourself: `git diff <reviewed-sha> <head> -- . ':!*.md' ':!docs/**' ':!e2e/**' ':!**/*.test.ts' ':!**/*.test.tsx'` shows only comment lines, or `git range-diff <reviewed-sha>...<head>` shows the PR's commits unchanged. A rebase replaces the PR's commits, so find the reviewed one in the PR's timeline. Any other change in behaviour waits for the bot's status on the head.

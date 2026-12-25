@@ -4,28 +4,38 @@
 // locator written for another one, and the journey then fails on two matches.
 import { globSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
+
+/** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
+function takes(value, name) {
+  const end = value.lastIndexOf("/");
+  try {
+    return runInNewContext(
+      'const pattern = new RegExp(source, flags); pattern.test(name) && !pattern.test("\\u0000")',
+      { source: value.slice(1, end), flags: value.slice(end + 1).replace("g", ""), name },
+      { timeout: 200 },
+    );
+  } catch {
+    return true;
+  }
+}
 
 /** The locators in `source` that `name` answers: [{ line, text }]. */
 export function matches(source, name) {
   const plain = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  return source.split("\n").flatMap((text, i) =>
-    [...text.matchAll(LOCATOR)].some(([whole, value], n, all) => {
-      const rest = text.slice(all[n].index + whole.length);
-      if (value.startsWith("/")) {
-        const pattern = new RegExp(value.slice(1, value.lastIndexOf("/")), value.slice(value.lastIndexOf("/") + 1).replace("g", ""));
-        // One that takes any text says nothing about this name.
-        return pattern.test(name) && !pattern.test("\u0000");
-      }
-      // A template's parts, whatever fills its holes.
-      const parts = plain(value.slice(1, -1).replace(/\\(.)/g, "$1")).split(/\$\{[^}]*\}/);
-      if (/^\s*,?\s*\{?\s*exact:\s*true/.test(rest)) return parts.length === 1 && parts[0] === plain(name);
-      return parts.some((p) => p.trim()) && parts.every((p) => plain(name).includes(p.trim()));
-    })
-      ? [{ line: i + 1, text: text.trim() }]
-      : [],
-  );
+  const lines = source.split("\n");
+  // The whole source, not line by line: a long call has its text on the line after the bracket.
+  const found = [...source.matchAll(LOCATOR)].filter(([whole, value], n, all) => {
+    if (value.startsWith("/")) return takes(value, name);
+    // A template's parts, whatever fills its holes.
+    const parts = plain(value.slice(1, -1).replace(/\\(.)/g, "$1")).split(/\$\{[^}]*\}/);
+    if (/^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(all[n].index + whole.length))) return parts.length === 1 && parts[0] === plain(name);
+    return parts.some((p) => p.trim()) && parts.every((p) => plain(name).includes(p.trim()));
+  });
+  const at = new Set(found.map(({ 0: whole, 1: value, index }) => source.slice(0, index + whole.length - value.length).split("\n").length));
+  return [...at].map((line) => ({ line, text: lines[line - 1].trim() }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

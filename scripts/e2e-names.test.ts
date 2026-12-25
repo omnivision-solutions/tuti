@@ -16,3 +16,11 @@ test("a name answers substring, regex and template locators, never an exact one 
   ].join("\n");
   expect(lines(source, "Edit cover")).toEqual([1, 3, 4, 7]);
 });
+
+test("a call split over lines counts, at the line of its text", () => {
+  expect(lines('page.getByText(\n  "Edit",\n)\npage.getByRole("button", {\n  name: "Edit cover",\n  exact: true,\n})', "Edit cover")).toEqual([2, 5]);
+});
+
+test("a regex that would stall is listed, not waited for", () => {
+  expect(lines("page.getByText(/^(a+)+$/)", `${"a".repeat(40)}!`)).toEqual([1]);
+});

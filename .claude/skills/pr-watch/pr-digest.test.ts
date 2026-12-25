@@ -185,7 +185,7 @@ describe("pr-digest", () => {
         const again = [comment(1, viewer, "@coderabbitai review", "2026-01-01T00:20:00Z")];
         expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], conversation: again, now: late }).verdict).toBe("pending");
       });
-      it.each([".github/workflows/claude-review.yml", ".claude/skills/pr-watch/pr-digest.mjs", "AGENTS.md", "docs/design.md"])("is waited for when the PR changes the gate itself (%s)", (path) => {
+      it.each([".github/workflows/claude-review.yml", ".claude/skills/pr-watch/pr-digest.mjs", ".claude/skills/test-audit/SKILL.md", "AGENTS.md", "docs/design.md"])("is waited for when the PR changes the gate itself (%s)", (path) => {
         expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], files: files("apps/web/a.ts", path), now: late }).verdict).toBe("pending");
         expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], files: files("apps/web/a.ts"), now: late }).verdict).toBe("green");
       });
