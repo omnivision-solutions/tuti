@@ -262,7 +262,7 @@ grey would cover.
   `data-docs-tree-folded` on `<html>`, set before the page shows by the app layout's script). A pane's column is
   the page's height with a border beside it (`data-slot="pane-layout"`).
   The Inbox is panes (`PaneLayout`, under Panes): its views in a section pane titled "Inbox" (Needs reply, Mine,
-  Unassigned, Waiting on user, With AI, Snoozed, Closed, Spam, each with its count; on phones the list header's menu), the
+  Unassigned, Waiting on user, With AI, Likely automated, Snoozed, Closed, Spam, each with its count; on phones the list header's menu), the
   list and the open conversation side by side when the room beside the section pane has 52.5rem, each scrolling on
   its own (the page itself doesn't; `InboxPanes`). The list's pane header is its view and count, with the list's search
   (`PaneSearch`, "Search conversations") a row of its own under them, the pane's whole width: the list is too narrow

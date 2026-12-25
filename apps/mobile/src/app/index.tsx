@@ -44,6 +44,7 @@ const EMPTY: Record<ViewName, string> = {
   unassigned: "Every open conversation has someone on it.",
   waiting: "No conversations wait on a user.",
   ai: "Nothing's with the AI.",
+  automated: "Nothing looks automated.",
   snoozed: "Nothing's snoozed.",
   closed: "No closed conversations yet.",
   spam: "No spam.",

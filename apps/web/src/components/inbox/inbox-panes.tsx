@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import Link from "next/link";
-import { ArrowRightIcon, CheckIcon, CircleCheckIcon, ClockIcon, HourglassIcon, InboxIcon, SearchIcon, ShieldAlertIcon, SparklesIcon, UserIcon, UserXIcon } from "lucide-react";
+import { ArrowRightIcon, BotIcon, CheckIcon, CircleCheckIcon, ClockIcon, HourglassIcon, InboxIcon, SearchIcon, ShieldAlertIcon, SparklesIcon, UserIcon, UserXIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
@@ -35,6 +35,7 @@ const EMPTY: Record<View, string> = {
   unassigned: "Every open conversation has someone on it",
   waiting: "No conversations wait on a user",
   ai: "Nothing's with the AI",
+  automated: "Nothing looks automated",
   snoozed: "Nothing's snoozed",
   closed: "No closed conversations yet",
   spam: "No spam",
@@ -46,6 +47,7 @@ const VIEW_ICONS: Record<View, ReactNode> = {
   unassigned: <UserXIcon />,
   waiting: <HourglassIcon />,
   ai: <SparklesIcon />,
+  automated: <BotIcon />,
   snoozed: <ClockIcon />,
   closed: <CircleCheckIcon />,
   spam: <ShieldAlertIcon />,

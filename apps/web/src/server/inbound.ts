@@ -7,7 +7,7 @@ import { log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
 
-import { LOOP_HEADER, noiseReason } from "@/lib/email-noise";
+import { looksAutomated, LOOP_HEADER, noiseReason } from "@/lib/email-noise";
 
 import { addMessage, conversationPerson, startConversation } from "./operations/conversations";
 import { storeAttachments } from "./attachments";
@@ -323,6 +323,7 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
   if (noise) {
     return ignore(noise);
   }
+  const automated = looksAutomated({ headers, from: sender, replyTo: replyToOf(mail, sender) });
   const domain = supportDomain()!;
   const senderHost = sender.slice(sender.lastIndexOf("@") + 1);
   if (senderHost === domain || senderHost.endsWith(`.${domain}`)) {
@@ -471,6 +472,10 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
           },
           async (tx, messageId) => {
             await keepAttachments(tx, messageId);
+            // A follow-up that doesn't look automated: a person writes in it, for good.
+            if (!automated) {
+              await tx.conversation.updateMany({ where: { id: conversation.id, likelyAutomated: true }, data: { likelyAutomated: false } });
+            }
             await finish(tx, { status: "ADDED", conversationId: conversation.id });
           },
         );
@@ -493,6 +498,7 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
       body,
       origin: "EMAIL",
       channel: "EMAIL",
+      likelyAutomated: automated,
       // The team's decisions and trust go by the address only where its mail could be its own: a forged From proves nobody.
       filter: (tx, first) =>
         spamVerdict(tx, {

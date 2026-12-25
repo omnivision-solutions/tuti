@@ -12,7 +12,7 @@ import { ADDRESS_FORMS, postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
 import { INBOX_OFF_ANSWERS_PER_DAY, mailSubdomain, supportAddress, supportEmailReceived } from "./inbound";
-import { conversationPerson } from "./operations/conversations";
+import { conversationPerson, replyToConversation } from "./operations/conversations";
 import { updateSupportSettings } from "./operations/support";
 import { upsertProjectUser } from "./project-users";
 
@@ -464,6 +464,48 @@ test("auto-replies, bounces, our own mail and loops are kept as ignored, with th
     ["IGNORED", "loop", null],
     ["IGNORED", "from_own_address", null],
   ]);
+});
+
+test("an email from a service starts a conversation that's likely automated: a list's or bulk sender's headers, or a no-reply address; not one a form relays with Reply-To a person", async () => {
+  const { project, address } = await setup();
+  const post = (from: string, headers: Record<string, string> = {}) => postEmail(rawEmail({ from, to: address, headers }), { recipient: address });
+  await post("noreply@service.example");
+  await post("e2e-kim@example.com", { "List-Unsubscribe": "<https://service.example/unsubscribe>" });
+  await post("noreply@forms.example", { "List-Unsubscribe": "<https://forms.example/u>", "Reply-To": "e2e-customer@example.com" });
+  await post("e2e-lee@example.com");
+  expect((await conversations(project.id)).map((c) => [c.email, c.likelyAutomated])).toEqual([
+    ["noreply@service.example", true],
+    ["e2e-kim@example.com", true],
+    ["noreply@forms.example", false],
+    ["e2e-lee@example.com", false],
+  ]);
+});
+
+test("a likely automated conversation turns back into a person for good: a follow-up that doesn't look automated, or a teammate's reply (not a note)", async () => {
+  const { project, address, subdomain } = await setup();
+  const owner = await prisma.teamMember.findFirstOrThrow({ where: { projectId: project.id } });
+  const team = { actor: { kind: "user" as const, userId: owner.userId }, projectId: project.id };
+  const unsubscribe = { "List-Unsubscribe": "<https://service.example/unsubscribe>" };
+  await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address, headers: unsubscribe }), { recipient: address });
+  await postEmail(rawEmail({ from: "noreply@service.example", to: address }), { recipient: address });
+  const automated = async () => (await conversations(project.id)).map((c) => c.likelyAutomated);
+  const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, number: 1 } });
+  const reply = supportAddress(subdomain, DOMAIN, replyToken);
+  const follow = (headers: Record<string, string> = {}) => postEmail(rawEmail({ from: "e2e-kim@example.com", to: reply, subject: "Re: Help", headers }), { recipient: reply });
+
+  // Another notice from them: still automated. Then a plain email: a person, and a notice after it doesn't undo that.
+  await follow(unsubscribe);
+  expect(await automated()).toEqual([true, true]);
+  await follow();
+  expect(await automated()).toEqual([false, true]);
+  await follow(unsubscribe);
+  expect(await automated()).toEqual([false, true]);
+
+  // A note leaves it; a reply to them clears it.
+  await call(replyToConversation, team, { number: 2, body: "Checking.", note: true });
+  expect(await automated()).toEqual([false, true]);
+  await call(replyToConversation, team, { number: 2, body: "Thanks!" });
+  expect(await automated()).toEqual([false, false]);
 });
 
 test("mail to an Inbox that's off is kept as ignored, never a conversation; a proven sender is told once a day, an unproven one never", async () => {
