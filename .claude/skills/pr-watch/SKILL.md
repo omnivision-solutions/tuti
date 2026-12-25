@@ -57,7 +57,7 @@ Use it instead of reading checks and comments with `gh api` by hand. A verdict i
 
 ## On each wake
 
-1. **Failed checks.** Read the log before guessing: `gh run view <run-id> --log-failed` (the run id is in the `FAIL` line's URL). Fix the cause (step 4 pushes it). Before calling a failure unrelated or flaky, restore the touched files to `main`, rerun that test, and say what happened in the PR.
+1. **Failed checks.** CI jobs marked `[cancelled]` after you cancelled the run (step 3) need nothing: your next push replaces them. Read the log before guessing: `gh run view <run-id> --log-failed` (the run id is in the `FAIL` line's URL). Fix the cause (step 4 pushes it). Before calling a failure unrelated or flaky, restore the touched files to `main`, rerun that test, and say what happened in the PR.
 2. **Review comments.** Each `[…]` block is a comment with no reply from you after its latest edit, an unresolved thread, or a change request. Judge each on its merits; bots are confidently wrong often enough to check.
    - Real issue: fix it (step 4 pushes it), and check whether the same problem shows up elsewhere in the diff (other widths, other views, Back/Forward). Reply in its thread saying what changed once the fix is pushed.
    - Non-blocking (the Claude review's `**Non-blocking:**` findings): never push just for one. Fix it only if this wake pushes anyway; otherwise reply that it's left as is, and resolve the thread.
@@ -65,14 +65,14 @@ Use it instead of reading checks and comments with `gh api` by hand. A verdict i
    - A product decision: ask the user.
    Reply to an inline comment in its thread: `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body='…'`. A conversation comment or a review's own text (a person's review, or CodeRabbit's comments outside the diff and nitpicks) has no thread: answer with a new `gh pr comment` that quotes its full permalink (the digest prints it). A person's follow-up in a thread, or their edit after your reply, needs another reply; a bot's follow-ups and edits to its own comments don't.
    - Resolving: once a bot's finding is answered, or its fix is pushed and replied to (step 4), resolve that thread (CodeRabbit often resolves its own after the fix lands). Resolve one thread at a time with the id the digest prints: `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread-id>`. `@coderabbitai resolve` resolves *all* of CodeRabbit's threads, so use it only once every one of them is handled. A person's thread is theirs to resolve: reply, and ask the user if it blocks the merge.
-3. **Stop CI on a head you're replacing.** As soon as you decide a finding needs a push, and before you write the fix, cancel the head's CI run if it's still going: your push would cancel it anyway, and until then it holds about 20 runners for a result nobody will use. Leave it running when you want its results too (you expect a failure to fix in the same push), or when you only reply.
+3. **Stop CI on a head you're replacing, early in its run.** When a finding needs a push and the head's CI started under about 5 minutes ago, cancel that run before you write the fix: your push would most likely cut it off before the journeys finish, and until then it holds about 20 runners for a result nobody will use. Later than that, let it finish and fix its failures in the same push. With the head the digest named (it prints the ids it cancels):
 
    ```sh
-   gh run list --workflow ci.yml --event pull_request --commit "$(gh pr view <n> --json headRefOid --jq .headRefOid)" \
-     --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' | xargs -r -n1 gh run cancel
+   gh run list --workflow ci.yml --event pull_request --commit <head-sha> --json databaseId,status \
+     --jq '.[] | select(.status != "completed") | .databaseId' | tee /dev/stderr | xargs -r -n1 gh run cancel
    ```
 
-   Its checks then show as failed, until your push replaces them. If you then decide not to push, start it again: `gh run rerun <run-id>`.
+   If you then don't push after all, start it again: `gh run rerun <run-id>`.
 4. **Push once.** If steps 1 or 2 changed anything, push it all together, not one fix per push. With Claude Code, run the local review once on the fixes first, skipping what it raises that the PR's threads already answered: a fix that brings a new finding costs another round. Then send the replies from step 2 and resolve the bots' threads this push fixes (a person's thread stays theirs).
 5. Repeat after every push. Each push restarts the wait: checks and bots run again on the new commit.
 
