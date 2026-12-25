@@ -34,7 +34,9 @@
     "./office-hours": "./src/office-hours.ts",
     "./license": "./src/license.ts",
     "./license-key": "./src/license-key.ts",
-    "./api-reference": "./src/api-reference/index.ts"
+    "./api-reference": "./src/api-reference/index.ts",
+    "./api-reference/examples": "./src/api-reference/examples.ts",
+    "./api-reference/try": "./src/api-reference/try.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
