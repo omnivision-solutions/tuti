@@ -524,6 +524,8 @@ test("a new post with this week's possible duplicates as one incident (three rep
   const pdf = await post("PDF export misses pages", ago(1.5), { status: "PLANNED" });
   await pair(timeout, csv);
   await pair(pdf, csv);
+  // Two of its possible duplicates flagged as each other's too: one more pair under Later, no more reports.
+  await pair(timeout, button);
   await pair(await post("Export history", ago(9)), csv);
   await pair(await post("Exports again", ago(0.6)), csv, "DISMISSED");
   await pair(await post("Exports are broken", ago(0.5), { heldAt: ago(0.5) }), csv);
@@ -535,21 +537,23 @@ test("a new post with this week's possible duplicates as one incident (three rep
     href: `${base}/p/${csv.number}`,
     posts: [csv, timeout, button, pdf].map(({ number }) => ({ number, title: expect.any(String), votes: 1, href: `${base}/p/${number}` })),
     more: 0,
-    includes: "Includes 3 about Exports",
+    includes: "Includes 4 about Exports",
   });
   expect(burst.incident!.posts.map((p) => p.title)).toEqual(["CSV exports are empty", "Exports time out", "Export button does nothing", "PDF export misses pages"]);
   // Its posts leave Next's triage row: the one from before this week, the dismissed one, Dark mode and the Slack pair stay. Later counts
-  // every pair as before (not the held post's), with the incident's under it.
+  // every pair as before (not the held post's), with the incident's four under it.
   expect(burst.next.map((row) => [row.key, row.count, row.titles])).toEqual([
     ["held", 1, ["Exports are broken"]],
     ["triage", 5, ["Export history", "Dark mode", "Slack alerts"]],
   ]);
-  expect(burst.later.map((row) => [row.key, row.label, row.titles])).toEqual([["duplicates", "5 possible duplicate pairs", ["Includes 3 about Exports"]]]);
+  expect(burst.later.map((row) => [row.key, row.label, row.titles])).toEqual([["duplicates", "6 possible duplicate pairs", ["Includes 4 about Exports"]]]);
 
   // No word every title shares: similar reports.
   await prisma.post.update({ where: { id: timeout.id }, data: { title: "Timeouts on large boards" } });
-  expect((await home()).incident).toMatchObject({ title: "4 similar reports in 2 days", includes: "Includes 3 in Triage" });
-  // All within a day: today.
+  expect((await home()).incident).toMatchObject({ title: "4 similar reports in 2 days", includes: "Includes 4 in Triage" });
+  // All within the last day: today. All within an hour five days ago: not today.
   await prisma.post.updateMany({ where: { id: { in: [csv.id, button.id, pdf.id] } }, data: { createdAt: ago(0.5) } });
   expect((await home()).incident!.title).toBe("4 similar reports today");
+  await prisma.post.updateMany({ where: { id: { in: [csv.id, button.id, pdf.id, timeout.id] } }, data: { createdAt: ago(5) } });
+  expect((await home()).incident!.title).toBe("4 similar reports in 1 day");
 });

@@ -211,8 +211,11 @@ export async function homeOverview(projectId: string, slug: string) {
     if (!first) return null;
     const others = reports.filter((post) => post !== first);
     const topic = sharedWord(reports.map((post) => post.title));
-    const span = reports[0]!.createdAt.getTime() - reports.at(-1)!.createdAt.getTime();
-    const when = span < DAY ? "today" : `in ${counted(Math.ceil(span / DAY), "day", "days")}`;
+    // "today" while the oldest is under a day old; else the span from it to the newest, in whole days.
+    const oldest = reports.at(-1)!.createdAt.getTime();
+    const when = now - oldest < DAY ? "today" : `in ${counted(Math.max(1, Math.ceil((reports[0]!.createdAt.getTime() - oldest) / DAY)), "day", "days")}`;
+    const ids = new Set(reports.map((post) => post.id));
+    const included = pairs.filter((pair) => ids.has(pair.postId) && ids.has(pair.originalId)).length;
     const post = (p: (typeof reports)[number]) => ({ number: p.number, title: p.title, votes: p.voteCount, href: `${base}/p/${p.number}` });
     return {
       title: `${reports.length.toLocaleString("en")} ${topic ? `reports about ${topic}` : "similar reports"} ${when}`,
@@ -221,8 +224,8 @@ export async function homeOverview(projectId: string, slug: string) {
       // The new post first, then its possible duplicates, the newest first.
       posts: [first, ...others].slice(0, INCIDENT_ROWS).map(post),
       more: Math.max(0, reports.length - INCIDENT_ROWS),
-      // Later's duplicate pairs include the incident's: one a possible duplicate.
-      includes: `Includes ${others.length.toLocaleString("en")} ${topic ? `about ${topic}` : "in Triage"}`,
+      // Later's duplicate pairs include the incident's: the pairs among its posts.
+      includes: `Includes ${included.toLocaleString("en")} ${topic ? `about ${topic}` : "in Triage"}`,
     };
   })();
   const notIncident = { ...toTriage, id: { notIn: reports.map((post) => post.id) } };
