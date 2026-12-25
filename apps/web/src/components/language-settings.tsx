@@ -2,7 +2,7 @@
 
 import type { Language as LanguageCode } from "@tuti/shared";
 import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";

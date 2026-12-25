@@ -25,7 +25,7 @@ import {
   TicketIcon,
   UserIcon,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";

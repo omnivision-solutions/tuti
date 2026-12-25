@@ -3,7 +3,7 @@
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "cn";
 import { ExternalLinkIcon, ShieldCheckIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Children, isValidElement, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 
 import { GithubMark } from "@tuti/ui/github-mark";

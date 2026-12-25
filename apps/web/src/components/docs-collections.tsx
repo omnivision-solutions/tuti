@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronRightIcon, FileTextIcon, FolderIcon, LockIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { CollectionIcon } from "@/components/collection-icon";

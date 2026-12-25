@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { mediaStorage } from "@tuti/shared/storage";
 import { CalendarIcon, CircleDotIcon, EyeIcon, LayoutListIcon, TagIcon, UserRoundIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 

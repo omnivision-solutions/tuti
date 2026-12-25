@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CircleCheckIcon, Clock3Icon, FlameIcon, SearchIcon, TrendingUpIcon, UserIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CircleAlertIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { buttonVariants } from "@/components/ui/button";
 import { SSO_ERROR_CODES, type SsoErrorCode } from "@/lib/sso-errors";

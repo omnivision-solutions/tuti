@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { FileUpIcon, GitBranchIcon, LinkIcon, UploadIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";

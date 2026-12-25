@@ -3,7 +3,7 @@
 import { focusClearOfFade, SCROLLING_ROW, showMore, wheelSideways } from "@tuti/ui/scrolling-row";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, LayoutListIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
 

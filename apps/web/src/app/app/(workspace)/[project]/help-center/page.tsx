@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { Fragment } from "react";
 import { DELETED_ARTICLE_DAYS } from "@tuti/jobs";
 import { ShieldCheckIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { RestoreDeletedButton } from "@/components/docs";
 import { INSIGHTS_DAYS } from "@/server/operations/docs-insights";

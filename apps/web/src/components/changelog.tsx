@@ -7,7 +7,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, MailIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import { TRPCClientError } from "@trpc/client";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";

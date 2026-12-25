@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLinkIcon, FileTextIcon, MessageCircleIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";

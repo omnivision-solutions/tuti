@@ -1,6 +1,6 @@
 import type { PostStatus } from "@tuti/db";
 import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { StatusLabel } from "@/components/post-status-badge";

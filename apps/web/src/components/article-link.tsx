@@ -1,7 +1,7 @@
 "use client";
 
 import { PreviewCard } from "@base-ui/react/preview-card";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 export type ArticlePreview = { title: string; description: string; collection: string | null };

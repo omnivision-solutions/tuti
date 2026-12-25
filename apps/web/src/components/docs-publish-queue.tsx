@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { startTransition as inTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 

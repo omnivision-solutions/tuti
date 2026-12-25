@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArrowUpRightIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { feedbackMenu } from "@/components/feedback-menu";
