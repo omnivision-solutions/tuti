@@ -2,6 +2,7 @@
 
 import { type Language, LANGUAGES } from "@tuti/shared/languages";
 import type { Messages } from "@tuti/shared/messages";
+import english from "@tuti/shared/messages/en.json";
 import { CheckIcon, ChevronDownIcon, GlobeIcon } from "lucide-react";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
 import { useTransition } from "react";
@@ -22,10 +23,16 @@ declare module "next-intl" {
 }
 
 /**
+ * A page's language and its messages. English's are in the script, which browsers keep: passed as a prop, they'd be written
+ * into every page's HTML, redirects' too. Any other language must bring its own, or its page would silently read in English.
+ */
+type PageMessages = { language: "en"; messages?: undefined } | { language: Exclude<Language, "en">; messages: Messages };
+
+/**
  * The portal's own text in the reader's language (next-intl, without its routing: proxy.ts routes), for its client components,
  * and `teamLanguage`, the project's default: what the team's own words are in (useTeamLanguage).
  */
-export function PortalIntl({ language, teamLanguage, messages, children }: { language: Language; teamLanguage: Language; messages: Messages; children: React.ReactNode }) {
+export function PortalIntl({ language, teamLanguage, messages = english, children }: PageMessages & { teamLanguage: Language; children: React.ReactNode }) {
   return (
     // A time zone for what formats dates on the server and in the browser alike: none is shown in the reader's own yet.
     <NextIntlClientProvider locale={language} messages={messages} timeZone="UTC">

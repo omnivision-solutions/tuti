@@ -10,7 +10,7 @@
     "./html": "./src/html.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@tiptap/core": "^3.32.3",

@@ -2,7 +2,7 @@ import { cn } from "cn";
 import Link from "@/components/link";
 import { ArrowRightIcon, BotIcon, CheckIcon, CircleCheckIcon, ClockIcon, HourglassIcon, InboxIcon, SearchIcon, ShieldAlertIcon, SparklesIcon, UserIcon, UserXIcon } from "lucide-react";
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 
 import { ConversationMore } from "@/components/inbox/more-actions";
 import { InboxBulk, InboxSelection, PickConversation } from "@/components/inbox/inbox-selection";
@@ -99,6 +99,19 @@ function Found({ text, q }: { text: string; q: string }) {
 }
 
 /**
+ * What InboxPanes reads, once per request for the same list: a page that reads more first starts these beside it. The
+ * team's only (inbox.list's access): anyone else gets a 404.
+ */
+export const inboxReads = cache(
+  (slug: string, view: View, q: string, pages: number, overview: boolean) =>
+    [
+      serverCaller().then((trpc) => trpc.inbox.list({ project: slug, view, q, pages, overview })),
+      // Who the selection bar's Assign offers.
+      serverCaller().then((trpc) => trpc.conversations.assignees({ project: slug })),
+    ] as const,
+);
+
+/**
  * The Inbox, in panes: its views (a section pane, with their counts), the list, and the conversation open beside it
  * (`children`, the `open` one's), each scrolling on its own (the page itself doesn't); narrower, one at a time.
  * With none open, the pane beside the list has the Inbox's numbers (`children` only with one open). The list is `pages`
@@ -123,13 +136,7 @@ export async function InboxPanes({
   q?: string;
   children?: ReactNode;
 }) {
-  const trpc = await serverCaller();
-  // The team's only (inbox.list's access): anyone else gets a 404.
-  const [{ counts, total, hidden, conversations, admin, messages: chat, plan, stats }, { assignees }] = await Promise.all([
-    trpc.inbox.list({ project: slug, view, q, pages, overview: open === null }),
-    // Who the selection bar's Assign offers.
-    trpc.conversations.assignees({ project: slug }),
-  ]);
+  const [{ counts, total, hidden, conversations, admin, messages: chat, plan, stats }, { assignees }] = await Promise.all(inboxReads(slug, view, q, pages, open === null));
   const views = Object.keys(INBOX_VIEWS) as View[];
   // What its rows say apart from a view's: Needs reply and Closed on those that are, the message found.
   const shown = q ? "search" : view;

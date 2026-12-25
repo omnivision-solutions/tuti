@@ -302,7 +302,7 @@ export function AuthForm({
                 {socialError.reset && (
                   <>
                     {" "}
-                    <Link href={forgotPasswordHref ?? at(`${pages}/forgot-password`)}>Set a password by email</Link>
+                    <Link href={forgotPasswordHref ?? at(`${pages}/forgot-password`)} rel="nofollow">Set a password by email</Link>
                   </>
                 )}
               </AlertDescription>
@@ -354,7 +354,7 @@ export function AuthForm({
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <FieldLabel htmlFor="password">Password</FieldLabel>
                   {forgotPassword && !isSignUp && (
-                    <Link href={forgotPasswordHref ?? at(`${pages}/forgot-password`)} className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+                    <Link href={forgotPasswordHref ?? at(`${pages}/forgot-password`)} rel="nofollow" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
                       {t("forgotPassword")}
                     </Link>
                   )}
@@ -381,7 +381,7 @@ export function AuthForm({
           {portal && (
             <>
               <p className="flex flex-col items-center gap-1.5 pt-1 text-[0.9375rem] text-muted-foreground">
-                <a href={onApp(isSignUp)} className="underline decoration-border underline-offset-4 hover:text-foreground">
+                <a href={onApp(isSignUp)} rel="nofollow" className="underline decoration-border underline-offset-4 hover:text-foreground">
                   {t("usePassword")}
                 </a>
                 {forgotPassword && (
@@ -399,12 +399,13 @@ export function AuthForm({
                     <p>
                       {isSignUp ? t("haveAccount") : t("newHere")}{" "}
                       {signUpOnApp && !isSignUp ? (
-                        <a href={onApp(true)} className="font-semibold text-soft-foreground underline-offset-4 hover:underline">
+                        <a href={onApp(true)} rel="nofollow" className="font-semibold text-soft-foreground underline-offset-4 hover:underline">
                           {t("createAccount")}
                         </a>
                       ) : (
                         <Link
                           href={at(`/${isSignUp ? "sign-in" : "sign-up"}${next ? `?${new URLSearchParams({ next })}` : ""}`)}
+                          rel="nofollow"
                           className="font-semibold text-soft-foreground underline-offset-4 hover:underline"
                         >
                           {isSignUp ? h("signIn") : t("createAccount")}
@@ -415,7 +416,7 @@ export function AuthForm({
                   {teamHref && (
                     <p>
                       {t("teamMember")}{" "}
-                      <a href={teamHref} className="underline decoration-border underline-offset-4 hover:text-foreground">
+                      <a href={teamHref} rel="nofollow" className="underline decoration-border underline-offset-4 hover:text-foreground">
                         {t("signInWithTuti")}
                       </a>
                     </p>
@@ -434,6 +435,7 @@ export function AuthForm({
                     ...(defaultEmail && { email: defaultEmail }),
                   })}`,
                 )}
+                rel="nofollow"
                 className="text-foreground underline underline-offset-4"
               >
                 {isSignUp ? "Sign in" : "Create an account"}

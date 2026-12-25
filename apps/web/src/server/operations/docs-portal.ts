@@ -417,7 +417,7 @@ export const getPortalDocsOperation = defineOperation({
   output: z.object({ docs, site, reference, operation: apiOperation.nullable(), title: z.string() }),
   run: async ({ projectId }, input) => {
     const project = (await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } })).slug;
-    const reference = await apiReferencePage(project, input.reference);
+    const reference = await apiReferencePage(project, input.reference, input.operation);
     const operation = reference?.kind === "reference" ? (reference.operations.find((o) => o.slug === input.operation) ?? null) : null;
     const title = reference?.kind === "locked" ? reference.operations.find((o) => o.slug === input.operation)?.title : operation?.title;
     if (!reference || title === undefined) {

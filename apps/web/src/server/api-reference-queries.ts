@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { type ApiDoc, apiDocIn, type ApiReferenceState, type ApiReferenceTranslations, onHelpCenter } from "@tuti/shared/api-reference";
+import { type ApiDoc, apiDocIn, type ApiOperation, type ApiReferenceState, type ApiReferenceTranslations, onHelpCenter } from "@tuti/shared/api-reference";
 import { cache } from "react";
 
 import { locks, readable, restricted } from "@/lib/read-access";
@@ -19,11 +19,16 @@ import { currentReader } from "./portal-access";
  * in no tab, like an article in no collection, is under the first). To everyone else it's as good as
  * missing, unless the tab shows what's in it with a lock: then `locked`, with its operations' titles
  * and nothing they say.
+ *
+ * Its operations come only as the tree lists them, without the spec's types; `operationSlug`, for what shows that one
+ * operation: it comes whole. Translating a text reads its Markdown, so a big spec's every text would hold the server up on
+ * each view.
  */
-export const apiReferencePage = cache(async (projectSlug: string, slug: string) => {
+export const apiReferencePage = cache(async (projectSlug: string, slug: string, operationSlug?: string) => {
   const row = await prisma.apiReference.findFirst({
     where: { project: { slug: projectSlug }, slug, publishedAt: { not: null }, shownCount: { gt: 0 } },
     select: {
+      id: true,
       projectId: true,
       tabId: true,
       slug: true,
@@ -33,7 +38,6 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
       tryIt: true,
       doc: true,
       state: true,
-      translations: true,
       tab: { select: { slug: true, ...levelSelect } },
     },
   });
@@ -42,14 +46,15 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
   }
   // The spec's words in the address's language where they're translated (docs/plan.md, Languages, L18), the rest as written.
   const { language, defaultLanguage } = await portalLanguage().catch(() => ({ language: null, defaultLanguage: null }));
-  const translated = language && language !== defaultLanguage ? (row.translations as ApiReferenceTranslations)[language] : undefined;
+  const translated = language && language !== defaultLanguage ? await translationIn(row.id, language) : null;
   const spec = row.doc as unknown as ApiDoc;
   const help = shownInOrder(spec, row.state);
   // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of,
   // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name). Translated
   // after that, so nothing else's words come with it.
   const used = new Set(help.operations.flatMap((operation) => operation.auth.flat()));
-  const onIt: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), ...help, warnings: [] };
+  const all: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), ...help, warnings: [] };
+  const onIt = { ...all, types: [], operations: all.operations.map((operation) => (operation.slug === operationSlug ? operation : listed(operation))) };
   // The words made before a Retranslate or a glossary change are shown until theirs replace them.
   const shown = translated ? apiDocIn(onIt, { ...translated.old, ...translated.words }) : { doc: onIt, whole: new Set<string>() };
   const { doc } = shown;
@@ -81,6 +86,16 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
     restricted: isRestricted,
   };
 });
+
+/** A reference's words in `language` alone: the column has every language's, which together can outweigh the spec. */
+async function translationIn(id: string, language: string) {
+  const [row] = await prisma.$queryRaw<{ translation: ApiReferenceTranslations[string] | null }[]>`
+    SELECT translations -> ${language}::text AS translation FROM api_reference WHERE id = ${id}`;
+  return row?.translation;
+}
+
+/** An operation as the tree lists it: nothing it says, takes or answers. */
+const listed = (operation: ApiOperation): ApiOperation => ({ ...operation, description: "", params: [], body: null, responses: [], query: undefined });
 
 /**
  * What `onHelpCenter` gives, its operations as the tree lists them: by group in the team's order (the sort is stable: the

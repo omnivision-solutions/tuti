@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { queueLabels } from "@tuti/jobs";
 import { badgeOffered, badgePrice, onDefaultPlan, planSalesEnabled, plansEnabled } from "@tuti/shared";
+import { cache } from "react";
 import { z } from "zod";
 
 import { attachMedia, MEDIA_GONE } from "../content";
@@ -75,8 +76,17 @@ export type Branding = {
 
 const image = { select: { id: true, status: true, width: true, height: true } } as const;
 
-/** The project's branding, with a lasting link to each image (its smallest stored size, at most 480px wide). */
-export async function branding(where: { id: string } | { slug: string }): Promise<Branding | null> {
+/**
+ * The project's branding, with a lasting link to each image (its smallest stored size, at most 480px wide). Read once per
+ * page render, whose layout, metadata and page each need it; outside one (a tRPC call, REST) React's cache keeps nothing,
+ * so a save reads back what it wrote. Everything in a render gets the same object: never change it.
+ */
+export const branding = (where: { id: string } | { slug: string }) => ("id" in where ? brandingBy("id", where.id) : brandingBy("slug", where.slug));
+
+// By the string: a `{ id }` object is a new one each call, so React's cache would never find it.
+const brandingBy = cache((by: "id" | "slug", value: string) => readBranding(by === "id" ? { id: value } : { slug: value }));
+
+async function readBranding(where: { id: string } | { slug: string }): Promise<Branding | null> {
   const [project, installation] = await Promise.all([
     prisma.project.findUnique({
       where,

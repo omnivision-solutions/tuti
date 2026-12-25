@@ -97,7 +97,7 @@ export function ForgotPasswordForm({ failed, portal, next, pages = "" }: { faile
             <Button type="submit" disabled={pending} className="w-full portal:h-11 portal:rounded-lg portal:text-[0.9375rem] portal:font-semibold">
               {pending ? "…" : t("emailMeLink")}
             </Button>
-            <Link href={at(`${pages}/sign-in${next ? `?${new URLSearchParams({ next })}` : ""}`)} className="text-sm text-foreground underline underline-offset-4">
+            <Link href={at(`${pages}/sign-in${next ? `?${new URLSearchParams({ next })}` : ""}`)} rel="nofollow" className="text-sm text-foreground underline underline-offset-4">
               {t("backToSignIn")}
             </Link>
           </CardFooter>

@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/de/feedback", useSearch
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-const { LanguageList } = await import("./portal-language");
+const { LanguageList, PortalIntl } = await import("./portal-language");
 
 /** The portal's language switcher when its save fails: a refusal says why, anything else in the page's language. */
 
@@ -45,4 +45,13 @@ test("a switch the server fails on (a 500), or that never reached it, says so in
 
 test("a switch the server refuses keeps its reason", async () => {
   expect(await chosenWith(failed("This portal isn't in that language", 400))).toBe("This portal isn't in that language");
+});
+
+test("a page in English reads in English without being sent its messages; one in German, inside it, in its own", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const list = (current: "en" | "de") => h(LanguageList, { languages: ["en", "de"], current });
+  const german = h(PortalIntl, { language: "de", teamLanguage: "en", messages: MESSAGES.de, children: list("de") });
+  await act(async () => createRoot(box).render(h(PortalIntl, { language: "en", teamLanguage: "en", children: [h("div", { key: "en" }, list("en")), h("div", { key: "de" }, german)] })));
+  const names = [...box.querySelectorAll('[role="group"]')].map((group) => group.getAttribute("aria-label"));
+  expect(names).toEqual([MESSAGES.en.header.languages, MESSAGES.de.header.languages]);
 });

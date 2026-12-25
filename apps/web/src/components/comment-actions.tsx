@@ -138,7 +138,7 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
         </button>
       )}
       {ability.can === "signIn" && (
-        <Link href={signIn} className={ACTION} aria-label={t("replySignIn", { name: author })}>
+        <Link href={signIn} rel="nofollow" className={ACTION} aria-label={t("replySignIn", { name: author })}>
           <ReplyIcon aria-hidden />
           {t("reply")}
         </Link>
@@ -168,7 +168,7 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
           {heart}
         </button>
       ) : ability.can === "signIn" ? (
-        <Link href={signIn} className={ACTION} aria-label={t("likeSignIn", { name: author, likes: count })}>
+        <Link href={signIn} rel="nofollow" className={ACTION} aria-label={t("likeSignIn", { name: author, likes: count })}>
           {heart}
         </Link>
       ) : (

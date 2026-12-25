@@ -205,7 +205,8 @@ function withSafeAddresses(properties: unknown) {
  */
 export const ANALYTICS_CONFIG = {
   persistence: "memory",
-  capture_pageview: "history_change",
+  // The first one; countPathChanges sends the rest.
+  capture_pageview: true,
   capture_pageleave: false,
   autocapture: false,
   capture_heatmaps: false,
@@ -314,16 +315,45 @@ export function listenForPageEvents(
 }
 
 /**
+ * Calls `changed` once per change of path after the first page, with how it came about: a client navigation, or Back and
+ * Forward. A change of query or hash alone is no new page. On history itself rather than React's path, which skips a
+ * page left before it rendered, and which goes with its layout.
+ */
+function countPathChanges(changed: (navigation: "pushState" | "replaceState" | "popstate") => void) {
+  let path = window.location.pathname;
+  const check = (navigation: Parameters<typeof changed>[0]) => {
+    if (window.location.pathname === path) return;
+    path = window.location.pathname;
+    changed(navigation);
+  };
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = window.history[method];
+    window.history[method] = function (...change) {
+      original.apply(this, change);
+      check(method);
+    };
+  }
+  window.addEventListener("popstate", () => check("popstate"));
+}
+
+/**
  * Tuti's cloud only: page views to PostHog, when the server sets analytics.posthogKey (a self-hosted server leaves it unset, and
- * sends nothing). PostHog's script is fetched only then. Never on portals: their visitors are customers' visitors.
+ * sends nothing). PostHog's script is fetched only then: its slim build, without what ANALYTICS_CONFIG turns off, nor
+ * page views after the first (countPathChanges). Never on portals: their visitors are customers' visitors.
  */
 export function PostHogAnalytics({ token, host, under, events }: { token: string; host: string; under?: string; events?: readonly string[] }) {
   useEffect(() => {
-    void import("posthog-js").then(({ default: posthog }) => {
+    void import("posthog-js/dist/module.slim").then(({ default: posthog }) => {
       posthog.init(token, {
         ...ANALYTICS_CONFIG,
         api_host: host,
         before_send: (event) => beforeSend(event, window.location, under),
+        // Once a page: a second layout's init, after a client navigation, does nothing.
+        loaded: () => {
+          // As the full build says on every event.
+          posthog.register({ $recording_status: "disabled" });
+          countPathChanges((navigation) => posthog.capture("$pageview", { navigation_type: navigation }));
+        },
       });
       if (events?.length) listenForPageEvents(window, events, (name, properties, options) => posthog.capture(name, properties, options));
     });

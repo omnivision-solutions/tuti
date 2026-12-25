@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { readerGuestKey } from "@/server/auth/visitor-session";
-import { createPost } from "@/server/operations/create";
+import { createComment, createPost } from "@/server/operations/create";
 import { call } from "@/test/call";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
@@ -33,6 +33,8 @@ test("the roadmap's, a board's and a post's vote buttons only for those who may 
   const other = await createProject(owner);
   const post = await call(createPost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
   await prisma.post.updateMany({ where: { projectId: project.id, number: post.number }, data: { status: "PLANNED" } });
+  // Its Reply and Like are links to sign in too, signed out.
+  await call(createComment, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: post.number, body: "On its way" });
   const render = async (page: (props: never) => Promise<React.ReactNode>, params: object) =>
     renderToStaticMarkup(await page({ params: Promise.resolve({ project: project.slug, ...params }), searchParams: Promise.resolve({}) } as never));
   const pages = async () => [
@@ -52,6 +54,8 @@ test("the roadmap's, a board's and a post's vote buttons only for those who may 
   expect(postPage).toMatch(/<a aria-label="Upvote \(1 vote\), sign in to vote"[^>]* href="\/sign-in\?next=%2Froadmap"/);
   for (const html of [roadmap!, board!, postPage!]) {
     expect(html).not.toMatch(/<button[^>]*aria-label="Upvote/);
+    // None for crawlers to follow: past sign-in, each /continue is a new address.
+    expect(html.match(/<a [^>]*href="\/sign-in[^>]*>/g)!.filter((link) => !link.includes('rel="nofollow"'))).toEqual([]);
   }
 
   actAs(await signUp("Ada"));
