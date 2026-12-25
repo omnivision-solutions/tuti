@@ -435,8 +435,9 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   let number = 0;
   const conversation = (data: { email: string; name?: string; likelyAutomated?: boolean; waitingSince?: Date }) =>
     prisma.conversation.create({ data: { projectId: project.id, number: ++number, subject: `Email ${number}`, status: "OPEN", origin: "EMAIL", lastMessageAt: data.waitingSince ?? ago(1), waitingSince: ago(1), ...data } });
-  // Notices: one service's two addresses under its From name, another's unnamed (its domain), three more with one each.
-  for (const email of ["billing@pay.example.com", "receipts@pay.example.com", "billing@pay.example.com"]) await conversation({ email, name: "Paybox", likelyAutomated: true });
+  // Notices: one service's three under its From name (two addresses, one on a subdomain), another's unnamed (its domain),
+  // three more with one each.
+  for (const email of ["billing@pay.example.com", "receipts@pay.example.com", "billing@mail.pay.example.com"]) await conversation({ email, name: "Paybox", likelyAutomated: true });
   for (let i = 0; i < 2; i += 1) await conversation({ email: "noreply@deploys.example.com", likelyAutomated: true });
   for (const [email, name] of [["news@a.example.com", "Alpha"], ["news@b.example.com", "Beta"], ["news@c.example.com", "Gamma"]]) await conversation({ email: email!, name, likelyAutomated: true });
   // Only notices wait: no Reply lane; the row in Later, naming the three most, then how many senders more.

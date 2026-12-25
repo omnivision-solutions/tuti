@@ -255,10 +255,13 @@ export async function homeOverview(projectId: string, slug: string) {
     if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
     domains.set(domain, entry);
   }
-  const senders = [...domains]
-    .map(([domain, { count, names }]) => ({ label: [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] ?? domain, count }))
-    .filter((sender) => sender.label)
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  // A service's domain and subdomain under one name (receipts@pay…, billing@mail.pay…) are one sender.
+  const labels = new Map<string, number>();
+  for (const [domain, { count, names }] of domains) {
+    const label = [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] ?? domain;
+    if (label) labels.set(label, (labels.get(label) ?? 0) + count);
+  }
+  const senders = [...labels].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const automated =
     on("INBOX") && automatedCount > 0
       ? {
