@@ -74,7 +74,7 @@ jobs:
           REPO: ${{ github.repository }}
           # Tested by .github/scripts/ci-changes.test.ts.
           NO_JOURNEYS: '\.md$|^(apps/(mobile|marketing)|\.claude|infra)/|^(apps|packages)/[^/]+/src/.*\.test\.ts$'
-          NO_DATABASE: '\.md$|^(apps/(mobile|marketing)|\.claude|infra|e2e)/|^(apps|packages)/[^/]+/src/(.*/)?[^/.]+\.test\.ts$'
+          NO_DATABASE: '\.md$|^(apps/(mobile|marketing)|\.claude|infra|e2e)/|^(apps|packages)/[^/]+/src/(.*/)?[^/.]+(\.(dom|focus))?\.test\.ts$'
           DOCKER: '(^|/)(Dockerfile(\.dockerignore)?|package\.json|start\.sh|\.gitignore)$|(^|/)\.env|^(\.dockerignore|\.npmrc|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|patches/|packages/db/prisma/schema\.prisma|packages/db/prisma\.config\.ts|apps/worker/tsup\.config\.ts|scripts/image-evidence\.sh|\.github/workflows/ci\.yml)'
         run: |
           code=true docker=true journeys=true database=true
