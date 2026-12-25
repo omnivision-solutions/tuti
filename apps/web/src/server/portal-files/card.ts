@@ -67,7 +67,7 @@ async function cardFor(slug: string, site: Site, path: string[]): Promise<ShareC
         : rest.length === 1
           ? (docsPageCard(site, await docsPage(slug, rest[0]!)) ?? referenceCard(await apiReferencePage(slug, rest[0]!)))
           : rest.length === 2
-            ? operationCard(await apiReferencePage(slug, rest[0]!), rest[1]!)
+            ? operationCard(await apiReferencePage(slug, rest[0]!, rest[1]!), rest[1]!)
             : null;
     case "feedback":
       return feedbackCard(site.project.id, rest);

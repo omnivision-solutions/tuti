@@ -102,7 +102,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const language = addressLanguage ?? languages?.default ?? DEFAULT_LANGUAGE;
   const { t } = await pageTranslator("widget");
   const intl = (children: React.ReactNode) => (
-    <PortalIntl language={language} teamLanguage={languages?.default ?? DEFAULT_LANGUAGE} messages={MESSAGES[language]}>
+    <PortalIntl {...(language === "en" ? { language } : { language, messages: MESSAGES[language] })} teamLanguage={languages?.default ?? DEFAULT_LANGUAGE}>
       {children}
     </PortalIntl>
   );

@@ -246,12 +246,41 @@ export const getInboxConversation = defineOperation({
       }
       return { projectId, me, admin, past: { days: historyDays(project.plan)!, upgrade: inSomePlansHistory(past) }, conversation: null };
     }
-    const read = (await conversationReads([conversation.id], me)).get(conversation.id);
     conversation.messages.reverse();
-    // Out of credits: the AI's buttons show, disabled (the layout says why, from the same read). A GET gives no free
-    // credits (aiPausedRead): a project not given them yet isn't paused, and its first AI action gives them.
-    const paused = aiEnabled() && (await aiPausedRead(projectId));
-    const [signed, related, marking, byAi, subjects] = await Promise.all([
+    const person = conversationPerson(conversation);
+    const withAi = conversation.handledBy === "AI";
+    // All at once: none needs another's answer.
+    const [reads, paused, { emailable, month, capped }, slug, online, translation, recipient, canHandBack, activity, panel, articles, signed, related, marking, byAi, subjects] = await Promise.all([
+      conversationReads([conversation.id], me),
+      // Out of credits: the AI's buttons show, disabled (the layout says why, from the same read). A GET gives no free
+      // credits (aiPausedRead): a project not given them yet isn't paused, and its first AI action gives them.
+      aiEnabled() && aiPausedRead(projectId),
+      // Where replies would be emailed at all: they wait while the project's email is paused, and in its
+      // first week past its daily cap, until tomorrow, and past its plan's monthly limit, until next month.
+      (async () => {
+        const blocked = person.email
+          ? await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: person.email.toLowerCase() } }, select: { email: true } })
+          : null;
+        // A sample conversation's replies are never emailed (its person's address goes nowhere): nothing waits.
+        const emailable = !conversation.spam && !conversation.sample && !!person.email && !blocked;
+        const month = !emailPaused && emailable ? await emailsThisMonth(projectId) : null;
+        const capped = !emailPaused && emailable && month?.held !== true && (await cappedProjects()).includes(projectId);
+        return { emailable, month, capped };
+      })(),
+      projectSlug(projectId),
+      conversation.userId || conversation.visitorHash ? onlineUntil(projectId, presenceKey({ userId: conversation.userId, visitorHash: conversation.visitorHash })) : null,
+      translationSettings(projectId),
+      // Whether replies are emailed: none are while the project's email is paused. Not for widget conversations: they're
+      // emailed only if unseen there for a minute, too fiddly to say here.
+      !withAi && !conversation.userId && !conversation.visitorHash && !emailPaused ? replyRecipient(conversation.id) : null,
+      // Hand back to the AI: only on the team's, never while its user waits on the team (their message would go
+      // unanswered), and only where the AI would answer their next one.
+      handBackOffered(projectId, conversation),
+      conversationActivity(conversation.id),
+      // Read with the rest, so the panel is of the conversation the page shows.
+      personPanel(projectId, { ...conversation, name: person.name }, { besides: number, inbox: { userId: me, view: input.view, q: input.q } }),
+      // "Insert article": once there's an article they can be sent (what its search finds).
+      !withAi && readerToSend(projectId, conversation.userId).then((reader) => anyArticleToSend(projectId, reader)),
       // Signed as the page renders: an image is shown, any other file is saved under its name.
       attachmentLinks(conversation.messages.flatMap((m) => m.attachments)),
       postsLikeConversation(projectId, conversation),
@@ -260,24 +289,13 @@ export const getInboxConversation = defineOperation({
       postsByAi(conversation.id),
       teamSubjects([conversation]),
     ]);
+    const read = reads.get(conversation.id);
     const links = new Map(signed.map((a) => [a.id, a]));
-
-    const person = conversationPerson(conversation);
-    // Where replies would be emailed at all: they wait while the project's email is paused, and in its
-    // first week past its daily cap, until tomorrow, and past its plan's monthly limit, until next month.
-    const blocked = person.email
-      ? await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: person.email.toLowerCase() } }, select: { email: true } })
-      : null;
-    // A sample conversation's replies are never emailed (its person's address goes nowhere): nothing waits.
-    const emailable = !conversation.spam && !conversation.sample && !!person.email && !blocked;
     const waitsForPause = emailPaused && emailable;
-    const month = !emailPaused && emailable ? await emailsThisMonth(projectId) : null;
     // Past what the plan includes, emails a paid plan's credits pay for still go: only those it can't wait.
     const monthFull = month?.held === true;
     // On a license, its emails come with its next month, not the calendar's.
     const licenseMonth = month?.until && formatDay(month.until);
-    const capped = !emailPaused && emailable && !monthFull && (await cappedProjects()).includes(projectId);
-    const slug = await projectSlug(projectId);
     // Why: in the toast as a reply is sent, and as the title of its held message's short status. Warning: over the reply box, before Send,
     // with where to see more (for owners and admins: nobody else can open Settings).
     const wait = waitsForPause
@@ -323,13 +341,8 @@ export const getInboxConversation = defineOperation({
                   warning: `Today's emails are used (a project's first week sends up to ${NEW_PROJECT_EMAILS_PER_DAY} a day): replies are emailed tomorrow.`,
                 }
               : null;
-    const online =
-      conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey({ userId: conversation.userId, visitorHash: conversation.visitorHash })) : null;
     const personName = person.name ?? person.email ?? "Unknown";
-    const withAi = conversation.handledBy === "AI";
     const canSnooze = !conversation.spam && conversation.status !== "CLOSED";
-    // Replies go out in the customer's language, previewed under the composer (docs/plan.md L22).
-    const translation = await translationSettings(projectId);
     type Message = (typeof conversation.messages)[number];
     // Someone else on the email (in Cc) shows as their address.
     const byName = (message: Message) => (message.author === "USER" ? (message.fromAddress ?? personName) : (message.authorUser?.name ?? (message.author === "AI" ? "AI" : "Tuti")));
@@ -352,8 +365,6 @@ export const getInboxConversation = defineOperation({
               : message.emailStatus
                 ? EMAIL_STATUS[message.emailStatus](message.emailError)
                 : (wait?.status ?? null);
-    // Not for widget conversations: they're emailed only if unseen there for a minute, too fiddly to say here.
-    const repliesEmailed = !withAi && !conversation.userId && !conversation.visitorHash && !waitsForPause && "to" in (await replyRecipient(conversation.id));
     return {
       projectId,
       me,
@@ -389,9 +400,7 @@ export const getInboxConversation = defineOperation({
         unread: read?.unread ?? false,
         // Waiting is the team having replied last: replying sets it; by hand, only once their reply is the latest.
         answered: said?.author === "TEAM",
-        // Hand back to the AI: only on the team's, never while its user waits on the team (their message would go
-        // unanswered), and only where the AI would answer their next one.
-        canHandBack: await handBackOffered(projectId, conversation),
+        canHandBack,
         messageCount: conversation._count.messages,
         messages: conversation.messages.map((message) => ({
           id: message.id,
@@ -429,19 +438,18 @@ export const getInboxConversation = defineOperation({
         posts: conversation.posts.map(({ post: { id, ...post } }) => ({ ...post, byAi: byAi.get(id) })),
         related: related.map((p) => ({ number: p.number, title: p.title, status: p.status })),
         activityCount: conversation._count.events,
-        activity: await conversationActivity(conversation.id),
+        activity,
         ai: aiEnabled(),
         aiPaused: paused,
         // Try again runs only where it can: translation on, and AI on the server.
         canRetryTranslation: translation.translate && aiEnabled(),
-        // Read with the rest, so the panel is of the conversation the page shows.
-        panel: await personPanel(projectId, { ...conversation, name: person.name }, { besides: number, inbox: { userId: me, view: input.view, q: input.q } }),
+        panel,
         reply: {
-          emailed: repliesEmailed,
+          emailed: recipient !== null && "to" in recipient,
           draftWithAi: answersEnabled() ? (paused ? ("paused" as const) : ("on" as const)) : ("off" as const),
-          // "Insert article": once there's an article they can be sent (what its search finds).
-          articles: !withAi && (await anyArticleToSend(projectId, await readerToSend(projectId, conversation.userId))),
+          articles,
           wait,
+          // Replies go out in the customer's language, previewed under the composer (docs/plan.md L22).
           // Without AI on the server, nothing is translated: no preview, and replies go as written (as the server sends them).
           translated: composerTranslation(translation, conversation.language, aiEnabled()) ?? null,
         },
