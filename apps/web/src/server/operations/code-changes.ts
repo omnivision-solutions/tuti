@@ -697,6 +697,24 @@ const titleOf = (row: { post: { title: string } | null; article: { title: string
   row.post?.title ?? row.article?.title ?? ((row.payload ?? {}) as { title?: string }).title ?? "";
 
 /**
+ * What the Reviewed list and "How it's doing" read of decided updates' payloads, by id: never the article texts in them
+ * (an older edit's `undo.live` too). One pass over each payload (`->` for each field would unpack it again each time);
+ * one that isn't an object has none.
+ */
+async function decidedPayloads(ids: string[]): Promise<Map<string, Prisma.JsonValue>> {
+  if (ids.length === 0) {
+    return new Map();
+  }
+  const rows = await prisma.$queryRaw<{ id: string; payload: Prisma.JsonValue }[]>`
+    SELECT a.id, jsonb_strip_nulls(to_jsonb(p) #- CASE WHEN jsonb_typeof(p.undo) = 'object' THEN '{undo,live}'::text[] ELSE '{}' END) AS payload
+    FROM code_change_action a
+    CROSS JOIN LATERAL jsonb_to_record(CASE WHEN jsonb_typeof(a.payload) = 'object' THEN a.payload END)
+      AS p(title jsonb, auto jsonb, unsure jsonb, published jsonb, edited jsonb, undo jsonb)
+    WHERE a.id = ANY(${ids}::text[])`;
+  return new Map(rows.map((row) => [row.id, row.payload]));
+}
+
+/**
  * Code changes' list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
  * with updates waiting for the team or going out by themselves, the ones that reach the most people first (a post's
  * author, voters, commenters and subscribers; an article's views in 30 days). `decided`: those whose updates were all
@@ -715,7 +733,8 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       createdAt: true,
       dueAt: true,
       waitReason: true,
-      payload: true,
+      // Decided, hundreds of whole article texts: decidedPayloads reads the few fields shown.
+      payload: !decided,
       postId: true,
       articleId: true,
       decidedAt: true,
@@ -744,12 +763,14 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
     }
   }
   const listed = [...groups].slice(0, decided ? 100 : undefined);
-  const [reach, views, picks] = await Promise.all([
+  const [reach, views, picks, payloads] = await Promise.all([
     postsReach([...new Set(listed.flatMap(([, mine]) => (mine[0]!.postId ? [mine[0]!.postId] : [])))]),
     articlesViews([...new Set(listed.flatMap(([, mine]) => (mine[0]!.articleId && !mine[0]!.postId ? [mine[0]!.articleId] : [])))]),
     decided ? new Map<string, WaitingUpdates>() : groupWaiting(projectId, { id: { in: rows.map((row) => row.id) } }, reviewPath),
+    decided ? decidedPayloads(listed.flatMap(([, group]) => group.map((row) => row.id))) : null,
   ]);
-  const targets = listed.map(([path, mine]) => {
+  const targets = listed.map(([path, group]) => {
+    const mine = payloads ? group.map((row) => ({ ...row, payload: payloads.get(row.id) ?? null })) : group;
     const first = mine[0]!;
     const scheduled = mine.filter((row) => row.status === "SCHEDULED");
     return {
@@ -1061,10 +1082,11 @@ export async function autopilotRecord(projectId: string): Promise<{ kept: number
     // The last 50 it can count, from a few more (some aren't counted). ponytail: a fixed window, past
     // 200 mostly-uncountable ones it counts fewer than 50.
     take: 200,
-    select: { kind: true, status: true, payload: true },
+    select: { id: true, kind: true, status: true },
   });
+  const payloads = await decidedPayloads(recent.map((action) => action.id));
   const known = recent.flatMap((action) => {
-    const payload = (action.payload ?? {}) as { edited?: boolean; undo?: Undo; auto?: boolean };
+    const payload = (payloads.get(action.id) ?? {}) as { edited?: boolean; undo?: Undo; auto?: boolean };
     // What isn't counted when kept isn't counted when undone either.
     if (action.kind === "NEW_ARTICLE" || (action.kind === "ARTICLE_EDIT" && payload.undo?.published === false)) {
       // Finished in the editor: whether it went out as written isn't known (saved again before or after

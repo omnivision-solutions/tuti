@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -196,4 +197,10 @@ const serverBoundary = {
   },
 };
 
-export const tuti = { rules: { "no-server-actions": noServerActions, "server-boundary": serverBoundary } };
+// `pnpm lint` keeps a file's result until the file, the config or a plugin's version changes. This plugin's version is this file's content,
+// so an edited rule checks every file again.
+// These rules also read the files a file imports, which the cache doesn't watch: an error still shown after its cause was fixed in an imported
+// file, or a pass kept from before the `server/` file it names existed, goes with `rm -r apps/web/node_modules/.cache/eslint`. CI keeps no cache,
+// so it always checks every file.
+const version = createHash("sha256").update(readFileSync(new URL(import.meta.url))).digest("hex").slice(0, 16);
+export const tuti = { meta: { name: "tuti", version }, rules: { "no-server-actions": noServerActions, "server-boundary": serverBoundary } };

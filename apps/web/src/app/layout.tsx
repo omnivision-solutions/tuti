@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { brandFonts } from "@tuti/ui/brand-fonts";
 
-import { MESSAGES } from "@tuti/shared/messages";
-
 import { PortalIntl } from "@/components/portal-language";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -27,7 +25,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {/* The portal's messages in English wherever no page gives the reader's (the app, the widget): components shared
               with the portal use them, and the team's words are in the project's default language. The portal's layout gives its
               own (PortalIntl). */}
-          <PortalIntl language="en" teamLanguage={defaultLanguage ?? "en"} messages={MESSAGES.en}>
+          <PortalIntl language="en" teamLanguage={defaultLanguage ?? "en"}>
             {children}
           </PortalIntl>
           {/* Top center: the bottom right is the widget launcher's (components/app-widget.tsx), and the top right has pages' actions. */}

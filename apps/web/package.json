@@ -6,8 +6,8 @@
     "dev": "next dev --port 3100",
     "build": "next build",
     "start": "./start.sh",
-    "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
+    "typecheck": "next typegen && ../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

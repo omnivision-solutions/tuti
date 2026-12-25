@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,4 +78,11 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   expect(await warnings("src/proxy.ts", 'import { currentReader } from "@/server/portal-access";\n\nvoid currentReader;\n')).toEqual(["tuti/server-boundary"]);
   // The server layer itself isn't checked.
   expect(await warnings("src/server/example.ts", 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual([]);
+});
+
+test("an edited rule checks every file again: the key of `pnpm lint`'s cache has the hash of the rules' file", { timeout: 60_000 }, async () => {
+  const hash = createHash("sha256").update(readFileSync(`${web}eslint-rules.mjs`)).digest("hex");
+  const config = await eslint.calculateConfigForFile(`${web}src/proxy.ts`);
+  // As ESLint writes a config into the key: a plugin without a name and version is only "tuti" there.
+  expect(config.toJSON().plugins).toContain(`tuti:tuti@${hash.slice(0, 16)}`);
 });
