@@ -53,7 +53,7 @@ Use it instead of reading checks and comments with `gh api` or T3's `pull_reques
 ## Wait without polling
 
 - In T3 Code, call `watch_pull_request` with the PR URL and end your turn. You're woken when checks finish, someone comments or reviews, or the branch conflicts; run the digest on each wake.
-- Elsewhere, run `PR_DIGEST_DEADLINE=540 node .claude/skills/pr-watch/pr-digest.mjs --watch <n>` in the foreground with the Bash tool's longest timeout (600000 ms), and again while the verdict is `pending`. It waits until nothing is pending, a new failure or comment arrives, or the 9 minutes are up, then prints the digest. Never write your own sleep-and-poll loop.
+- Elsewhere, run `PR_DIGEST_DEADLINE=420 node .claude/skills/pr-watch/pr-digest.mjs --watch <n>` in the foreground with the Bash tool's longest timeout (600000 ms), and again while the verdict is `pending`. It waits until nothing is pending, a new failure or comment arrives, or 7 minutes are up (its reads need the rest), then prints the digest. Never write your own sleep-and-poll loop.
 
 ## On each wake
 

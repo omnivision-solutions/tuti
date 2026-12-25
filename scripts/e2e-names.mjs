@@ -31,7 +31,8 @@ export function matches(source, name) {
     if (value.startsWith("/")) return takes(value, name);
     // A template's parts, whatever fills its holes.
     const parts = plain(value.slice(1, -1).replace(/\\(.)/g, "$1")).split(/\$\{[^}]*\}/);
-    if (/^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(all[n].index + whole.length))) return parts.length === 1 && parts[0] === plain(name);
+    // Exact, unless a hole in it could be filled to make this name.
+    if (parts.length === 1 && /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(all[n].index + whole.length))) return parts[0] === plain(name);
     return parts.some((p) => p.trim()) && parts.every((p) => plain(name).includes(p.trim()));
   });
   const at = new Set(found.map(({ 0: whole, 1: value, index }) => source.slice(0, index + whole.length - value.length).split("\n").length));
