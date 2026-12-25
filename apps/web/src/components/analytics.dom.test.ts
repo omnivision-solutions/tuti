@@ -68,7 +68,8 @@ test("sends one page view at load and one per change of path, and stores nothing
 
     // Leaving the page sends what waits to go out together.
     window.dispatchEvent(new Event("pagehide"));
-    await vi.waitFor(() => expect(host.events().length).toBeGreaterThan(1));
+    // All five, in however many requests; one counted twice makes more, and fails below.
+    await vi.waitFor(() => expect(host.events().length).toBeGreaterThanOrEqual(5));
     expect(host.events().map(({ event, properties }) => [event, properties.$current_url, properties.navigation_type])).toEqual([
       ["$pageview", "http://tuti.example/", undefined],
       ["$pageview", "http://tuti.example/pricing", "pushState"],
