@@ -7,6 +7,14 @@ import { PrismaClient } from "./generated/prisma/client";
 export * from "./generated/prisma/client";
 export { listen } from "./listen";
 
+/**
+ * A `where` for the rows with this address, whatever the capitals in either: `where: { projectId, email: sameAddress(email) }`.
+ * Prisma writes it `LOWER(email) IN (LOWER($1))`, which the indexes on lower(email) serve ("user", and sso_identity by
+ * project). Never `{ equals, mode: "insensitive" }`: that's ILIKE, which reads every row, and where an address's "_" or
+ * "%" matches someone else's.
+ */
+export const sameAddress = (email: string) => ({ in: [email], mode: "insensitive" as const });
+
 /** The NOTIFY channel of the support inbox's live updates (apps/web/src/server/live.ts). */
 export const INBOX_CHANNEL = "tuti_inbox";
 

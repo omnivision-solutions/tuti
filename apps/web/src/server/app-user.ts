@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { prisma, sameAddress } from "@tuti/db";
 import { storedProperties } from "@tuti/shared/user-properties";
 
 import { formatProperty, propertyHeadings, storedPropertyFormats } from "@/lib/property-formats";
@@ -15,15 +15,12 @@ export async function appUserOf(projectId: string, userId: string) {
   if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
     return null;
   }
-  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf
-  // matches it; but not by Prisma's insensitive equals alone, which is ILIKE, where an address's "_" or "%" matches anything.
-  const address = account.email.toLowerCase();
-  const identities = await prisma.ssoIdentity.findMany({
-    where: { projectId, email: { equals: address, mode: "insensitive" } },
+  return prisma.ssoIdentity.findFirst({
+    // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf matches it.
+    where: { projectId, email: sameAddress(account.email) },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
   });
-  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
 }
 
 /**

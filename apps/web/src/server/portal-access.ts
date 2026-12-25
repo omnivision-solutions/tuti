@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { prisma, sameAddress } from "@tuti/db";
 import { planIncludes } from "@tuti/shared";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
@@ -87,7 +87,7 @@ export const readerOf = cache(async (projectId: string, userId: string | null | 
   }
   // SSO accounts' own addresses are placeholders, never verified. Emails are kept lowercase, but an
   // instance from before that (still running while a deploy overlaps it) may write one that isn't.
-  const byEmail = account?.emailVerified ? [{ email: { equals: account.email, mode: "insensitive" as const } }] : [];
+  const byEmail = account?.emailVerified ? [{ email: sameAddress(account.email) }] : [];
   const users = await prisma.ssoIdentity.findMany({ where: { projectId, OR: [{ userId }, ...byEmail] }, select: { properties: true } });
   const readers = users.map((user) => storedProperties(user.properties));
   return {

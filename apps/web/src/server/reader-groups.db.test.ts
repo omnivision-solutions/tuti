@@ -365,6 +365,11 @@ describe("groups from conditions", () => {
       data: { projectId: project.id, externalId: `user-${randomUUID()}`, userId: (await signUp()).id, email: other.email.toUpperCase(), properties: { plan: "enterprise" } },
     });
     expect(await reads(other)).toEqual(yes);
+    // Not one whose address only looks alike to SQL's LIKE, where "_" matches anything.
+    const id = randomUUID();
+    const lookalike = await signUp("Lookalike", `e2e-a_b-${id}@example.com`);
+    await signIn({ email: `e2e-axb-${id}@example.com`, properties: { plan: "enterprise" } });
+    expect(await reads(lookalike)).toEqual(no);
     // Another project's users with it don't.
     const otherProject = await createProject(owner);
     const elsewhere = await signUp("Elsewhere", `e2e-${randomUUID()}@example.com`);
