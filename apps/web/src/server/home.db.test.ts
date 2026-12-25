@@ -466,6 +466,10 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   // Nor does a platform without a From name take them in: it's its domain.
   await prisma.conversation.updateMany({ where: { projectId: project.id, email: "e2e-noreply@desk.example.com" }, data: { name: null } });
   expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 3 · Beta Help 2 · desk.example.com 1");
+  // An unnamed subdomain of a customer's joins that customer, its nearest parent, not the platform past it.
+  await prisma.conversation.updateMany({ where: { projectId: project.id, email: "e2e-noreply@desk.example.com" }, data: { name: "Desk" } });
+  for (let i = 0; i < 2; i += 1) await conversation({ email: "e2e-bounce@mail.acme.desk.example.com", likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Beta Help 2 · Desk 1");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {

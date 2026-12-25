@@ -255,16 +255,21 @@ export async function homeOverview(projectId: string, slug: string) {
     if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
     domains.set(domain, entry);
   }
-  // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender, under the shortest of them,
+  // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender, under its outermost domain,
   // when they go by the same From name (or the subdomain's has none): a platform's customers on its subdomains stay apart.
   const commonest = (names: Map<string, number>) => [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
   const sameService = (sub: string, parent: string) => {
     const name = commonest(domains.get(sub)!.names);
     return !name || name === commonest(domains.get(parent)!.names);
   };
+  // Each domain joins its nearest such parent, and that parent its own: never past a service of another name.
+  const rootOf = (domain: string): string => {
+    const parent = [...domains.keys()].filter((other) => domain.endsWith(`.${other}`) && sameService(domain, other)).sort((a, b) => b.length - a.length)[0];
+    return parent ? rootOf(parent) : domain;
+  };
   const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {
-    const root = [...domains.keys()].filter((other) => domain === other || (domain.endsWith(`.${other}`) && sameService(domain, other))).sort((a, b) => a.length - b.length)[0]!;
+    const root = rootOf(domain);
     const entry = services.get(root) ?? { count: 0, names: new Map<string, number>() };
     entry.count += count;
     for (const [name, n] of names) entry.names.set(name, (entry.names.get(name) ?? 0) + n);
