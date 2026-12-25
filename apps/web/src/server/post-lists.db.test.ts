@@ -291,11 +291,14 @@ test("Who's asking: each post's voters' total of the number property the team pi
   const acme = await user("Acme", { mrr: 1200.5, plan: "enterprise" });
   const bolt = await user("Bolt", { mrr: 300, plan: "pro" });
   const free = await user("Free", { mrr: "none", plan: "free" });
-  // Signed in to the portal with their own account, the address the app gave Cora (verified): Cora's properties.
+  // Signed in to the portal with their own account, the address the app gave Cora (verified, in capitals): Cora's properties.
   const cora = await signUp("Cora");
-  await prisma.user.update({ where: { id: cora.id }, data: { emailVerified: true } });
+  await prisma.user.update({ where: { id: cora.id }, data: { email: cora.email.toUpperCase(), emailVerified: true } });
   const coraApp = (await signUp("Cora (app)")).id;
   await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: "cora", userId: coraApp, email: cora.email.toLowerCase(), properties: { mrr: 99, plan: "pro" } } });
+  // Dan's own account has an enterprise user's address too, never verified: it isn't theirs.
+  const dan = await signUp("Dan", undefined, { verified: false });
+  await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: "dan", userId: (await signUp("Dan (app)")).id, email: dan.email.toLowerCase(), properties: { mrr: 700, plan: "enterprise" } } });
   // The owner's address is one of the app's users too (an enterprise one): the team's votes don't count as theirs.
   await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: true } });
   await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: "olive", userId: (await signUp("Olive (app)")).id, email: owner.email.toLowerCase(), properties: { mrr: 5000, plan: "enterprise" } } });
@@ -307,6 +310,9 @@ test("Who's asking: each post's voters' total of the number property the team pi
       // Cora again, signed in by the app: the same user of the project, counted once.
       { projectId: project.id, postId: quiet.id, userId: coraApp },
       { projectId: project.id, postId: exports.id, userId: free },
+      { projectId: project.id, postId: exports.id, userId: dan.id },
+      // Only with their own account, not the app's.
+      { projectId: project.id, postId: exports.id, userId: cora.id },
       { projectId: project.id, postId: quiet.id, userId: owner.id },
     ],
   });
@@ -331,18 +337,19 @@ test("Who's asking: each post's voters' total of the number property the team pi
   expect((await caller.settings.asking({ project: project.slug })).setup).toMatchObject({ widget: true, sso: true });
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).askingProperty).toBe("mrr");
   const totals = await voterTotals(project.id, "mrr", [sso.id, exports.id, quiet.id]);
-  expect(new Map(totals)).toEqual(new Map([[sso.id, 1500.5], [quiet.id, 99]]));
+  expect(new Map(totals)).toEqual(new Map([[sso.id, 1500.5], [exports.id, 99], [quiet.id, 99]]));
   expect(await voterTotals(project.id, null, [sso.id])).toEqual(new Map());
 
-  // Voted for by the paying ones: SSO and Quiet (Cora); by enterprise: SSO; by free: Exports. The tab counts follow.
+  // Voted for by the paying ones: SSO, and Exports and Quiet (Cora); by enterprise: SSO; by free: Exports. The tab counts follow.
   const titles = async (conditions: GroupCondition[], match: "all" | "any" = "all") =>
     (await teamPosts(project.id, parsePostFilters({}), { group: { match, conditions } })).posts.map((p) => p.title);
-  expect(await titles([{ property: "plan", op: "is_any_of", value: ["enterprise", "pro"] }])).toEqual(["Quiet", "SSO"]);
+  expect(await titles([{ property: "plan", op: "is_any_of", value: ["enterprise", "pro"] }])).toEqual(["Quiet", "Exports", "SSO"]);
   expect(await titles([{ property: "plan", op: "is", value: "enterprise" }])).toEqual(["SSO"]);
   expect(await titles([{ property: "plan", op: "is", value: "free" }])).toEqual(["Exports"]);
   expect(await titles([{ property: "plan", op: "is", value: "enterprise" }, { property: "plan", op: "is", value: "free" }], "any")).toEqual(["Exports", "SSO"]);
   expect((await teamPosts(project.id, parsePostFilters({ sort: "trending" }, TEAM_SORTS), { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).posts.map((p) => p.title)).toEqual(["Exports"]);
-  expect((await teamPostCounts(project.id, { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).all).toBe(1);
+  const all = async (value: string) => (await teamPostCounts(project.id, { group: { match: "all", conditions: [{ property: "plan", op: "is", value }] } })).all;
+  expect([await all("free"), await all("enterprise"), await all("pro"), await all("none")]).toEqual([1, 1, 3, 0]);
 });
 
 test("Feedback › General's Connect GitHub step: only where the server has GitHub and Code changes and the plan has Code changes; done once connected", async () => {
