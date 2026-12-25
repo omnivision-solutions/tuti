@@ -255,10 +255,20 @@ export async function homeOverview(projectId: string, slug: string) {
     if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
     domains.set(domain, entry);
   }
-  // A service's domain and subdomain under one name (receipts@pay…, billing@mail.pay…) are one sender.
-  const labels = new Map<string, number>();
+  // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender: under the shortest of them.
+  const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {
-    const label = [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] ?? domain;
+    const root = [...domains.keys()].filter((other) => domain === other || domain.endsWith(`.${other}`)).sort((a, b) => a.length - b.length)[0]!;
+    const entry = services.get(root) ?? { count: 0, names: new Map<string, number>() };
+    entry.count += count;
+    for (const [name, n] of names) entry.names.set(name, (entry.names.get(name) ?? 0) + n);
+    services.set(root, entry);
+  }
+  // Each named by its commonest From name, unless another service has that name too ("Notifications"): then its domain.
+  const named = [...services].map(([root, { count, names }]) => ({ root, count, name: [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] }));
+  const labels = new Map<string, number>();
+  for (const { root, count, name } of named) {
+    const label = name && named.filter((other) => other.name === name).length === 1 ? name : root;
     if (label) labels.set(label, (labels.get(label) ?? 0) + count);
   }
   const senders = [...labels].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));

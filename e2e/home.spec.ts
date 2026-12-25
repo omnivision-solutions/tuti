@@ -553,7 +553,7 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
 
   // The first email in, a newsletter: done.
   const support = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
-  await receive(support, `List-Unsubscribe: <mailto:leave@digest.example.com>\r\n${rawEmail("Weekly Digest <news@digest.example.com>", "This week", "Five things you missed.")}`);
+  await receive(support, `List-Unsubscribe: <mailto:e2e-digest-leave@example.com>\r\n${rawEmail("Weekly Digest <e2e-digest@example.com>", "This week", "Five things you missed.")}`);
   await owner.reload();
   await expect(row).toHaveText("Set up the inbox(done)");
   await expect(setup.getByText("Waiting for your first email")).toHaveCount(0);

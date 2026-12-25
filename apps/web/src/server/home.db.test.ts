@@ -437,9 +437,9 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
     prisma.conversation.create({ data: { projectId: project.id, number: ++number, subject: `Email ${number}`, status: "OPEN", origin: "EMAIL", lastMessageAt: data.waitingSince ?? ago(1), waitingSince: ago(1), ...data } });
   // Notices: one service's three under its From name (two addresses, one on a subdomain), another's unnamed (its domain),
   // three more with one each.
-  for (const email of ["billing@pay.example.com", "receipts@pay.example.com", "billing@mail.pay.example.com"]) await conversation({ email, name: "Paybox", likelyAutomated: true });
-  for (let i = 0; i < 2; i += 1) await conversation({ email: "noreply@deploys.example.com", likelyAutomated: true });
-  for (const [email, name] of [["news@a.example.com", "Alpha"], ["news@b.example.com", "Beta"], ["news@c.example.com", "Gamma"]]) await conversation({ email: email!, name, likelyAutomated: true });
+  for (const email of ["e2e-billing@pay.example.com", "e2e-receipts@pay.example.com", "e2e-billing@mail.pay.example.com"]) await conversation({ email, name: "Paybox", likelyAutomated: true });
+  for (let i = 0; i < 2; i += 1) await conversation({ email: "e2e-noreply@deploys.example.com", likelyAutomated: true });
+  for (const [email, name] of [["e2e-news@a.example.com", "Alpha"], ["e2e-news@b.example.com", "Beta"], ["e2e-news@c.example.com", "Gamma"]]) await conversation({ email: email!, name, likelyAutomated: true });
   // Only notices wait: no Reply lane; the row in Later, naming the three most, then how many senders more.
   const automated = { count: 8, senders: "Paybox 3 · deploys.example.com 2 · Alpha 1 · +2 more", href: `${base}/inbox?view=automated` };
   const quiet = await homeOverview(project.id, project.slug);
@@ -452,6 +452,10 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   const home = await homeOverview(project.id, project.slug);
   expect(home.replies).toMatchObject({ total: 2, unassigned: 1, rows: [{ number: 9 }], long: { count: 1, href: `${base}/inbox/10` } });
   expect(home.automated).toEqual(automated);
+
+  // Two services under one generic From name stay two senders, each named by its domain.
+  for (const email of ["e2e-a@hub.example.org", "e2e-b@hub.example.org", "e2e-c@pay.example.net", "e2e-d@pay.example.net"]) await conversation({ email, name: "Notifications", likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Paybox 3 · deploys.example.com 2 · hub.example.org 2 · +4 more");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
