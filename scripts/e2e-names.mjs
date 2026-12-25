@@ -9,7 +9,8 @@ import { runInNewContext } from "node:vm";
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
 
 // Text handed to a function or kept in a list, `column("Planned")`, `["Contacts", …]`: it may be looked up by name where no locator shows it.
-const ARGUMENT = /[([,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)\]])/g;
+// Not a role, key, address or selector.
+const ARGUMENT = /(?<!\b(?:getByRole|getByTestId|press|goto|locator))[([,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)\]])/g;
 
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {

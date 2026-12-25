@@ -31,6 +31,11 @@ test("a name kept in a list is found, first or last", () => {
   expect(lines(source, "Contacts and companies")).toEqual([1, 3]);
 });
 
+test("a role, key or selector isn't a name", () => {
+  const source = 'page.getByRole("link", { name: "Save" });\npage.keyboard.press("Enter");\npage.locator("form");\nopen("Edit");';
+  expect(lines(source, "Edit link form, then Enter")).toEqual([4]);
+});
+
 test("control characters in a journey don't reach the terminal", () => {
   expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
 });
