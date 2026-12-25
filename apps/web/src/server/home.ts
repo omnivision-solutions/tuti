@@ -255,17 +255,23 @@ export async function homeOverview(projectId: string, slug: string) {
     if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
     domains.set(domain, entry);
   }
-  // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender: under the shortest of them.
+  // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender, under the shortest of them,
+  // when they go by the same From name (or one has none): a platform's customers on its subdomains stay apart.
+  const commonest = (names: Map<string, number>) => [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
+  const sameService = (a: string, b: string) => {
+    const [x, y] = [commonest(domains.get(a)!.names), commonest(domains.get(b)!.names)];
+    return !x || !y || x === y;
+  };
   const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {
-    const root = [...domains.keys()].filter((other) => domain === other || domain.endsWith(`.${other}`)).sort((a, b) => a.length - b.length)[0]!;
+    const root = [...domains.keys()].filter((other) => domain === other || (domain.endsWith(`.${other}`) && sameService(domain, other))).sort((a, b) => a.length - b.length)[0]!;
     const entry = services.get(root) ?? { count: 0, names: new Map<string, number>() };
     entry.count += count;
     for (const [name, n] of names) entry.names.set(name, (entry.names.get(name) ?? 0) + n);
     services.set(root, entry);
   }
   // Each named by its commonest From name, unless another service has that name too ("Notifications"): then its domain.
-  const named = [...services].map(([root, { count, names }]) => ({ root, count, name: [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0] }));
+  const named = [...services].map(([root, { count, names }]) => ({ root, count, name: commonest(names) }));
   const labels = new Map<string, number>();
   for (const { root, count, name } of named) {
     const label = name && named.filter((other) => other.name === name).length === 1 ? name : root;

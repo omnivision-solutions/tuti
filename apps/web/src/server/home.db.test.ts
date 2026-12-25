@@ -456,6 +456,13 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   // Two services under one generic From name stay two senders, each named by its domain.
   for (const email of ["e2e-a@hub.example.com", "e2e-b@hub.example.com", "e2e-c@paynet.example.com", "e2e-d@paynet.example.com"]) await conversation({ email, name: "Notifications", likelyAutomated: true });
   expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Paybox 3 · deploys.example.com 2 · hub.example.com 2 · +4 more");
+
+  // A platform's customers on its subdomains, under names of their own, stay apart from it and each other.
+  await prisma.conversation.deleteMany({ where: { projectId: project.id, likelyAutomated: true } });
+  await conversation({ email: "e2e-noreply@desk.example.com", name: "Desk", likelyAutomated: true });
+  for (let i = 0; i < 3; i += 1) await conversation({ email: "e2e-support@acme.desk.example.com", name: "Acme Support", likelyAutomated: true });
+  for (let i = 0; i < 2; i += 1) await conversation({ email: "e2e-help@beta.desk.example.com", name: "Beta Help", likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 3 · Beta Help 2 · Desk 1");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
