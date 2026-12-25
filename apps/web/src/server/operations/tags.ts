@@ -40,7 +40,8 @@ export const listTags = defineOperation({
     })
     .describe("The project's tags"),
   run: async ({ projectId }) => {
-    const tags = await prisma.postTag.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { ...tagSelect, _count: { select: { taggings: { where: { post: { duplicateOfId: null } } } } } } });
+    // The project said again in the count: without it, Prisma counts every project's taggings first.
+    const tags = await prisma.postTag.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { ...tagSelect, _count: { select: { taggings: { where: { post: { projectId, duplicateOfId: null } } } } } } });
     return { tags: tags.map(({ _count, ...tag }) => ({ ...tag, posts: _count.taggings })) };
   },
 });
