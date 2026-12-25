@@ -1332,8 +1332,8 @@ widths, in light and dark (in development only).
   teammate's unpublished edit, which goes live with it: that asks first.
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense
   ("Merged into #12", "Status: Planned").
-- While an action runs, its control stays focusable: a button takes `disabled={pending} focusableWhenDisabled`; nothing
-  takes the native `disabled` while it may have focus, which drops keyboard focus to the page.
+- While an action runs, its control stays focusable: a button takes `disabled={pending} focusableWhenDisabled`, a select or field
+  `readOnly={pending}`; nothing takes the native `disabled` while it may have focus, which drops keyboard focus to the page.
 - When what had focus goes away (a dismissed row, a removed item, a closed editor), move focus to the next one, else the
   previous, else the list's heading. Don't reset a field with `key={value}`: the remount drops focus too.
 - A setting left empty offers the obvious pick first in its list, marked

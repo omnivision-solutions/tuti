@@ -181,11 +181,13 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
   const state = bot && (limited ? "missing" : botState(bot, runs, statuses));
   const low = lowRisk(statuses, pr);
   const reviewed = earlier && paths(earlier).every((f) => TESTS_OR_DOCS.test(f));
-  const gone = bot === BOTS["review:greptile"] && state === "missing" && !reviewed && !low && greptileGone({ head, runs, conversation, reviews, now });
-  // Measured from the head's first check: the push. The Claude review has to have passed, so some review has read the code.
-  const starts = runs.map((r) => Date.parse(r.started_at)).filter(Number.isFinite);
-  const waited = starts.length ? now - Math.min(...starts) : 0;
-  const slow = waited > SLOW_AFTER && botState("Claude review", runs, statuses) === "success" && Math.round(waited / 60_000);
+  // The Claude review has to have read the head, not been skipped (forks', drafts'): something always has. It starts when the
+  // bot is asked (a push, or a draft marked ready, whose CI ran earlier), so the wait counts from there, or from the last time someone asked again.
+  const claude = runs.find((r) => r.name === "Claude review" && r.conclusion === "success");
+  const askedAgain = conversation.filter((c) => /^@(coderabbitai review|greptileai)\b/.test(c.body.trim())).map((c) => Date.parse(c.created_at));
+  const waited = claude ? now - Math.max(Date.parse(claude.started_at), ...askedAgain) : 0;
+  const slow = bot && waited > SLOW_AFTER && ["missing", "pending"].includes(state) && !reviewed && Math.round(waited / 60_000);
+  const gone = bot === BOTS["review:greptile"] && state === "missing" && !reviewed && !low && !slow && greptileGone({ head, runs, conversation, reviews, now });
   if (low && state !== "success") {
     // Its findings after the merge become an issue (review-late.yml); any it posts before, you answer.
     if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
@@ -204,7 +206,7 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
     );
   } else if (slow) {
     if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
-    lines.push(`BOT ${bot}: no review ${slow} minutes after the push. Don't wait for it: merge on the rest of the gate and say so on the PR`);
+    lines.push(`BOT ${bot}: no review ${slow} minutes after it was asked. Don't wait for it: merge on the rest of the gate and say so on the PR`);
   } else {
     if (!pending.includes(bot)) pending.push(bot);
     // Nothing clears a skip at the limit but someone asking again, so --watch stops for it until someone has.
