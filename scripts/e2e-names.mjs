@@ -8,9 +8,9 @@ import { runInNewContext } from "node:vm";
 
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
 
-// Every other quoted text of three characters or more. However it gets to a locator (a variable, a list, a helper), it's written somewhere
-// in the spec. Not a role, key, address or selector.
-const TEXT = /(?<!\b(?:getByRole|getByTestId|press|goto|locator)\(\s*)("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}'|`(?:[^`\\\n]|\\.){3,}`)/g;
+// Every quoted text, read whole so the next one starts where it does, with the call before it when that takes a role, key, address or
+// selector. However a name gets to a locator (a variable, a list, a helper), it's written somewhere in the spec.
+const TEXT = /(\b(?:getByRole|getByTestId|press|goto|locator)\(\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\\n]|\\.)*`)/g;
 
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {
@@ -36,7 +36,8 @@ export function matches(source, name) {
     return value.startsWith("`") ? text.split(/\$\{[^}]*\}/) : [text];
   };
   const inName = (parts, least = 1) => parts.some((p) => p.trim().length >= least) && parts.every((p) => plain(name).includes(p.trim()));
-  const start = ({ 0: whole, 1: value, index }) => index + whole.length - value.length;
+  // Where a match's literal, its last group, starts.
+  const start = (match) => match.index + match[0].length - match.at(-1).length;
   // The whole source, not line by line: a long call has its text on the line after the bracket.
   const locators = [...source.matchAll(LOCATOR)];
   const judged = new Set(locators.map(start));
@@ -49,7 +50,7 @@ export function matches(source, name) {
       const exact = /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(start(match) + value.length));
       return parts.length === 1 && exact ? parts[0] === plain(name) : inName(parts);
     }),
-    ...[...source.matchAll(TEXT)].filter((match) => !judged.has(start(match)) && inName(partsOf(match[1]), 3)),
+    ...[...source.matchAll(TEXT)].filter((match) => !match[1] && !judged.has(start(match)) && inName(partsOf(match[2]), 3)),
   ];
   const at = new Set(found.map((match) => source.slice(0, start(match)).split("\n").length));
   // Printed to a terminal, so no control characters.

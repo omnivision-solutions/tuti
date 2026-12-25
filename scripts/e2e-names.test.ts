@@ -42,6 +42,11 @@ test("a role, key or selector isn't a name", () => {
   expect(lines(source, "Edit link form, then Enter")).toEqual([4]);
 });
 
+test("a name after a role or a short text on the same line is found", () => {
+  const source = 'drag(page.getByTestId("card"), "Edit");\npage.getByRole("button", { name: saveName }); await open("Edit");\nfill("a", "Edit");';
+  expect(lines(source, "Edit cover")).toEqual([1, 2, 3]);
+});
+
 test("control characters in a journey don't reach the terminal", () => {
   expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
 });
