@@ -82,3 +82,8 @@ test.each([
   const { journeys, database } = changes({ EVENT: "pull_request", FILES: files });
   expect(journeys ? (database ? "both" : "journeys") : database ? "database" : "neither").toBe(runs);
 });
+
+test("a pull request that skipped the journeys or the database tests doesn't vouch for its tree on main", () => {
+  const tested = ci.match(/\n {2}tested:\n[\s\S]*?\n {4}if: (.+)\n/)![1]!;
+  for (const suite of ["journeys", "database"]) expect(tested).toContain(`&& needs.changes.outputs.${suite} == 'true'`);
+});
