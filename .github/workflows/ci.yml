@@ -28,8 +28,12 @@ jobs:
   # skips lint, typecheck, the builds, the database tests and the journeys: none of them reads a
   # .md file. The unit tests still run (some check docs against the code, such as the config
   # table in docs/self-hosting.md), as do the secret scan, the workflow audit, the CLA and the
-  # reviews. Pushes to main and the nightly always run everything; so does a diff that can't be
-  # read. Renames list both paths, so renaming code to .md isn't Markdown-only.
+  # reviews. Renames list both paths, so renaming code to .md isn't Markdown-only; a diff that
+  # can't be read runs everything, as the nightly always does.
+  # A push to main skips the same jobs when a pull request's green run already tested exactly these
+  # files: most squash merges, since main rarely moves between the last run and the merge. That
+  # run's `tested` job left an artifact named after the tree it checked out (the pull request merged
+  # into main). Any doubt (main moved, no artifact, an API error, a fork's run) runs everything.
   # The Docker images build on a pull request only when it changes what the Production build
   # (each app with its Dockerfile's build settings) doesn't prove for them: the Dockerfiles, the
   # ignore files (.dockerignore, Dockerfile.dockerignore, .gitignore, which turbo prune reads) and
@@ -43,6 +47,10 @@ jobs:
     name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read # the artifacts that say which trees are tested
+      contents: read
+      pull-requests: read # the pull request a push merged
     outputs:
       code: ${{ steps.diff.outputs.code }}
       docker: ${{ steps.diff.outputs.docker }}
@@ -56,12 +64,31 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           DOCKER: '(^|/)(Dockerfile(\.dockerignore)?|package\.json|start\.sh|\.gitignore)$|(^|/)\.env|^(\.dockerignore|\.npmrc|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|patches/|packages/db/prisma/schema\.prisma|packages/db/prisma\.config\.ts|apps/worker/tsup\.config\.ts|scripts/image-evidence\.sh|\.github/workflows/ci\.yml)'
         run: |
           code=true docker=true
           if [[ "$EVENT" == pull_request ]] && files=$(git diff --name-only --no-renames "$BASE...$HEAD"); then
             if [ -n "$files" ] && ! grep -qv '\.md$' <<< "$files"; then code=false; fi
             if ! grep -qE "$DOCKER" <<< "$files"; then docker=false; fi
+          fi
+          if [[ "$EVENT" == push ]]; then
+            tree=$(git rev-parse 'HEAD^{tree}') run=
+            # Any run can upload an artifact by this name, so only a green one of this workflow on the pull request this
+            # push merged counts: its copy of this file is the one now on main.
+            head=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merge_commit_sha == env.GITHUB_SHA)][0].head.sha // empty') || head=
+            for id in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '.artifacts[]
+              | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id'); do
+              run=$(PR_HEAD=$head gh api "repos/$REPO/actions/runs/$id" --jq 'select(.path == ".github/workflows/ci.yml"
+                and .event == "pull_request" and .conclusion == "success" and .head_sha == env.PR_HEAD) | .id') || run=
+              if [ -n "$run" ]; then break; fi
+            done
+            if [ -n "$run" ]; then
+              code=false
+              echo "Run $run tested this tree ($tree) on its pull request." >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
@@ -155,7 +182,7 @@ jobs:
     steps:
       # Its own always() too: in a cancelled run a step's default success() would skip it.
       - if: ${{ always() }}
-        # Skipped shards pass only for a Markdown-only pull request, as the changes job decided.
+        # Skipped shards pass only when the changes job decided there's nothing to test.
         run: test "$RESULT" = success || { test "$CHANGES" = success && test "$CODE" = false && test "$RESULT" = skipped; }
         env:
           RESULT: ${{ needs.test-db-shard.result }}
@@ -222,7 +249,7 @@ jobs:
     steps:
       # Its own always() too: in a cancelled run a step's default success() would skip it.
       - if: ${{ always() }}
-        # Skipped shards pass only for a Markdown-only pull request, as the changes job decided.
+        # Skipped shards pass only when the changes job decided there's nothing to test.
         run: test "$RESULT" = success || { test "$CHANGES" = success && test "$CODE" = false && test "$RESULT" = skipped; }
         env:
           RESULT: ${{ needs.e2e-shard.result }}
@@ -321,6 +348,28 @@ jobs:
           PORTAL_URL_TEMPLATE: https://{project}.tuti.example
           BETTER_AUTH_SECRET: ci-build-secret-at-least-32-characters-long
       - run: pnpm build --filter=!@tuti/web
+
+  # Says which tree a pull request's run tested, for the changes job on main. Only when every check
+  # main would skip passed here.
+  tested:
+    name: Record the tested tree
+    needs: [changes, lint, typecheck, test, test-db, e2e, build]
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: tree
+        run: |
+          git rev-parse 'HEAD^{tree}' > tree.txt
+          echo "tree=$(cat tree.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: tree.txt
+          retention-days: 7
 
   # Workflow security: injection, risky triggers, unpinned actions, and (online) actions with
   # known vulnerabilities, which is why it runs nightly too. A finding that is safe gets a
