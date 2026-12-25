@@ -1,7 +1,7 @@
 "use client";
 
 import { LinkIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { createContext, useContext, useId, useSyncExternalStore } from "react";

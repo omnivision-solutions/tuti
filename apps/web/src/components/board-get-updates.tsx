@@ -1,5 +1,5 @@
 import { BellIcon, RssIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { changelogByEmail } from "@/components/changelog-pages";
 import { SignInLink } from "@/components/sign-in-link";

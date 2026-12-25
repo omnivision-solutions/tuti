@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { type ReactNode, useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 

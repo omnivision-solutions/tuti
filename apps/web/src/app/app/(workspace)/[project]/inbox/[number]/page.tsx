@@ -3,7 +3,7 @@ import { UNUSED_UPLOAD_HOURS } from "@tuti/jobs";
 import { cn } from "cn";
 import { ListIcon, LockKeyholeIcon, MailIcon, MessageSquareIcon, SparklesIcon } from "lucide-react";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 

@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { BracesIcon, ChevronRightIcon, ExternalLinkIcon, FilesIcon, FolderIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { DeleteCollectionButton } from "@/components/docs";

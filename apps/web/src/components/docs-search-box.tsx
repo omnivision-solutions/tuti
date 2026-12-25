@@ -2,7 +2,7 @@
 
 import type { ApiOperation } from "@tuti/shared/api-reference";
 import { CornerDownLeftIcon, LoaderCircleIcon, LockIcon, SearchIcon, SparklesIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";

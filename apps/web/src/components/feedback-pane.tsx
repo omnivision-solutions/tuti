@@ -3,7 +3,7 @@ import type { MediaUrls } from "@tuti/content/media";
 import { mediaStorage } from "@tuti/shared/storage";
 import { RichText } from "@tuti/content/react";
 import { ArrowLeftIcon, ArrowUpRightIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { CommentForm } from "@/components/comment-form";
 import { MovePostSelect } from "@/components/move-post-select";

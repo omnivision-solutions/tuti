@@ -5,7 +5,7 @@ import { answersEnabled } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, LanguagesIcon, LockIcon } from "lucide-react";
 import { createTranslator } from "next-intl";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Fragment } from "react";
 
 import { Method } from "@/components/api-method";
