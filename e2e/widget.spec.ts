@@ -8,7 +8,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { afterIntersections, apiFor, callsTrpc, createApiKey, createProject, holdNavigations, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, callsTrpc, createApiKey, createProject, holdNavigations, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo, linkIn } from "./mail";
 import { heldModelReply, modelRequests, nextDecision, nextModelReply, releaseModelReply } from "./model";
@@ -6857,10 +6857,8 @@ test("a panel in the customer's page reads none of its tabs ahead until the visi
   visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
   await visitor.goto("/widget?display=inline");
   await expect(visitor.getByText("How can we help?")).toBeVisible();
-  // Once React has the tabs (hydrated), and two frames for its effects to run: the panel is listening for the visitor by then.
-  const homeTab = visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" });
-  await expect.poll(() => homeTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
-  await afterIntersections(visitor);
+  // Next.js adds its announcer in an effect of the page's hydration, as the panel starts listening for the visitor in one.
+  await expect(visitor.locator("next-route-announcer")).toBeAttached();
   // A pointer resting where the panel is laid out or scrolled to (Playwright's rests at the page's corner, the panel's) is
   // told it's over it without moving: not the visitor coming to it.
   await visitor.getByRole("navigation", { name: "Widget" }).dispatchEvent("pointerover");
