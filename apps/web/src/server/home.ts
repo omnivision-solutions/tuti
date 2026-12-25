@@ -106,7 +106,7 @@ export async function homeOverview(projectId: string, slug: string) {
     prisma.conversation.count({ where: { ...people, AND: [{ OR: [{ waitingSince: { lt: week } }, { ...reopened, lastMessageAt: { lt: week } }] }] } }),
     prisma.conversation.count({ where: { ...people, assigneeId: null } }),
     prisma.conversation.count({ where: notices }),
-    prisma.conversation.groupBy({ by: ["email", "name"], where: notices, _count: { _all: true }, orderBy: [{ _count: { id: "desc" } }, { email: "asc" }], take: SENDER_GROUPS }),
+    prisma.conversation.groupBy({ by: ["email", "name", "userId"], where: notices, _count: { _all: true }, orderBy: [{ _count: { id: "desc" } }, { email: "asc" }], take: SENDER_GROUPS }),
     prisma.duplicateSuggestion.findMany({
       where: { ...duplicate, post: thisWeek, original: thisWeek },
       orderBy: { createdAt: "desc" },
@@ -248,19 +248,26 @@ export async function homeOverview(projectId: string, slug: string) {
   // Mail from services: how many, and who from by email domain (one service's addresses count once), the most first,
   // each named by its commonest From name, else its domain.
   const domains = new Map<string, { count: number; names: Map<string, number> }>();
+  // One from a known user's address keeps its address and name on the user, as the Inbox names it.
+  const userIds = [...new Set(automatedSenders.flatMap((group) => (group.email || !group.userId ? [] : [group.userId])))];
+  const users = new Map((userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, name: true } }) : []).map((user) => [user.id, user]));
   for (const group of automatedSenders) {
-    const domain = group.email?.split("@")[1] ?? "";
+    const user = group.email ? null : users.get(group.userId ?? "");
+    const [email, name] = [group.email ?? user?.email ?? null, group.name ?? user?.name ?? null];
+    const domain = email?.split("@")[1]?.toLowerCase() ?? "";
     const entry = domains.get(domain) ?? { count: 0, names: new Map<string, number>() };
     entry.count += group._count._all;
-    if (group.name) entry.names.set(group.name, (entry.names.get(group.name) ?? 0) + group._count._all);
+    if (name) entry.names.set(name, (entry.names.get(name) ?? 0) + group._count._all);
     domains.set(domain, entry);
   }
   // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender, under its outermost domain,
   // when they go by the same From name (or the subdomain's has none): a platform's customers on its subdomains stay apart.
   const commonest = (names: Map<string, number>) => [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
+  // An unnamed parent goes by the name of the service it joins (eu.mail.pay… "Paybox" → mail.pay… → pay… "Paybox").
+  const nameOf = (domain: string): string | undefined => commonest(domains.get(domain)!.names) ?? (rootOf(domain) === domain ? undefined : nameOf(rootOf(domain)));
   const sameService = (sub: string, parent: string) => {
     const name = commonest(domains.get(sub)!.names);
-    return !name || name === commonest(domains.get(parent)!.names);
+    return !name || name === nameOf(parent);
   };
   // Each domain joins its nearest parent if it's the same service, and that parent its own: never past a service of another name.
   const rootOf = (domain: string): string => {

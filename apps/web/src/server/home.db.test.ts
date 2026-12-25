@@ -433,7 +433,7 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   const project = await createProject(owner);
   const base = `/app/${project.slug}`;
   let number = 0;
-  const conversation = (data: { email: string; name?: string; likelyAutomated?: boolean; waitingSince?: Date }) =>
+  const conversation = (data: { email: string | null; name?: string; userId?: string; likelyAutomated?: boolean; waitingSince?: Date }) =>
     prisma.conversation.create({ data: { projectId: project.id, number: ++number, subject: `Email ${number}`, status: "OPEN", origin: "EMAIL", lastMessageAt: data.waitingSince ?? ago(1), waitingSince: ago(1), ...data } });
   // Notices: one service's three under its From name (two addresses, one on a subdomain), another's unnamed (its domain),
   // three more with one each.
@@ -473,6 +473,14 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   // Nor past a customer to a platform of its name: a "Desk" under Acme's subdomain is a sender of its own.
   await conversation({ email: "e2e-status@status.acme.desk.example.com", name: "Desk", likelyAutomated: true });
   expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Beta Help 2 · desk.example.com 1 · +1 more");
+  // A known user's notices (the conversation on the user, no address of its own) are named as the Inbox names them.
+  for (let i = 0; i < 3; i += 1) await conversation({ email: null, userId: owner.id, likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Olive Owner 3 · Beta Help 2 · +2 more");
+
+  // An unnamed middle domain doesn't split one service: it goes by the name of the service it joins.
+  await prisma.conversation.deleteMany({ where: { projectId: project.id, likelyAutomated: true } });
+  for (const [email, name] of [["e2e-a@pay.example.com", "Paybox"], ["e2e-b@mail.pay.example.com", undefined], ["e2e-c@eu.mail.pay.example.com", "Paybox"]]) await conversation({ email: email!, name, likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Paybox 3");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
