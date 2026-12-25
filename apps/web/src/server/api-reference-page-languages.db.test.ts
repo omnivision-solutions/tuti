@@ -43,7 +43,7 @@ const at = (language: string | null) =>
   (request.headers = language ? { "x-tuti-language": language, "x-tuti-language-prefix": `/${language}`, "x-tuti-language-default": "en" } : { "x-tuti-language": "en", "x-tuti-language-default": "en" });
 
 const page = async () => {
-  const found = await apiReferencePage(project.slug, "api");
+  const found = await apiReferencePage(project.slug, "api", "list-posts");
   if (found?.kind !== "reference") throw new Error("No reference page");
   const operation = found.operations[0]!;
   const text = (value: string) => [value, langOf(found.words, value)];
@@ -60,6 +60,16 @@ test("at a language's address the spec's words are its translation, a block not 
     slug: "list-posts",
     says: ["Newest first.", "en"],
   });
+});
+
+test("a reference's own page has its operations' titles translated, and nothing they say", async () => {
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id },
+    data: { translations: { de: { words: { "List posts": "Beiträge auflisten", "Newest first.": "Neueste zuerst." }, source: null } } },
+  });
+  at("de");
+  const found = await apiReferencePage(project.slug, "api");
+  expect(found).toMatchObject({ kind: "reference", operations: [{ title: "Beiträge auflisten", description: "" }], words: { translated: ["Beiträge auflisten"] } });
 });
 
 test("a locked page's words carry the titles' languages, nothing the operations say", async () => {
