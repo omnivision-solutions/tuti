@@ -187,10 +187,13 @@ test("Reviewed says what became of each post or article, in the past tense, who 
   await update(one.id, "ARTICLE_EDIT", { articleId: kept.id }, "APPLIED", { payload: { undo: { published: false } }, decidedById: owner.id, decidedAt: at });
   const odd = await article("Export to CSV");
   await update(one.id, "ARTICLE_EDIT", { articleId: odd.id }, "DISMISSED", { payload: "text", decidedById: owner.id, decidedAt: at });
+  // A new article dismissed before it had a draft: its title is only in its payload.
+  await update(one.id, "NEW_ARTICLE", {}, "DISMISSED", { payload: { title: "Use keyboard shortcuts", body: "Press ? to see them." }, decidedById: owner.id, decidedAt: at });
   expect((await call(listCodeChangeTargets, team(), { view: "decided" })).helpCenter).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ title: "Invite teammates", outcome: { outcome: "approved", line: "Approved by Olive", at: at.toISOString() } }),
       expect.objectContaining({ title: "Export to CSV", outcome: { outcome: "dismissed", line: "Dismissed by Olive", at: at.toISOString() } }),
+      expect.objectContaining({ title: "Use keyboard shortcuts", outcome: { outcome: "dismissed", line: "Dismissed by Olive", at: at.toISOString() } }),
     ]),
   );
   // What Autopilot published, undone by someone no longer known (their account deleted): not credited to Autopilot.
