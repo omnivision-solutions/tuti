@@ -8,6 +8,9 @@ import { runInNewContext } from "node:vm";
 
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
 
+// Text handed to a function, `column("Planned")`: a helper may look it up by name, where no locator shows it.
+const ARGUMENT = /[(,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)])/g;
+
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {
   const end = value.lastIndexOf("/");
@@ -35,8 +38,13 @@ export function matches(source, name) {
     if (parts.length === 1 && /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(all[n].index + whole.length))) return parts[0] === plain(name);
     return parts.some((p) => p.trim()) && parts.every((p) => plain(name).includes(p.trim()));
   });
+  const inHelpers = [...source.matchAll(ARGUMENT)].filter(([, value]) => plain(name).includes(plain(value.slice(1, -1).replace(/\\(.)/g, "$1")) || "\0"));
+  // An exact locator's own text is an argument too, and was judged above.
+  const judged = new Set([...source.matchAll(LOCATOR)].map(({ 0: whole, 1: value, index }) => index + whole.length - value.length));
+  found.push(...inHelpers.filter(({ 0: whole, 1: value, index }) => !judged.has(index + whole.length - value.length)));
   const at = new Set(found.map(({ 0: whole, 1: value, index }) => source.slice(0, index + whole.length - value.length).split("\n").length));
-  return [...at].map((line) => ({ line, text: lines[line - 1].trim() }));
+  // Printed to a terminal, so no control characters.
+  return [...at].sort((a, b) => a - b).map((line) => ({ line, text: lines[line - 1].trim().replace(/\p{Cc}/gu, "�") }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -47,7 +55,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(`"${name}" answers locators in ${hits.length} specs. Read each that opens the changed screen:`);
     for (const { file, found } of hits) {
       console.log(`${file}: ${found.map(({ line }) => line).join(", ")}`);
-      for (const text of new Set(found.map(({ text }) => text.match(/(?:getBy|filter|locator)\w*\(.*/)?.[0] ?? text).map((t) => t.slice(0, 110)))) console.log(`    ${text}`);
+      for (const text of new Set(found.map(({ text }) => text.replace(/^(?:await |expect\()+/, "").slice(0, 130)))) console.log(`    ${text}`);
     }
   }
 }

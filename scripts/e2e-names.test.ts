@@ -21,6 +21,15 @@ test("a call split over lines counts, at the line of its text", () => {
   expect(lines('page.getByText(\n  "Edit",\n)\npage.getByRole("button", {\n  name: "Edit cover",\n  exact: true,\n})', "Edit cover")).toEqual([2, 5]);
 });
 
+test("a name handed to a helper is listed where it's handed over", () => {
+  const source = 'const column = (name: string) => team.getByRole("region", { name });\nawait expect(column("Planned")).toBeVisible();\nawait open("Shipped");';
+  expect(lines(source, "Planned this quarter")).toEqual([2]);
+});
+
+test("control characters in a journey don't reach the terminal", () => {
+  expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
+});
+
 test("a regex that can't be judged is listed", () => {
   expect(lines("page.getByText(/(/)", "Edit cover")).toEqual([1]);
 });
