@@ -65,11 +65,12 @@ Use it instead of reading checks and comments with `gh api` by hand. A verdict i
    - A product decision: ask the user.
    Reply to an inline comment in its thread: `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body='…'`. A conversation comment or a review's own text (a person's review, or CodeRabbit's comments outside the diff and nitpicks) has no thread: answer with a new `gh pr comment` that quotes its full permalink (the digest prints it). A person's follow-up in a thread, or their edit after your reply, needs another reply; a bot's follow-ups and edits to its own comments don't.
    - Resolving: once a bot's finding is answered, or its fix is pushed and replied to (step 4), resolve that thread (CodeRabbit often resolves its own after the fix lands). Resolve one thread at a time with the id the digest prints: `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread-id>`. `@coderabbitai resolve` resolves *all* of CodeRabbit's threads, so use it only once every one of them is handled. A person's thread is theirs to resolve: reply, and ask the user if it blocks the merge.
-3. **Stop CI on a head you're replacing, early in its run.** When a finding needs a push and the head's CI started under about 5 minutes ago, cancel that run before you write the fix: your push would most likely cut it off before the journeys finish, and until then it holds about 20 runners for a result nobody will use. Later than that, let it finish and fix its failures in the same push. With the head the digest named (it prints the ids it cancels):
+3. **Stop CI on a head you're replacing, early in its run.** When a finding needs a push and the head's CI started under about 5 minutes ago, cancel that run before you write the fix: your push would most likely cut it off before the journeys finish, and until then it holds about 20 runners for a result nobody will use. Later than that, let it finish and fix its failures in the same push. With the head the digest named, short as it prints it (this cancels only runs that young, and prints their ids):
 
    ```sh
-   gh run list --workflow ci.yml --event pull_request --commit <head-sha> --json databaseId,status \
-     --jq '.[] | select(.status != "completed") | .databaseId' | tee /dev/stderr | xargs -r -n1 gh run cancel
+   gh run list --workflow ci.yml --event pull_request --limit 50 --json databaseId,status,createdAt,headSha \
+     --jq '.[] | select((.headSha | startswith("<head>")) and .status != "completed" and now - (.createdAt | fromdate) < 300) | .databaseId' \
+     | tee /dev/stderr | xargs -r -n1 gh run cancel
    ```
 
    If you then don't push after all, start it again: `gh run rerun <run-id>`.
