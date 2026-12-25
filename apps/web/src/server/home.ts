@@ -262,10 +262,10 @@ export async function homeOverview(projectId: string, slug: string) {
     const name = commonest(domains.get(sub)!.names);
     return !name || name === commonest(domains.get(parent)!.names);
   };
-  // Each domain joins its nearest such parent, and that parent its own: never past a service of another name.
+  // Each domain joins its nearest parent if it's the same service, and that parent its own: never past a service of another name.
   const rootOf = (domain: string): string => {
-    const parent = [...domains.keys()].filter((other) => domain.endsWith(`.${other}`) && sameService(domain, other)).sort((a, b) => b.length - a.length)[0];
-    return parent ? rootOf(parent) : domain;
+    const parent = [...domains.keys()].filter((other) => domain.endsWith(`.${other}`)).sort((a, b) => b.length - a.length)[0];
+    return parent && sameService(domain, parent) ? rootOf(parent) : domain;
   };
   const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {

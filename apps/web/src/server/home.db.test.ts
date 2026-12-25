@@ -470,6 +470,9 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   await prisma.conversation.updateMany({ where: { projectId: project.id, email: "e2e-noreply@desk.example.com" }, data: { name: "Desk" } });
   for (let i = 0; i < 2; i += 1) await conversation({ email: "e2e-bounce@mail.acme.desk.example.com", likelyAutomated: true });
   expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Beta Help 2 · Desk 1");
+  // Nor past a customer to a platform of its name: a "Desk" under Acme's subdomain is a sender of its own.
+  await conversation({ email: "e2e-status@status.acme.desk.example.com", name: "Desk", likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Beta Help 2 · desk.example.com 1 · +1 more");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
