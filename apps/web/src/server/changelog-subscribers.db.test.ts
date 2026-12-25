@@ -1000,6 +1000,34 @@ describe("publishing with Email subscribers", () => {
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
   });
 
+  test("the portal made private just after a run read that it's public: nobody outside is emailed, and the entry stays due for its readers, who get it next", async () => {
+    vi.stubEnv("BILLING_CONFIG", billingFile());
+    const [kim, lee] = [newAddress(), newAddress()];
+    await confirmed(kim);
+    await confirmed(lee);
+    await prisma.project.update({ where: { id: project.id }, data: { plan: "business" } });
+    await prisma.portalReader.create({ data: { projectId: project.id, email: lee } });
+    const { findUnique } = prisma.project;
+    const reads = vi.spyOn(prisma.project, "findUnique");
+    // Between the run's read of the portal's access and its read of the subscribers.
+    reads.mockImplementation(((args: Parameters<typeof findUnique>[0]) =>
+      (async () => {
+        const read = await findUnique(args);
+        if (args.select?.portalAccess && args.select.plan) {
+          reads.mockRestore();
+          await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+        }
+        return read;
+      })()) as unknown as typeof findUnique);
+    await publishEntry("Dark mode");
+    expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).portalAccess).toBe("PRIVATE");
+    expect([...entryEmailsTo(kim), ...entryEmailsTo(lee)]).toEqual([]);
+    const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    await handlers.changelogEmailed({ entryId }, log);
+    expect([entryEmailsTo(kim).length, entryEmailsTo(lee).length]).toEqual([0, 1]);
+    expect((await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } })).subscribersEmailDueAt).toBeNull();
+  });
+
 });
 
 describe("the project's email limits", () => {
