@@ -256,11 +256,11 @@ export async function homeOverview(projectId: string, slug: string) {
     domains.set(domain, entry);
   }
   // A service's domain and its subdomains (receipts@pay…, billing@mail.pay…) are one sender, under the shortest of them,
-  // when they go by the same From name (or one has none): a platform's customers on its subdomains stay apart.
+  // when they go by the same From name (or the subdomain's has none): a platform's customers on its subdomains stay apart.
   const commonest = (names: Map<string, number>) => [...names].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
-  const sameService = (a: string, b: string) => {
-    const [x, y] = [commonest(domains.get(a)!.names), commonest(domains.get(b)!.names)];
-    return !x || !y || x === y;
+  const sameService = (sub: string, parent: string) => {
+    const name = commonest(domains.get(sub)!.names);
+    return !name || name === commonest(domains.get(parent)!.names);
   };
   const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {
