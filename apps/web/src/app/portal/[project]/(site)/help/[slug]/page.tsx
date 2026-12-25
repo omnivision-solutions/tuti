@@ -5,7 +5,7 @@ import { DocsArticle, DocsCollectionPage, docsPageListing, DocsTabPage } from "@
 import { ApiReferenceLanding, referenceListing } from "@/components/portal-api-operation";
 import { portalDocsPage } from "@/lib/portal-docs-reads";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
-import { shellPageMetadata } from "@/lib/portal-shell-metadata";
+import { shellPageMetadata, startPortalShell } from "@/lib/portal-shell-metadata";
 
 /**
  * Search results show the page's title and its first lines (an article's) or its description (a
@@ -14,6 +14,7 @@ import { shellPageMetadata } from "@/lib/portal-shell-metadata";
  */
 export async function generateMetadata(props: PageProps<"/portal/[project]/help/[slug]">): Promise<Metadata> {
   const { project, slug } = await props.params;
+  startPortalShell();
   const page = await portalDocsPage(project, slug);
   const path = `/help/${slug}`;
   if (!page || page.view.kind === "redirect") {

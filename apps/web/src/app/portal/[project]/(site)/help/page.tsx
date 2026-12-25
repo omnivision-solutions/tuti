@@ -7,7 +7,7 @@ import { DocsLayout, docsPageListing, DocsSearchResults, DocsTabPage } from "@/c
 import { DocsSearchLog } from "@/components/docs-search-log";
 import { docsTree } from "@/lib/docs-tree";
 import { docsSearchQuery, portalDocsPage, portalDocsSearch } from "@/lib/portal-docs-reads";
-import { portalShell, shellPageMetadata } from "@/lib/portal-shell-metadata";
+import { portalShell, shellPageMetadata, startPortalShell } from "@/lib/portal-shell-metadata";
 
 /**
  * One address for search engines: /help (showing an article or collection, that one's title and
@@ -22,6 +22,7 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/help"
   if (query) {
     return shellPageMetadata({ title: `${helpCenter.t("resultsFor", { q: query })} · ${docs}`, path: "/help", noindex: true });
   }
+  startPortalShell();
   const page = await portalDocsPage(project, null);
   if (!page) {
     return {};
