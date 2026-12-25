@@ -47,6 +47,12 @@ test("a name after a role or a short text on the same line is found", () => {
   expect(lines(source, "Edit cover")).toEqual([1, 2, 3]);
 });
 
+test("a regex handed to a helper or kept in a list is judged like a locator's", () => {
+  const source = 'await openView(owner, /^Closed/).click();\nfor (const name of [/^New post/, /^Roadmap$/]) pick(name);\nconst slug = title.replace(/\\s+/g, "-");\nawait expect(page).toHaveURL(/closed/i);';
+  expect(lines(source, "Closed by me")).toEqual([1]);
+  expect(lines(source, "New post from email")).toEqual([2]);
+});
+
 test("control characters in a journey don't reach the terminal", () => {
   expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
 });

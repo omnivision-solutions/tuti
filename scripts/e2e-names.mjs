@@ -12,6 +12,9 @@ const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|
 // selector. However a name gets to a locator (a variable, a list, a helper), it's written somewhere in the spec.
 const TEXT = /(\b(?:getByRole|getByTestId|press|goto|locator)\(\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\\n]|\\.)*`)/g;
 
+// The same for a regex, `openView(/^Closed/)`; not one that cuts up text or checks an address.
+const REGEX = /(\b(?:replace|replaceAll|split|match|matchAll|search|toHaveURL|waitForURL)\(\s*)?(?<=[(,[=:?]\s*)(\/(?![/*])(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
+
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {
   const end = value.lastIndexOf("/");
@@ -51,6 +54,7 @@ export function matches(source, name) {
       return parts.length === 1 && exact ? parts[0] === plain(name) : inName(parts);
     }),
     ...[...source.matchAll(TEXT)].filter((match) => !match[1] && !judged.has(start(match)) && inName(partsOf(match[2]), 3)),
+    ...[...source.matchAll(REGEX)].filter((match) => !match[1] && !judged.has(start(match)) && takes(match[2], name)),
   ];
   const at = new Set(found.map((match) => source.slice(0, start(match)).split("\n").length));
   // Printed to a terminal, so no control characters.
