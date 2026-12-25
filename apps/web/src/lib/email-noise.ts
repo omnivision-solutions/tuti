@@ -80,7 +80,7 @@ export const AUTOMATED_SENDERS = ["noreply", "donotreply", "notifications", "not
 
 /**
  * An email that passed `noiseReason` but still reads as a service's notice (a recap, a digest, usage stats, a verification
- * notice), by its signs alone: a list or bulk sender's headers (List-Unsubscribe, List-Id, Feedback-ID), or a no-reply or
+ * notice), by its signs alone: a list or bulk sender's headers (List-Unsubscribe, List-Id), or a no-reply or
  * notification address. A mailing list's List-Id always is. Otherwise never when it names a Reply-To (`replyTo`,
  * inbound.ts's replyToOf) at another domain than its From's, that isn't a no-reply address: that's a form relaying a
  * person, who gets the reply. A service's own Reply-To (GitHub's reply+…@reply.github.com) is at its From's domain.
@@ -96,5 +96,6 @@ export function looksAutomated(mail: { headers: Map<string, string>; from: strin
   if (mail.replyTo && !noticeAddress(mail.replyTo) && !sameSite(domain(mail.replyTo), domain(mail.from))) {
     return false;
   }
-  return has("list-unsubscribe") || has("feedback-id") || noticeAddress(mail.from);
+  // Not Feedback-ID: Amazon SES stamps every email it sends with one, people's too (WorkMail mailboxes).
+  return has("list-unsubscribe") || noticeAddress(mail.from);
 }

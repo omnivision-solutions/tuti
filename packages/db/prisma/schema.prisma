@@ -1494,7 +1494,7 @@ model Conversation {
   priority        Boolean            @default(false)
   /// Started by an email that reads as a service's notice, not a person's (looksAutomated, lib/email-noise.ts): in the
   /// Inbox's "Likely automated" view, and still in Needs reply and every count. Cleared, for good, by a teammate's reply
-  /// or a follow-up email that doesn't look automated. Conversations from before it: marked by their address alone.
+  /// or a follow-up email that doesn't look automated. Conversations from before it aren't marked.
   likelyAutomated Boolean            @default(false)
   lastMessageAt   DateTime           @default(now())
   /// The last thing done in it (a message that isn't a note, closing or opening it, marking it spam or not): how old it

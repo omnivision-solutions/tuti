@@ -38,6 +38,8 @@ const automated = (headers: Record<string, string> = {}, from = "e2e-sam@example
 
 test("a person's email isn't likely automated, nor one whose address only contains a notice word", () => {
   expect(automated()).toBe(false);
+  // Amazon SES's Feedback-ID is on every email it sends, a WorkMail user's too.
+  expect(automated({ "feedback-id": "1.us-east-1.abc123=:AmazonSES" })).toBe(false);
   expect(automated({}, "e2e-news.desk@example.com")).toBe(false);
   // A mail provider's forwarding confirmation: the team needs to see it as it is.
   expect(automated({}, "forwarding-noreply@google.com")).toBe(false);
@@ -46,7 +48,6 @@ test("a person's email isn't likely automated, nor one whose address only contai
 test.each([
   ["a List-Unsubscribe header", { "list-unsubscribe": "<https://example.com/unsubscribe>" }, undefined],
   ["a List-Id header", { "list-id": "<recaps.example.com>" }, undefined],
-  ["a bulk sender's Feedback-ID", { "feedback-id": "1:2:recap:example" }, undefined],
   ["a no-reply address", {}, "noreply@example.com"],
   ["a no-reply address with separators and a tag", {}, "Do-Not_Reply+recap@example.com"],
   ["a notifications address", {}, "notifications@example.com"],
@@ -62,7 +63,7 @@ test("never with a Reply-To at another domain: a form relaying a person", () => 
 test("a service's own Reply-To, at its From's domain or a subdomain, relays nobody: still automated", () => {
   // GitHub's notices: reply+…@reply.github.com.
   expect(automated({ "list-unsubscribe": "<https://service.example/u>" }, "notifications@service.example", "reply+abc123@reply.service.example")).toBe(true);
-  expect(automated({ "feedback-id": "1:2:digest" }, "digest@mail.service.example", "support@service.example")).toBe(true);
+  expect(automated({ "list-unsubscribe": "<https://service.example/u>" }, "digest@mail.service.example", "support@service.example")).toBe(true);
 });
 
 test("a mailing list's List-Id is automated whatever its Reply-To", () => {
