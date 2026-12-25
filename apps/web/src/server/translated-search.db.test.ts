@@ -85,6 +85,15 @@ test("German is searched with its stemmer: Rechnung finds Rechnungen, in German 
   expect(await search("fr", "Rechnung")).toEqual([]);
 });
 
+test("where only a translation's title or keywords match, its description stands in for the passage", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Hier finden Sie alle Rechnungen." } });
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { description: "Was Sie bezahlt haben.", keywords: ["Quittungen"] } });
+  const snippets = async (query: string) => (await search("de", query)).map((result) => result.snippet);
+  expect(await snippets("Abrechnung")).toEqual(["Was Sie bezahlt haben."]);
+  expect(await snippets("Quittung")).toEqual(["Was Sie bezahlt haben."]);
+  expect(await snippets("Rechnung")).toEqual(["Hier finden Sie alle Rechnungen."]);
+});
+
 test("a translation whose text changes is found by its new words, not its old ones", async () => {
   await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
   await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
