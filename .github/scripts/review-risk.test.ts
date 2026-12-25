@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { always, assess, fromGitHub, state, THRESHOLD } from "./review-risk.mjs";
 
@@ -143,4 +144,12 @@ describe("review risk", () => {
     const styles = "apps/web/src/app/(marketing)/landing.css";
     expect((await assess({ ...pullRequest(styles), diff: big(styles) }, async () => 0.2)).risk).toBe("low");
   });
+});
+
+// The digest takes a low only from the status that names its pull request. Unquoted, YAML reads " #" as the start of a comment and the name loses its number.
+it("posts its status under the name the merge digest looks for", () => {
+  const workflow = readFileSync(new URL("../workflows/review-risk.yml", import.meta.url), "utf8");
+  const digest = readFileSync(new URL("../../.claude/skills/pr-watch/pr-digest.mjs", import.meta.url), "utf8");
+  expect(workflow).toMatch(/^ +CONTEXT: "Review risk #\$\{\{ github\.event\.pull_request\.number \}\}"$/m);
+  expect(digest).toContain("`Review risk #${pr.number}`");
 });
