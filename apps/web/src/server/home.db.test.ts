@@ -548,12 +548,18 @@ test("a new post with this week's possible duplicates as one incident (three rep
   ]);
   expect(burst.later.map((row) => [row.key, row.label, row.titles])).toEqual([["duplicates", "6 possible duplicate pairs", ["Includes 4 about Exports"]]]);
 
+  // Six reports: the first five listed, the rest counted.
+  await pair(await post("Export to Excel fails", ago(0.4)), csv);
+  await pair(await post("Exports stuck at 99%", ago(0.3)), csv);
+  expect((await home()).incident).toMatchObject({ title: "6 reports about Exports in 2 days", posts: { length: 5 }, more: 1 });
+
   // No word every title shares: similar reports.
   await prisma.post.update({ where: { id: timeout.id }, data: { title: "Timeouts on large boards" } });
-  expect((await home()).incident).toMatchObject({ title: "4 similar reports in 2 days", includes: "Includes 4 in Triage" });
+  expect((await home()).incident).toMatchObject({ title: "6 similar reports in 2 days", includes: "Includes 6 in Triage" });
   // All within the last day: today. All within an hour five days ago: not today.
   await prisma.post.updateMany({ where: { id: { in: [csv.id, button.id, pdf.id] } }, data: { createdAt: ago(0.5) } });
-  expect((await home()).incident!.title).toBe("4 similar reports today");
-  await prisma.post.updateMany({ where: { id: { in: [csv.id, button.id, pdf.id, timeout.id] } }, data: { createdAt: ago(5) } });
-  expect((await home()).incident!.title).toBe("4 similar reports in 1 day");
+  expect((await home()).incident!.title).toBe("6 similar reports today");
+  await prisma.post.updateMany({ where: { createdAt: { gte: ago(1) }, projectId: project.id, id: { not: timeout.id } }, data: { createdAt: ago(5) } });
+  await prisma.post.update({ where: { id: timeout.id }, data: { createdAt: new Date(ago(5).getTime() + 3_600_000) } });
+  expect((await home()).incident!.title).toBe("6 similar reports in 1 day");
 });

@@ -1,7 +1,7 @@
 import { prisma, type Product } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
-import { firstLine } from "@/lib/format";
+import { firstLine, sharedWord } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
 import { type ProjectUse, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
@@ -39,22 +39,6 @@ const INCIDENT_ROWS = 5;
 // ponytail: this week's pending pairs, the newest 500; a project with more in a week shows the biggest among those.
 const INCIDENT_PAIRS = 500;
 
-/** Words too common to say what reports are about ("about working"); compared lowercased, a trailing "s" too. */
-const COMMON = new Set(
-  "about after again also always anymore been before being cannot could does doesn didn error from have into just like make more need only other please problem should some still than that their them then there these they this what when where which while will with without work working would your issue".split(" "),
-);
-const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
-
-/**
- * The word every title shares (compared lowercased, a trailing "s" ignored; at least 4 letters, not a common one), as
- * written in the first (the newest), or null.
- */
-export function sharedWord(titles: string[]) {
-  const words = (title: string) => title.match(/\p{L}+/gu) ?? [];
-  const [newest = "", ...rest] = titles;
-  const others = rest.map((title) => new Set(words(title).map(stem)));
-  return words(newest).find((word) => stem(word).length >= 4 && !COMMON.has(word.toLowerCase()) && !COMMON.has(stem(word)) && others.every((set) => set.has(stem(word)))) ?? null;
-}
 
 /** One conversation waiting for a reply: how long, its subject, and where to reply. */
 export type ReplyRow = { number: number; title: string; at: Date; href: string };
@@ -205,7 +189,7 @@ export async function homeOverview(projectId: string, slug: string) {
   const [lead] = [...linked]
     .filter(([, entry]) => entry.status === "OPEN" && entry.others.size + 1 >= INCIDENT_REPORTS)
     .sort(([, a], [, b]) => b.others.size - a.others.size || b.createdAt.getTime() - a.createdAt.getTime());
-  const reports = on("FEEDBACK") && lead ? await prisma.post.findMany({ where: { id: { in: [lead[0], ...lead[1].others] } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, title: true, voteCount: true, createdAt: true } }) : [];
+  const reports = on("FEEDBACK") && lead ? await prisma.post.findMany({ where: { projectId, id: { in: [lead[0], ...lead[1].others] } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, title: true, voteCount: true, createdAt: true } }) : [];
   const incident = (() => {
     const first = reports.find((post) => post.id === lead?.[0]);
     if (!first) return null;

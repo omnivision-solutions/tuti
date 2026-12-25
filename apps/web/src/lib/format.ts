@@ -261,3 +261,20 @@ export function replyTimeUnit(ms: number): { unit: "minutes" | "underHour" | "ho
   const hours = Math.ceil(minutes / 60);
   return hours < 24 ? { unit: "hours", count: hours } : { unit: "days", count: Math.ceil(hours / 24) };
 }
+
+/** Words too common to say what reports are about ("about working"); compared lowercased, a trailing "s" too. */
+const COMMON = new Set(
+  "about after again also always anymore been before being cannot could does doesn didn error from have into just like make more need only other please problem should some still than that their them then there these they this what when where which while will with without work working would your issue".split(" "),
+);
+const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
+
+/**
+ * The word every title shares (compared lowercased, a trailing "s" ignored; at least 4 letters, not a common one), as
+ * written in the first (the newest), or null.
+ */
+export function sharedWord(titles: string[]) {
+  const words = (title: string) => title.match(/\p{L}+/gu) ?? [];
+  const [newest = "", ...rest] = titles;
+  const others = rest.map((title) => new Set(words(title).map(stem)));
+  return words(newest).find((word) => stem(word).length >= 4 && !COMMON.has(word.toLowerCase()) && !COMMON.has(stem(word)) && others.every((set) => set.has(stem(word)))) ?? null;
+}
