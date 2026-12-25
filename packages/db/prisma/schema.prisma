@@ -3200,6 +3200,12 @@ model Article {
   title           String
   /// Plain text of the article (derived from `content`).
   body            String         @default("")
+  /// Its title, keywords and body as search matches them: whole words, stemmed, and words as written, for the start of one
+  /// being typed. Kept by a trigger (article_search_words) whenever one of the three is written; nothing else writes them.
+  /// ponytail: no GIN index, so a search reads the words of all the project's articles (tens of milliseconds for 1,000);
+  /// an index makes every article save dearer. Add one when a project has 10,000.
+  searchWords     Unsupported("tsvector")?
+  searchStarts    Unsupported("tsvector")?
   /// Rich content (@tuti/content "article" profile).
   content         Json?
   /// The hash of its text as the translate job reads it (@tuti/jobs translationSource; storeSourceHash writes it): a
@@ -3282,6 +3288,9 @@ model ArticleTranslation {
   keywords         String[]  @default([])
   /// Plain text (derived from `content`).
   body             String    @default("")
+  /// Its title, keywords and body as search matches them, stemmed in its language, as Article's: kept by a trigger
+  /// (article_translation_search_words). Null for Japanese, Korean and Chinese (see the trigram index below).
+  searchWords      Unsupported("tsvector")?
   content          Json?
   /// Null until its first translation: readers get the source's version meanwhile.
   publishedAt      DateTime?

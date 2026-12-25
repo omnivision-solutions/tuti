@@ -60,12 +60,16 @@ async function article(slug: string, translations: Record<string, { title: strin
 
 const search = (language: string, query: string, options: { meaning?: boolean } = { meaning: false }) => searchTranslatedDocs(project.id, language, query, 10, SIGNED_OUT, options);
 
-test("every language's search configuration is one this Postgres has", async () => {
-  const configs = new Set((await prisma.$queryRaw<{ cfgname: string }[]>`SELECT cfgname FROM pg_ts_config`).map((row) => row.cfgname));
+test("every language's words are stored as its search reads them: by its configuration (null: none, searched by trigrams)", async () => {
+  // Plurals each stemmer cuts its own way, so a language's words made with another's configuration differ.
+  const title = "Invoices Rechnungen factures facturas faturas fatture facturen";
+  await article("invoices", Object.fromEntries(Object.keys(SEARCH_CONFIGS).map((language) => [language, { title, body: title }])));
   for (const [language, config] of Object.entries(SEARCH_CONFIGS)) {
-    if (config) {
-      expect(configs.has(config), `${language}: ${config}`).toBe(true);
-    }
+    const [row] = await prisma.$queryRaw<{ stored: string | null; read: string | null }[]>`
+      SELECT "searchWords"::text AS stored, (setweight(to_tsvector(${config}::regconfig, title), 'A') || to_tsvector(${config}::regconfig, body))::text AS read
+      FROM article_translation WHERE "projectId" = ${project.id} AND language = ${language}`;
+    expect(row!.stored, language).toBe(row!.read);
+    expect(row!.stored === null, language).toBe(config === null);
   }
 });
 
