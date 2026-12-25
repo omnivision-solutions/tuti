@@ -74,22 +74,27 @@ export function noiseReason(mail: Mail): NoiseReason | null {
 
 /**
  * Senders' local parts that only send notices (separators and a +tag left out: no-reply, no_reply+x, do.not.reply), so an
- * email from one is a service's, not a person's. Kept short: words a person's own address doesn't use. A migration marks
- * older conversations by the same words (20261225120001_likely_automated_older).
+ * email from one is a service's, not a person's. Kept short: words a person's own address doesn't use.
  */
 export const AUTOMATED_SENDERS = ["noreply", "donotreply", "notifications", "notification", "notify", "alerts", "alert", "mailer", "news", "newsletter"];
 
 /**
  * An email that passed `noiseReason` but still reads as a service's notice (a recap, a digest, usage stats, a verification
  * notice), by its signs alone: a list or bulk sender's headers (List-Unsubscribe, List-Id, Feedback-ID), or a no-reply or
- * notification address. Never when it names a Reply-To other than its From (`replyTo`, inbound.ts's replyToOf), unless that's
- * a no-reply address too: that's a form or service relaying a person, who gets the reply.
+ * notification address. A mailing list's List-Id always is. Otherwise never when it names a Reply-To (`replyTo`,
+ * inbound.ts's replyToOf) at another domain than its From's, that isn't a no-reply address: that's a form relaying a
+ * person, who gets the reply. A service's own Reply-To (GitHub's reply+…@reply.github.com) is at its From's domain.
  */
 export function looksAutomated(mail: { headers: Map<string, string>; from: string; replyTo: string | null }): boolean {
+  const has = (name: string) => !!mail.headers.get(name)?.trim();
   const noticeAddress = (address: string) => AUTOMATED_SENDERS.includes(localPart(address).split("+")[0]!.replace(/[-_.]/g, ""));
-  // Unless the Reply-To is itself a no-reply address: then nobody is relayed.
-  if (mail.replyTo && !noticeAddress(mail.replyTo)) {
+  const domain = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+  const sameSite = (a: string, b: string) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+  if (has("list-id")) {
+    return true;
+  }
+  if (mail.replyTo && !noticeAddress(mail.replyTo) && !sameSite(domain(mail.replyTo), domain(mail.from))) {
     return false;
   }
-  return ["list-unsubscribe", "list-id", "feedback-id"].some((name) => mail.headers.get(name)?.trim()) || noticeAddress(mail.from);
+  return has("list-unsubscribe") || has("feedback-id") || noticeAddress(mail.from);
 }

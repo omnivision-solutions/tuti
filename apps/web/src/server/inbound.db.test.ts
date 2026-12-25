@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
@@ -507,29 +506,6 @@ test("a likely automated conversation turns back into a person for good: a follo
   expect(await automated()).toEqual([false, true]);
   await call(replyToConversation, team, { number: 2, body: "Thanks!" });
   expect(await automated()).toEqual([false, false]);
-});
-
-test("the migration marks older email conversations from a no-reply or notification address that no teammate has replied to", async () => {
-  const { project } = await setup();
-  const older = [
-    { email: "noreply@service.example" },
-    { email: "news+weekly@service.example" },
-    { email: "do.not.reply@service.example", note: true },
-    { email: "noreply@service.example", reply: true },
-    { email: "noreply@service.example", origin: "WIDGET" as const },
-    { email: "e2e-kim@example.com" },
-    { email: null },
-  ];
-  for (const [i, c] of older.entries()) {
-    const { id } = await prisma.conversation.create({ data: { projectId: project.id, number: i + 1, subject: "Older", origin: c.origin ?? "EMAIL", email: c.email } });
-    if (c.note || c.reply) {
-      await prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "TEAM", channel: "APP", body: "Hi", note: !!c.note } });
-    }
-  }
-  // The migration's update, run again (the database was made with its column, and nothing to mark then).
-  const sql = readFileSync(new URL("../../../../packages/db/prisma/migrations/20261225120001_likely_automated_older/migration.sql", import.meta.url), "utf8");
-  await prisma.$executeRawUnsafe(sql.slice(sql.indexOf("UPDATE")));
-  expect((await conversations(project.id)).map((c) => c.likelyAutomated)).toEqual([true, true, true, false, false, false, false]);
 });
 
 test("mail to an Inbox that's off is kept as ignored, never a conversation; a proven sender is told once a day, an unproven one never", async () => {

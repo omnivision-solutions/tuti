@@ -55,8 +55,18 @@ test.each([
   expect(automated(headers, from)).toBe(true);
 });
 
-test("never with a Reply-To other than From: a form relaying a person", () => {
-  expect(automated({ "list-unsubscribe": "<https://example.com/u>" }, "noreply@forms.example.com", "e2e-customer@example.com")).toBe(false);
+test("never with a Reply-To at another domain: a form relaying a person", () => {
+  expect(automated({ "list-unsubscribe": "<https://forms.example.net/u>" }, "noreply@forms.example.net", "e2e-customer@example.com")).toBe(false);
+});
+
+test("a service's own Reply-To, at its From's domain or a subdomain, relays nobody: still automated", () => {
+  // GitHub's notices: reply+…@reply.github.com.
+  expect(automated({ "list-unsubscribe": "<https://service.example/u>" }, "notifications@service.example", "reply+abc123@reply.service.example")).toBe(true);
+  expect(automated({ "feedback-id": "1:2:digest" }, "digest@mail.service.example", "support@service.example")).toBe(true);
+});
+
+test("a mailing list's List-Id is automated whatever its Reply-To", () => {
+  expect(automated({ "list-id": "<updates.service.example>" }, "e2e-sam@example.com", "e2e-customer@example.org")).toBe(true);
 });
 
 test("a Reply-To that's a no-reply address relays nobody: still automated", () => {
