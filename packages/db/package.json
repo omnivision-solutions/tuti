@@ -25,6 +25,6 @@
     "@types/pg": "8.23.1",
     "dotenv": "^17",
     "prisma": "7.10.1",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   }
 }

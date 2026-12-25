@@ -12,7 +12,7 @@ For what Tuti does, see the [README](../README.md) and [tuti.so](https://tuti.so
 | Auth | [Better Auth](https://better-auth.com) (email + password for now) |
 | Database | PostgreSQL via [Prisma 7](https://www.prisma.io) (`@prisma/adapter-pg`) |
 | Background jobs | [Hatchet](https://hatchet.run) (Hatchet Cloud or self-hosted), or inline |
-| Language | TypeScript 6 |
+| Language | TypeScript 7 (the apps also keep 6 as a library, for Next.js and ESLint) |
 
 ## Layout
 

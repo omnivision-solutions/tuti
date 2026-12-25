@@ -50,6 +50,6 @@
     "@tuti/testkit": "workspace:*",
     "@tuti/typescript-config": "workspace:*",
     "@types/node": "^22",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   }
 }
