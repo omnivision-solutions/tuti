@@ -1,3 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import { matches } from "./e2e-names.mjs";
@@ -63,4 +69,18 @@ test("control characters in a journey don't reach the terminal", () => {
 
 test("an exact template that the name can fill is listed", () => {
   expect(lines('page.getByRole("link", { name: `More in ${collection}`, exact: true })', "More in Guides")).toEqual([1]);
+});
+
+test("a regex that can't be judged is listed", () => {
+  expect(lines("page.getByText(/(/)", "Edit cover")).toEqual([1]);
+});
+
+test("a journey that doesn't parse is named, and the others are still read", () => {
+  const root = mkdtempSync(join(tmpdir(), "e2e-names-"));
+  mkdirSync(join(root, "e2e"));
+  writeFileSync(join(root, "e2e/half.spec.ts"), 'page.getByRole("button", { name: "Edit cover"');
+  writeFileSync(join(root, "e2e/whole.spec.ts"), 'page.getByRole("button", { name: "Edit" });');
+  const output = execFileSync(process.execPath, [fileURLToPath(new URL("./e2e-names.mjs", import.meta.url)), "Edit cover"], { cwd: root, encoding: "utf8" });
+  expect(output).toContain("e2e/half.spec.ts: NOT CHECKED");
+  expect(output).toContain("e2e/whole.spec.ts: 1");
 });
