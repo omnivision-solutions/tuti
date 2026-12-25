@@ -67,6 +67,13 @@ describe("inviting by email", () => {
     });
   });
 
+  test("someone whose address only looks like a member's to SQL's LIKE (\"_\") can be invited", async () => {
+    const id = randomUUID();
+    const member = await signUp("Max", `e2e-axb-${id}@example.com`);
+    await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
+    expect(await createInvitation(project.slug, `e2e-a_b-${id}@example.com`, "MEMBER")).toMatchObject({ emailSent: true });
+  });
+
   test("refuses people already on the team, bad addresses and too many invites", async () => {
     const member = await addMember(project.id, "MEMBER");
     expect(await createInvitation(project.slug, member.email.toUpperCase(), "MEMBER")).toEqual({
