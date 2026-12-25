@@ -10,6 +10,10 @@ test("the loader is valid JavaScript with the portal template and the slug check
   expect(script).toContain("/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)");
   // Text goes in with textContent; nothing builds HTML from strings.
   expect(script).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
+  // Customers' pages don't download our comments. They're taken out line by line, so no string may span lines (a template
+  // literal, a line ending in a backslash): a line of it starting with // would go too.
+  expect(script).not.toMatch(/^[ \t]*\/\//m);
+  expect(script).not.toMatch(/`|\\$/m);
 });
 
 test("sign-in tokens go to the panel only, on the portal's origin, when it asks", () => {

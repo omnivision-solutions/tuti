@@ -1644,5 +1644,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     }
   });
 })();
-`;
+`
+    // Our comments stay here: a third of the script, on every customer's page. Whole lines only, never one that shares its line
+    // with code (an address in a string has // too).
+    .replace(/^[ \t]*\/\/.*\n/gm, "");
 }
