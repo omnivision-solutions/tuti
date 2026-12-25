@@ -33,6 +33,28 @@ const REPLY_ROWS = 3;
 const SCHEDULED_ROWS = 4;
 const TITLES = 3;
 const DAY = 86_400_000;
+/** An incident: at least this many reports in all, of which the Triage lane lists this many, and this week's possible duplicates it looks through. */
+const INCIDENT_REPORTS = 3;
+const INCIDENT_ROWS = 5;
+// ponytail: this week's pending pairs, the newest 500; a project with more in a week shows the biggest among those.
+const INCIDENT_PAIRS = 500;
+
+/** Words too common to say what reports are about ("about working"); compared lowercased, a trailing "s" too. */
+const COMMON = new Set(
+  "about after again also always anymore been before being cannot could does doesn didn error from have into just like make more need only other please problem should some still than that their them then there these they this what when where which while will with without work working would your issue".split(" "),
+);
+const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
+
+/**
+ * The word every title shares (compared lowercased, a trailing "s" ignored; at least 4 letters, not a common one), as
+ * written in the first (the newest), or null.
+ */
+export function sharedWord(titles: string[]) {
+  const words = (title: string) => title.match(/\p{L}+/gu) ?? [];
+  const [newest = "", ...rest] = titles;
+  const others = rest.map((title) => new Set(words(title).map(stem)));
+  return words(newest).find((word) => stem(word).length >= 4 && !COMMON.has(word.toLowerCase()) && !COMMON.has(stem(word)) && others.every((set) => set.has(stem(word)))) ?? null;
+}
 
 /** One conversation waiting for a reply: how long, its subject, and where to reply. */
 export type ReplyRow = { number: number; title: string; at: Date; href: string };
@@ -48,6 +70,8 @@ const counted = (n: number, one: string, many: string) => `${n.toLocaleString("e
  * team in lanes, the most urgent first, each only while it has something.
  * - `replies`: conversations needing a reply (the Inbox's Open view): how many, how many have nobody assigned, the
  *   recent ones (under a week) oldest first, and those waiting longer as one count with the oldest.
+ * - `incident`: a burst of reports about one problem (a new post to triage and its possible duplicates from this week), the
+ *   biggest, with the posts behind it; they leave `next`'s triage row.
  * - `scheduled`: Tuti AI's updates that go out by themselves, the soonest first, with what Stop and Publish now need.
  * - `next`: decisions only the team makes (held posts and comments, posts to triage, Tuti AI's updates to review);
  *   `later`: housekeeping (possible duplicates, help center searches that found nothing). A row a kind.
@@ -74,7 +98,9 @@ export async function homeOverview(projectId: string, slug: string) {
   // Held for approval (Feedback's Awaiting approval lists the posts); a comment on a post still held waits for its post.
   const heldPost = { projectId, sample: false, duplicateOfId: null, heldAt: { not: null } };
   const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
-  const [recent, oldest, replyCount, longCount, unassigned, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
+  // This week's posts that could be an incident's reports: neither merged nor held, nor sample content.
+  const thisWeek = { sample: false, duplicateOfId: null, heldAt: null, createdAt: { gte: week } };
+  const [recent, oldest, replyCount, longCount, unassigned, pairs, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
     // Waiting under a week, the longest first; and the longest of all. Each kind of wait's, merged below.
     Promise.all([
@@ -88,8 +114,12 @@ export async function homeOverview(projectId: string, slug: string) {
     prisma.conversation.count({ where: needsReply }),
     prisma.conversation.count({ where: { ...needsReply, AND: [{ OR: [{ waitingSince: { lt: week } }, { ...reopened, lastMessageAt: { lt: week } }] }] } }),
     prisma.conversation.count({ where: { ...needsReply, assigneeId: null } }),
-    prisma.post.findMany({ where: toTriage, orderBy: { createdAt: "asc" }, take: TITLES, select: { title: true } }),
-    prisma.post.count({ where: toTriage }),
+    prisma.duplicateSuggestion.findMany({
+      where: { ...duplicate, post: thisWeek, original: thisWeek },
+      orderBy: { createdAt: "desc" },
+      take: INCIDENT_PAIRS,
+      select: { postId: true, originalId: true, post: { select: { status: true, createdAt: true } }, original: { select: { status: true, createdAt: true } } },
+    }),
     prisma.duplicateSuggestion.findMany({ where: duplicate, orderBy: { createdAt: "desc" }, take: TITLES, select: { post: { select: { title: true } } } }),
     prisma.duplicateSuggestion.count({ where: duplicate }),
     // Tuti AI's To review (posts and articles, the sidebar's count too), ordered below.
@@ -162,6 +192,45 @@ export async function homeOverview(projectId: string, slug: string) {
     emailedOnMove(projectId, progressing.flatMap((action) => (action.post && !completing.has(action.post.id) ? [action.post] : []))),
   ]);
 
+  // An incident: a post to triage from this week with the posts from this week its possible duplicates link it to
+  // (either side), at least three reports in all; the biggest (ties: the newest). Its posts leave Next's triage row.
+  const linked = new Map<string, { status: string; createdAt: Date; others: Set<string> }>();
+  for (const pair of pairs) {
+    for (const [id, side, other] of [[pair.postId, pair.post, pair.originalId], [pair.originalId, pair.original, pair.postId]] as const) {
+      const entry = linked.get(id) ?? { ...side, others: new Set<string>() };
+      entry.others.add(other);
+      linked.set(id, entry);
+    }
+  }
+  const [lead] = [...linked]
+    .filter(([, entry]) => entry.status === "OPEN" && entry.others.size + 1 >= INCIDENT_REPORTS)
+    .sort(([, a], [, b]) => b.others.size - a.others.size || b.createdAt.getTime() - a.createdAt.getTime());
+  const reports = on("FEEDBACK") && lead ? await prisma.post.findMany({ where: { id: { in: [lead[0], ...lead[1].others] } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, title: true, voteCount: true, createdAt: true } }) : [];
+  const incident = (() => {
+    const first = reports.find((post) => post.id === lead?.[0]);
+    if (!first) return null;
+    const others = reports.filter((post) => post !== first);
+    const topic = sharedWord(reports.map((post) => post.title));
+    const days = Math.ceil((reports[0]!.createdAt.getTime() - reports.at(-1)!.createdAt.getTime()) / DAY);
+    const when = days < 1 ? "today" : `in ${counted(days, "day", "days")}`;
+    const post = (p: (typeof reports)[number]) => ({ number: p.number, title: p.title, votes: p.voteCount, href: `${base}/p/${p.number}` });
+    return {
+      title: `${reports.length.toLocaleString("en")} ${topic ? `reports about ${topic}` : "similar reports"} ${when}`,
+      sub: `1 new post to triage · ${counted(others.length, "possible duplicate", "possible duplicates")}`,
+      href: `${base}/p/${first.number}`,
+      // The new post first, then its possible duplicates, the newest first.
+      posts: [first, ...others].slice(0, INCIDENT_ROWS).map(post),
+      more: Math.max(0, reports.length - INCIDENT_ROWS),
+      // Later's duplicate pairs include the incident's: one a possible duplicate.
+      includes: `Includes ${others.length.toLocaleString("en")} ${topic ? `about ${topic}` : "in Triage"}`,
+    };
+  })();
+  const notIncident = { ...toTriage, id: { notIn: reports.map((post) => post.id) } };
+  const [triage, triageCount] = await Promise.all([
+    prisma.post.findMany({ where: notIncident, orderBy: { createdAt: "asc" }, take: TITLES, select: { title: true } }),
+    prisma.post.count({ where: notIncident }),
+  ]);
+
   // Customers waiting: the recent ones a row each, the longest first; those waiting over a week one row, opening the oldest.
   const at = (c: { waitingSince: Date | null; lastMessageAt: Date }) => c.waitingSince ?? c.lastMessageAt;
   const listed = recent.sort((a, b) => at(a).getTime() - at(b).getTime()).slice(0, REPLY_ROWS);
@@ -225,7 +294,7 @@ export async function homeOverview(projectId: string, slug: string) {
         key: "duplicates",
         count: duplicateCount,
         label: counted(duplicateCount, "possible duplicate pair", "possible duplicate pairs"),
-        titles: [...new Set(duplicates.map((d) => d.post.title))],
+        titles: incident ? [incident.includes] : [...new Set(duplicates.map((d) => d.post.title))],
         action: "Review pairs",
         href: `${base}/feedback?show=duplicates`,
       },
@@ -291,6 +360,7 @@ export async function homeOverview(projectId: string, slug: string) {
 
   return {
     replies,
+    incident,
     scheduled,
     next: rows.filter((row) => !LATER.includes(row.key)),
     later: rows.filter((row) => LATER.includes(row.key)),

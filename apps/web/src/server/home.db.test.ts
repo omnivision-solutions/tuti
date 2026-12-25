@@ -495,3 +495,58 @@ test("posts and comments held for approval wait as one row, the oldest first, op
   const { post } = await call(getTeamPost, team, { number: published.number });
   expect(post.comments.map((c) => [c.id, c.held])).toEqual([[comment.id, true]]);
 });
+
+test("a new post with this week's possible duplicates as one incident (three reports or more), about the word every title shares; its posts leave Next's triage row and Later's pairs say they include them", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const base = `/app/${project.slug}`;
+  const post = async (title: string, createdAt: Date, data: { status?: "PLANNED"; heldAt?: Date } = {}) => {
+    const { number } = await call(createPost, team, { board: "feature-requests", title });
+    const { id } = await prisma.post.update({ where: { projectId_number: { projectId: project.id, number } }, data: { createdAt, ...data } });
+    return { id, number };
+  };
+  const pair = (duplicate: { id: string }, original: { id: string }, status: "PENDING" | "DISMISSED" = "PENDING") =>
+    prisma.duplicateSuggestion.create({ data: { projectId: project.id, postId: duplicate.id, originalId: original.id, similarity: 0.9, status } });
+  const home = () => homeOverview(project.id, project.slug);
+
+  await post("Dark mode", ago(3));
+  const csv = await post("CSV exports are empty", ago(2));
+  const button = await post("Export button does nothing", ago(1));
+  // Two reports, and another pair: no incident yet.
+  await pair(button, csv);
+  await pair(await post("Slack alerts", ago(0.8)), await post("Slack alert digest", ago(0.7)));
+  expect((await home()).incident).toBeNull();
+
+  // A third this week (planned, still a report), and three that don't count: a pair from before this week, one dismissed, one held.
+  const timeout = await post("Exports time out", new Date());
+  const pdf = await post("PDF export misses pages", ago(1.5), { status: "PLANNED" });
+  await pair(timeout, csv);
+  await pair(pdf, csv);
+  await pair(await post("Export history", ago(9)), csv);
+  await pair(await post("Exports again", ago(0.6)), csv, "DISMISSED");
+  await pair(await post("Exports are broken", ago(0.5), { heldAt: ago(0.5) }), csv);
+  const burst = await home();
+  // Its reports from the oldest to the newest; about the word they share as the newest says it.
+  expect(burst.incident).toEqual({
+    title: "4 reports about Exports in 2 days",
+    sub: "1 new post to triage · 3 possible duplicates",
+    href: `${base}/p/${csv.number}`,
+    posts: [csv, timeout, button, pdf].map(({ number }) => ({ number, title: expect.any(String), votes: 1, href: `${base}/p/${number}` })),
+    more: 0,
+    includes: "Includes 3 about Exports",
+  });
+  expect(burst.incident!.posts.map((p) => p.title)).toEqual(["CSV exports are empty", "Exports time out", "Export button does nothing", "PDF export misses pages"]);
+  // Its posts leave Next's triage row: the one from before this week, the dismissed one, Dark mode and the Slack pair stay. Later counts
+  // every pair as before (not the held post's), with the incident's under it.
+  expect(burst.next.map((row) => [row.key, row.count, row.titles])).toEqual([
+    ["held", 1, ["Exports are broken"]],
+    ["triage", 5, ["Export history", "Dark mode", "Slack alerts"]],
+  ]);
+  expect(burst.later.map((row) => [row.key, row.label, row.titles])).toEqual([["duplicates", "5 possible duplicate pairs", ["Includes 3 about Exports"]]]);
+
+  // No word every title shares: similar reports.
+  await prisma.post.update({ where: { id: timeout.id }, data: { title: "Timeouts on large boards" } });
+  expect((await home()).incident).toMatchObject({ title: "4 similar reports in 2 days", includes: "Includes 3 in Triage" });
+});
