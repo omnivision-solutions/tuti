@@ -96,3 +96,25 @@ test("OpenRouter's own fields (data policy, cost, reasoning effort) go only thro
   expect(body(1)).toMatchObject({ provider: { data_collection: "deny" }, usage: { include: true }, reasoning: { effort: "low" } });
   fetch.mockRestore();
 });
+
+test("a conversation's session and Anthropic's prompt caching go only through OpenRouter; caching not to other models, nor when the answer is forced", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: "Hi" } }] })));
+  const sent = async (options: { model: string; toolChoice?: "none"; sessionId?: string }) => {
+    await chat({ messages: start, tools, maxTokens: 100, timeoutMs: 5_000, meter, ...options });
+    const { session_id, cache_control } = JSON.parse(String(fetch.mock.lastCall![1]?.body)) as Record<string, unknown>;
+    return { session_id, cache_control };
+  };
+  const cache_control = { type: "ephemeral" };
+  vi.unstubAllEnvs();
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  expect(await sent({ model: "anthropic/claude-sonnet-5.5", sessionId: "run-1" })).toEqual({ session_id: "run-1", cache_control });
+  expect(await sent({ model: "~anthropic/claude-sonnet-latest", sessionId: "run-1" })).toEqual({ session_id: "run-1", cache_control });
+  expect(await sent({ model: "acme/tiny", sessionId: "run-1" })).toEqual({ session_id: "run-1" });
+  // A changed tool choice starts the provider's cache over: the last request would only pay to write it.
+  expect(await sent({ model: "anthropic/claude-sonnet-5.5", toolChoice: "none", sessionId: "run-1" })).toEqual({ session_id: "run-1" });
+  vi.stubEnv("OPENAI_API_KEY", "sk-proj-other");
+  vi.stubEnv("OPENAI_BASE_URL", "https://api.openai.com/v1");
+  expect(await sent({ model: "anthropic/claude-sonnet-5.5", sessionId: "run-1" })).toEqual({});
+  fetch.mockRestore();
+});
