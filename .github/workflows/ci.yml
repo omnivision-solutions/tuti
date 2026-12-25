@@ -33,8 +33,7 @@ jobs:
   # A push to main skips the same jobs when a pull request's green run already tested exactly these
   # files: most squash merges, since main rarely moves between the last run and the merge. That
   # run's `tested` job left an artifact named after the tree it checked out (the pull request merged
-  # into main). Any doubt (main moved, no artifact, an API error) runs everything. Only runs of
-  # branches in this repository count: a fork's could upload any name.
+  # into main). Any doubt (main moved, no artifact, an API error, a fork's run) runs everything.
   # A pull request also skips the journeys when it changes only what they never run (the mobile app,
   # the marketing site, .claude/, infra/, unit and database tests), and the database tests when it
   # changes only that (but for database tests) or the journeys. Its lint, typecheck, unit tests and
@@ -55,6 +54,7 @@ jobs:
     permissions:
       actions: read # the artifacts that say which trees are tested
       contents: read
+      pull-requests: read # the pull request a push merged
     outputs:
       code: ${{ steps.diff.outputs.code }}
       journeys: ${{ steps.diff.outputs.journeys }}
@@ -85,10 +85,17 @@ jobs:
             if ! grep -qE "$DOCKER" <<< "$files"; then docker=false; fi
           fi
           if [[ "$EVENT" == push ]]; then
-            tree=$(git rev-parse 'HEAD^{tree}')
-            run=$(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '[.artifacts[]
-              | select(.expired | not) | .workflow_run
-              | select(.head_repository_id == .repository_id)][0].id // empty') || run=
+            tree=$(git rev-parse 'HEAD^{tree}') run=
+            # Any run can upload an artifact by this name, so only a green one of this workflow on the pull request this
+            # push merged counts: its copy of this file is the one now on main.
+            head=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merge_commit_sha == env.GITHUB_SHA)][0].head.sha // empty') || head=
+            for id in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '.artifacts[]
+              | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id'); do
+              run=$(PR_HEAD=$head gh api "repos/$REPO/actions/runs/$id" --jq 'select(.path == ".github/workflows/ci.yml"
+                and .event == "pull_request" and .conclusion == "success" and .head_sha == env.PR_HEAD) | .id') || run=
+              if [ -n "$run" ]; then break; fi
+            done
             if [ -n "$run" ]; then
               code=false journeys=false database=false
               echo "Run $run tested this tree ($tree) on its pull request." >> "$GITHUB_STEP_SUMMARY"
