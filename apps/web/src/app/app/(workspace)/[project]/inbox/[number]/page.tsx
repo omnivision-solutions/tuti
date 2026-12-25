@@ -7,7 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { ConversationPane, inboxPages, InboxPanes, inboxHref, inboxQuery, inboxView, type View } from "@/components/inbox/inbox-panes";
+import { ConversationPane, inboxPages, InboxPanes, inboxHref, inboxQuery, inboxReads, inboxView, type View } from "@/components/inbox/inbox-panes";
 import { MarkRead } from "@/components/inbox/mark-read";
 import { EarlierMessages } from "@/components/inbox/load-more";
 import { DetailsToggle, DetailsPanel } from "@/components/inbox/conversation-details";
@@ -90,6 +90,8 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
   const pages = inboxPages(searchParams.page);
   const q = inboxQuery(searchParams.q);
   const messagePages = inboxPages(searchParams.messages);
+  // The list beside it, started now: InboxPanes waits for it, and says what went wrong. Not found below, nothing does: no unhandled rejection.
+  inboxReads(slug, view, q, pages, false).forEach((reading) => reading.catch(() => {}));
   const { me, admin, past, conversation } = await read(slug, param, messagePages, view, q);
   if (!conversation) {
     return (
