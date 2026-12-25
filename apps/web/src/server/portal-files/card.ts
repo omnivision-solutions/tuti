@@ -139,7 +139,8 @@ async function feedbackCard(projectId: string, [board, post, ...more]: string[])
   if (!post) {
     const found = await prisma.board.findUnique({
       where: { projectId_slug: { projectId, slug: board } },
-      select: { name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
+      // The board said again: without it, Prisma counts every project's posts first (as the comments below).
+      select: { name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { board: { projectId, slug: board }, duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
     });
     return found && seesBoard(viewer, found) ? { eyebrow: "Feedback", title: found.name, facts: found._count.posts ? [plural(found._count.posts, "idea")] : [], picture: "board" } : null;
   }
@@ -157,7 +158,7 @@ async function feedbackCard(projectId: string, [board, post, ...more]: string[])
             authorId: true,
             heldAt: true,
             board: { select: { name: true, off: true, postVisibility: true } },
-            _count: { select: { comments: { where: PUBLISHED } } },
+            _count: { select: { comments: { where: { ...PUBLISHED, post: { projectId, number } } } } },
           },
         });
   if (!found || !canSeePost(viewer, found)) {

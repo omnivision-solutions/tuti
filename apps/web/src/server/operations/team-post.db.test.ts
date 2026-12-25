@@ -120,3 +120,19 @@ test("a post's page lists the first few of its voters' companies, the most voter
     ["Stark", 1],
   ]);
 });
+
+test("a post's page counts all the conversations linked to it, past the few it lists, without spam or another post's", async () => {
+  const { owner, project } = await setUp();
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const other = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 2, title: "Exports" } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 3, title: "Imports" } });
+  const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: 1 } });
+  const link = (number: number, postId: string, spam = false) =>
+    prisma.conversation.create({ data: { projectId: project.id, number, subject: `Conversation ${number}`, origin: "API", spam, posts: { create: { postId } } } });
+  for (let number = 1; number <= 12; number++) {
+    await link(number, post.id, number === 12);
+  }
+  await link(13, other.id);
+  const counts = await Promise.all([1, 2, 3].map(async (number) => (await call(getTeamPost, team, { number })).post.conversationCount));
+  expect(counts).toEqual([11, 1, 0]);
+});

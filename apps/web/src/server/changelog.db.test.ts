@@ -20,6 +20,7 @@ import {
 import { entryTold, publishedEntries } from "@/server/changelog-queries";
 import { latestAnnouncement } from "@/server/operations/changelog-seen";
 import { getChangelogEditor } from "@/server/operations/changelog-editor-page";
+import { getTeamChangelog } from "@/server/operations/changelog-team";
 import { whatsNewSeen } from "@/server/widget-home";
 import { GET } from "@/app/api/widget/latest/route";
 import { requestContext } from "@/server/trpc/context";
@@ -820,4 +821,20 @@ describe("reactions", () => {
     meanwhile.run = () => call(deleteChangelogEntry, as(owner), { number: 1 });
     await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no such changelog entry" });
   });
+});
+
+test("the team's list counts each entry's posts (not merged ones), pull requests and comments, none as 0", async () => {
+  const [kept, merged] = [await post("Export to CSV"), await post("Import from CSV")];
+  await call(createChangelogEntry, as(owner), { title: "CSV", body: "Export your data.", posts: [kept.number, merged.number] });
+  await call(createChangelogEntry, as(owner), { title: "Nothing yet" });
+  await prisma.post.update({ where: { projectId_number: { projectId: project.id, number: merged.number } }, data: { duplicateOf: { connect: { projectId_number: { projectId: project.id, number: kept.number } } } } });
+  await prisma.changelogEntry.update({
+    where: { projectId_number: { projectId: project.id, number: 1 } },
+    data: {
+      pullRequests: { create: [1, 2, 3].map((number) => ({ number, repo: "acme/app", title: `Change ${number}`, url: `https://example.com/pull/${number}` })) },
+      comments: { create: [1, 2].map((n) => ({ authorId: visitor.id, body: `Comment ${n}`, content: {} })) },
+    },
+  });
+  const { entries } = await call(getTeamChangelog, as(owner), {});
+  expect(Object.fromEntries(entries.map((entry) => [entry.title, [entry.posts, entry.pullRequests, entry.comments]]))).toEqual({ CSV: [1, 3, 2], "Nothing yet": [0, 0, 0] });
 });
