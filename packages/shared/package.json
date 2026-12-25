@@ -25,6 +25,7 @@
     "./config": "./src/config/index.ts",
     "./plans": "./src/plans.ts",
     "./messages": "./src/messages/index.ts",
+    "./messages/en.json": "./src/messages/en.json",
     "./collections": "./src/collections.ts",
     "./languages": "./src/languages.ts",
     "./colors": "./src/colors.ts",
