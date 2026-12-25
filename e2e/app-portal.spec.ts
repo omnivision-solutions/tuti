@@ -43,6 +43,20 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await owner.getByRole("button", { name: "Account" }).click();
   await owner.getByRole("menuitem", { name: "Account settings" }).click();
   await owner.waitForURL(`${APP_URL}/app/account`);
+  // The app's look here and the portal's back there, though no page was loaded in between (they share the origin, so <html>
+  // stays): each takes its own mark, which its styles go by, and leaves none of the other's.
+  await owner.evaluate(() => { document.documentElement.dataset.samePage = ""; });
+  const page = owner.locator("html[data-same-page]");
+  for (let round = 0; round < 2; round++) {
+    await owner.goBack();
+    await owner.waitForURL(`${own}/help`);
+    await expect(page).toHaveAttribute("data-portal", "");
+    await expect(page).not.toHaveAttribute("data-app-look");
+    await owner.goForward();
+    await owner.waitForURL(`${APP_URL}/app/account`);
+    await expect(page).toHaveAttribute("data-app-look", "");
+    await expect(page).not.toHaveAttribute("data-portal");
+  }
 
   // Its widget on another site on the app's domain (tuti.so's marketing pages): the panel is under the path too, where the
   // account is signed in (at its portal host nobody is), so it greets them.

@@ -2001,6 +2001,43 @@ test("the reply box stays at the bottom of the screen, and a long conversation o
   await expect(reply).toBeInViewport();
 });
 
+test("a letter typed in a reply redraws the reply box, not the page, whatever was opened before it, on a phone too", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/conversations", { email: "e2e-asker@example.com", subject: "Export to CSV", body: "Can I export my data?" });
+  // How many elements' style the browser works out for a letter: the least of five letters, as a live update may land in one.
+  const restyled = async () => {
+    const box = owner.getByRole("textbox", { name: "Reply", exact: true });
+    await box.fill("Hello ");
+    const perLetter: number[] = [];
+    for (const letter of "there") {
+      await browser.startTracing(owner, { categories: ["devtools.timeline"] });
+      await box.press(letter);
+      await owner.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; args?: { elementCount?: number } }[] };
+      perLetter.push(Math.max(0, ...traceEvents.filter(({ name }) => name === "UpdateLayoutTree").map(({ args }) => args?.elementCount ?? 0)));
+    }
+    return Math.min(...perLetter);
+  };
+  // On a phone, from the list by its link, a menu opened and a reply sent first: what the browser learned of each lasts
+  // until a reload. Then the window made a laptop's.
+  await owner.setViewportSize({ width: 390, height: 900 });
+  await owner.goto(`/app/${slug}/inbox`);
+  await owner.getByRole("main").getByRole("link", { name: /Export to CSV/ }).click();
+  await owner.getByRole("textbox", { name: "Reply", exact: true }).fill("Yes, from Settings.");
+  await owner.getByRole("button", { name: "More ways to send" }).click();
+  await expect(owner.getByRole("menu")).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await owner.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(owner.getByRole("list", { name: "Messages" }).getByText("Yes, from Settings.")).toBeVisible();
+  // The page has hundreds.
+  expect(await restyled(), "on a phone").toBeLessThan(50);
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  expect(await restyled(), "on a laptop").toBeLessThan(50);
+});
+
 test("with an address for the project, an email to it lands in the inbox without the part it quotes", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
