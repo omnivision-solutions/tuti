@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { segmentsOf } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { embedPublishedArticles, embedTranslation, handlers, languageTranslationsDone, lostAfterMs, retryDelay, translateArticle, translationSource } from "@tuti/jobs";
@@ -10,6 +12,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
+import { searchDocs } from "./docs-search";
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 import { searchTranslatedDocs } from "./translated-search";
@@ -82,6 +85,24 @@ test("German is searched with its stemmer: Rechnung finds Rechnungen, in German 
   // French: its own stemmer ("facture" finds "factures"); German words aren't French results.
   expect((await search("fr", "facture")).map((result) => result.title)).toEqual(["Facturation"]);
   expect(await search("fr", "Rechnung")).toEqual([]);
+});
+
+test("a translation whose text changes is found by its new words, not its old ones", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
+  expect(await search("de", "Rechnung")).toEqual([]);
+  expect((await search("de", "Quittung")).map((result) => result.title)).toEqual(["Abrechnung"]);
+});
+
+test("articles and translations from before their words were stored are found by words once the migration has run", async () => {
+  const slug = await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  // As the migration that adds the columns leaves them.
+  await prisma.$executeRaw`UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL WHERE "projectId" = ${project.id}`;
+  await prisma.$executeRaw`UPDATE article_translation SET "searchWords" = NULL WHERE "projectId" = ${project.id}`;
+  const found = async () => [await searchDocs(project.id, "download", 10, SIGNED_OUT, { meaning: false }), await search("de", "Rechnung")].map((results) => results.map((result) => result.slug));
+  expect(await found()).toEqual([[], []]);
+  await prisma.$executeRawUnsafe(readFileSync(new URL("../../../../packages/db/prisma/migrations/20261225130100_article_search_words_filled/migration.sql", import.meta.url), "utf8"));
+  expect(await found()).toEqual([[slug], [slug]]);
 });
 
 test("Japanese, written without spaces, is found inside a sentence; each term the reader types must be there", async () => {
