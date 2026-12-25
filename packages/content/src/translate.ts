@@ -356,11 +356,15 @@ function uses(text: string, term: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?:s|es|'s|’s)?(?![\\p{L}\\p{N}])`, "u").test(text);
 }
 
-/** Whether `text` has a word starting with `term` (so "boards", "Tuti's"), or has it anywhere for scripts without spaces. */
+/**
+ * Whether `text` has a word starting with `term` (so "boards", "Tuti's"), or has it anywhere for scripts without spaces.
+ * Only a Latin letter or a digit before it makes it part of another word: Japanese and Chinese put no space before a name ("これはTutiの").
+ * Enough for LANGUAGES, all in Latin letters, Japanese, Chinese or Korean; one in Cyrillic or Greek would need its letters here too.
+ */
 function contains(text: string, term: string): boolean {
   if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(term)) return text.includes(term);
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}`, "u").test(text);
+  return new RegExp(`(?<![\\p{Script=Latin}\\p{N}])${escaped}`, "u").test(text);
 }
 
 /**

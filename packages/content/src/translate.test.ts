@@ -240,6 +240,14 @@ test("a name kept as it is must come out whole, and formatting doesn't split a g
   expect(glossaryProblems("Open the <b1>billing</b1> guide", "Öffne die Anleitung", [{ term: "billing guide", translation: "Abrechnungsanleitung" }])).toEqual(['"billing guide" must be translated as "Abrechnungsanleitung"']);
 });
 
+test("a kept name may follow a Japanese or Chinese character, not a Latin letter", () => {
+  const tuti = [{ term: "Tuti" }];
+  expect(glossaryProblems("This is Tuti's address", "これはTutiのアドレスです", tuti)).toEqual([]);
+  expect(glossaryProblems("Sign in to Tuti", "在Tuti中登录", tuti)).toEqual([]);
+  expect(glossaryProblems("My Tuti", "meintuti", tuti)).toEqual(['"Tuti" must stay "Tuti"']);
+  expect(glossaryProblems("This Post", "このcompost", [{ term: "Post" }])).toEqual(['"Post" must stay "Post"']);
+});
+
 test("line breaks are checked by the document and plain text checks themselves", () => {
   const { check } = segmentsOf({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "One line here" }, { type: "hardBreak" }, { type: "text", text: "Another line" }] }] });
   expect(check("1", "Eine Zeile, noch eine")).toBe("its line breaks don't match the source's");
