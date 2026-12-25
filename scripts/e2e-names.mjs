@@ -8,9 +8,9 @@ import { runInNewContext } from "node:vm";
 
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
 
-// Text handed to a function or kept in a list, `column("Planned")`, `["Contacts", …]`: it may be looked up by name where no locator shows it.
-// Not a role, key, address or selector.
-const ARGUMENT = /(?<!\b(?:getByRole|getByTestId|press|goto|locator))[([,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)\]])/g;
+// Every other quoted text of three characters or more. However it gets to a locator (a variable, a list, a helper), it's written somewhere
+// in the spec. Not a role, key, address or selector.
+const TEXT = /(?<!\b(?:getByRole|getByTestId|press|goto|locator)\(\s*)("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}'|`(?:[^`\\\n]|\\.){3,}`)/g;
 
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {
@@ -30,20 +30,28 @@ function takes(value, name) {
 export function matches(source, name) {
   const plain = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
   const lines = source.split("\n");
+  // A literal's parts: a template's, whatever fills its holes, else the text alone.
+  const partsOf = (value) => {
+    const text = plain(value.slice(1, -1).replace(/\\(.)/g, "$1"));
+    return value.startsWith("`") ? text.split(/\$\{[^}]*\}/) : [text];
+  };
+  const inName = (parts, least = 1) => parts.some((p) => p.trim().length >= least) && parts.every((p) => plain(name).includes(p.trim()));
+  const start = ({ 0: whole, 1: value, index }) => index + whole.length - value.length;
   // The whole source, not line by line: a long call has its text on the line after the bracket.
-  const found = [...source.matchAll(LOCATOR)].filter(([whole, value], n, all) => {
-    if (value.startsWith("/")) return takes(value, name);
-    // A template's parts, whatever fills its holes.
-    const parts = plain(value.slice(1, -1).replace(/\\(.)/g, "$1")).split(/\$\{[^}]*\}/);
-    // Exact, unless a hole in it could be filled to make this name.
-    if (parts.length === 1 && /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(all[n].index + whole.length))) return parts[0] === plain(name);
-    return parts.some((p) => p.trim()) && parts.every((p) => plain(name).includes(p.trim()));
-  });
-  const inHelpers = [...source.matchAll(ARGUMENT)].filter(([, value]) => plain(name).includes(plain(value.slice(1, -1).replace(/\\(.)/g, "$1")) || "\0"));
-  // An exact locator's own text is an argument too, and was judged above.
-  const judged = new Set([...source.matchAll(LOCATOR)].map(({ 0: whole, 1: value, index }) => index + whole.length - value.length));
-  found.push(...inHelpers.filter(({ 0: whole, 1: value, index }) => !judged.has(index + whole.length - value.length)));
-  const at = new Set(found.map(({ 0: whole, 1: value, index }) => source.slice(0, index + whole.length - value.length).split("\n").length));
+  const locators = [...source.matchAll(LOCATOR)];
+  const judged = new Set(locators.map(start));
+  const found = [
+    ...locators.filter((match) => {
+      const value = match[1];
+      if (value.startsWith("/")) return takes(value, name);
+      const parts = partsOf(value);
+      // Exact, unless a hole in it could be filled to make this name.
+      const exact = /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(start(match) + value.length));
+      return parts.length === 1 && exact ? parts[0] === plain(name) : inName(parts);
+    }),
+    ...[...source.matchAll(TEXT)].filter((match) => !judged.has(start(match)) && inName(partsOf(match[1]), 3)),
+  ];
+  const at = new Set(found.map((match) => source.slice(0, start(match)).split("\n").length));
   // Printed to a terminal, so no control characters.
   return [...at].sort((a, b) => a - b).map((line) => ({ line, text: lines[line - 1].trim().replace(/\p{Cc}/gu, "�") }));
 }

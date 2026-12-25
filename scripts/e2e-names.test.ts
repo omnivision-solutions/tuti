@@ -11,10 +11,11 @@ test("a name answers substring, regex and template locators, never an exact one 
     "page.getByText(/^edit cov/i)",
     "page.getByRole(\"link\", { name: `Edit ${what}` })",
     'page.getByRole("button", { name: "Save" })',
+    'page.getByRole("tab", { name: "Ed" })',
     "rows.filter({ hasText: /.*/ })",
     'page.getByText("Edit cover", { exact: true })',
   ].join("\n");
-  expect(lines(source, "Edit cover")).toEqual([1, 3, 4, 7]);
+  expect(lines(source, "Edit cover")).toEqual([1, 3, 4, 6, 8]);
 });
 
 test("a call split over lines counts, at the line of its text", () => {
@@ -29,6 +30,11 @@ test("a name handed to a helper is listed where it's handed over", () => {
 test("a name kept in a list is found, first or last", () => {
   const source = 'for (const part of ["Contacts", "Feedback"])\n  await box(new RegExp(`^${part}`));\nconst tabs = ["Feedback", "Contacts"];';
   expect(lines(source, "Contacts and companies")).toEqual([1, 3]);
+});
+
+test("a name kept in a variable or a template is found where it's written", () => {
+  const source = 'const name = "Planned";\nawait page.getByRole("region", { name });\ncolumn(`Planned`);\nconst article = `Planned ${id}`;\nconst other = `Shipped ${id}`;';
+  expect(lines(source, "Planned this quarter")).toEqual([1, 3, 4]);
 });
 
 test("a role, key or selector isn't a name", () => {
