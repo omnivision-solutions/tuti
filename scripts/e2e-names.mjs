@@ -8,8 +8,8 @@ import { runInNewContext } from "node:vm";
 
 const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
 
-// Text handed to a function, `column("Planned")`: a helper may look it up by name, where no locator shows it.
-const ARGUMENT = /[(,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)])/g;
+// Text handed to a function or kept in a list, `column("Planned")`, `["Contacts", …]`: it may be looked up by name where no locator shows it.
+const ARGUMENT = /[([,]\s*("(?:[^"\\\n]|\\.){3,}"|'(?:[^'\\\n]|\\.){3,}')(?=\s*[,)\]])/g;
 
 /** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
 function takes(value, name) {
@@ -52,7 +52,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // By spec, the most alike first: a spec that opens the changed screen is one to fix, the rest are other screens.
     const specs = globSync("e2e/**/*.ts").map((file) => ({ file, found: matches(readFileSync(file, "utf8"), name).filter(({ text }) => !/\bapi\(/.test(text)) }));
     const hits = specs.filter(({ found }) => found.length).sort((a, b) => b.found.length - a.found.length || a.file.localeCompare(b.file));
-    console.log(`"${name}" answers locators in ${hits.length} specs. Read each that opens the changed screen:`);
+    console.log(`"${name}" answers locators in ${hits.length} specs. Read each that opens the changed screen (names put together with new RegExp(…) aren't read):`);
     for (const { file, found } of hits) {
       console.log(`${file}: ${found.map(({ line }) => line).join(", ")}`);
       for (const text of new Set(found.map(({ text }) => text.replace(/^(?:await |expect\()+/, "").slice(0, 130)))) console.log(`    ${text}`);

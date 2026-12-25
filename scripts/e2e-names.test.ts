@@ -26,6 +26,11 @@ test("a name handed to a helper is listed where it's handed over", () => {
   expect(lines(source, "Planned this quarter")).toEqual([2]);
 });
 
+test("a name kept in a list is found, first or last", () => {
+  const source = 'for (const part of ["Contacts", "Feedback"])\n  await box(new RegExp(`^${part}`));\nconst tabs = ["Feedback", "Contacts"];';
+  expect(lines(source, "Contacts and companies")).toEqual([1, 3]);
+});
+
 test("control characters in a journey don't reach the terminal", () => {
   expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
 });
