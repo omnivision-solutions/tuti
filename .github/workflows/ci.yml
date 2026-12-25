@@ -270,7 +270,10 @@ jobs:
           # Nightly: rebuild every layer, so package and download drift shows up.
           no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
           cache-from: type=gha,scope=${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          # Written only by the nightly's (or a manual run's) full rebuild. What a push can reuse is the system packages
+          # and dependencies, which rarely change in a day; the app is compiled again every time. Saving every push's
+          # layers took a third of the web image's job, and filled the repository's 10 GB of caches, evicting others.
+          cache-to: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('type=gha,mode=max,scope={0}', matrix.app) || '' }}
           load: true
           tags: tuti-${{ matrix.app }}:scan
       - name: Verify runtime and record image inventory
