@@ -454,8 +454,8 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   expect(home.automated).toEqual(automated);
 
   // Two services under one generic From name stay two senders, each named by its domain.
-  for (const email of ["e2e-a@hub.example.org", "e2e-b@hub.example.org", "e2e-c@pay.example.net", "e2e-d@pay.example.net"]) await conversation({ email, name: "Notifications", likelyAutomated: true });
-  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Paybox 3 · deploys.example.com 2 · hub.example.org 2 · +4 more");
+  for (const email of ["e2e-a@hub.example.com", "e2e-b@hub.example.com", "e2e-c@paynet.example.com", "e2e-d@paynet.example.com"]) await conversation({ email, name: "Notifications", likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Paybox 3 · deploys.example.com 2 · hub.example.com 2 · +4 more");
 });
 
 test("searches that found nothing, the most searched first as Insights lists them, counted as distinct queries; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
