@@ -1241,7 +1241,9 @@ widths, in light and dark (in development only).
   hairline, and the lane's content beside it, the lanes after the first under a hairline. In order, each only while it
   has something: Reply (lime icon: "N customers waiting" with the count marked in lime, Open inbox; the conversations
   waiting under a week a row each, how long in bold, the longest first, with Reply; those waiting longer one row,
-  its time in red, with Open oldest), Triage (a burst of reports about one problem, docs/plan.md HR2: "5 reports about
+  its time in red, with Open oldest; people only: under them, mail from services as one row on a muted panel, "Likely
+  automated · N" semibold, its senders muted under it, "Paybox 3 · Deployly 2 · Mailhub 1", with an outlined Check emails;
+  in Later when no person waits), Triage (a burst of reports about one problem, docs/plan.md HR2: "5 reports about
   X in 2 days", "1 new post to triage · 4 possible duplicates" under it, Triage post; then on a muted panel the new
   post's title, semibold with its votes in a chip, and under it, on an indented hairline, the posts that may duplicate
   it with a dot each, two columns from 48rem, five posts at most and then "+N more"), "In 3 hours" (Tuti AI's updates going out by themselves, a row each with Stop as

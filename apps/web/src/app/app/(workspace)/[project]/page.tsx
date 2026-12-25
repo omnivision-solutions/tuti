@@ -82,7 +82,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   const can = { answers: answersEnabled(), autopilot: included && codeChangesEnabled() };
 
   const lanes: { key: string; label: string; icon: LucideIcon; tone?: "lime" | "danger"; body: (first: boolean) => ReactNode }[] = [];
-  const { replies, incident, scheduled } = overview;
+  const { replies, automated, incident, scheduled } = overview;
   if (replies) {
     lanes.push({
       key: "replies",
@@ -124,6 +124,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </WaitRow>
             ))}
           </LaneRows>
+          {automated && <AutomatedRow automated={automated} />}
         </>
       ),
     });
@@ -264,14 +265,16 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     ["next", "Next", LightbulbIcon, overview.next],
     ["later", "Later", CopyIcon, overview.later],
   ] as const) {
-    if (rows.length > 0) {
+    // Mail from services, when no person waits: in Later, never the page's main button.
+    const quiet = key === "later" && !replies ? automated : null;
+    if (rows.length > 0 || quiet) {
       lanes.push({
         key,
         label,
         icon,
         body: (first) => {
           // First on the page: its first row as the lane's heading, with the main button.
-          const [lead, ...rest] = first ? rows : [null, ...rows];
+          const [lead, ...rest] = first && rows.length > 0 ? rows : [null, ...rows];
           return (
             <>
               {lead && (
@@ -294,6 +297,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                   ))}
                 </LaneRows>
               )}
+              {quiet && <AutomatedRow automated={quiet} top={rows.length > 0} />}
             </>
           );
         },
@@ -577,6 +581,24 @@ function WaitRow({ time, late = false, title, titleId, at, children }: { time: s
       </span>
       <span className="ml-auto shrink-0">{children}</span>
     </li>
+  );
+}
+
+/** Mail from services (the Inbox's Likely automated) as one quiet row on a muted fill: how many, who from, and the view. */
+function AutomatedRow({ automated, top = true }: { automated: NonNullable<HomeOverview["automated"]>; top?: boolean }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-muted/60 px-4 py-3", top && "mt-3")}>
+      <div className="min-w-0 flex-1 basis-48">
+        <p id="row-automated" className="font-semibold">
+          Likely automated · {automated.count.toLocaleString("en")}
+        </p>
+        {automated.senders && <p className="text-sm wrap-anywhere text-muted-foreground">{automated.senders}</p>}
+      </div>
+      <Link href={automated.href} aria-describedby="row-automated" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}>
+        Check emails
+        <ArrowRightIcon aria-hidden data-icon="inline-end" />
+      </Link>
+    </div>
   );
 }
 
