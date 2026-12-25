@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./kept-databases": "./src/kept-databases.ts",
     "./postgres": "./src/postgres.ts",
     "./smtp": "./src/smtp-fake.ts",
     "./postshiba": "./src/postshiba-fake.ts",

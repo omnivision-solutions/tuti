@@ -13,7 +13,7 @@ Follow [Getting started](docs/self-hosting.md#getting-started). The test suites 
 | Command | |
 | --- | --- |
 | `pnpm test` | Unit tests, offline |
-| `pnpm test:db` | Server actions and jobs against a throwaway Postgres |
+| `pnpm test:db` | Server actions and jobs against a test Postgres in Docker, kept running between runs |
 | `pnpm test:e2e` | Browser journeys against the production build |
 | `pnpm typecheck`, `pnpm lint`, `pnpm build` | |
 
