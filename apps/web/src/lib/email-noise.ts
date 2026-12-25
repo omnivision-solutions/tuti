@@ -74,8 +74,8 @@ export function noiseReason(mail: Mail): NoiseReason | null {
 
 /**
  * Senders' local parts that only send notices (separators and a +tag left out: no-reply, no_reply+x, do.not.reply), so an
- * email from one is a service's, not a person's. Kept short: words a person's own address doesn't use. The migration that
- * added `conversation.likelyAutomated` marks older conversations by the same words (20261225120000_likely_automated).
+ * email from one is a service's, not a person's. Kept short: words a person's own address doesn't use. A migration marks
+ * older conversations by the same words (20261225120001_likely_automated_older).
  */
 export const AUTOMATED_SENDERS = ["noreply", "donotreply", "notifications", "notification", "notify", "alerts", "alert", "mailer", "news", "newsletter"];
 

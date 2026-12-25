@@ -527,7 +527,7 @@ test("the migration marks older email conversations from a no-reply or notificat
     }
   }
   // The migration's update, run again (the database was made with its column, and nothing to mark then).
-  const sql = readFileSync(new URL("../../../../packages/db/prisma/migrations/20261225120000_likely_automated/migration.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../../../packages/db/prisma/migrations/20261225120001_likely_automated_older/migration.sql", import.meta.url), "utf8");
   await prisma.$executeRawUnsafe(sql.slice(sql.indexOf("UPDATE")));
   expect((await conversations(project.id)).map((c) => c.likelyAutomated)).toEqual([true, true, true, false, false, false, false]);
 });
