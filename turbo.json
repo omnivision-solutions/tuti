@@ -64,6 +64,13 @@
         "$TURBO_ROOT$/packages/*/src/**"
       ]
     },
+    "@tuti/mobile#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/shared/src/**",
+        "$TURBO_ROOT$/packages/shared/package.json"
+      ]
+    },
     "lint": {},
     "dev": {
       "dependsOn": [
