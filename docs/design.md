@@ -211,8 +211,8 @@ the list picks none to approve at once.
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
-A mock's pixels map to these, never to an arbitrary value: 13px `text-xs`, 15px `text-sm`, 16px `text-base`; corners 8px
-`rounded-lg`, 11px `rounded-xl`, 14px `rounded-2xl` (never `rounded-md`); spacing in Tailwind's steps (10px is `2.5`); colours only
+A mock's pixels map to these, never to an arbitrary value: 13px `text-xs`, 15px `text-sm`, 16px `text-base`; corners in the app 8px
+`rounded-lg`, 11px `rounded-xl`, 14px `rounded-2xl`, on the public portal 10px `rounded-lg`, 14px `rounded-xl` (never `rounded-md`); spacing in Tailwind's steps (10px is `2.5`); colours only
 from the tokens. `text-[0.8125rem]` in older code is `text-xs`: don't copy it. A bracketed size needs a reason no token meets. Buttons,
 selects, links and chips are the app's components, restyled by their variants, not drawn by hand.
 
