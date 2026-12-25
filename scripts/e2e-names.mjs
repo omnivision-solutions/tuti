@@ -5,23 +5,18 @@
 import { globSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
+import { parseAst } from "vitest/node";
 
-const LOCATOR = /(?:name:\s*|getBy(?:Text|Label|Title|Placeholder|AltText)\(\s*|hasText:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\/(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
+// Calls whose first argument isn't a name: a role, id, key, address or selector, or a pattern that cuts up text.
+const NOT_NAMES = /^(getByRole|getByTestId|press|goto|locator|replace|replaceAll|split|match|matchAll|search|toHaveURL|waitForURL)$/;
+const BY_TEXT = /^getBy(Text|Label|Title|Placeholder|AltText)$/;
 
-// Every quoted text, read whole so the next one starts where it does, with the call before it when that takes a role, key, address or
-// selector. However a name gets to a locator (a variable, a list, a helper), it's written somewhere in the spec.
-const TEXT = /(\b(?:getByRole|getByTestId|press|goto|locator)\(\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\\n]|\\.)*`)/g;
-
-// The same for a regex, `openView(/^Closed/)`; not one that cuts up text or checks an address.
-const REGEX = /(\b(?:replace|replaceAll|split|match|matchAll|search|toHaveURL|waitForURL)\(\s*)?(?<=[(,[=:?]\s*)(\/(?![/*])(?:[^/\\\n]|\\.)+\/[a-z]*)/g;
-
-/** Whether a journey's regex takes this name and not just any text. One that can't be judged (it stalls, or isn't read whole) counts, so it's listed. */
-function takes(value, name) {
-  const end = value.lastIndexOf("/");
+/** Whether a journey's regex takes this name and not just any text. One that stalls can't be judged, so it counts and is listed. */
+function takes({ pattern, flags }, name) {
   try {
     return runInNewContext(
-      'const pattern = new RegExp(source, flags); pattern.test(name) && !pattern.test("\\u0000")',
-      { source: value.slice(1, end), flags: value.slice(end + 1).replace("g", ""), name },
+      'const regex = new RegExp(pattern, flags); regex.test(name) && !regex.test("\\u0000")',
+      { pattern, flags: flags.replace("g", ""), name },
       { timeout: 200 },
     );
   } catch {
@@ -32,31 +27,30 @@ function takes(value, name) {
 /** The locators in `source` that `name` answers: [{ line, text }]. */
 export function matches(source, name) {
   const plain = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  const lines = source.split("\n");
-  // A literal's parts: a template's, whatever fills its holes, else the text alone.
-  const partsOf = (value) => {
-    const text = plain(value.slice(1, -1).replace(/\\(.)/g, "$1"));
-    return value.startsWith("`") ? text.split(/\$\{[^}]*\}/) : [text];
-  };
-  const inName = (parts, least = 1) => parts.some((p) => p.trim().length >= least) && parts.every((p) => plain(name).includes(p.trim()));
-  // Where a match's literal, its last group, starts.
-  const start = (match) => match.index + match[0].length - match.at(-1).length;
-  // The whole source, not line by line: a long call has its text on the line after the bracket.
-  const locators = [...source.matchAll(LOCATOR)];
-  const judged = new Set(locators.map(start));
-  const found = [
-    ...locators.filter((match) => {
-      const value = match[1];
-      if (value.startsWith("/")) return takes(value, name);
-      const parts = partsOf(value);
+  const isExact = (options) => options?.properties?.some((p) => p.key?.name === "exact" && p.value.value === true);
+  const at = new Set();
+  // However a name gets to a locator (a variable, a list, a helper), it's written somewhere in the spec: every text and regex is judged.
+  const visit = (node, parent, options) => {
+    if (node.type === "ImportDeclaration") return;
+    const callee = parent?.type === "CallExpression" && parent.arguments[0] === node ? (parent.callee.property?.name ?? parent.callee.name) : undefined;
+    const text = node.type === "TemplateLiteral" ? node.quasis.map((q) => q.value.cooked) : typeof node.value === "string" && node.type === "Literal" ? [node.value] : undefined;
+    if ((text || node.regex) && !NOT_NAMES.test(callee ?? "")) {
+      const key = parent?.type === "Property" && parent.value === node ? parent.key.name : undefined;
+      const locator = BY_TEXT.test(callee ?? "") || key === "name" || key === "hasText";
+      const parts = text?.map(plain);
       // Exact, unless a hole in it could be filled to make this name.
-      const exact = /^\s*,?\s*\{?\s*exact:\s*true/.test(source.slice(start(match) + value.length));
-      return parts.length === 1 && exact ? parts[0] === plain(name) : inName(parts);
-    }),
-    ...[...source.matchAll(TEXT)].filter((match) => !match[1] && !judged.has(start(match)) && inName(partsOf(match[2]), 3)),
-    ...[...source.matchAll(REGEX)].filter((match) => !match[1] && !judged.has(start(match)) && takes(match[2], name)),
-  ];
-  const at = new Set(found.map((match) => source.slice(0, start(match)).split("\n").length));
+      const exact = parts?.length === 1 && isExact(callee ? parent.arguments[1] : options);
+      const answers = node.regex
+        ? takes(node.regex, name)
+        : exact
+          ? parts[0] === plain(name)
+          : parts.some((p) => p.length >= (locator ? 1 : 3)) && parts.every((p) => plain(name).includes(p));
+      if (answers) at.add(source.slice(0, node.start).split("\n").length);
+    }
+    for (const child of Object.values(node).flat()) if (child?.type) visit(child, node, node.type === "ObjectExpression" ? node : options);
+  };
+  visit(parseAst(source, { lang: "ts" }));
+  const lines = source.split("\n");
   // Printed to a terminal, so no control characters.
   return [...at].sort((a, b) => a - b).map((line) => ({ line, text: lines[line - 1].trim().replace(/\p{Cc}/gu, "�") }));
 }

@@ -53,12 +53,12 @@ test("a regex handed to a helper or kept in a list is judged like a locator's", 
   expect(lines(source, "New post from email")).toEqual([2]);
 });
 
-test("control characters in a journey don't reach the terminal", () => {
-  expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
+test("quotes and slashes inside a regex or a comment don't hide what follows", () => {
+  expect(lines("page.getByText(/Bob's post/); open('Edit'); // it's\nexpect(url).toMatch(/\\/p\\/[^/]+$/);\npage.getByText(/[/] or edit/i);", "Edit cover")).toEqual([1]);
 });
 
-test("a regex that can't be judged is listed", () => {
-  expect(lines("page.getByText(/(/)", "Edit cover")).toEqual([1]);
+test("control characters in a journey don't reach the terminal", () => {
+  expect(matches('page.getByText("Edit") // \u001b[2J', "Edit cover")).toEqual([{ line: 1, text: 'page.getByText("Edit") // �[2J' }]);
 });
 
 test("an exact template that the name can fill is listed", () => {
