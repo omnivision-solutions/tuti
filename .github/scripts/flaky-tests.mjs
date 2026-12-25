@@ -36,10 +36,11 @@ export function failedTests(log) {
 /** The runs of this repository's own branches: a fork's, or a deleted fork's (null), never count. */
 export const ours = (listed, repo) => listed.filter((run) => run.head_repository?.full_name === repo);
 
-/** Whether a run's logs can hold a flake. Most failures are a pull request's own, and GitHub's hourly limit wouldn't cover them all. */
+/** Whether a run's jobs are read: its logs can hold a flake, or it's a push, whose jobs say which suites it skipped. Most failures are a pull request's own, and GitHub's hourly limit wouldn't cover them all. */
 export const toRead = (run, listed) =>
   Boolean(run.conclusion) &&
-  (run.run_attempt > 1 ||
+  (run.event === "push" ||
+    run.run_attempt > 1 ||
     (run.conclusion !== "success" && ((run.event !== "pull_request" && run.head_branch === "main") || listed.some((other) => other.head_sha === run.head_sha && other.conclusion === "success" && other.created_at > run.created_at))));
 
 /** Whether a run passed a file's tests: every shard that could hold them succeeded. A failed one may have stopped before them. */
@@ -173,8 +174,7 @@ async function update(directory, now = Date.now()) {
   const runs = [];
   for (const run of listed) {
     const one = { id: run.id, sha: run.head_sha, branch: run.event === "pull_request" ? "" : run.head_branch, at: run.created_at, conclusion: run.conclusion, jobs: [] };
-    // A push's jobs also say which suites it skipped.
-    if (run.event === "push" || toRead(run, listed)) {
+    if (toRead(run, listed)) {
       const jobs = (await pages(`actions/runs/${run.id}/jobs?filter=all`, "jobs")).filter((job) => SHARD.test(job.name));
       for (const job of jobs) {
         const failed = job.conclusion === "failure";

@@ -92,10 +92,10 @@ describe("flaky tests", () => {
     expect([flakes(once, "2026-12-02T09:00:00Z").length, flakes(once, "2026-12-02T11:00:00Z").length]).toEqual([0, 1]);
   });
 
-  it("reads the logs of main's failures, of reruns, and of a commit that passed later; no other pull request's", () => {
+  it("reads the jobs of every push to main, of reruns, and of a commit that passed later; no other pull request's", () => {
     const listed = (id: number, conclusion: string | null, more = {}) => ({ id, event: "pull_request", head_branch: "a", head_sha: `sha${id}`, run_attempt: 1, conclusion, created_at: `2026-12-0${id}T10:00:00Z`, ...more });
-    const all = [listed(1, "failure"), listed(2, "failure", { event: "push", head_branch: "main" }), listed(3, "success", { run_attempt: 2 }), listed(4, "cancelled"), listed(5, "success", { head_sha: "sha4" }), listed(6, null, { run_attempt: 2 }), listed(7, "failure", { head_sha: "sha5" }), listed(8, "failure", { head_branch: "main" })];
-    expect(all.filter((one) => toRead(one, all)).map((one) => one.id)).toEqual([2, 3, 4]);
+    const all = [listed(1, "failure"), listed(2, "failure", { event: "push", head_branch: "main" }), listed(3, "success", { run_attempt: 2 }), listed(4, "cancelled"), listed(5, "success", { head_sha: "sha4" }), listed(6, null, { run_attempt: 2 }), listed(7, "failure", { head_sha: "sha5" }), listed(8, "failure", { head_branch: "main" }), listed(9, "success", { event: "push", head_branch: "main" })];
+    expect(all.filter((one) => toRead(one, all)).map((one) => one.id)).toEqual([2, 3, 4, 9]);
   });
 
   it("leaves out a job where more than ten tests failed together", () => {
