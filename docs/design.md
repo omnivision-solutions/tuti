@@ -1241,10 +1241,13 @@ widths, in light and dark (in development only).
   hairline, and the lane's content beside it, the lanes after the first under a hairline. In order, each only while it
   has something: Reply (lime icon: "N customers waiting" with the count marked in lime, Open inbox; the conversations
   waiting under a week a row each, how long in bold, the longest first, with Reply; those waiting longer one row,
-  its time in red, with Open oldest), "In 3 hours" (Tuti AI's updates going out by themselves, a row each with Stop as
+  its time in red, with Open oldest), Triage (a burst of reports about one problem, docs/plan.md HR2: "5 reports about
+  X in 2 days", "1 new post to triage · 4 possible duplicates" under it, Triage post; then on a muted panel the new
+  post's title, semibold with its votes in a chip, and under it, on an indented hairline, the posts that may duplicate
+  it with a dot each, two columns from 48rem, five posts at most and then "+N more"), "In 3 hours" (Tuti AI's updates going out by themselves, a row each with Stop as
   a text button and Publish now), Blocked (red icon: merged pull requests paused, "Out of AI credits" in red, Add
   credits), Next (held posts and comments, posts to triage, Tuti AI's updates to review) and Later (possible duplicates,
-  searches that found nothing), and Setup (while fewer than half the steps are done: the next step, "4 of 10 steps
+  "Includes N about X" under them while a Triage lane has some; searches that found nothing), and Setup (while fewer than half the steps are done: the next step, "4 of 10 steps
   done", a bar of a segment a step, View steps and the step's button). The first lane's heading is large (30px, 28px on
   phones) with the page's primary button; the others' 18px with an outline or text button; a Next or Later lane that
   comes first takes its first row as that heading. Nothing waiting: "You're all caught up" (a new project: "Nothing
