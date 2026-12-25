@@ -40,6 +40,7 @@ const state = globalThis as unknown as {
   tutiInbox?: { subscribers: Set<Subscriber>; open: Set<() => void>; stop: (() => Promise<void>) | null; listening: Promise<void> | null };
 };
 const inbox = (state.tutiInbox ??= { subscribers: new Set(), open: new Set(), stop: null, listening: null });
+inbox.open ??= new Set(); // One a dev server kept from before it had `open`.
 
 /** Tells one subscriber; its error (a stream closing as it's told) stays its own, so the others still hear. */
 function tell(subscriber: Subscriber, change?: InboxChange) {
