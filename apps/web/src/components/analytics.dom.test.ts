@@ -47,6 +47,8 @@ test("sends one page view at load and one per change of path, and stores nothing
   const root = createRoot(box);
   try {
     await act(async () => root.render(createElement(Analytics, { key: "one" })));
+    // PostHog's script first, however long it takes to load.
+    await vi.dynamicImportSettled();
     await vi.waitFor(() => expect(host.events()).toHaveLength(1));
 
     window.history.pushState(null, "", "/pricing?token=secret");
@@ -74,6 +76,8 @@ test("sends one page view at load and one per change of path, and stores nothing
       ["$pageview", "http://tuti.example/terms", "replaceState"],
       ["$pageview", "http://tuti.example/pricing", "popstate"],
     ]);
+    // The slim build leaves it out: every event says it, as the full build's did.
+    expect(host.events().map(({ properties }) => properties.$recording_status)).toEqual(Array(5).fill("disabled"));
     expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, ""]);
   } finally {
     await act(async () => root.unmount());
