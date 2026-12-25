@@ -42,6 +42,9 @@ export const toRead = (run, listed) =>
   (run.run_attempt > 1 ||
     (run.conclusion !== "success" && ((run.event !== "pull_request" && run.head_branch === "main") || listed.some((other) => other.head_sha === run.head_sha && other.conclusion === "success" && other.created_at > run.created_at))));
 
+/** Whether a run skipped its shards, as main's does when a pull request's run tested the same files: its success says nothing about the tests. */
+export const skipped = (jobs) => jobs.some((job) => SHARD.test(job.name) && job.conclusion === "skipped");
+
 /** Whether a run passed a file's tests: every shard that could hold them succeeded. A failed one may have stopped before them. */
 function passes(run, file) {
   if (run.conclusion === "success") return true;
@@ -161,7 +164,10 @@ async function update(directory, now = Date.now()) {
   const listed = [];
   for (let back = DAYS; back >= 0; back--) {
     const day = new Date(now - back * DAY).toISOString().slice(0, 10);
-    const days = ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO);
+    const days = [];
+    for (const run of ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO)) {
+      if (run.event !== "push" || !skipped(await pages(`actions/runs/${run.id}/jobs?filter=latest`, "jobs"))) days.push(run);
+    }
     ledger.runs[day] = days.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
     listed.push(...days);
   }
