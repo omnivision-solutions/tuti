@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 
 import { matches } from "./e2e-names.mjs";
 
+const script = fileURLToPath(new URL("./e2e-names.mjs", import.meta.url));
 const lines = (source: string, name: string) => matches(source, name).map((m) => m.line);
 
 test("a name answers substring, regex and template locators, never an exact one for another name", () => {
@@ -80,7 +81,11 @@ test("a journey that doesn't parse is named, and the others are still read", () 
   mkdirSync(join(root, "e2e"));
   writeFileSync(join(root, "e2e/half.spec.ts"), 'page.getByRole("button", { name: "Edit cover"');
   writeFileSync(join(root, "e2e/whole.spec.ts"), 'page.getByRole("button", { name: "Edit" });');
-  const output = execFileSync(process.execPath, [fileURLToPath(new URL("./e2e-names.mjs", import.meta.url)), "Edit cover"], { cwd: root, encoding: "utf8" });
+  const output = execFileSync(process.execPath, [script, "Edit cover"], { cwd: root, encoding: "utf8" });
   expect(output).toContain("e2e/half.spec.ts: NOT CHECKED");
   expect(output).toContain("e2e/whole.spec.ts: 1");
+});
+
+test("run where there are no journeys, it fails instead of finding nothing", () => {
+  expect(() => execFileSync(process.execPath, [script, "Edit cover"], { cwd: mkdtempSync(join(tmpdir(), "e2e-names-")), stdio: "pipe" })).toThrow("repository's root");
 });

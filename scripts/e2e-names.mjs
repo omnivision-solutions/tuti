@@ -56,18 +56,24 @@ export function matches(source, name) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const files = globSync("e2e/**/*.ts");
+  // From another folder there are none, and "no matches" would read as "nothing breaks".
+  if (!files.length) {
+    console.error("No journeys here: run it from the repository's root.");
+    process.exit(1);
+  }
   const read = (file, name) => {
     try {
       return matches(readFileSync(file, "utf8"), name);
-    } catch {
+    } catch (error) {
       // Half-written, most likely: the others are still worth reading.
-      console.log(`${file}: NOT CHECKED, it doesn't parse`);
+      console.log(`${file}: NOT CHECKED (${String(error.message).split("\n")[0]})`);
       return [];
     }
   };
   for (const name of process.argv.slice(2)) {
     // By spec, the most alike first: a spec that opens the changed screen is one to fix, the rest are other screens.
-    const specs = globSync("e2e/**/*.ts").map((file) => ({ file, found: read(file, name).filter(({ text }) => !/\bapi\(/.test(text)) }));
+    const specs = files.map((file) => ({ file, found: read(file, name).filter(({ text }) => !/\bapi\(/.test(text)) }));
     const hits = specs.filter(({ found }) => found.length).sort((a, b) => b.found.length - a.found.length || a.file.localeCompare(b.file));
     console.log(`"${name}" answers locators in ${hits.length} specs. Read each that opens the changed screen (names put together with new RegExp(…) aren't read):`);
     for (const { file, found } of hits) {
