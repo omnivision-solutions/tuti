@@ -41,11 +41,14 @@ test("conversations.views counts each view as the web Inbox's section does, and 
     // …till they're done with: closed and spam are in Closed and Spam, whoever had them.
     { handledBy: "AI", status: "CLOSED" },
     { handledBy: "AI", spam: true },
+    // Started by a service's notice: in Likely automated while it needs a reply, and in Needs reply too, counted as ever.
+    { likelyAutomated: true },
+    { likelyAutomated: true, status: "WAITING" },
   ] as const;
   for (const [i, data] of conversations.entries()) {
     await prisma.conversation.create({ data: { projectId: project.id, number: i + 1, subject: `Conversation ${i + 1}`, origin: "API", email: `e2e-${i + 1}@example.com`, ...data } });
   }
-  const olive = { open: [1, 2, 3, 9], mine: [2, 4], unassigned: [1, 9], waiting: [4], ai: [10, 11, 12, 13], snoozed: [5], closed: [14, 6, 8], spam: [15, 7] };
+  const olive = { open: [1, 16, 2, 3, 9], mine: [2, 4], unassigned: [1, 16, 9], waiting: [17, 4], ai: [10, 11, 12, 13], automated: [16], snoozed: [5], closed: [14, 6, 8], spam: [15, 7] };
 
   const asUser = (userId: string) => ({ actor: { kind: "user", userId } as Actor, projectId: project.id });
   const { views } = await call(listInboxViews, asUser(owner.id), {});
@@ -63,7 +66,7 @@ test("conversations.views counts each view as the web Inbox's section does, and 
     expect(listed.total).toBe(count);
   }
   // A view narrows with the other filters, and decides spam by itself.
-  expect((await call(listConversations, asUser(owner.id), { view: "open", assignee: "none" })).conversations.map((c) => c.number).sort()).toEqual([1, 9]);
+  expect((await call(listConversations, asUser(owner.id), { view: "open", assignee: "none" })).conversations.map((c) => c.number).sort()).toEqual([1, 16, 9]);
   expect((await call(listConversations, asUser(owner.id), { view: "spam", spam: "false" })).total).toBe(2);
 
   // Mine is whoever asks: another teammate's own, and for an API key its creator's.

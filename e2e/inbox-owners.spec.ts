@@ -26,7 +26,7 @@ test("a conversation the AI has is in With AI and out of the team's views and co
   // The team's views, the sidebar and the tab's title count only what the team has; With AI counts the AI's.
   await owner.goto(`/app/${slug}/inbox`);
   const views = owner.getByRole("navigation", { name: "Inbox", exact: true });
-  await expect(views.getByRole("link")).toHaveText([/^Needs reply\s*1$/, /^Mine\s*0$/, /^Unassigned\s*1$/, /^Waiting on user\s*0$/, /^With AI\s*1$/, /^Snoozed\s*0$/, /^Closed\s*0$/, /^Spam\s*0$/]);
+  await expect(views.getByRole("link")).toHaveText([/^Needs reply\s*1$/, /^Mine\s*0$/, /^Unassigned\s*1$/, /^Waiting on user\s*0$/, /^With AI\s*1$/, /^Likely automated\s*0$/, /^Snoozed\s*0$/, /^Closed\s*0$/, /^Spam\s*0$/]);
   await expect(owner.getByRole("link", { name: "Inbox", exact: true }).locator("..")).toContainText("1 open");
   await expect(owner).toHaveTitle(/^\(1\) /);
   const rows = owner.getByRole("main").getByRole("listitem");
@@ -66,7 +66,7 @@ test("a conversation the AI has is in With AI and out of the team's views and co
 
   // A teammate's reply takes it over: the team's, waiting on the user, and With AI is empty.
   await api("/conversations/1/messages", { body: "I'm on it." });
-  await expect(views.getByRole("link")).toHaveText([/^Needs reply\s*1$/, /^Mine\s*0$/, /^Unassigned\s*1$/, /^Waiting on user\s*1$/, /^With AI\s*0$/, /^Snoozed\s*0$/, /^Closed\s*0$/, /^Spam\s*0$/]);
+  await expect(views.getByRole("link")).toHaveText([/^Needs reply\s*1$/, /^Mine\s*0$/, /^Unassigned\s*1$/, /^Waiting on user\s*1$/, /^With AI\s*0$/, /^Likely automated\s*0$/, /^Snoozed\s*0$/, /^Closed\s*0$/, /^Spam\s*0$/]);
   await expect(owner.getByText("Nothing's with the AI", { exact: true })).toBeVisible();
   await expect(owner.getByText("New conversations show up here as they come in.")).toHaveCount(0);
   await checkpoint(owner, "with-ai-empty");

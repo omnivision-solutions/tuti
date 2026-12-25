@@ -393,6 +393,7 @@ export const INBOX_VIEWS = {
   unassigned: "Unassigned",
   waiting: "Waiting on user",
   ai: "With AI",
+  automated: "Likely automated",
   snoozed: "Snoozed",
   closed: "Closed",
   spam: "Spam",
@@ -415,6 +416,8 @@ export function viewWhere(view: InboxView, projectId: string, userId: string, si
     unassigned: { spam: false, handledBy: "TEAM", assigneeId: null, status: "OPEN", ...awake(now) },
     waiting: { spam: false, handledBy: "TEAM", status: "WAITING", ...awake(now) },
     ai: { spam: false, handledBy: "AI", status: { not: "CLOSED" } },
+    // Needs reply's that a service's notice started (in Needs reply too, and counted there as ever).
+    automated: { spam: false, handledBy: "TEAM", status: "OPEN", likelyAutomated: true, ...awake(now) },
     // Closed is done with, snoozed or not (a snooze left on one, by a release from before, doesn't hide it).
     snoozed: { spam: false, handledBy: "TEAM", status: { not: "CLOSED" }, snoozedUntil: { gt: now } },
     closed: { spam: false, status: "CLOSED" },
@@ -661,7 +664,7 @@ export const listConversations = defineOperation({
       .enum(VIEW_NAMES)
       .optional()
       .describe(
-        "Only those in this view of the Inbox, as conversations.views counts them: open (needs a reply), mine (assigned to the signed-in teammate, or to whoever created the API key; not closed), unassigned (and open), waiting (on the user), ai (those the AI has, till they're closed or spam: they're in none of the others before), snoozed, closed or spam. The team's snoozed ones are only in snoozed; the AI's stay in ai. It decides spam: `spam` isn't read with it",
+        "Only those in this view of the Inbox, as conversations.views counts them: open (needs a reply), mine (assigned to the signed-in teammate, or to whoever created the API key; not closed), unassigned (and open), waiting (on the user), ai (those the AI has, till they're closed or spam: they're in none of the others before), automated (those of open that a service's notice started, by its headers or a no-reply address, till a teammate replies or a person writes; still in open too), snoozed, closed or spam. The team's snoozed ones are only in snoozed; the AI's stay in ai. It decides spam: `spam` isn't read with it",
       )
       .meta({ examples: ["open"] }),
     status: z.enum(CONVERSATION_STATUSES).optional().describe("Only those with this status").meta({ examples: ["open"] }),
@@ -1150,6 +1153,8 @@ export async function startConversation(
     filter?: (tx: Prisma.TransactionClient, first: { subject: string | null; text: string }) => Promise<{ spam: boolean; reason: SpamReason | null; check?: string | null; phrase?: string; askModels?: boolean }>;
     /** The first message came by email. */
     received?: ReceivedEmail;
+    /** That email reads as a service's notice (looksAutomated): the conversation's `likelyAutomated`. */
+    likelyAutomated?: boolean;
     /** More to write in the same transaction (a received email's status, its attachments), with the conversation's and its first message's ids. */
     alongside?: (tx: Prisma.TransactionClient, conversationId: string, messageId: string) => Promise<void>;
   },
@@ -1181,6 +1186,7 @@ export async function startConversation(
         email: start.email?.toLowerCase() ?? null,
         name: start.name ?? null,
         visitorHash: start.visitorHash ?? null,
+        likelyAutomated: start.likelyAutomated ?? false,
         // Left to the models (server/spam-models.ts): held, as spam, so it's in no view and tells nobody, till they've
         // judged it or the inbox-due job releases it at `pathDueAt` (it fails open).
         spam: (verdict?.spam || verdict?.askModels) ?? false,
@@ -1313,6 +1319,7 @@ export async function addMessage(
       // still needs a reply: it stays open and waiting on the team, not closed or waiting on them. Otherwise a snooze whose
       // time has passed (the wake job not there yet) ends with the reply: it's been seen to.
       // A teammate's reply takes it over from the AI (docs/plan.md, Inbox automation), with the reply: never one without the other.
+      // And says a person is on the other end: it's no longer likely automated.
       const [held] = await tx.$queryRaw<[{ status: ConversationStatus }]>`SELECT "status" FROM "conversation" WHERE "id" = ${conversationId}`;
       const [{ unseen }] = await tx.$queryRaw<[{ unseen: boolean }]>`
         SELECT EXISTS (SELECT 1 FROM "conversation_message" WHERE "conversationId" = ${conversationId} AND "author" = 'USER'
@@ -1321,6 +1328,7 @@ export async function addMessage(
       await tx.$executeRaw`UPDATE "conversation" SET
         "status" = CASE WHEN ${after} THEN "status" ELSE ${close ? "CLOSED" : "WAITING"}::"ConversationStatus" END,
         "handledBy" = 'TEAM',
+        "likelyAutomated" = false,
         "waitingSince" = CASE WHEN ${after} THEN "waitingSince" ELSE NULL END,
         "lastMessageAt" = GREATEST("lastMessageAt", ${now}),
         "activeAt" = ${now},

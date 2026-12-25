@@ -1758,6 +1758,14 @@ Decided (2026-12-24):
 - [ ] HR2. A new post with its recent possible duplicates as one incident in its own lane ("5 reports about X in 2 days"), the posts behind it listed under it
 - [ ] HR3. People apart from automated mail in the Reply lane (recaps, notices and stats counted as "Likely automated", out of "customers waiting")
 
+  Decided (2026-12-25), for HR3:
+
+  - **By signs only, no AI and no categories.** Mail that passes the noise rules (out-of-office, bounces, Auto-Submitted, Precedence bulk or list: dropped at arrival as before) is likely automated when it has a `List-Unsubscribe`, `List-Id` or `Feedback-ID` header, or comes from a no-reply or notification address (noreply, donotreply, notifications, notify, alerts, mailer, news, newsletter and the like, separators and a +tag left out). Never when it names a Reply-To other than its From: a website's form relaying a person.
+  - **On the conversation, from the email that starts it** (`conversation.likelyAutomated`); widget and portal conversations never are. It turns back into a person for good when a teammate replies (not a note) or the sender writes again with an email that doesn't look automated.
+  - **Older conversations by address alone** (an email's headers are deleted once read): the migration marks email-started ones from such an address that no teammate has replied to.
+  - **An Inbox view, "Likely automated"** (after With AI): Needs reply's that are. They stay in Needs reply and every other view and count; the team's emails and pushes are as before.
+  - **Next PR:** the Home's Reply lane leaves them out of "customers waiting", as one row grouped by sender. That PR ticks HR3.
+
 ## Later
 
 - [ ] Move each project's first domain from `email_domain` into the table of its further ones (`project_email_domain`), and their rows at each provider from `email_domain_key` into `project_email_domain_key`, then drop `email_domain` and `email_domain_key` once no released code reads or writes them (EP3, Email providers)

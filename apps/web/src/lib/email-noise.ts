@@ -71,3 +71,26 @@ export function noiseReason(mail: Mail): NoiseReason | null {
   }
   return null;
 }
+
+/**
+ * Senders' local parts that only send notices (separators and a +tag left out: no-reply, no_reply+x, do.not.reply), so an
+ * email from one is a service's, not a person's. Kept short: words a person's own address doesn't use. The migration that
+ * added `conversation.likelyAutomated` marks older conversations by the same words (20261225120000_likely_automated).
+ */
+export const AUTOMATED_SENDERS = ["noreply", "donotreply", "notifications", "notification", "notify", "alerts", "alert", "mailer", "news", "newsletter"];
+
+/**
+ * An email that passed `noiseReason` but still reads as a service's notice (a recap, a digest, usage stats, a verification
+ * notice), by its signs alone: a list or bulk sender's headers (List-Unsubscribe, List-Id, Feedback-ID), or a no-reply or
+ * notification address. Never when it names a Reply-To other than its From (`replyTo`, inbound.ts's replyToOf): that's a
+ * form or service relaying a person, who gets the reply.
+ */
+export function looksAutomated(mail: { headers: Map<string, string>; from: string; replyTo: string | null }): boolean {
+  if (mail.replyTo) {
+    return false;
+  }
+  if (["list-unsubscribe", "list-id", "feedback-id"].some((name) => mail.headers.get(name)?.trim())) {
+    return true;
+  }
+  return AUTOMATED_SENDERS.includes(localPart(mail.from).split("+")[0]!.replace(/[-_.]/g, ""));
+}

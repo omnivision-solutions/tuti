@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { noiseReason } from "./email-noise";
+import { looksAutomated, noiseReason } from "./email-noise";
 
 const mail = (headers: Record<string, string> = {}, more: { from?: string; subject?: string; nullSender?: boolean } = {}) => ({
   headers: new Map(Object.entries(headers)),
@@ -32,4 +32,29 @@ test.each([
   ["no sender", mail({}, { from: "" }), "no_sender"],
 ])("ignored: %s", (_, email, reason) => {
   expect(noiseReason(email)).toBe(reason);
+});
+
+const automated = (headers: Record<string, string> = {}, from = "e2e-sam@example.com", replyTo: string | null = null) => looksAutomated({ headers: new Map(Object.entries(headers)), from, replyTo });
+
+test("a person's email isn't likely automated, nor one whose address only contains a notice word", () => {
+  expect(automated()).toBe(false);
+  expect(automated({}, "e2e-news.desk@example.com")).toBe(false);
+  // A mail provider's forwarding confirmation: the team needs to see it as it is.
+  expect(automated({}, "forwarding-noreply@google.com")).toBe(false);
+});
+
+test.each([
+  ["a List-Unsubscribe header", { "list-unsubscribe": "<https://example.com/unsubscribe>" }, undefined],
+  ["a List-Id header", { "list-id": "<recaps.example.com>" }, undefined],
+  ["a bulk sender's Feedback-ID", { "feedback-id": "1:2:recap:example" }, undefined],
+  ["a no-reply address", {}, "noreply@example.com"],
+  ["a no-reply address with separators and a tag", {}, "Do-Not_Reply+recap@example.com"],
+  ["a notifications address", {}, "notifications@example.com"],
+  ["a newsletter address", {}, "newsletter@example.com"],
+])("likely automated: %s", (_, headers, from) => {
+  expect(automated(headers, from)).toBe(true);
+});
+
+test("never with a Reply-To other than From: a form relaying a person", () => {
+  expect(automated({ "list-unsubscribe": "<https://example.com/u>" }, "noreply@forms.example.com", "e2e-customer@example.com")).toBe(false);
 });

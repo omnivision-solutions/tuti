@@ -1446,75 +1446,79 @@ enum MessageChannel {
 }
 
 model Conversation {
-  id             String             @id @default(cuid())
-  projectId      String
+  id              String             @id @default(cuid())
+  projectId       String
   /// Per-project number (#12), like posts.
-  number         Int
-  subject        String
-  status         ConversationStatus @default(OPEN)
+  number          Int
+  subject         String
+  status          ConversationStatus @default(OPEN)
   /// A team member, or nobody.
-  assigneeId     String?
+  assigneeId      String?
   /// Imported (docs/plan.md, Switching from Featurebase): the placeholder person who held it in the other tool, not on the
   /// team, so it came in unassigned; assigned to whoever they hand over to (handOverPlaceholders). Any change of its
   /// assignee (unassigning too) clears it: the team's decision stands.
-  heldById       String?
-  origin         ConversationOrigin
+  heldById        String?
+  origin          ConversationOrigin
   /// Who's writing, when Tuti knows them (an SSO user or a portal account)…
-  userId         String?
+  userId          String?
   /// …otherwise just their email, lowercase, and whether it's verified, and the name their email came from (From's), if any.
-  email          String?
-  name           String?
-  emailVerified  Boolean            @default(false)
+  email           String?
+  name            String?
+  emailVerified   Boolean            @default(false)
   /// A signed-out visitor's widget token (SHA-256 of its id; server/auth/visitor-session.ts): who may read it in the widget.
-  visitorHash    String?
-  spam           Boolean            @default(false)
+  visitorHash     String?
+  spam            Boolean            @default(false)
   /// Why the spam filter filed it (the check's reason, server/spam.ts): written by the filter alone. Null on one a teammate
   /// marked, on one from before the filter, and once "Not spam" has cleared it.
-  spamReason     String?
+  spamReason      String?
   /// With the reason "phrase": the team's phrase that matched, as it was written then.
-  spamPhrase     String?
+  spamPhrase      String?
   /// The block rule a teammate's report added with it ("Report spam and block …"), so Not spam can offer to remove it.
   /// Cleared by any other mark; a removed rule's ID is left, and finds nothing.
-  reportedRuleId String?
+  reportedRuleId  String?
   /// When a teammate last marked it Spam or Not spam (`spam` says which way).
-  spamMarkedAt   DateTime?
+  spamMarkedAt    DateTime?
   /// The path's work left to do once its request has answered (the spam filter's model checks, server/spam-models.ts):
   /// set in the transaction that started it, cleared when it's done. The inbox-due job runs what's still here at this
   /// time (a deploy, a crash). Empty on every conversation from before, so none of those is ever picked up.
-  pathDueAt      DateTime?
+  pathDueAt       DateTime?
   /// Held while the spam filter's models check it (no free check decided): `spam` too, so every view, count and notice
   /// leaves it out, and out of the Spam view as well. Cleared by the verdict, Not spam, or the inbox-due job after 2
   /// minutes (it fails open). A teammate's Mark as spam during the hold keeps it (`spamMarkedAt` then says it's decided,
   /// and in Spam): nobody was ever told of it, so a later Not spam tells of it as a new conversation.
-  spamHeldAt     DateTime?
+  spamHeldAt      DateTime?
   /// Who has it. The AI's are out of the team's views, counts, emails and pushes, in "With AI"; a teammate's reply (not a
   /// note) or Take over makes it the team's, Hand back to the AI the AI's. Closing and reopening leave it.
-  handledBy      ConversationOwner  @default(TEAM)
+  handledBy       ConversationOwner  @default(TEAM)
   /// Marked priority (one flag, not levels): said on its row in the Inbox's list.
-  priority       Boolean            @default(false)
-  lastMessageAt  DateTime           @default(now())
+  priority        Boolean            @default(false)
+  /// Started by an email that reads as a service's notice, not a person's (looksAutomated, lib/email-noise.ts): in the
+  /// Inbox's "Likely automated" view, and still in Needs reply and every count. Cleared, for good, by a teammate's reply
+  /// or a follow-up email that doesn't look automated. Conversations from before it: marked by their address alone.
+  likelyAutomated Boolean            @default(false)
+  lastMessageAt   DateTime           @default(now())
   /// The last thing done in it (a message that isn't a note, closing or opening it, marking it spam or not): how old it
   /// is for a plan's history (docs/plan.md, Plans; @tuti/jobs history.ts). Null on rows from before it: their `updatedAt`
   /// stands in. Also indexed as coalesce("activeAt", "updatedAt") where closed or spam (a migration's index Prisma can't
   /// describe), for the job deleting what's past every plan's history.
-  activeAt       DateTime?
+  activeAt        DateTime?
   /// The user's oldest message the team hasn't answered; null once the team has replied.
-  waitingSince   DateTime?
+  waitingSince    DateTime?
   /// When the team was last emailed about it: at most once every 10 minutes.
-  notifiedAt     DateTime?
+  notifiedAt      DateTime?
   /// Snoozed until then: out of the inbox's views (but Snoozed) till it passes or the user writes; a job then opens it.
-  snoozedUntil   DateTime?
+  snoozedUntil    DateTime?
   /// When it was snoozed: a message after it (one a release from before added, which leaves snoozedUntil) wakes it too.
-  snoozedAt      DateTime?
+  snoozedAt       DateTime?
   /// Random, in its reply address (support+<token>@…): an email to it joins this conversation (from its people only).
-  replyToken     String             @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '')"))
+  replyToken      String             @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '')"))
   /// Sample content (Home's "Add sample content"): labelled Sample, left out of Home, removed with "Remove sample content".
-  sample         Boolean            @default(false)
+  sample          Boolean            @default(false)
   /// The customer's language (a BCP 47 code), as their latest message long enough to tell was in; replies are
   /// translated into it while the project translates conversations. Null until one is known.
-  language       String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  language        String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   project  Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   assignee User?                 @relation("ConversationAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
