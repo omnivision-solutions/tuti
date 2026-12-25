@@ -20,6 +20,7 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
 }));
 
 const { AuthForm } = await import("./auth-form");
+const { ForgotPasswordForm } = await import("./password-reset-forms");
 const { SignInLinkConfirm } = await import("./sign-in-link-confirm");
 
 beforeEach(() => vi.clearAllMocks());
@@ -54,10 +55,35 @@ test("Email me a sign-in link: a refusal says the server's why; the server faili
   expect(said()).toBe(MESSAGES.en.auth.emailFailed);
 });
 
-test("the ways on to the app's sign-in are nofollow: each /continue makes a new address, so a crawler would never run out", async () => {
-  const box = await render(h(AuthForm, { mode: "sign-in", redirectTo: "/", next: "/roadmap", linkProject: "acme", signUp: true, signUpOnApp: true, teamHref: "/continue?redirect=%2Froadmap" }));
-  const links = [...box.querySelectorAll('a[href^="/continue"]')];
-  expect(links.map((link) => link.getAttribute("rel"))).toEqual(["nofollow", "nofollow", "nofollow"]);
+test("every link that carries a way back is nofollow: each /continue makes a new address, so a crawler would never run out", async () => {
+  const back = { redirectTo: "/", next: "/roadmap" };
+  const portal = { ...back, linkProject: "acme", signUp: true };
+  const app = { ...back, pages: "/app/auth", signUp: true, forgotPassword: true, forgotPasswordHref: "/app/auth/forgot-password?next=%2Froadmap" };
+  const box = await render(
+    h("div", null, [
+      h(AuthForm, { key: 1, mode: "sign-in", ...portal, signUpOnApp: true, teamHref: "/continue?redirect=%2Froadmap" }),
+      h(AuthForm, { key: 2, mode: "sign-in", ...portal }),
+      h(AuthForm, { key: 3, mode: "sign-up", ...portal }),
+      h(AuthForm, { key: 4, mode: "sign-in", ...app, socialError: { message: "No", reset: true } }),
+      h(AuthForm, { key: 5, mode: "sign-up", ...app }),
+      h(ForgotPasswordForm, { key: 6, failed: false, next: "/roadmap" }),
+    ]),
+  );
+  const links = [...box.querySelectorAll('a[href*="next="], a[href*="redirect="]')].map((link) => `${link.getAttribute("href")} ${link.getAttribute("rel")}`);
+  expect(links).toEqual([
+    "/continue?redirect=%2Froadmap nofollow",
+    "/continue?redirect=%2Froadmap&sign-up=1 nofollow",
+    "/continue?redirect=%2Froadmap nofollow",
+    "/continue?redirect=%2Froadmap nofollow",
+    "/sign-up?next=%2Froadmap nofollow",
+    "/continue?redirect=%2Froadmap&sign-up=1 nofollow",
+    "/sign-in?next=%2Froadmap nofollow",
+    "/app/auth/forgot-password?next=%2Froadmap nofollow",
+    "/app/auth/forgot-password?next=%2Froadmap nofollow",
+    "/app/auth/sign-up?next=%2Froadmap nofollow",
+    "/app/auth/sign-in?next=%2Froadmap nofollow",
+    "/sign-in?next=%2Froadmap nofollow",
+  ]);
 });
 
 test("Sign in on the link's page: each failed try says so anew (a new alert, announced again), and the button stays", async () => {
