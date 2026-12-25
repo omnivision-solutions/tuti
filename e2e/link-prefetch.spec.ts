@@ -37,13 +37,16 @@ test("a page asks for none of its links until one is clicked: on a portal's boar
   await post.click();
   await expect(visitor.getByRole("heading", { name: "Dark mode", level: 1 })).toBeVisible();
   expect(await visitor.evaluate(() => "samePage" in window)).toBe(true);
-  expect(visitorAsked).toEqual([]);
 
   const ownerAsked = prefetches(owner);
   await owner.goto(`/app/${slug}/inbox`);
   const list = owner.getByRole("region", { name: "Conversations" });
   await linksInView(owner, list.getByRole("link", { name: /A discount\?/ }));
   await api("/conversations", { email: "e2e-other@example.com", subject: "CSV export", body: "It does nothing." });
-  await linksInView(owner, list.getByRole("link", { name: /CSV export/ }));
-  expect(ownerAsked).toEqual([]);
+  const other = list.getByRole("link", { name: /CSV export/ });
+  await linksInView(owner, other);
+  await other.click();
+  await expect(owner.getByRole("heading", { name: "CSV export", level: 1 })).toBeVisible();
+  // Each once its click has been answered, so whatever its links asked for before that is in.
+  expect({ portal: visitorAsked, inbox: ownerAsked }).toEqual({ portal: [], inbox: [] });
 });
