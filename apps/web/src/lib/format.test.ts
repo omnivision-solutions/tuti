@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, goesOutIn, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo, waitedFor } from "./format";
+import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, goesOutIn, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, sharedWord, shortDuration, shortReplyTime, subjectFrom, timeAgo, waitedFor } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -230,4 +230,16 @@ test("Home's rail: how long one has waited, a week or a month ago in numbers, no
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
   expect([0, 12, 60, 24 * 60, 8 * 24 * 60, 21 * 24 * 60, 40 * 24 * 60].map((minutes) => waitedFor(ago(minutes), now))).toEqual(["1 min", "12 min", "1 hour", "1 day", "1 week", "3 weeks", "1 month"]);
   expect([0, 40, 54, 56, 170, 26 * 60, 3 * 24 * 60].map((minutes) => goesOutIn(ago(-minutes), now))).toEqual(["Now", "In 40 min", "In 54 min", "In 1 hour", "In 3 hours", "Tomorrow", "In 3 days"]);
+});
+
+test.each([
+  // As the newest title writes it, a trailing "s" and case ignored.
+  [["Exports time out", "CSV export is empty", "EXPORT button does nothing"], "Exports"],
+  // Not a common word, even one every title has: the word that says what they're about.
+  [["Please fix login", "Login broken please", "Please, login is broken"], "login"],
+  // Fewer than 4 letters: none.
+  [["App crash on start", "The app crashed", "My app froze"], null],
+  [["Dark mode", "Exports"], null],
+])("the word %j share: %s", (titles, word) => {
+  expect(sharedWord(titles)).toBe(word);
 });

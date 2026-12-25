@@ -558,7 +558,7 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await expect(setup.getByText("Waiting for your first email")).toHaveCount(0);
 });
 
-test("a product switched off: its setup steps, numbers and what waits on the team go from Home; the rest stay", async ({ browser }, testInfo) => {
+test("a product switched off: its setup steps, numbers and what waits on the team go from Home; the rest stay; a burst of reports about one problem in its own Triage lane", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -594,4 +594,35 @@ test("a product switched off: its setup steps, numbers and what waits on the tea
   await expect(owner.getByText("No replies waiting")).toHaveCount(0);
   await expect(owner.getByRole("region", { name: "Home" }).locator(`a[href^="/app/${slug}/inbox"]`)).toHaveCount(0);
   await checkpoint(owner, "home-inbox-off");
+
+  // A burst: a new post and three more flagged as its possible duplicates (as duplicate detection would), one incident
+  // in its own lane, the first, with the page's one main button; its posts out of Next's triage row, Later's pairs including them.
+  for (const title of ["CSV exports are empty", "Export button does nothing", "PDF export misses pages", "Exports time out"]) {
+    await api("/posts", { board: "feature-requests", title });
+  }
+  await query(
+    `INSERT INTO duplicate_suggestion (id, "projectId", "postId", "originalId", similarity, "updatedAt")
+     SELECT gen_random_uuid()::text, pr.id, p.id, o.id, 0.9, now()
+     FROM project pr JOIN post o ON o."projectId" = pr.id AND o.number = 2 JOIN post p ON p."projectId" = pr.id AND p.number IN (3, 4, 5)
+     WHERE pr.slug = $1 ON CONFLICT DO NOTHING`,
+    [slug],
+  );
+  await owner.goto(`/app/${slug}`);
+  const home = owner.getByRole("region", { name: "Home" });
+  const lanes = home.getByRole("region", { name: /^(Triage|Next|Later)$/ });
+  expect(await lanes.evaluateAll((regions) => regions.map((region) => document.getElementById(region.getAttribute("aria-labelledby")!)!.textContent))).toEqual(["Triage", "Next", "Later"]);
+  const triage = home.getByRole("region", { name: "Triage" });
+  await expect(triage.getByRole("heading", { level: 2 })).toHaveText("4 reports about Exports today");
+  await expect(triage).toContainText("1 new post to triage · 3 possible duplicates");
+  // The new post first, then the others, the newest first, each opening its page; Triage post opens the new one.
+  await expect(triage.getByRole("link")).toHaveText(["Triage post", "CSV exports are empty", "Exports time out", "PDF export misses pages", "Export button does nothing"]);
+  await expect(triage.getByRole("link", { name: "Triage post" })).toHaveAttribute("href", `/app/${slug}/p/2`);
+  await expect(triage.getByRole("link", { name: "Exports time out" })).toHaveAttribute("href", `/app/${slug}/p/5`);
+  await expect(home.locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Triage post"]);
+  await expect(owner.getByRole("region", { name: "Next" }).getByRole("listitem")).toHaveText([/^1 post to triageDark modeTriage$/]);
+  await expect(owner.getByRole("region", { name: "Later" }).getByRole("listitem")).toHaveText([/^3 possible duplicate pairsIncludes 3 about ExportsReview pairs$/]);
+  await checkpoint(owner, "home-incident");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "home-incident-phone");
 });

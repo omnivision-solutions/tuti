@@ -2,6 +2,7 @@ import { answersEnabled, codeChangesEnabled, planNeeded } from "@tuti/shared";
 import { cn } from "cn";
 import {
   ArrowRightIcon,
+  ArrowUpIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
   CheckIcon,
@@ -81,7 +82,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   const can = { answers: answersEnabled(), autopilot: included && codeChangesEnabled() };
 
   const lanes: { key: string; label: string; icon: LucideIcon; tone?: "lime" | "danger"; body: (first: boolean) => ReactNode }[] = [];
-  const { replies, scheduled } = overview;
+  const { replies, incident, scheduled } = overview;
   if (replies) {
     lanes.push({
       key: "replies",
@@ -123,6 +124,57 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </WaitRow>
             ))}
           </LaneRows>
+        </>
+      ),
+    });
+  }
+  if (incident) {
+    const [lead, ...others] = incident.posts;
+    lanes.push({
+      key: "incident",
+      label: "Triage",
+      icon: LightbulbIcon,
+      body: (first) => (
+        <>
+          <LaneHead
+            first={first}
+            title={incident.title}
+            sub={incident.sub}
+            action={
+              <Link href={incident.href} className={buttonVariants({ variant: first ? "default" : "outline", size: first ? "default" : "sm" })}>
+                Triage post
+                <ArrowRightIcon aria-hidden data-icon="inline-end" />
+              </Link>
+            }
+          />
+          {/* The new post, then the posts that may duplicate it, on a muted fill. */}
+          <div className="mt-5 rounded-xl bg-muted/60 px-5 py-4">
+            <div className="flex items-start gap-3">
+              <Link href={lead!.href} className="min-w-0 flex-1 font-semibold wrap-anywhere hover:underline">
+                {lead!.title}
+              </Link>
+              {lead!.votes > 0 && (
+                <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                  <ArrowUpIcon aria-hidden className="size-3.5" />
+                  {lead!.votes.toLocaleString("en")}
+                  <span className="sr-only">{lead!.votes === 1 ? " vote" : " votes"}</span>
+                </span>
+              )}
+            </div>
+            {others.length > 0 && (
+              <ul className="mt-3 ml-2 grid gap-x-7 gap-y-2.5 border-l pl-5 text-sm text-muted-foreground @min-[48rem]/app:ml-6 @min-[48rem]/app:grid-cols-2">
+                {others.map((post) => (
+                  <li key={post.number} className="flex min-w-0 items-start gap-2.5">
+                    <span aria-hidden className="mt-2 size-1.25 shrink-0 rounded-full bg-muted-foreground/60" />
+                    <Link href={post.href} className="min-w-0 wrap-anywhere hover:text-foreground hover:underline">
+                      {post.title}
+                    </Link>
+                  </li>
+                ))}
+                {incident.more > 0 && <li>+{incident.more.toLocaleString("en")} more</li>}
+              </ul>
+            )}
+          </div>
         </>
       ),
     });
