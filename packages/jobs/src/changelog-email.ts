@@ -71,6 +71,8 @@ export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "op
  * Postgres's limit on a query's parameters). The addresses are one set that doesn't depend on `email`, so Postgres reads
  * it once and looks each subscriber up in it; an OR of the two compares every subscriber with everyone opted out. No NULL
  * in it (someone with no SSO address): NOT IN would then be true of nobody.
+ * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 people opted out of one project, at its
+ * defaults); past that it's compared one by one again. NOT EXISTS over the same set (a hash join, which spills to disk) then.
  */
 export const optedOutSql = (projectId: string, email: Prisma.Sql) => Prisma.sql`lower(${email}) IN (
   SELECT a."address" FROM "email_opt_out" o
