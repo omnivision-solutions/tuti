@@ -1,0 +1,18 @@
+import { expect, test } from "vitest";
+
+import { matches } from "./e2e-names.mjs";
+
+const lines = (source: string, name: string) => matches(source, name).map((m) => m.line);
+
+test("a name answers substring, regex and template locators, never an exact one for another name", () => {
+  const source = [
+    'page.getByRole("button", { name: "Edit" })',
+    'page.getByRole("button", { name: "Edit", exact: true })',
+    "page.getByText(/^edit cov/i)",
+    "page.getByRole(\"link\", { name: `Edit ${what}` })",
+    'page.getByRole("button", { name: "Save" })',
+    "rows.filter({ hasText: /.*/ })",
+    'page.getByText("Edit cover", { exact: true })',
+  ].join("\n");
+  expect(lines(source, "Edit cover")).toEqual([1, 3, 4, 7]);
+});

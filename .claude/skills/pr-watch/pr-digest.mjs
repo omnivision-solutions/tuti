@@ -19,6 +19,8 @@ const PASSED = ["success", "neutral", "skipped"];
 // Greptile out of credits says so, or posts nothing at all: either way, move the PR to CodeRabbit.
 const LOCKOUT = /Reactivate Greptile|^Your organization has run out of review credits/;
 const SILENT_AFTER = 20 * 60_000;
+// A review bot that's slow or out of credits never holds a PR once the Claude review has passed: its late findings are answered after the merge.
+const SLOW_AFTER = 30 * 60_000;
 const EXIT = { green: 0, failures: 10, "open-comments": 11, pending: 12, "no-bot": 13, "out-of-sync": 20 };
 
 /**
@@ -179,6 +181,10 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
   const low = lowRisk(statuses, pr);
   const reviewed = earlier && paths(earlier).every((f) => TESTS_OR_DOCS.test(f));
   const gone = bot === BOTS["review:greptile"] && state === "missing" && !reviewed && !low && greptileGone({ head, runs, conversation, reviews, now });
+  // Measured from the head's first check: the push. The Claude review has to have passed, so some review has read the code.
+  const starts = runs.map((r) => Date.parse(r.started_at)).filter(Number.isFinite);
+  const waited = starts.length ? now - Math.min(...starts) : 0;
+  const slow = waited > SLOW_AFTER && botState("Claude review", runs, statuses) === "success" && Math.round(waited / 60_000);
   if (low && state !== "success") {
     // Its findings after the merge become an issue (review-late.yml); any it posts before, you answer.
     if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
@@ -195,6 +201,9 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
       `BOT ${bot}: ${gone}. Don't wait: move the PR to CodeRabbit with ` +
         `gh pr edit ${pr.number} --remove-label review:greptile --add-label review:coderabbit && gh pr comment ${pr.number} --body '@coderabbitai review'`,
     );
+  } else if (slow) {
+    if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
+    lines.push(`BOT ${bot}: no review ${slow} minutes after the push. Don't wait for it: merge on the rest of the gate and say so on the PR`);
   } else {
     if (!pending.includes(bot)) pending.push(bot);
     // Nothing clears a skip at the limit but someone asking again, so --watch stops for it until someone has.

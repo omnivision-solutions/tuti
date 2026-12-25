@@ -190,6 +190,9 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      eslint:
+        specifier: ^9
+        version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
       pg:
         specifier: ^8.23.0
         version: 8.23.0

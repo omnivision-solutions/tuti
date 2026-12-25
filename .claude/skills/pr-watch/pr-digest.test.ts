@@ -168,6 +168,14 @@ describe("pr-digest", () => {
       expect(observe({ runs: [run("Unit tests"), run("CodeRabbit", null)] }).verdict).toBe("pending");
     });
 
+    it("stops waiting for a bot 30 minutes after the push, once the Claude review has passed", () => {
+      const waiting = { runs: [run("Unit tests"), run("Claude review"), run("CodeRabbit", null)] };
+      expect(observe({ ...waiting, now: Date.parse("2026-01-01T00:31:00Z") }).verdict).toBe("green");
+      expect(observe({ ...waiting, now: Date.parse("2026-01-01T00:29:00Z") }).verdict).toBe("pending");
+      expect(observe({ runs: [run("Unit tests"), run("Claude review", null), run("CodeRabbit", null)], now: Date.parse("2026-01-01T00:31:00Z") }).verdict).toBe("pending");
+      expect(observe({ runs: [run("Unit tests"), run("CodeRabbit", null)], now: Date.parse("2026-01-01T00:31:00Z") }).verdict).toBe("pending");
+    });
+
     describe("Review risk", () => {
       const risk = (description: string, state = "success") => ({ statuses: [{ context: "Review risk #1", state, description }] });
       const low = risk("low (base main): typesafe/jev-1.14 says 0.20 (high from 0.5)");

@@ -211,6 +211,11 @@ the list picks none to approve at once.
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
+A mock's pixels map to these, never to an arbitrary value: 13px `text-xs`, 15px `text-sm`, 16px `text-base`; corners 8px
+`rounded-lg`, 11px `rounded-xl`, 14px `rounded-2xl` (never `rounded-md`); spacing in Tailwind's steps (10px is `2.5`); colours only
+from the tokens. `text-[0.8125rem]` in older code is `text-xs`: don't copy it. A bracketed size needs a reason no token meets. Buttons,
+selects, links and chips are the app's components, restyled by their variants, not drawn by hand.
+
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small).
 
 Rich text (what people write in the editor: articles, changelog entries, posts, comments) has two styles, nothing in
@@ -1327,7 +1332,10 @@ widths, in light and dark (in development only).
   teammate's unpublished edit, which goes live with it: that asks first.
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense
   ("Merged into #12", "Status: Planned").
-- Disable buttons while their action runs.
+- While an action runs, its control stays focusable: a button takes `disabled={pending} focusableWhenDisabled`; nothing
+  takes the native `disabled` while it may have focus, which drops keyboard focus to the page.
+- When what had focus goes away (a dismissed row, a removed item, a closed editor), move focus to the next one, else the
+  previous, else the list's heading. Don't reset a field with `key={value}`: the remount drops focus too.
 - A setting left empty offers the obvious pick first in its list, marked
   "Suggested" (A post's value's Seats); it isn't picked for the team.
 - Users' properties show in words until the team names them: the key in
@@ -1352,6 +1360,11 @@ widths, in light and dark (in development only).
   it up (a request marked complete and its voters emailed, the changelog sent by email, a help center brought over from
   another tool), not what a new project does before any setting is changed, so a review leaves them as they are: a
   doubt about a line is a question for the maintainer, never a rewording.
+- **A brief's facts are for you, not for the screen.** Told how something works, write only what changes what the reader does
+  next. A setting's or option's description: one line, under 60 characters, or none. A dialog: a title that asks, then at most
+  two short sentences (the consequence they'd regret not knowing, and whether it can be undone). A notice: one sentence and its
+  action. No lists of what else happens; that's the help center's. Before you commit, read every string you added and
+  cut it to half.
 - Plain, short, friendly. Sentence case everywhere ("Possible duplicates",
   not "Possible Duplicates").
 - Say "project", "board", "post", "team" (the customer's staff) and "users"
