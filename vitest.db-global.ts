@@ -52,7 +52,6 @@ export default async function setup(project: TestProject) {
   await drop(unusedDatabases(existing, await names("SELECT application_name AS name FROM pg_stat_activity")));
   if (!existing.includes(template)) {
     const building = `building_${template}`;
-    await drop([building]);
     await admin.query(`CREATE DATABASE ${building}`);
     const target = new URL(url);
     target.pathname = `/${building}`;
