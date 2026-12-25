@@ -285,6 +285,25 @@ test("someone who signs in to the portal another way, with a user's address veri
   const { userId: appUserId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId, externalId: "user-42" }, select: { userId: true } });
   await prisma.vote.create({ data: { postId: others.id, userId: appUserId, projectId, createdAt: new Date("2026-10-06") } });
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  // Nor is one account's vote for a post the other wrote, whichever way round.
+  const fromApp = await prisma.post.create({ data: { projectId, boardId: project.boards[0]!.id, authorId: appUserId, number: 3, title: "Themes", createdAt: new Date("2026-10-06") } });
+  await prisma.vote.createMany({
+    data: [
+      { postId: post.id, userId: appUserId, projectId, createdAt: new Date("2026-10-06") },
+      { postId: fromApp.id, userId: portal.id, projectId, createdAt: new Date("2026-10-06") },
+    ],
+  });
+  expect((await list()).users[0]!.activity).toEqual({ posts: 2, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
+  // Another user with the same address (a shared mailbox): what was done from it is theirs as well, in the list and its order.
+  await sync([
+    { id: "user-43", name: "Zoe", email: "e2e-sam@example.com" },
+    { id: "user-44", name: "Abe" },
+  ]);
+  expect((await list({ sort: "votes" })).users.map((user) => [user.id, user.activity.posts, user.activity.votes, user.activity.conversations])).toEqual([
+    ["user-43", 1, 2, 1],
+    ["user-42", 2, 1, 1],
+    ["user-44", 0, 0, 0],
+  ]);
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {

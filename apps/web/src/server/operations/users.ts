@@ -87,30 +87,55 @@ export async function userAccounts(identity: { userId: string; email: string | n
   return [identity.userId, ...others.map((user) => user.id)];
 }
 
-/** A conversation (`c`) is theirs: with one of their accounts, or started by email from their address, verified. */
-const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" IS NULL AND c."emailVerified" AND c.email = s.email))`;
+/**
+ * What users did in the project, as SQL over `person` (their identities' id, "userId" and email): a query each, of
+ * `id` and `n`, with no row for someone who did nothing. Last seen is the latest of their time in the widget, their
+ * posts, votes and comments, and their messages in conversations: what Tuti sees of them.
+ * Everyone's at once, from rows found by the account. Never a subquery per user that compares the project with the
+ * user's row: Postgres can't tell which project that is, and reads all its votes again for each user. Nor a join back to
+ * `person` or `account` by id, which have no index: where Postgres expects few people and many match, it's a scan for each.
+ * ponytail: worked out for every user an activity sort matches; keep a summary per user if projects outgrow it.
+ */
+function activitySql(projectId: string, shown: Prisma.Sql) {
+  // Theirs: with one of their accounts, or started by email from their address, verified.
+  const conversations = Prisma.sql`(
+    SELECT a.id AS person, c.* FROM account a JOIN conversation c ON c."userId" = a."userId" WHERE c."projectId" = ${projectId}
+    UNION ALL
+    SELECT q.id, c.* FROM person q JOIN conversation c ON c.email = q.email WHERE c."projectId" = ${projectId} AND c."userId" IS NULL AND c."emailVerified")`;
+  return {
+    // Held posts (heldAt) aren't counted.
+    posts: Prisma.sql`SELECT a.id, count(*)::int AS n FROM account a JOIN post p ON p."authorId" = a."userId"
+      WHERE p."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL GROUP BY a.id`,
+    // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
+    votes: Prisma.sql`SELECT id, count(*)::int AS n FROM (
+        SELECT DISTINCT a.id, v."postId" FROM account a JOIN vote v ON v."userId" = a."userId" JOIN post p ON p.id = v."postId"
+        WHERE v."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL AND p."authorId" <> a.main
+          AND NOT EXISTS (SELECT 1 FROM "user" o WHERE o.id = p."authorId" AND o."emailVerified" AND lower(o.email) = a.email)
+      ) voted GROUP BY id`,
+    conversations: Prisma.sql`SELECT c.person AS id, count(*)::int AS n FROM ${conversations} c WHERE NOT c.spam AND ${shown} GROUP BY c.person`,
+    lastSeen: Prisma.sql`SELECT id, max(at) AS n FROM (
+        SELECT a.id, w."lastSeenAt" AS at FROM account a JOIN widget_presence w ON w.who = a."userId" WHERE w."projectId" = ${projectId}
+        UNION ALL SELECT a.id, p."createdAt" FROM account a JOIN post p ON p."authorId" = a."userId" WHERE p."projectId" = ${projectId}
+        UNION ALL SELECT a.id, v."createdAt" FROM account a JOIN vote v ON v."userId" = a."userId" WHERE v."projectId" = ${projectId}
+        UNION ALL SELECT a.id, m."createdAt" FROM account a JOIN comment m ON m."authorId" = a."userId" WHERE m."projectId" = ${projectId}
+        -- Their own messages: not someone else's on the email (in Cc), who has an address of their own.
+        UNION ALL SELECT c.person, cm."createdAt" FROM ${conversations} c JOIN conversation_message cm ON cm."conversationId" = c.id
+          WHERE cm.author = 'USER' AND cm."fromAddress" IS NULL
+      ) seen GROUP BY id`,
+  };
+}
 
 /**
- * A user's activity, as SQL over their identity `s` and accounts `who` (accountsOf). Last seen is the latest of their
- * time in the widget, their posts, votes and comments, and their messages in conversations: what Tuti sees of them.
- * ponytail: worked out per user, for every user an activity sort matches; keep a summary per user if projects outgrow it.
+ * The users `where` keeps (`s`, with their account `u`), as activitySql reads them: `person`, and `account`, a row for
+ * each account a person has (accountsOf's rule), `main` being the one their app signs them in as.
  */
-const activitySql = (shown: Prisma.Sql) => ({
-  // Held posts (heldAt) aren't counted.
-  posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
-  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM vote v JOIN post p ON p.id = v."postId"
-    WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = s."projectId" AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
-  lastSeen: Prisma.sql`GREATEST(
-    (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = s."projectId" AND w.who = ANY(who.ids)),
-    (SELECT max(p."createdAt") FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids)),
-    (SELECT max(v."createdAt") FROM vote v WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids)),
-    (SELECT max(m."createdAt") FROM comment m WHERE m."projectId" = s."projectId" AND m."authorId" = ANY(who.ids)),
-    (SELECT max(cm."createdAt") FROM conversation_message cm JOIN conversation c ON c.id = cm."conversationId"
-      -- Their own messages: not someone else's on the email (in Cc), who has an address of their own.
-      WHERE c."projectId" = s."projectId" AND ${theirConversation} AND cm.author = 'USER' AND cm."fromAddress" IS NULL))`,
-});
+const peopleSql = (where: Prisma.Sql) => Prisma.sql`
+  person AS MATERIALIZED (SELECT s.id, s."userId", s.email, s."externalId", u.name FROM sso_identity s JOIN "user" u ON u.id = s."userId" WHERE ${where}),
+  account AS MATERIALIZED (
+    SELECT id, "userId", "userId" AS main, email FROM person
+    UNION ALL
+    SELECT q.id, o.id, q."userId", q.email FROM person q JOIN "user" o ON lower(o.email) = q.email AND o."emailVerified" AND o.id <> q."userId"
+  )`;
 
 const userSelect = {
   externalId: true,
@@ -206,7 +231,7 @@ export const listUsers = defineOperation({
   example: { q: "acme.com", group: "enterprise", limit: 20 },
   run: async ({ projectId }, input) => {
     // Their conversations as the inbox shows them: not those past the plan's history.
-    const activity = activitySql(visibleConversationsSql(await historySince(projectId)));
+    const activity = activitySql(projectId, visibleConversationsSql(await historySince(projectId)));
     const filters = [Prisma.sql`s."projectId" = ${projectId}`];
     if (input.q) {
       const like = `%${input.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -235,20 +260,34 @@ export const listUsers = defineOperation({
     // By name, the page is picked first and its activity worked out after; an activity sort needs everyone's.
     // Every match is sorted anyway, so counting them all here (`total`) adds little: holding them for the count took about
     // a tenth more on 100k+ users, where a count of its own took over half as long again (and could disagree with the page).
-    const page = await prisma.$queryRaw<{ id: string; total: number }[]>`
-      SELECT s.id, count(*) OVER ()::int AS total FROM sso_identity s JOIN "user" u ON u.id = s."userId" ${input.sort === "name" ? Prisma.empty : accountsOf}
-      WHERE ${Prisma.join(filters, " AND ")}
-      ORDER BY ${input.q ? Prisma.sql`(s."externalId" = ${input.q}) DESC, ` : Prisma.empty}${
-        input.sort === "name" ? Prisma.empty : Prisma.sql`${activity[input.sort]} DESC NULLS LAST, `
-      }u.name, s."externalId" OFFSET ${input.cursor} LIMIT ${input.limit + 1}`;
+    const matching = Prisma.join(filters, " AND ");
+    const exactFirst = input.q ? Prisma.sql`(s."externalId" = ${input.q}) DESC, ` : Prisma.empty;
+    const slice = Prisma.sql`OFFSET ${input.cursor} LIMIT ${input.limit + 1}`;
+    const page =
+      input.sort === "name"
+        ? await prisma.$queryRaw<{ id: string; total: number }[]>`
+            SELECT s.id, count(*) OVER ()::int AS total FROM sso_identity s JOIN "user" u ON u.id = s."userId"
+            WHERE ${matching} ORDER BY ${exactFirst}u.name, s."externalId" ${slice}`
+        : await prisma.$queryRaw<{ id: string; total: number }[]>`
+            WITH ${peopleSql(matching)},
+            -- Everyone who matches, once each, with what they did (null for nothing, so last).
+            tally AS (
+              SELECT id, max(name) AS name, max("externalId") AS "externalId", max(n) AS n FROM (
+                SELECT id, name, "externalId", NULL AS n FROM person UNION ALL SELECT id, NULL, NULL, n FROM (${activity[input.sort]}) did
+              ) everyone GROUP BY id
+            )
+            SELECT s.id, count(*) OVER ()::int AS total FROM tally s
+            ORDER BY ${exactFirst}s.n DESC NULLS LAST, s.name, s."externalId" ${slice}`;
     const ids = page.slice(0, input.limit).map((row) => row.id);
     const [users, counts] = await Promise.all([
       prisma.ssoIdentity.findMany({ where: { id: { in: ids } }, select: { id: true, ...userSelect } }),
       ids.length === 0
         ? []
         : prisma.$queryRaw<({ id: string } & Omit<UserActivity, "lastSeenAt"> & { lastSeen: Date | null })[]>`
-            SELECT s.id, ${activity.posts} AS posts, ${activity.votes} AS votes, ${activity.conversations} AS conversations, ${activity.lastSeen} AS "lastSeen"
-            FROM sso_identity s ${accountsOf} WHERE s.id IN (${Prisma.join(ids)})`,
+            WITH ${peopleSql(Prisma.sql`s.id IN (${Prisma.join(ids)})`)}
+            SELECT id, coalesce(posts.n, 0) AS posts, coalesce(votes.n, 0) AS votes, coalesce(conversations.n, 0) AS conversations, seen.n AS "lastSeen"
+            FROM person LEFT JOIN (${activity.posts}) posts USING (id) LEFT JOIN (${activity.votes}) votes USING (id)
+              LEFT JOIN (${activity.conversations}) conversations USING (id) LEFT JOIN (${activity.lastSeen}) seen USING (id)`,
     ]);
     const byId = new Map(users.map((user) => [user.id, user]));
     const activityOf = new Map(counts.map(({ id, lastSeen, ...counts }) => [id, { ...counts, lastSeenAt: lastSeen } satisfies UserActivity]));
