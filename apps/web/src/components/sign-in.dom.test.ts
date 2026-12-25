@@ -54,6 +54,12 @@ test("Email me a sign-in link: a refusal says the server's why; the server faili
   expect(said()).toBe(MESSAGES.en.auth.emailFailed);
 });
 
+test("the ways on to the app's sign-in are nofollow: each /continue makes a new address, so a crawler would never run out", async () => {
+  const box = await render(h(AuthForm, { mode: "sign-in", redirectTo: "/", next: "/roadmap", linkProject: "acme", signUp: true, signUpOnApp: true, teamHref: "/continue?redirect=%2Froadmap" }));
+  const links = [...box.querySelectorAll('a[href^="/continue"]')];
+  expect(links.map((link) => link.getAttribute("rel"))).toEqual(["nofollow", "nofollow", "nofollow"]);
+});
+
 test("Sign in on the link's page: each failed try says so anew (a new alert, announced again), and the button stays", async () => {
   const box = await render(h(SignInLinkConfirm, { token: "a-token", next: "/" }));
   const press = () => act(async () => box.querySelector("form")!.requestSubmit());

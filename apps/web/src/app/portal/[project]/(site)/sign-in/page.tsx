@@ -104,6 +104,7 @@ export default async function PortalSignInPage(props: PageProps<"/portal/[projec
       ) : (
         <a
           href={at(nextPath ? `/continue?${new URLSearchParams({ redirect: nextPath })}` : "/continue")}
+          rel="nofollow"
           className={buttonVariants({ variant: "outline", className: "w-full" })}
         >
           <TutiMark mono className="size-4" />

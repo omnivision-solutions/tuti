@@ -175,6 +175,7 @@ function PortalSignInToVote({ count, votes, shape }: { count: number; votes: str
   return (
     <Link
       href={useSignInHref()}
+      rel="nofollow"
       // The post's says "Upvote": its words first (voice control), then what it does.
       aria-label={shape === "upvote" ? t("upvoteSignInLabel", { votes }) : t("signInToVoteLabel", { votes })}
       className={cn(buttonVariants({ variant: shape === "upvote" ? "default" : shape ? "secondary" : "outline" }), shape ? cn(SHAPES[shape], portalLook(shape, false)) : SHAPE)}
