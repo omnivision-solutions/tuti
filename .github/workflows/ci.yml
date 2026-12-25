@@ -50,6 +50,7 @@ jobs:
     permissions:
       actions: read # the artifacts that say which trees are tested
       contents: read
+      pull-requests: read # the pull request a push merged
     outputs:
       code: ${{ steps.diff.outputs.code }}
       docker: ${{ steps.diff.outputs.docker }}
@@ -74,11 +75,14 @@ jobs:
           fi
           if [[ "$EVENT" == push ]]; then
             tree=$(git rev-parse 'HEAD^{tree}') run=
-            # Any workflow can upload an artifact by this name: only a green run of this one on a pull request counts.
+            # Any run can upload an artifact by this name, so only a green one of this workflow on the pull request this
+            # push merged counts: its copy of this file is the one now on main.
+            head=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merge_commit_sha == env.GITHUB_SHA)][0].head.sha // empty') || head=
             for id in $(gh api "repos/$REPO/actions/artifacts?name=tested-tree-$tree" --jq '.artifacts[]
               | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id'); do
-              run=$(gh api "repos/$REPO/actions/runs/$id" --jq 'select(.path == ".github/workflows/ci.yml"
-                and .event == "pull_request" and .conclusion == "success") | .id') || run=
+              run=$(PR_HEAD=$head gh api "repos/$REPO/actions/runs/$id" --jq 'select(.path == ".github/workflows/ci.yml"
+                and .event == "pull_request" and .conclusion == "success" and .head_sha == env.PR_HEAD) | .id') || run=
               if [ -n "$run" ]; then break; fi
             done
             if [ -n "$run" ]; then
