@@ -93,10 +93,11 @@ export async function runAgent({
     { role: "system", content: system },
     { role: "user", content: user },
   ];
+  const sessionId = crypto.randomUUID();
   // The tools are declared on every request, as providers require once the conversation holds tool calls and their
   // answers; when the agent must answer, `tool_choice: "none"` says it can't call them.
   const ask = (answerNow: boolean) =>
-    chat({ model, messages, tools, ...(answerNow && { toolChoice: "none" as const }), maxTokens, temperature, reasoning, timeoutMs, signal, meter });
+    chat({ model, messages, tools, ...(answerNow && { toolChoice: "none" as const }), maxTokens, temperature, reasoning, sessionId, timeoutMs, signal, meter });
   for (let round = 0; ; round++) {
     signal?.throwIfAborted();
     const last = round >= rounds;
