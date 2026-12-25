@@ -181,6 +181,18 @@ test("Reviewed says what became of each post or article, in the past tense, who 
     line: "Couldn't tell whether it went out: check it",
     at: at.toISOString(),
   });
+  // One approved but kept in the article's unpublished changes: approved, not published. And a payload that isn't an
+  // object (the column takes any JSON) breaks nothing.
+  const kept = await article("Invite teammates");
+  await update(one.id, "ARTICLE_EDIT", { articleId: kept.id }, "APPLIED", { payload: { undo: { published: false } }, decidedById: owner.id, decidedAt: at });
+  const odd = await article("Export to CSV");
+  await update(one.id, "ARTICLE_EDIT", { articleId: odd.id }, "DISMISSED", { payload: "text", decidedById: owner.id, decidedAt: at });
+  expect((await call(listCodeChangeTargets, team(), { view: "decided" })).helpCenter).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ title: "Invite teammates", outcome: { outcome: "approved", line: "Approved by Olive", at: at.toISOString() } }),
+      expect.objectContaining({ title: "Export to CSV", outcome: { outcome: "dismissed", line: "Dismissed by Olive", at: at.toISOString() } }),
+    ]),
+  );
   // What Autopilot published, undone by someone no longer known (their account deleted): not credited to Autopilot.
   await prisma.codeChangeAction.updateMany({ where: { articleId: read.id }, data: { status: "UNDONE", decidedById: null } });
   const undone = await call(getCodeChangeTarget, team(), { type: "articles", id: read.id });
