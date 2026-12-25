@@ -7,9 +7,7 @@ import { DocsLayout, docsPageListing, DocsSearchResults, DocsTabPage } from "@/c
 import { DocsSearchLog } from "@/components/docs-search-log";
 import { docsTree } from "@/lib/docs-tree";
 import { docsSearchQuery, portalDocsPage, portalDocsSearch } from "@/lib/portal-docs-reads";
-import { shellPageMetadata } from "@/lib/portal-shell-metadata";
-import { serverCaller } from "@/server/trpc/server";
-
+import { portalShell, shellPageMetadata, startPortalShell } from "@/lib/portal-shell-metadata";
 
 /**
  * One address for search engines: /help (showing an article or collection, that one's title and
@@ -24,6 +22,7 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/help"
   if (query) {
     return shellPageMetadata({ title: `${helpCenter.t("resultsFor", { q: query })} · ${docs}`, path: "/help", noindex: true });
   }
+  startPortalShell();
   const page = await portalDocsPage(project, null);
   if (!page) {
     return {};
@@ -40,7 +39,7 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/help"
     case "collection":
       return shellPageMetadata({ ...docsPageListing(view, docs), path: "/help" });
     default: {
-      const home = (await (await serverCaller()).portal.shell({})).brand?.docsHome;
+      const home = (await portalShell()).brand?.docsHome;
       return shellPageMetadata({ title: docs, description: home?.subtitle || helpCenter.t("headingSubtitle"), path: "/help" });
     }
   }
