@@ -57,6 +57,16 @@ Use it instead of reading checks and comments with `gh api` by hand. A verdict i
 
 ## On each wake
 
+When a finding or failure needs a push and the head's CI started under about 5 minutes ago, cancel that run first, before you write the fix: your push would most likely cut it off before the journeys finish, and until then it holds about 20 runners for a result nobody will use. Later than that, let it finish and fix its failures in the same push. With the head the digest named, short as it prints it (this cancels only this branch's runs that young, and prints their ids):
+
+```sh
+gh run list --workflow ci.yml --event pull_request --branch "$(gh pr view <n> --json headRefName --jq .headRefName)" --json databaseId,status,createdAt,headSha \
+  --jq '.[] | select((.headSha | startswith("<head>")) and .status != "completed" and now - (.createdAt | fromdate) < 300) | .databaseId' \
+  | tee /dev/stderr | xargs -r -n1 gh run cancel
+```
+
+Its jobs then show as `[cancelled]` failures and need nothing: your push replaces them. If you don't push after all, start it again: `gh run rerun <run-id>`.
+
 1. **Failed checks.** Read the log before guessing: `gh run view <run-id> --log-failed` (the run id is in the `FAIL` line's URL). Fix the cause (step 3 pushes it). Before calling a failure unrelated or flaky, restore the touched files to `main`, rerun that test, and say what happened in the PR.
 2. **Review comments.** Each `[…]` block is a comment with no reply from you after its latest edit, an unresolved thread, or a change request. Judge each on its merits; bots are confidently wrong often enough to check.
    - Real issue: fix it (step 3 pushes it), and check whether the same problem shows up elsewhere in the diff (other widths, other views, Back/Forward). Reply in its thread saying what changed once the fix is pushed.
