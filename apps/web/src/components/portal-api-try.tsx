@@ -1,20 +1,9 @@
 "use client";
 
-import {
-  type ApiAuth,
-  type ApiOperation,
-  type ApiRequestDoc,
-  curlCommand,
-  exampleRequest,
-  paramText,
-  readUpTo,
-  shownUrl,
-  tryAuth,
-  tryInput,
-  tryParams,
-  tryRequest,
-  tryServers,
-} from "@tuti/shared/api-reference";
+// Not the index's own values: with them come its parsers (yaml, marked, graphql), which no reader's page runs.
+import type { ApiAuth, ApiOperation, ApiRequestDoc } from "@tuti/shared/api-reference";
+import { curlCommand, exampleRequest, paramText } from "@tuti/shared/api-reference/examples";
+import { readUpTo, shownUrl, tryAuth, tryInput, tryParams, tryRequest, tryServers } from "@tuti/shared/api-reference/try";
 import { ChevronRightIcon, PlayIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";

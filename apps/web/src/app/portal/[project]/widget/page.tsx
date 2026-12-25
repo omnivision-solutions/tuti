@@ -25,7 +25,7 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
-import { type WidgetBoard, WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
+import { type WidgetBoard, WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback-tab";
 import { WidgetCardHeader, WidgetIdeaCard, WidgetIdeaRow, WIDGET_CARD, WIDGET_CARD_ROW } from "@/components/widget-idea-card";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";

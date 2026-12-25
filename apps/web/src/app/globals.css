@@ -20,7 +20,7 @@ html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"
   top: 4rem !important;
 }
 /* And below Feedback's filters' row while it shows, for the same reason: its pills are where the toast would be. The
-   row's bottom edge comes from the row (widget-feedback.tsx); scrolled away under the header, the header's rule again. */
+   row's bottom edge comes from the row (widget-feedback-tab.tsx); scrolled away under the header, the header's rule again. */
 :root:has(#widget-feedback-filters) [data-sonner-toaster][data-y-position="top"] {
   top: max(4rem, calc(var(--widget-filters-bottom, 0px) + 0.5rem)) !important;
 }
