@@ -35,6 +35,10 @@ jobs:
   # run's `tested` job left an artifact named after the tree it checked out (the pull request merged
   # into main). Any doubt (main moved, no artifact, an API error) runs everything. Only runs of
   # branches in this repository count: a fork's could upload any name.
+  # A pull request also skips the journeys when it changes only what they never run (the mobile app,
+  # the marketing site, .claude/, infra/, unit and database tests), and the database tests when it
+  # changes only that (but for database tests) or the journeys. Its lint, typecheck, unit tests and
+  # builds still run. Anything else, the lockfile and shared packages included, runs both.
   # The Docker images build on a pull request only when it changes what the Production build
   # (each app with its Dockerfile's build settings) doesn't prove for them: the Dockerfiles, the
   # ignore files (.dockerignore, Dockerfile.dockerignore, .gitignore, which turbo prune reads) and
@@ -53,6 +57,8 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      journeys: ${{ steps.diff.outputs.journeys }}
+      database: ${{ steps.diff.outputs.database }}
       docker: ${{ steps.diff.outputs.docker }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -66,11 +72,15 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          NO_JOURNEYS: '\.md$|^(apps/(mobile|marketing)|\.claude|infra)/|\.test\.tsx?$'
+          NO_DATABASE: '\.md$|^(apps/(mobile|marketing)|\.claude|infra|e2e)/|(^|/)[^/.]+\.test\.tsx?$'
           DOCKER: '(^|/)(Dockerfile(\.dockerignore)?|package\.json|start\.sh|\.gitignore)$|(^|/)\.env|^(\.dockerignore|\.npmrc|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|patches/|packages/db/prisma/schema\.prisma|packages/db/prisma\.config\.ts|apps/worker/tsup\.config\.ts|scripts/image-evidence\.sh|\.github/workflows/ci\.yml)'
         run: |
-          code=true docker=true
+          code=true docker=true journeys=true database=true
           if [[ "$EVENT" == pull_request ]] && files=$(git diff --name-only --no-renames "$BASE...$HEAD"); then
             if [ -n "$files" ] && ! grep -qv '\.md$' <<< "$files"; then code=false; fi
+            if [ -n "$files" ] && ! grep -qvE "$NO_JOURNEYS" <<< "$files"; then journeys=false; fi
+            if [ -n "$files" ] && ! grep -qvE "$NO_DATABASE" <<< "$files"; then database=false; fi
             if ! grep -qE "$DOCKER" <<< "$files"; then docker=false; fi
           fi
           if [[ "$EVENT" == push ]]; then
@@ -79,12 +89,14 @@ jobs:
               | select(.expired | not) | .workflow_run
               | select(.head_repository_id == .repository_id)][0].id // empty') || run=
             if [ -n "$run" ]; then
-              code=false
+              code=false journeys=false database=false
               echo "Run $run tested this tree ($tree) on its pull request." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
+          echo "journeys=$journeys" >> "$GITHUB_OUTPUT"
+          echo "database=$database" >> "$GITHUB_OUTPUT"
 
   lint:
     name: Lint
@@ -143,7 +155,7 @@ jobs:
   test-db-shard:
     name: Database tests (${{ matrix.shard }})
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.database == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -176,11 +188,11 @@ jobs:
       # Its own always() too: in a cancelled run a step's default success() would skip it.
       - if: ${{ always() }}
         # Skipped shards pass only when the changes job decided there's nothing to test.
-        run: test "$RESULT" = success || { test "$CHANGES" = success && test "$CODE" = false && test "$RESULT" = skipped; }
+        run: test "$RESULT" = success || { test "$CHANGES" = success && test "$DATABASE" = false && test "$RESULT" = skipped; }
         env:
           RESULT: ${{ needs.test-db-shard.result }}
           CHANGES: ${{ needs.changes.result }}
-          CODE: ${{ needs.changes.outputs.code }}
+          DATABASE: ${{ needs.changes.outputs.database }}
 
   # The journeys split ten ways by journey (fullyParallel), each on its own runner with its own
   # build and database: one runner is CPU-bound well before its tests run out. Building once for
@@ -188,7 +200,7 @@ jobs:
   e2e-shard:
     name: E2E tests (${{ matrix.shard }}/10)
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.journeys == 'true' }}
     runs-on: ubuntu-latest
     # Room for a slow apt mirror: installing Chromium's system packages has taken over 10 minutes on its own.
     timeout-minutes: 25
@@ -243,20 +255,20 @@ jobs:
       # Its own always() too: in a cancelled run a step's default success() would skip it.
       - if: ${{ always() }}
         # Skipped shards pass only when the changes job decided there's nothing to test.
-        run: test "$RESULT" = success || { test "$CHANGES" = success && test "$CODE" = false && test "$RESULT" = skipped; }
+        run: test "$RESULT" = success || { test "$CHANGES" = success && test "$JOURNEYS" = false && test "$RESULT" = skipped; }
         env:
           RESULT: ${{ needs.e2e-shard.result }}
           CHANGES: ${{ needs.changes.result }}
-          CODE: ${{ needs.changes.outputs.code }}
+          JOURNEYS: ${{ needs.changes.outputs.journeys }}
       # One artifact, posted on the pull request by .github/workflows/screenshots.yml.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.journeys == 'true' }}
         with:
           pattern: e2e-screenshots-*
           path: e2e-screenshots
           merge-multiple: true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        if: ${{ !cancelled() && needs.changes.outputs.journeys == 'true' }}
         with:
           name: e2e-screenshots
           path: e2e-screenshots
