@@ -1,10 +1,11 @@
 import { prisma } from "@tuti/db";
-import { creditsOn } from "@tuti/testkit";
+import { billingFile, creditsOn } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { callerAs, createProject, signUp } from "@/test/helpers";
 
+import { mailSubdomain } from "../inbound";
 import { getInboxList } from "./inbox";
 import { mergePost } from "./manage";
 
@@ -161,6 +162,25 @@ test("inbox.conversation's panel says which of their other conversations are in 
   expect(await inView({ view: "closed" })).toEqual({ 2: true, 3: false });
   // A search's results, whatever the view: closed ones too.
   expect(await inView({ q: "refund" })).toEqual({ 2: true, 3: false });
+});
+
+// The reply box says a reply is emailed to someone who wrote by email, except while the project's email is paused: the reply
+// waits, and the box says why.
+test("inbox.conversation doesn't say replies are emailed while the project's email is paused", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  await mailSubdomain(project.id);
+  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Exporting reports", email: "e2e-sam@example.com", origin: "EMAIL" } });
+  const caller = await callerAs(owner);
+  const reply = async () => {
+    const { emailed, wait } = (await caller.inbox.conversation({ project: project.slug, number: 1 })).conversation!.reply;
+    return { emailed, waits: wait?.status ?? null };
+  };
+  expect(await reply()).toEqual({ emailed: true, waits: null });
+  await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
+  expect(await reply()).toEqual({ emailed: false, waits: "Not emailed yet" });
 });
 
 // The list's "Messages is off" note (messages-off.tsx) goes by Messages as the widget has it (messagesOn): the support inbox
