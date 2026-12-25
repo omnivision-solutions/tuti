@@ -6,7 +6,7 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "lint": "eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && ../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@tuti/shared": "workspace:*",

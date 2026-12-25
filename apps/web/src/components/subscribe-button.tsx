@@ -57,7 +57,7 @@ export function SubscribeButton({
   if (!signedIn) {
     return (
       <>
-        <Link href={signInHref} className={buttonVariants({ variant: "outline", size: "lg", className: PHONE })}>
+        <Link href={signInHref} rel="nofollow" className={buttonVariants({ variant: "outline", size: "lg", className: PHONE })}>
           <BellIcon />
           {t("subscribe")}
         </Link>

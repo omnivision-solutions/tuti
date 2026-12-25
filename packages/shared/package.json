@@ -25,6 +25,7 @@
     "./config": "./src/config/index.ts",
     "./plans": "./src/plans.ts",
     "./messages": "./src/messages/index.ts",
+    "./messages/en.json": "./src/messages/en.json",
     "./collections": "./src/collections.ts",
     "./languages": "./src/languages.ts",
     "./colors": "./src/colors.ts",
@@ -33,10 +34,12 @@
     "./office-hours": "./src/office-hours.ts",
     "./license": "./src/license.ts",
     "./license-key": "./src/license-key.ts",
-    "./api-reference": "./src/api-reference/index.ts"
+    "./api-reference": "./src/api-reference/index.ts",
+    "./api-reference/examples": "./src/api-reference/examples.ts",
+    "./api-reference/try": "./src/api-reference/try.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@hatchet-dev/typescript-sdk": "^1.33.2",

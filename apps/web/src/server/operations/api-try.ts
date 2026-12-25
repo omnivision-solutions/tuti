@@ -28,7 +28,7 @@ export const getTryTarget = defineOperation({
   }),
   run: async ({ projectId }, input) => {
     const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
-    const page = await apiReferencePage(slug, input.reference);
+    const page = await apiReferencePage(slug, input.reference, input.operation);
     const operation = page?.kind === "reference" && page.reference.tryIt ? page.operations.find((o) => o.slug === input.operation) : undefined;
     if (page?.kind !== "reference" || !operation) {
       throw new OperationError(404, "not_found", "Not found");

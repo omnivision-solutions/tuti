@@ -12,7 +12,7 @@ import { pageLanguages } from "@/server/language-addresses";
  * for whoever may read its page (apiReferencePage), and a 404 wherever the page is one or shows it locked.
  */
 export async function operationFile(project: string, slug: string, operationSlug: string): Promise<PortalFile | null> {
-  const [page, { prefix, language }, languages] = await Promise.all([apiReferencePage(project, slug), portalLanguage(), pageLanguages(project)]);
+  const [page, { prefix, language }, languages] = await Promise.all([apiReferencePage(project, slug, operationSlug), portalLanguage(), pageLanguages(project)]);
   const operation = page?.kind === "reference" ? page.operations.find((o) => o.slug === operationSlug) : undefined;
   if (page?.kind !== "reference" || !operation) {
     return null;

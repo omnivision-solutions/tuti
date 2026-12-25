@@ -11,7 +11,7 @@
     "db:migrate": "sh -c 'prisma migrate dev \"$@\" && prisma generate' db:migrate",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

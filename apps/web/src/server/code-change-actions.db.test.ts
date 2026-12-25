@@ -585,6 +585,13 @@ test("how Autopilot is doing: of its last updates that went out, those kept as i
   const line = await prisma.codeChangeAction.create({ data: { codeChangeId: change.id, kind: "CHANGELOG_LINE", probability: 1, payload: { line: "Faster search" } } });
   await call(applyCodeChangeAction, team(), { id: line.id, line: "Faster search" });
   expect(await autopilotRecord(project.id)).toMatchObject({ kept: 1, of: 3 });
+  // An article's edit approved before what to undo was recorded: left out, as is one kept unpublished. One with it counts.
+  const articleEdit = (payload: object) => prisma.codeChangeAction.create({ data: { codeChangeId: change.id, kind: "ARTICLE_EDIT", probability: 0.9, status: "APPLIED", decidedAt: new Date(), payload } });
+  await articleEdit({ problem: "wrong" });
+  await articleEdit({ problem: "wrong", undo: { published: false } });
+  expect(await autopilotRecord(project.id)).toMatchObject({ kept: 1, of: 3 });
+  await articleEdit({ problem: "wrong", undo: { published: true } });
+  expect(await autopilotRecord(project.id)).toMatchObject({ kept: 2, of: 4 });
 });
 
 test("how Autopilot is doing: what isn't counted when kept isn't counted when undone; the last 50 are the last proposed, whenever undone", async () => {

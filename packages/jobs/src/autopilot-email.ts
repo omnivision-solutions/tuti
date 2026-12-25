@@ -638,7 +638,11 @@ export async function sendAutopilotDigests(now = new Date()): Promise<number> {
   }
   // A week's claims are plenty to keep (a reader's day, wherever they are, is over by then).
   await prisma.autopilotDigest.deleteMany({ where: { day: { lt: new Date(now.getTime() - 7 * 86_400_000) } } });
-  const readers = await prisma.user.findMany({ where: { autopilotEmails: "DIGEST", autopilotTimeZone: { not: null } }, select: { id: true, email: true, autopilotTimeZone: true } });
+  // Found from the teams (only a teammate gets one): this runs every minute, and most users are customers.
+  const readers = await prisma.user.findMany({
+    where: { autopilotEmails: "DIGEST", autopilotTimeZone: { not: null }, teamMemberships: { some: {} } },
+    select: { id: true, email: true, autopilotTimeZone: true },
+  });
   if (readers.length === 0) {
     return 0;
   }
