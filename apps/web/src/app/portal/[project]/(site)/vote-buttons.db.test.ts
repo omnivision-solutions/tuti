@@ -52,6 +52,8 @@ test("the roadmap's, a board's and a post's vote buttons only for those who may 
   expect(postPage).toMatch(/<a aria-label="Upvote \(1 vote\), sign in to vote"[^>]* href="\/sign-in\?next=%2Froadmap"/);
   for (const html of [roadmap!, board!, postPage!]) {
     expect(html).not.toMatch(/<button[^>]*aria-label="Upvote/);
+    // None for crawlers to follow: past sign-in, each /continue is a new address.
+    expect(html.match(/<a [^>]*href="\/sign-in[^>]*>/g)!.filter((link) => !link.includes('rel="nofollow"'))).toEqual([]);
   }
 
   actAs(await signUp("Ada"));
