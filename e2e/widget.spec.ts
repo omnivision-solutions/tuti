@@ -3593,7 +3593,8 @@ test("a collection in the widget's Help center: the shared header with its name 
   // Its name is the header's, the page's heading, said once; under it its description alone, no icon.
   const heading = header.getByRole("heading", { name: "Support inbox", level: 1 });
   await expect(heading).toBeVisible();
-  await expect(panel.getByText("Support inbox", { exact: true })).toHaveCount(1);
+  // (Beside what Next.js tells screen readers of the new page: its heading, when its title comes after it.)
+  await expect(panel.getByText("Support inbox", { exact: true }).and(panel.locator(":not(#__next-route-announcer__)"))).toHaveCount(1);
   await expect(panel.getByText("Email and the widget, in one place.")).toBeVisible();
   await expect(panel.locator("svg.lucide-inbox")).toHaveCount(0);
   // Its articles as rows with chevrons, then the collection in it.
