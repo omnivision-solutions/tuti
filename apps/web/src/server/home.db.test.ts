@@ -549,4 +549,7 @@ test("a new post with this week's possible duplicates as one incident (three rep
   // No word every title shares: similar reports.
   await prisma.post.update({ where: { id: timeout.id }, data: { title: "Timeouts on large boards" } });
   expect((await home()).incident).toMatchObject({ title: "4 similar reports in 2 days", includes: "Includes 3 in Triage" });
+  // All within a day: today.
+  await prisma.post.updateMany({ where: { id: { in: [csv.id, button.id, pdf.id] } }, data: { createdAt: ago(0.5) } });
+  expect((await home()).incident!.title).toBe("4 similar reports today");
 });

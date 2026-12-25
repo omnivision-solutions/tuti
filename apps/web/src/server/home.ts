@@ -211,8 +211,8 @@ export async function homeOverview(projectId: string, slug: string) {
     if (!first) return null;
     const others = reports.filter((post) => post !== first);
     const topic = sharedWord(reports.map((post) => post.title));
-    const days = Math.ceil((reports[0]!.createdAt.getTime() - reports.at(-1)!.createdAt.getTime()) / DAY);
-    const when = days < 1 ? "today" : `in ${counted(days, "day", "days")}`;
+    const span = reports[0]!.createdAt.getTime() - reports.at(-1)!.createdAt.getTime();
+    const when = span < DAY ? "today" : `in ${counted(Math.ceil(span / DAY), "day", "days")}`;
     const post = (p: (typeof reports)[number]) => ({ number: p.number, title: p.title, votes: p.voteCount, href: `${base}/p/${p.number}` });
     return {
       title: `${reports.length.toLocaleString("en")} ${topic ? `reports about ${topic}` : "similar reports"} ${when}`,
