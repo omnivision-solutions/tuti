@@ -21,7 +21,7 @@ export default defineConfig({
   },
   test: {
     // Half the cores on a developer's machine, where other checkouts test and build too: the unit tests take as long as with
-    // one worker per core (the default) and a fifth less CPU, and more workers than cores is what makes tests time out.
+    // the default (a worker for every core but one) and a fifth less CPU, and more workers than cores is what makes tests time out.
     maxWorkers: process.env.CI ? undefined : "50%",
     projects: [
       {
