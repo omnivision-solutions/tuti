@@ -26,10 +26,13 @@ export function useSignInHref() {
   return at(href);
 }
 
-/** "Sign in" on a portal, coming back to this page afterwards (`useSignInHref`). */
+/**
+ * "Sign in" on a portal, coming back to this page afterwards (`useSignInHref`). Every such link is `nofollow`: past it, each /continue
+ * makes a new `state`, so a crawler would never run out of sign-in pages.
+ */
 export function SignInLink({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <Link href={useSignInHref()} className={className}>
+    <Link href={useSignInHref()} rel="nofollow" className={className}>
       {children}
     </Link>
   );
