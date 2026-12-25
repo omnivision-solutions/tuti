@@ -39,6 +39,17 @@ Before adding a test, or keeping one in an audit, answer:
    function or wrapper only a test uses. Then test at the real boundary instead, and delete
    the seam.
 
+**See it fail.** List the guards your change adds: each lock, `where` on the expected state, ownership check, early
+return, cap. For each, take it out of the code, run the test, see it fail for that reason, and put it back. A guard whose
+removal no test notices needs a test; for a race, that's one where the other side acts between the read and the write
+(hold the row or the lock from a second connection, start the call, let the other side finish, then release). Testing the
+steps one after the other never proves a lock. Say "fails without the fix" only of a test you saw fail.
+
+**No real waiting in a new test either:** no `setTimeout`, `pg_sleep`, `waitForTimeout` or wall-clock bound to hold something open or
+to outlast a limit. Hold it with a promise or a lock you release, and start the next step when the state shows (poll `pg_locks` or the
+row). For a limit in seconds (a transaction's timeout, a retry's delay) don't outlast it: check the limit that's passed
+(a spy on `$transaction`'s options) or move fake timers past it.
+
 A regression test fails before the fix for the intended reason and passes after it; say so in
 the PR, or say why you couldn't show it. One test at the owner covers a bug; don't replay it at
 every layer it crossed. A refactor that keeps behaviour must not break a test.

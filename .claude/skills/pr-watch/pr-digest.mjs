@@ -15,11 +15,15 @@ import { promisify } from "node:util";
 // The label .github/workflows/review-bot.yml puts on a PR, and the check (or status) its bot posts.
 const BOTS = { "review:coderabbit": "CodeRabbit", "review:greptile": "Greptile Review" };
 // Paths SKILL.md's reviewed-commit exception lets change after the bot's review.
+// The review gate and the rules it reads: a PR changing them is reviewed by its own version, so that pass alone never merges it.
+const GATE = /^\.github\/|^\.claude\/|(^|\/)(AGENTS|CLAUDE)\.md$|^docs\/design\.md$/;
 const TESTS_OR_DOCS = /\.md$|^docs\/|^e2e\/|\.test\.tsx?$/;
 const PASSED = ["success", "neutral", "skipped"];
 // Greptile out of credits says so, or posts nothing at all: either way, move the PR to CodeRabbit.
 const LOCKOUT = /Reactivate Greptile|^Your organization has run out of review credits/;
 const SILENT_AFTER = 20 * 60_000;
+// A review bot that's slow or out of credits never holds a PR once the Claude review has passed: its late findings are answered after the merge.
+const SLOW_AFTER = 30 * 60_000;
 const EXIT = { green: 0, failures: 10, "open-comments": 11, pending: 12, "no-bot": 13, "out-of-sync": 20 };
 
 /**
@@ -137,7 +141,7 @@ const links = (body) => (body.match(/https?:\/\/[^\s<>"()[\]]+/g) ?? []).map((ur
  * newest earlier commit the bot passed on ({ sha, files }: the compare API's files
  * changed since), given only when the bot hasn't passed on the head.
  */
-export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, threads, inline, conversation, reviews, earlier, now }) {
+export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, threads, inline, conversation, reviews, earlier, files = [], now }) {
   const head = pr.headRefOid;
   // Not checks to wait for: review-late.yml's job runs on each bot review and acts only once the PR has merged,
   // Kodus, on trial, posts its review as a check that nothing waits on (its comments are answered all the same),
@@ -179,7 +183,13 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
   const state = bot && (limited ? "missing" : botState(bot, runs, statuses));
   const low = lowRisk(statuses, pr);
   const reviewed = earlier && paths(earlier).every((f) => TESTS_OR_DOCS.test(f));
-  const gone = bot === BOTS["review:greptile"] && state === "missing" && !reviewed && !low && greptileGone({ head, runs, conversation, reviews, now });
+  // The Claude review has to have read the head, not been skipped (forks', drafts'): something always has. It starts when the
+  // bot is asked (a push, or a draft marked ready, whose CI ran earlier), so the wait counts from there, or from the last time someone asked again.
+  const claude = runs.find((r) => r.name === "Claude review" && r.conclusion === "success");
+  const askedAgain = conversation.filter((c) => /^@(coderabbitai review|greptileai)\b/.test(c.body.trim())).map((c) => Date.parse(c.created_at));
+  const waited = claude ? now - Math.max(Date.parse(claude.started_at), ...askedAgain) : 0;
+  const slow = bot && waited > SLOW_AFTER && !paths({ files }).some((f) => GATE.test(f)) && ["missing", "pending"].includes(state) && !reviewed && Math.round(waited / 60_000);
+  const gone = bot === BOTS["review:greptile"] && state === "missing" && !reviewed && !low && !slow && greptileGone({ head, runs, conversation, reviews, now });
   if (low && state !== "success") {
     // Its findings after the merge become an issue (review-late.yml); any it posts before, you answer.
     if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
@@ -196,6 +206,9 @@ export function digest({ pr, viewer, local, headMoved, runs: allRuns, statuses, 
       `BOT ${bot}: ${gone}. Don't wait: move the PR to CodeRabbit with ` +
         `gh pr edit ${pr.number} --remove-label review:greptile --add-label review:coderabbit && gh pr comment ${pr.number} --body '@coderabbitai review'`,
     );
+  } else if (slow) {
+    if (pending.includes(bot)) pending.splice(pending.indexOf(bot), 1);
+    lines.push(`BOT ${bot}: no review ${slow} minutes after it was asked. Don't wait for it: merge on the rest of the gate and say so on the PR`);
   } else {
     if (!pending.includes(bot)) pending.push(bot);
     // Nothing clears a skip at the limit but someone asking again, so --watch stops for it until someone has.
@@ -310,9 +323,10 @@ async function observe(repo, viewer, number) {
     }),
   ]);
 
-  let earlier;
+  let earlier, files;
   const bot = BOTS[pr.labels.map((l) => l.name).find((n) => n in BOTS)];
   if (bot && !lowRisk(statuses, pr) && ["pending", "missing", "limited"].includes(reviewState(bot, head, runs, statuses, conversation, reviews))) {
+    files = (await pages(`repos/${repo}/pulls/${pr.number}/files?per_page=100`)).flat();
     const shas = (await pages(`repos/${repo}/pulls/${pr.number}/commits?per_page=100`)).flat().map((c) => c.sha).reverse();
     // One commit at a time, newest first: reading them all at once would spend GitHub's hourly limit on commits not needed.
     for (const sha of shas.slice(1)) {
@@ -325,7 +339,7 @@ async function observe(repo, viewer, number) {
   const local = git("branch", "--show-current") === pr.headRefName ? { sha: git("rev-parse", "HEAD"), upstream: git("rev-parse", "@{upstream}") } : undefined;
   // A verdict describes one commit: if the head moved while reading, it's stale.
   const headMoved = (await gh("pr", "view", number, "--repo", repo, "--json", "headRefOid")).headRefOid !== head;
-  return digest({ pr, viewer, local, headMoved, runs, statuses, threads, inline, conversation, reviews, earlier, now: Date.now() });
+  return digest({ pr, viewer, local, headMoved, runs, statuses, threads, inline, conversation, reviews, earlier, files, now: Date.now() });
 }
 
 async function main(args) {

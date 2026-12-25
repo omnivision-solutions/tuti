@@ -168,6 +168,35 @@ describe("pr-digest", () => {
       expect(observe({ runs: [run("Unit tests"), run("CodeRabbit", null)] }).verdict).toBe("pending");
     });
 
+    describe("a slow bot", () => {
+      const late = Date.parse("2026-01-01T00:31:00Z");
+      const claude = (conclusion: string | null = "success", at = "2026-01-01T00:00:00Z") => ({ ...run("Claude review", conclusion), started_at: at });
+
+      it("isn't waited for 30 minutes after it was asked, once the Claude review has passed", () => {
+        const waiting = { runs: [run("Unit tests"), claude(), run("CodeRabbit", null)] };
+        expect(observe({ ...waiting, now: late }).verdict).toBe("green");
+        expect(observe({ ...waiting, now: Date.parse("2026-01-01T00:29:00Z") }).verdict).toBe("pending");
+      });
+      it.each(["skipped", "neutral", null])("is waited for when the Claude review is %s: nothing has read the code", (conclusion) => {
+        expect(observe({ runs: [run("Unit tests"), claude(conclusion), run("CodeRabbit", null)], now: late }).verdict).toBe("pending");
+      });
+      it("counts from when a draft was marked ready, or someone asked again, not from its earlier checks", () => {
+        expect(observe({ runs: [run("Unit tests"), claude("success", "2026-01-01T00:20:00Z"), run("CodeRabbit", null)], now: late }).verdict).toBe("pending");
+        const again = [comment(1, viewer, "@coderabbitai review", "2026-01-01T00:20:00Z")];
+        expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], conversation: again, now: late }).verdict).toBe("pending");
+      });
+      it.each([".github/workflows/claude-review.yml", ".claude/skills/pr-watch/pr-digest.mjs", ".claude/skills/test-audit/SKILL.md", "AGENTS.md", "docs/design.md"])("is waited for when the PR changes the gate itself (%s)", (path) => {
+        expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], files: files("apps/web/a.ts", path), now: late }).verdict).toBe("pending");
+        expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", null)], files: files("apps/web/a.ts"), now: late }).verdict).toBe("green");
+      });
+      it("holds nothing when Greptile is out of credits either", () => {
+        expect(observe({ ...withLabel("review:greptile"), runs: [run("Unit tests"), claude()], now: late }).verdict).toBe("green");
+      });
+      it("still holds for a failed review", () => {
+        expect(observe({ runs: [run("Unit tests"), claude(), run("CodeRabbit", "failure")], now: late }).verdict).toBe("failures");
+      });
+    });
+
     describe("Review risk", () => {
       const risk = (description: string, state = "success") => ({ statuses: [{ context: "Review risk #1", state, description }] });
       const low = risk("low (base main): typesafe/jev-1.14 says 0.20 (high from 0.5)");
