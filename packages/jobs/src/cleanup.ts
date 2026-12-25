@@ -141,8 +141,9 @@ export async function releaseMedia(_input: JobInput<"releaseMedia">, log: JobLog
         image = CASE WHEN image LIKE 'm/' || "imageId" || '/%' THEN NULL ELSE image END,
         "imageId" = NULL
       WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId} AND "attachedAt" < ${cutoff})
-        AND id NOT IN (SELECT "userId" FROM team_member WHERE "projectId" = ${projectId})
-        AND id NOT IN (SELECT "userId" FROM sso_identity WHERE "projectId" = ${projectId})`;
+        -- NOT EXISTS: a NOT IN list too big to hash is read again for every row. Always "user".id: a bare id is t's or i's own.
+        AND NOT EXISTS (SELECT 1 FROM team_member t WHERE t."projectId" = ${projectId} AND t."userId" = "user".id)
+        AND NOT EXISTS (SELECT 1 FROM sso_identity i WHERE i."projectId" = ${projectId} AND i."userId" = "user".id)`;
     released += await prisma.$executeRaw`
       WITH content AS (
         SELECT content FROM post WHERE "projectId" = ${projectId}
@@ -178,7 +179,7 @@ export async function releaseMedia(_input: JobInput<"releaseMedia">, log: JobLog
       UPDATE media SET "attachedAt" = NULL
       WHERE "projectId" = ${projectId}
         AND "attachedAt" < ${cutoff}
-        AND id NOT IN (SELECT id FROM used WHERE id IS NOT NULL)`;
+        AND NOT EXISTS (SELECT 1 FROM used WHERE used.id = media.id)`;
   }
   log.info(`released ${released} upload(s) no content uses any more, in ${projects.length} project(s)`);
   return { released, projects: projects.length };
