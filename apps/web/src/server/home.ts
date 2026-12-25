@@ -254,7 +254,8 @@ export async function homeOverview(projectId: string, slug: string) {
   for (const group of automatedSenders) {
     const user = group.email ? null : users.get(group.userId ?? "");
     const [email, name] = [group.email ?? user?.email ?? null, group.name ?? user?.name ?? null];
-    const domain = email?.split("@")[1]?.toLowerCase() ?? "";
+    // A known user is one person, not a service: keyed by their whole address, which no domain merge ever matches.
+    const domain = (user ? email?.toLowerCase() : email?.split("@")[1]?.toLowerCase()) ?? "";
     const entry = domains.get(domain) ?? { count: 0, names: new Map<string, number>() };
     entry.count += group._count._all;
     if (name) entry.names.set(name, (entry.names.get(name) ?? 0) + group._count._all);
@@ -270,9 +271,14 @@ export async function homeOverview(projectId: string, slug: string) {
     return !name || name === nameOf(parent);
   };
   // Each domain joins its nearest parent if it's the same service, and that parent its own: never past a service of another name.
+  const roots = new Map<string, string>();
   const rootOf = (domain: string): string => {
+    const known = roots.get(domain);
+    if (known !== undefined) return known;
     const parent = [...domains.keys()].filter((other) => domain.endsWith(`.${other}`)).sort((a, b) => b.length - a.length)[0];
-    return parent && sameService(domain, parent) ? rootOf(parent) : domain;
+    const root = parent && sameService(domain, parent) ? rootOf(parent) : domain;
+    roots.set(domain, root);
+    return root;
   };
   const services = new Map<string, { count: number; names: Map<string, number> }>();
   for (const [domain, { count, names }] of domains) {

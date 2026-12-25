@@ -476,6 +476,10 @@ test("mail from services leaves the Reply lane for one Likely automated row, its
   // A known user's notices (the conversation on the user, no address of its own) are named as the Inbox names them.
   for (let i = 0; i < 3; i += 1) await conversation({ email: null, userId: owner.id, likelyAutomated: true });
   expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Olive Owner 3 · Beta Help 2 · +2 more");
+  // A user is one person, never a service's domain: an unnamed notice from a subdomain of their address's stays apart.
+  const ownerDomain = owner.email.split("@")[1]!;
+  await conversation({ email: `e2e-status@status.${ownerDomain}`, likelyAutomated: true });
+  expect((await homeOverview(project.id, project.slug)).automated?.senders).toBe("Acme Support 5 · Olive Owner 3 · Beta Help 2 · +3 more");
 
   // An unnamed middle domain doesn't split one service: it goes by the name of the service it joins.
   await prisma.conversation.deleteMany({ where: { projectId: project.id, likelyAutomated: true } });
