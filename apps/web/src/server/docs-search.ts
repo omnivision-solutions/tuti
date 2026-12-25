@@ -557,6 +557,9 @@ async function wordMatches(projectId: string, query: string, limit: number, read
   // (keywords: words readers use that the text doesn't); when the text doesn't, the team's description stands in for it.
   // Whole words (stemmed: "invites" finds "invite"), or the start of each word as typed, unstemmed (`prefixQuery`), both
   // stored on the article (article_search_words). The passage, read from the whole text, only for the articles returned.
+  // The words of one from before they were stored (fillSearchWords gets to it) are built here, as its trigger would.
+  const wordsOf = (row: "a" | "f") => Prisma.raw(`coalesce(${row}."searchWords", search_words('english', ${row}.title, ${row}.keywords, ${row}.body))`);
+  const startsOf = (row: "a" | "f") => Prisma.raw(`coalesce(${row}."searchStarts", search_words('simple', ${row}.title, ${row}.keywords, ${row}.body))`);
   const articles = prisma.$queryRaw<
     { slug: string; title: string; passage: string; cutStart: boolean; cutEnd: boolean; description: string; inText: boolean; rank: number }[]
   >`
@@ -564,20 +567,20 @@ async function wordMatches(projectId: string, query: string, limit: number, read
       left(f.body, length(h.passage)) <> h.passage AS "cutStart",
       right(f.body, length(h.passage)) <> h.passage AS "cutEnd"
     FROM (
-      SELECT a.slug, a.title, a.description, a.body, a."searchWords", a."searchStarts", q, pq,
-        ts_rank(a."searchWords", q) + coalesce(ts_rank(a."searchStarts", pq), 0) AS rank
+      SELECT a.slug, a.title, a.description, a.keywords, a.body, a."searchWords", a."searchStarts", q, pq,
+        ts_rank(${wordsOf("a")}, q) + coalesce(ts_rank(${startsOf("a")}, pq), 0) AS rank
       FROM article a
       CROSS JOIN websearch_to_tsquery('english', ${query}) q
       CROSS JOIN to_tsquery('simple', ${prefixQuery(query)}::text) pq
       WHERE a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND ${listed}
-        AND (a."searchWords" @@ q OR a."searchStarts" @@ pq)
+        AND (${wordsOf("a")} @@ q OR ${startsOf("a")} @@ pq)
         AND ${visibleArticleSql(reader)}
       ORDER BY rank DESC, a.title
       LIMIT ${limit}
     ) f
     -- Whether the text itself matches: its words are the ones without a weight (D). OFFSET 0: worked out once, not at each use.
     CROSS JOIN LATERAL (
-      SELECT ts_filter(f."searchWords", '{d}') @@ f.q AS whole, coalesce(ts_filter(f."searchStarts", '{d}') @@ f.pq, false) AS started OFFSET 0
+      SELECT ts_filter(${wordsOf("f")}, '{d}') @@ f.q AS whole, coalesce(ts_filter(${startsOf("f")}, '{d}') @@ f.pq, false) AS started OFFSET 0
     ) b
     CROSS JOIN LATERAL (
       SELECT CASE WHEN b.whole OR NOT b.started

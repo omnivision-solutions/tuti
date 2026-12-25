@@ -398,7 +398,7 @@ export const jobs = {
     input: z.object({}),
     cron: "29 3 * * *",
   },
-  /** Removes docs articles deleted more than 30 days ago (until then the team can restore them); stores the hashes articles are missing. */
+  /** Removes docs articles deleted more than 30 days ago (until then the team can restore them); stores the hashes and search words articles are missing. */
   purgeArticles: {
     name: "purge-articles",
     input: z.object({}),

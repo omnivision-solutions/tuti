@@ -1,6 +1,7 @@
 import { type Doc, fromPlainText, toChunks } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { articleChunkText, contentHash, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, toVectorLiteral } from "@tuti/shared";
+import { SEARCH_CONFIGS } from "@tuti/shared/languages";
 
 import { queueArticleTranslations, translationSource } from "./article-translation";
 import type { JobLogger, JobResult } from "./index";
@@ -188,6 +189,35 @@ export async function fillSourceHashes(log: JobLogger) {
   return articles.length;
 }
 
+/** How many rows fillSearchWords fills at once: a save of one of them waits for the batch, well under a second. */
+const WORDS_BATCH = 25;
+
+/**
+ * Stores the search words of the articles and translations from before they were stored (the triggers keep them since):
+ * setting the title to itself runs the trigger, and changes neither `updatedAt` nor the hash. When the server starts and
+ * hourly, as fillSourceHashes; a run cut short leaves the rest to the next. In batches, each committed, never waiting for
+ * a row someone else has (a save, another server's run). By id, so a run tries each row once. Languages without words of
+ * their own (searched by trigrams) are left out.
+ */
+export async function fillSearchWords() {
+  const byTrigrams = Object.entries(SEARCH_CONFIGS).flatMap(([language, config]) => (config === null ? [language] : []));
+  let filled = 0;
+  for (const [table, missing] of [
+    [Prisma.sql`article`, Prisma.sql`"searchWords" IS NULL`],
+    [Prisma.sql`article_translation`, Prisma.sql`"searchWords" IS NULL AND language <> ALL(${byTrigrams}::text[])`],
+  ] as const) {
+    for (let after: string | null = ""; after !== null; ) {
+      const rows: { id: string }[] = await prisma.$queryRaw`
+        WITH batch AS (SELECT id FROM ${table} WHERE ${missing} AND id > ${after} ORDER BY id LIMIT ${WORDS_BATCH} FOR UPDATE SKIP LOCKED),
+          done AS (UPDATE ${table} t SET title = t.title FROM batch WHERE t.id = batch.id RETURNING t.id)
+        SELECT id FROM done ORDER BY id`;
+      filled += rows.length;
+      after = rows.at(-1)?.id ?? null;
+    }
+  }
+  return filled;
+}
+
 /** For the backfill: embeds every published article (unchanged ones are skipped), carrying on past failures. */
 export async function embedPublishedArticles(log: JobLogger, { projectId }: { projectId?: string } = {}): Promise<{ articles: number; embedded: number; failed: string[]; translations: number; translationsEmbedded: number; translationsFailed: string[] }> {
   const articles = await prisma.article.findMany({
@@ -237,11 +267,11 @@ export const DELETED_ARTICLE_DAYS = 30;
  * Removes articles deleted more than DELETED_ARTICLE_DAYS ago, with their revisions, feedback and
  * views; `releaseMedia` then frees the uploads only they used. A restore racing this wins or
  * loses cleanly: Postgres re-checks `deletedAt` on a row restored while the delete waited for it. Then stores the
- * hashes articles are missing (fillSourceHashes).
+ * hashes articles are missing (fillSourceHashes), and the search words (fillSearchWords).
  */
 export async function purgeArticles(_input: JobInput<"purgeArticles">, log: JobLogger): Promise<JobResult> {
   const cutoff = new Date(Date.now() - DELETED_ARTICLE_DAYS * 24 * 60 * 60 * 1000);
   const { count } = await prisma.article.deleteMany({ where: { deletedAt: { lt: cutoff } } });
   log.info(`purged ${count} article(s) deleted more than ${DELETED_ARTICLE_DAYS} days ago`);
-  return { purged: count, hashed: await fillSourceHashes(log) };
+  return { purged: count, hashed: await fillSourceHashes(log), worded: await fillSearchWords() };
 }

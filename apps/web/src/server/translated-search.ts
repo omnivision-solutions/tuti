@@ -82,16 +82,19 @@ const likeText = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 async function wordMatches(projectId: string, language: string, query: string, limit: number, found: Prisma.Sql): Promise<DocsSearchResult[]> {
   const config = searchConfig(language);
   if (config) {
-    // The words are stored (article_translation_search_words); the passage, read from the whole text, only for those returned.
+    // The words are stored (article_translation_search_words), or built here for one from before they were, as the source's
+    // search does. The passage, read from the whole text, only for those returned.
+    const wordsOf = (row: "t" | "f") =>
+      Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", search_words(${config}::regconfig, ${Prisma.raw(row)}.title, ${Prisma.raw(row)}.keywords, ${Prisma.raw(row)}.body))`;
     const rows = await prisma.$queryRaw<{ slug: string; title: string; passage: string; description: string; inText: boolean }[]>`
-      SELECT f.slug, f.title, f.description, ts_filter(f."searchWords", '{d}') @@ f.q AS "inText",
+      SELECT f.slug, f.title, f.description, ts_filter(${wordsOf("f")}, '{d}') @@ f.q AS "inText",
         ts_headline(${config}::regconfig, f.body, f.q, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""') AS passage
       FROM (
-        SELECT a.slug, t.title, t.description, t.body, t."searchWords", q, ts_rank(t."searchWords", q) AS rank
+        SELECT a.slug, t.title, t.description, t.keywords, t.body, t."searchWords", q, ts_rank(${wordsOf("t")}, q) AS rank
         FROM article_translation t
         JOIN article a ON a.id = t."articleId"
         CROSS JOIN websearch_to_tsquery(${config}::regconfig, ${query}) q
-        WHERE ${found} AND t."searchWords" @@ q
+        WHERE ${found} AND ${wordsOf("t")} @@ q
         ORDER BY rank DESC, t.title
         LIMIT ${limit}
       ) f
