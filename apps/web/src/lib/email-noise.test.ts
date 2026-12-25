@@ -58,3 +58,9 @@ test.each([
 test("never with a Reply-To other than From: a form relaying a person", () => {
   expect(automated({ "list-unsubscribe": "<https://example.com/u>" }, "noreply@forms.example.com", "e2e-customer@example.com")).toBe(false);
 });
+
+test("a Reply-To that's a no-reply address relays nobody: still automated", () => {
+  expect(automated({ "list-unsubscribe": "<https://example.com/u>" }, "hello@service.example", "noreply@service.example")).toBe(true);
+  expect(automated({}, "alerts@service.example", "do-not-reply+x@service.example")).toBe(true);
+  expect(automated({}, "e2e-sam@example.com", "noreply@service.example")).toBe(false);
+});

@@ -82,15 +82,14 @@ export const AUTOMATED_SENDERS = ["noreply", "donotreply", "notifications", "not
 /**
  * An email that passed `noiseReason` but still reads as a service's notice (a recap, a digest, usage stats, a verification
  * notice), by its signs alone: a list or bulk sender's headers (List-Unsubscribe, List-Id, Feedback-ID), or a no-reply or
- * notification address. Never when it names a Reply-To other than its From (`replyTo`, inbound.ts's replyToOf): that's a
- * form or service relaying a person, who gets the reply.
+ * notification address. Never when it names a Reply-To other than its From (`replyTo`, inbound.ts's replyToOf), unless that's
+ * a no-reply address too: that's a form or service relaying a person, who gets the reply.
  */
 export function looksAutomated(mail: { headers: Map<string, string>; from: string; replyTo: string | null }): boolean {
-  if (mail.replyTo) {
+  const noticeAddress = (address: string) => AUTOMATED_SENDERS.includes(localPart(address).split("+")[0]!.replace(/[-_.]/g, ""));
+  // Unless the Reply-To is itself a no-reply address: then nobody is relayed.
+  if (mail.replyTo && !noticeAddress(mail.replyTo)) {
     return false;
   }
-  if (["list-unsubscribe", "list-id", "feedback-id"].some((name) => mail.headers.get(name)?.trim())) {
-    return true;
-  }
-  return AUTOMATED_SENDERS.includes(localPart(mail.from).split("+")[0]!.replace(/[-_.]/g, ""));
+  return ["list-unsubscribe", "list-id", "feedback-id"].some((name) => mail.headers.get(name)?.trim()) || noticeAddress(mail.from);
 }
