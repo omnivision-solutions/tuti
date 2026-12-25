@@ -39,7 +39,7 @@
     "./api-reference/try": "./src/api-reference/try.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
     "@hatchet-dev/typescript-sdk": "^1.33.2",

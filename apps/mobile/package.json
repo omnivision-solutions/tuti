@@ -23,7 +23,7 @@
     "android": "expo start --android",
     "build": "expo export --platform ios --platform android",
     "lint": "EXPO_OFFLINE=1 expo install --check && expo lint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "../../node_modules/.bin/tsc --noEmit",
     "test": "jest"
   },
   "dependencies": {
