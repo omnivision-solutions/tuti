@@ -83,7 +83,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(owner).toHaveTitle(/^\(2\) /);
   await expect(views.getByRole("link", { name: "Needs reply 2" })).toHaveAttribute("aria-current", "page");
   // What needs the team first: Needs reply, Mine, Unassigned; then the rest, Waiting on user first.
-  await expect(views.getByRole("link")).toHaveText([/^Needs reply/, /^Mine/, /^Unassigned/, /^Waiting on user/, /^With AI/, /^Snoozed/, /^Closed/, /^Spam/]);
+  await expect(views.getByRole("link")).toHaveText([/^Needs reply/, /^Mine/, /^Unassigned/, /^Waiting on user/, /^With AI/, /^Likely automated/, /^Snoozed/, /^Closed/, /^Spam/]);
   await checkpoint(owner, "inbox-views");
   await expect(views.getByRole("link", { name: "Unassigned 2" })).toBeVisible();
   const rows = owner.getByRole("main").getByRole("listitem");
