@@ -61,6 +61,7 @@ async function sent(files: Record<string, [type: string, body: Buffer]>) {
     row,
     stored: () => [...s3.objects.keys()].filter((key) => key.includes(project.id)).sort(),
     inbox: async () => inOrder((await team.inbox.conversation({ project: project.slug, number: 1 })).conversation!.messages[1]!.attachments),
+    phone: async () => inOrder((await team.conversations.get({ project: project.slug, number: 1 })).messages[1]!.attachments),
     widget: async () => {
       const opened = await widgetConversation(project.slug, auth, 1);
       return "messages" in opened ? inOrder(opened.messages[1]!.attachments) : [];
@@ -74,9 +75,10 @@ test("a picture is shown by a small copy once the job has made it, the same way 
   const clear = await noise(1000, 400, 4).png().toBuffer();
   // Taller than a WebP can be.
   const tall = await noise(10, 17_000).png().toBuffer();
-  const { inbox, widget } = await sent({ "photo.jpg": ["image/jpeg", turned], "clear.png": ["image/png", clear], "tall.png": ["image/png", tall] });
+  const { inbox, widget, phone } = await sent({ "photo.jpg": ["image/jpeg", turned], "clear.png": ["image/png", clear], "tall.png": ["image/png", tall] });
   // Until then: as it was sent, its size not known.
   expect(await inbox()).toMatchObject([{ image: true, previewUrl: null, width: null, height: null }, { previewUrl: null }, { previewUrl: null }]);
+  expect(await phone()).toMatchObject([{ url: expect.any(String), previewUrl: null, width: null, height: null }, { previewUrl: null }, { previewUrl: null }]);
 
   await run();
   const shown = await inbox();
@@ -86,6 +88,8 @@ test("a picture is shown by a small copy once the job has made it, the same way 
     { image: true, width: 10, height: 17_000 },
   ]);
   expect(await widget()).toEqual(shown);
+  // conversations.get, which the phone app reads (and the public API): its contentType says it's an image.
+  expect(await phone()).toEqual(shown.map(({ image: _, ...a }) => a));
   const read = async (url: string | null) => Buffer.from(await (await fetch(url!)).arrayBuffer());
   const small = await Promise.all(shown.map((a) => read(a.previewUrl).then((body) => sharp(body).metadata())));
   // Twice what's shown at most: 192 pixels high on the page, a tall one 220 wide in the phone app.

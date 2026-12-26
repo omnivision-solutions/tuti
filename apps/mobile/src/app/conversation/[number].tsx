@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isLanguage, LANGUAGES } from "@tuti/shared/languages";
 
 import {
+  type Attachment,
   type Conversation,
   delivery,
   type Draft,
@@ -1007,7 +1008,7 @@ function Attachments({ message, colors, tone }: { message: Message; colors: Colo
       {message.attachments.map((attachment) =>
         isImage(attachment) ? (
           <Pressable key={attachment.id} onPress={() => void openBrowserAsync(attachment.url!)} accessibilityRole="imagebutton" accessibilityLabel={attachment.filename}>
-            <Picture uri={attachment.url!} colors={colors} />
+            <Picture attachment={attachment} colors={colors} />
           </Pressable>
         ) : (
           <Pressable
@@ -1033,13 +1034,17 @@ function Attachments({ message, colors, tone }: { message: Message; colors: Colo
   );
 }
 
-/** An image at its own shape, at most 220 by 280. */
-function Picture({ uri, colors }: { uri: string; colors: Colors }) {
-  const [ratio, setRatio] = useState(4 / 3);
+/**
+ * An image at its own shape, at most 220 by 280: its small copy, where it has one. Its shape is known before it loads,
+ * so nothing moves; else (not read yet, an older server) it takes it as it loads.
+ */
+function Picture({ attachment: { url, previewUrl, width, height }, colors }: { attachment: Attachment; colors: Colors }) {
+  const [loaded, setLoaded] = useState(4 / 3);
+  const ratio = Math.max(width && height ? width / height : loaded, 220 / 280);
   return (
     <Image
-      source={{ uri }}
-      onLoad={({ nativeEvent: { source } }) => source.width && source.height && setRatio(Math.max(source.width / source.height, 220 / 280))}
+      source={{ uri: previewUrl ?? url! }}
+      onLoad={({ nativeEvent: { source } }) => source.width && source.height && setLoaded(source.width / source.height)}
       style={[styles.image, { aspectRatio: ratio, backgroundColor: colors.secondary }]}
       resizeMode="cover"
     />
