@@ -30,15 +30,22 @@ const RESUBMITTED: JobKey[] = ["postShipped", "replyEmailed", "commentsEmailed"]
 const IMAGE_RUNS = 8;
 
 /**
- * Translations at once on the whole server: each is a few model requests, and the worker's other jobs need slots. Split
+ * Translations at once on the whole server: each is a few model requests, so more run at once than anything else, by what
+ * the provider takes rather than what the worker bears (one refused for now waits it out: whenNotBusy in @tuti/jobs). Split
  * between articles, changelog entries, docs labels and API references' words, as a task's concurrency group is its own
- * (Hatchet's SDK: entries are workflow-scoped unless tenant-scoped, which not every Hatchet server has): together never more
- * than 6. Labels get one (a project's are a request or two). API references' words get one of their own (a large spec's run
- * takes minutes: in the labels' slot it would hold every project's labels up). Entries get two: an announcement waits for
- * its languages (ANNOUNCEMENT_WAITS_MS), and an entry in many of them shouldn't use the wait up one at a time. Articles get
- * two: a whole language's pages queue at once, and every project's wait behind them is halved.
+ * (Hatchet's SDK: entries are workflow-scoped unless tenant-scoped, which not every Hatchet server has). Labels get one (a
+ * project's are a request or two). API references' words get one of their own (a large spec's run takes minutes: in the
+ * labels' slot it would hold every project's labels up). Entries' announcements wait for their languages (ANNOUNCEMENT_WAITS_MS).
  */
-const TRANSLATE_RUNS = { translateArticle: 2, translateChangelogEntry: 2, translateLabels: 1, translateReferences: 1 } as const;
+const TRANSLATE_RUNS = { translateArticle: 20, translateChangelogEntry: 8, translateLabels: 1, translateReferences: 1 } as const;
+/**
+ * Of those, one project's at once: a whole language's pages queue together, and another project's page never waits behind
+ * them. One queued without its project (by the previous release) is a group of its own.
+ */
+const PROJECT_TRANSLATE_RUNS = {
+  translateArticle: { expression: "has(input.projectId) ? input.projectId : input.articleId", maxRuns: 6 },
+  translateChangelogEntry: { expression: "has(input.projectId) ? input.projectId : input.entryId", maxRuns: 4 },
+} as const;
 
 /**
  * The team's email and push about a customer's message, each at once on the whole server: capped, a burst of messages
@@ -160,13 +167,17 @@ export function taskOptions(key: JobKey) {
     }),
     // A long article is several requests of up to a minute each, and one more round for segments that failed their
     // checks (Hatchet's default is 60 seconds); a whole language queued at once waits its turn rather than being dropped.
-    // A few at once on the whole server, so one project's language (hundreds of pages) never takes every worker slot.
+    // A few at once for each project, so one's language (hundreds of pages) never holds up another's page.
     // A changelog entry's, a project's labels' and its API references' words' the same, each its share of the server's
     // translations (TRANSLATE_RUNS).
     ...((key === "translateArticle" || key === "translateChangelogEntry" || key === "translateLabels" || key === "translateReferences") && {
       executionTimeout: "10m" as const,
       scheduleTimeout: "24h" as const,
-      concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+      concurrency: [
+        ...(key === "translateArticle" || key === "translateChangelogEntry" ? [{ ...PROJECT_TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }] : []),
+        ...(own ? [own] : []),
+        { expression: `'${job.name}'`, maxRuns: TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
+      ],
     }),
     ...((key === "conversationMessage" || key === "conversationPush") && {
       scheduleTimeout: NOTICE_QUEUE[key],

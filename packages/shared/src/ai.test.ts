@@ -2,7 +2,7 @@ import { billingFile, configFile, type ModelFake, startModelFake } from "@tuti/t
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { embed } from "./embeddings";
-import { AI_ROLE_NAMES, AI_ROLES, aiEnabled, complete, decide, DEFAULT_AI_MODEL, DEFAULT_DECISION_MODEL, DEFAULT_TRANSLATION_MODEL, defaultModel, listModels, modelMaxPrice, providerDidNotAnswer, roleCanBeOff, roleDefaultModel, roleNeedsTools, withinModelCap } from "./ai";
+import { AI_ROLE_NAMES, AI_ROLES, aiEnabled, complete, decide, DEFAULT_AI_MODEL, DEFAULT_DECISION_MODEL, DEFAULT_TRANSLATION_MODEL, defaultModel, listModels, modelMaxPrice, providerBusyFor, providerDidNotAnswer, roleCanBeOff, roleDefaultModel, roleNeedsTools, withinModelCap } from "./ai";
 import { log } from "./log";
 import { providerRefused } from "./provider";
 import { type AiUsage, replyCost } from "./usage";
@@ -61,6 +61,13 @@ test("the provider didn't answer: a time limit, no connection, a rate limit, an 
     model.fail(status);
     expect(providerDidNotAnswer(await asked()), `${status}`).toBe(false);
   }
+  // Too much at once: how long it asks to be left alone, where it says; no other failure is that.
+  model.fail(429, 3);
+  expect(providerBusyFor(await asked())).toBe(3_000);
+  model.fail(429);
+  expect(providerBusyFor(await asked())).toBeNull();
+  model.fail(503, 3);
+  expect(providerBusyFor(await asked())).toBeUndefined();
   // Answered (and paid for), but empty: asked again, it would most likely be empty again.
   model.reply(" ");
   expect(providerDidNotAnswer(await asked())).toBe(false);
