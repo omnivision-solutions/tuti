@@ -13,7 +13,7 @@ import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
 import { type LabelTranslations, labelSource } from "./label-translation";
 import { adminMember, ALREADY_HERE, type ImportJob, loadAdmins, type StepPage, tally } from "./imports";
-import { enqueue } from "./index";
+import { enqueueAll } from "./index";
 import { portalAddress } from "./portal-address";
 import { metaOf, sourceSections, versionSections } from "./translation-sections";
 
@@ -924,9 +924,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     },
     // As publishing does (indexArticle): never twice, as only a page's saved run gets here, and only for what it filled.
     after: async () => {
-      for (const articleId of published) {
-        await enqueue("articleChanged", { articleId }).catch(() => {});
-      }
+      await enqueueAll("articleChanged", published.map((articleId) => ({ articleId })), () => {});
       for (const { id, marker } of publishedVersions) {
         await versionPublished(job.projectId, id, false, marker, 0);
       }

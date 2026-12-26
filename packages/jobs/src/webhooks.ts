@@ -5,7 +5,7 @@ import type { JobInput } from "@tuti/shared";
 import { checkWebhookUrl, publicOnlyLookup } from "@tuti/shared/webhook-url";
 import { Agent, fetch } from "undici";
 
-import { enqueue, type JobLogger, type JobResult } from "./index";
+import { enqueueAll, type JobLogger, type JobResult } from "./index";
 
 const TIMEOUT_MS = 10_000;
 
@@ -104,14 +104,9 @@ export async function resubmitWebhookDeliveries(
     take: 500,
   });
   let queued = 0;
-  for (const delivery of unsent) {
-    try {
-      await enqueue("webhookDelivery", { deliveryId: delivery.id, resubmitted: true });
-      queued++;
-    } catch (error) {
-      log.warn(`couldn't queue delivery ${delivery.id} again: ${(error as Error).message}`);
-    }
-  }
+  await enqueueAll("webhookDelivery", unsent.map(({ id }) => ({ deliveryId: id, resubmitted: true })), (at, error) =>
+    error ? log.warn(`couldn't queue delivery ${unsent[at]!.id} again: ${(error as Error).message}`) : queued++,
+  );
   if (unsent.length > 0) {
     log.info(`queued ${queued} of ${unsent.length} unsent webhook deliveries again`);
   }

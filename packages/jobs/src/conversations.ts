@@ -8,7 +8,7 @@ import { conversationEmail, conversationReplyEmail, emailConfigured, sendEmail }
 import { type JobInput, plansEnabled } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 
-import { enqueue, type JobLogger, type JobResult } from "./index";
+import { enqueue, enqueueAll, type JobLogger, type JobResult } from "./index";
 import { cappedProjects, claimProjectEmail, monthCappedProjects, releaseProjectEmail, tellEmailLimit } from "./email-limits";
 import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { sendsFrom, stepsAtSender } from "./email-domains";
@@ -569,14 +569,9 @@ export async function resubmitConversationNotices(_: JobInput<"resubmitConversat
     ORDER BY m."noticesDeferredAt"
     LIMIT 500`;
   let pushed = 0;
-  for (const { id } of unpushed) {
-    try {
-      await enqueue("conversationPush", { messageId: id });
-      pushed++;
-    } catch (error) {
-      log.warn(`Couldn't queue the team's push about message ${id} again: ${String(error)}`);
-    }
-  }
+  await enqueueAll("conversationPush", unpushed.map(({ id }) => ({ messageId: id })), (at, error) =>
+    error ? log.warn(`Couldn't queue the team's push about message ${unpushed[at]!.id} again: ${String(error)}`) : pushed++,
+  );
   return { found: due.length, queued, ...(pushed > 0 && { pushed }) };
 }
 

@@ -5,7 +5,7 @@ import { log } from "@tuti/shared";
 import { statusMoveEmails } from "@tuti/shared/status-emails";
 import { postPath } from "@tuti/shared/post-urls";
 
-import { enqueue } from "./index";
+import { enqueue, enqueueAll } from "./index";
 import type { PortalAddress } from "./portal-address";
 import { seenAs } from "./post-audience";
 
@@ -61,14 +61,12 @@ export async function recordEvent(
 
 /** Sends saved deliveries. One that can't be queued now is queued again by the webhook-resubmit job. */
 export async function queueDeliveries(ids: string[]) {
-  for (const deliveryId of ids) {
-    try {
-      await enqueue("webhookDelivery", { deliveryId });
-    } catch (error) {
+  await enqueueAll("webhookDelivery", ids.map((deliveryId) => ({ deliveryId })), (at, error) => {
+    if (error) {
       // With inline jobs a failed attempt lands here (recorded on the delivery).
-      log.warn("Webhook delivery failed or couldn't be queued", { deliveryId, error });
+      log.warn("Webhook delivery failed or couldn't be queued", { deliveryId: ids[at], error });
     }
-  }
+  });
 }
 
 /**

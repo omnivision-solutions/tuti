@@ -9,7 +9,7 @@ import { portalAddress, type PortalAddress } from "./portal-address";
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
 import { emailBrand } from "./email-brand";
 import { projectEmailWaits, projectSender } from "./project-sender";
-import { enqueue, type JobLogger, type JobResult } from "./index";
+import { enqueueAll, type JobLogger, type JobResult } from "./index";
 
 /** An unsent claim (or a due post) this old belongs to a run that died or never started. */
 const LATE_MINUTES = 10;
@@ -362,14 +362,9 @@ export async function resubmitShippedEmails(_input: JobInput<"resubmitShippedEma
     take: 500,
   });
   let queued = 0;
-  for (const post of due) {
-    try {
-      await enqueue("postShipped", { postId: post.id });
-      queued++;
-    } catch (error) {
-      log.warn(`couldn't queue shipped emails for post ${post.id} again: ${(error as Error).message}`);
-    }
-  }
+  await enqueueAll("postShipped", due.map(({ id }) => ({ postId: id })), (at, error) =>
+    error ? log.warn(`couldn't queue shipped emails for post ${due[at]!.id} again: ${(error as Error).message}`) : queued++,
+  );
   if (due.length > 0) {
     log.info(`queued shipped emails again for ${queued} of ${due.length} posts`);
   }

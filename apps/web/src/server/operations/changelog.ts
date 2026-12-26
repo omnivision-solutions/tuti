@@ -7,6 +7,7 @@ import {
   claimCodeChange,
   creditBalance,
   enqueue,
+  enqueueAll,
   knownUrl,
   claimChangelogSlug,
   lockProject,
@@ -1941,13 +1942,12 @@ export const publishChangelogEntry = defineOperation({
       }
       // Anything not queued now is picked up by the webhook-resubmit, shipped-emails-resubmit and changelog-emails-resubmit jobs.
       await queueDeliveries(shipped.deliveries);
-      for (const postId of shipped.completed) {
-        try {
-          await enqueue("postShipped", { postId });
-        } catch (error) {
-          log.warn("Couldn't queue a post's shipped emails", { postId, error });
+      const { completed } = shipped;
+      await enqueueAll("postShipped", completed.map((postId) => ({ postId })), (at, error) => {
+        if (error) {
+          log.warn("Couldn't queue a post's shipped emails", { postId: completed[at], error });
         }
-      }
+      });
       for (const { postId, eventId, generation } of shipped.moved) {
         await queueSlackStatus(postId, eventId, "COMPLETED", generation);
       }
