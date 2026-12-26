@@ -290,6 +290,96 @@ describe("reading offline", () => {
   });
 });
 
+describe("a reply the server has, while the conversation is fetched again", () => {
+  beforeEach(() => forgetDrafts());
+  /** The conversation, then each fetch after it and each reply, answered when the test says. */
+  async function open() {
+    const fetches: { resolve: (conversation: Conversation) => void; reject: (error: Error) => void }[] = [];
+    const replies: { body: { body: string; requestId: string; seen?: string }; resolve: (message: object) => void }[] = [];
+    let opened = false;
+    mockApi.mockImplementation((path, init) => {
+      if (path === "/conversations/12/messages") {
+        return new Promise((resolve) => replies.push({ body: init!.body as never, resolve }));
+      }
+      if (path !== "/conversations/12") {
+        return Promise.resolve({});
+      }
+      if (!opened) {
+        opened = true;
+        return Promise.resolve(conversation([message({})]));
+      }
+      return new Promise((resolve, reject) => fetches.push({ resolve: resolve as never, reject }));
+    });
+    await render(<ConversationRoute />);
+    await screen.findByText("Hi! The export stops at 500 rows.");
+    return { fetches, replies };
+  }
+  const reply = async (body: string) => {
+    await fireEvent.changeText(screen.getByLabelText("Reply"), body);
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  };
+  /** What the server saved of a reply: its answer, and the message in later fetches. */
+  const savedAs = (id: string, { body }: { body: { body: string; requestId: string } }, minute: number) =>
+    message({ id, author: "team", name: "Olive", fromYou: true, body: body.body, requestId: body.requestId, createdAt: `2026-11-25T09:${10 + minute}:00.000Z` });
+  /** The messages shown, oldest first. */
+  const shown = () => (screen.getByTestId("messages").props.data as ({ message: Message } | { unsent: Unsent })[]).map((one) => ("unsent" in one ? `waiting: ${one.unsent.body}` : one.message.body)).reverse();
+  const ASKED = "Hi! The export stops at 500 rows.";
+
+  it("shows it as sent at once, and once: before, while and after the fetch that brings it", async () => {
+    const { fetches, replies } = await open();
+    await reply("A fix is on its way.");
+    expect(screen.getByText("Sending…")).toBeTruthy();
+    const saved = savedAs("m1", replies[0]!, 0);
+    await act(async () => replies[0]!.resolve({ ...saved, keptOpen: false }));
+    expect(screen.queryByText("Sending…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+
+    // Its own live change asks again before the send's fetch is in, which is then an older one, not shown.
+    await act(async () => mockFocus!());
+    expect(fetches).toHaveLength(2);
+    await act(async () => fetches[0]!.resolve(conversation([message({}), saved])));
+    expect(getDraft(key).unsent).toEqual([]);
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+    await act(async () => fetches[1]!.resolve(conversation([message({}), saved, message({ id: "m2", body: "Thanks!" })])));
+    expect(shown()).toEqual([ASKED, "A fix is on its way.", "Thanks!"]);
+  });
+
+  it("stays shown when that fetch fails", async () => {
+    const { fetches, replies } = await open();
+    await reply("A fix is on its way.");
+    await act(async () => replies[0]!.resolve({ ...savedAs("m1", replies[0]!, 0), keptOpen: false }));
+    await act(async () => fetches[0]!.reject(new ApiError(0, "unreachable", NETWORK)));
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+    expect(screen.queryByText(/^Not sent/)).toBeNull();
+  });
+
+  it("keeps two in the server's order, each answered in its own time, the second saying what was seen of theirs", async () => {
+    const { replies } = await open();
+    await reply("First.");
+    await reply("Second.");
+    // The last message fetched, not the reply before it: they may have written in between.
+    expect(replies.map(({ body }) => body.seen)).toEqual(["2026-11-25T09:00:00.000Z", "2026-11-25T09:00:00.000Z"]);
+    await act(async () => replies[1]!.resolve({ ...savedAs("m2", replies[1]!, 2), keptOpen: false }));
+    expect(shown()).toEqual([ASKED, "Second.", "waiting: First."]);
+    await act(async () => replies[0]!.resolve({ ...savedAs("m1", replies[0]!, 1), keptOpen: false }));
+    expect(shown()).toEqual([ASKED, "First.", "Second."]);
+    await reply("Third.");
+    expect(replies[2]!.body.seen).toBe("2026-11-25T09:00:00.000Z");
+  });
+
+  it("still says Sending… on a repeated Send and close, till the fetch tells whether it closed", async () => {
+    const closing: Unsent = { id: "u1", body: "Thanks!", note: false, close: true, files: [], seen: null, error: NETWORK };
+    updateDraft(key, (draft) => ({ ...draft, unsent: [closing] }));
+    const { fetches, replies } = await open();
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => replies[0]!.resolve(first));
+    expect(screen.getByText("Sending…")).toBeTruthy();
+    await act(async () => fetches[0]!.resolve(conversation([message({}), first], "closed")));
+    expect(shown()).toEqual([ASKED, "Thanks!"]);
+  });
+});
+
 describe("what was kept, while the server is asked", () => {
   // The app in front, so a conversation is read as it's looked at.
   const app = AppState as { currentState: unknown };
@@ -307,7 +397,7 @@ describe("what was kept, while the server is asked", () => {
   /** The conversation answers when the test says, each fetch on its own; anything else at once. */
   function hold() {
     const fetches: { resolve: (conversation: Conversation) => void; reject: (error: Error) => void }[] = [];
-    mockApi.mockImplementation((path) => (path === "/conversations/12" ? new Promise((resolve, reject) => fetches.push({ resolve: resolve as never, reject })) : Promise.resolve({})));
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? new Promise((resolve, reject) => fetches.push({ resolve: resolve as never, reject })) : Promise.resolve(path === "/conversations/12/messages" ? first : {})));
     return fetches;
   }
   const posts = (path: string) => mockApi.mock.calls.filter(([asked, init]) => asked === path && init?.method === "POST").map(([, init]) => init!.body);
