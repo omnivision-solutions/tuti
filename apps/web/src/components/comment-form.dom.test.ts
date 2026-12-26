@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
@@ -30,14 +31,23 @@ test("while the project's email is paused, Email voters is off, can't be turned 
   expect(emailVoters(3).switch.disabled).toBe(false);
 });
 
-test("Comment can't be pressed before there's a box to write in: it would only send nothing", async () => {
+test.each([false, true])("Comment pressed before there's a box to write in sends nothing, and never looks off for it, from the page's first HTML on (docked: %s)", async (docked) => {
   const sent = vi.fn(async () => ({}));
+  const form = createElement(CommentForm, { postId: "p", action: sent, docked });
   const container = document.body.appendChild(document.createElement("div"));
-  await act(async () => createRoot(container).render(createElement(CommentForm, { postId: "p", action: sent })));
-  const button = container.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  container.innerHTML = renderToString(form);
+  const on = () => {
+    const button = container.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    expect([button.disabled, button.getAttribute("aria-disabled") === "true", button.hasAttribute("data-disabled")]).toEqual([false, false, false]);
+    return button;
+  };
+  on();
+  container.replaceChildren();
+  await act(async () => createRoot(container).render(form));
+  const button = on();
   await act(async () => button.click());
   expect(sent).not.toHaveBeenCalled();
-  expect(button.getAttribute("aria-disabled")).toBe("true");
+  on();
   await act(async () => editorMade());
   await act(async () => button.click());
   expect(sent).toHaveBeenCalledOnce();
