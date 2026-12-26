@@ -2,6 +2,7 @@
 
 import type { Doc } from "@tuti/content";
 import dynamic from "next/dynamic";
+import { useTranslations } from "next-intl";
 import { type ComponentProps, type ComponentType, Suspense, useEffect, useRef, useState } from "react";
 
 import type { RichEditor } from "@/components/rich-editor";
@@ -80,7 +81,32 @@ const PLAIN: Read = {
   readable: (doc) => JSON.stringify(paragraphs(lines(doc))) === JSON.stringify(doc),
 };
 
-/** A plain text box where the editor couldn't be had, its lines sent as paragraphs. A text being edited (`initial`) would lose its formatting: that stays as it was sent. */
+/** A formatted text that can't be edited on this page: said as the editor says it of one it can't read, its save held as there. */
+function NotHere({ name, initial }: Pick<Props, "name" | "initial">) {
+  const t = useTranslations("editor");
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const form = note.current?.closest("form");
+    const hold = (event: SubmitEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      // Read out again: a press of Save otherwise says nothing.
+      note.current?.focus();
+    };
+    form?.addEventListener("submit", hold);
+    return () => form?.removeEventListener("submit", hold);
+  }, []);
+  return (
+    <>
+      <input type="hidden" name={name} value={JSON.stringify(initial)} />
+      <p ref={note} role="alert" tabIndex={-1} className="text-sm text-destructive outline-none">
+        {t("unreadable")}
+      </p>
+    </>
+  );
+}
+
+/** A plain text box where the editor couldn't be had, its lines sent as paragraphs. A text being edited (`initial`) would lose its formatting: NotHere. */
 function PlainBox(props: Props) {
   const { name, label, placeholder, bare, textClassName, readOnly, invalid, describedBy, hintId, initial, onCreate, onChange } = props;
   const area = useRef<HTMLTextAreaElement>(null);
@@ -102,7 +128,7 @@ function PlainBox(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as an editor is made.
   }, []);
   if (initial) {
-    return <OnItsWay {...props} />;
+    return <NotHere name={name} initial={initial} />;
   }
   return (
     <div className={cn("w-full", !bare && BOX, !bare && invalid && "border-destructive ring-3 ring-destructive/20")}>

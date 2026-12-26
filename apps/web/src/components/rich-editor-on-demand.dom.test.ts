@@ -26,9 +26,10 @@ const { PortalIntl } = await import("./portal-language");
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const doc = (...lines: string[]) => ({ type: "doc", content: lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) });
 
-test("while the editor's script can't be fetched a box says which field is coming; after three tries it's a plain one for as long as the page is open, sending each line as a paragraph, in a post and a comment, their draft kept; a text being edited isn't touched", async () => {
+test("while the editor's script can't be fetched a box says which field is coming; after three tries it's a plain one for as long as the page is open, sending each line as a paragraph, in a post and a comment, their draft kept; a formatted text being edited isn't touched: it says to reload the page, its Save held", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const commented = vi.fn(async (_prev: object, form: FormData) => ({ got: form.get("content") }) as object);
+  const saved = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
   const formatted = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Bold", marks: [{ type: "bold" }] }] }] };
   // A draft from before, in plain words: the plain box takes it up.
   window.sessionStorage.setItem("tuti:comment-draft:p", JSON.stringify(doc("Kept from before")));
@@ -42,7 +43,7 @@ test("while the editor's script can't be fetched a box says which field is comin
         children: [
           h("div", { key: "post", id: "post" }, h(NewPostForm, { projectSlug: "acme", boardSlug: "ideas", mediaUrls: null, boxed: true })),
           h("div", { key: "comment", id: "comment" }, h(CommentForm, { postId: "p", action: commented, signedIn: true, docked: true })),
-          h("form", { key: "edit", id: "edit" }, h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your comment", initial: formatted })),
+          h("form", { key: "edit", id: "edit", onSubmit: saved }, h("button", { type: "submit" }), h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your comment", initial: formatted })),
         ],
       }),
     ),
@@ -81,7 +82,12 @@ test("while the editor's script can't be fetched a box says which field is comin
   await part("comment").send();
   expect(JSON.parse(String(commented.mock.calls[0]![1].get("content")))).toEqual(doc("Yes please"));
 
-  expect([part("edit").box, part("edit").says]).toEqual([null, "Edit your comment…"]);
+  expect([part("edit").box, part("edit").status]).toEqual([null, null]);
+  const note = page.querySelector<HTMLElement>("#edit [role=alert]")!;
+  expect(note.textContent).toContain("Reload the page to edit it");
+  await part("edit").send();
+  expect(saved).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(note);
   expect(JSON.parse(String(new FormData(page.querySelector<HTMLFormElement>("#edit")!).get("content")))).toEqual(formatted);
   await later(60_000);
   expect(fetched).toHaveBeenCalledTimes(tries);
