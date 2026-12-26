@@ -5,25 +5,27 @@ import { createContext, type ReactNode, useContext, useOptimistic } from "react"
 import { type InboxMessage, MessageItem, runsOn } from "@/components/inbox/message-item";
 import { ScrollToEnd } from "@/components/scroll-to-end";
 
-/** A reply or a note on its way. `nth`: which of the teammate's own messages in the conversation it will be. */
-type Sending = { id: string; text: string; note: boolean; at: Date; nth: number };
-type Shown = { mine: number; sending: Sending[] };
+/** One of the teammate's own messages on the page. */
+type Mine = { id: string; body: string };
+/** A reply or a note on its way. `before`: the teammate's own on the page as it was sent. */
+type Sending = { id: string; text: string; note: boolean; at: Date; before: Mine[] };
+type Shown = { mine: Mine[]; sending: Sending[] };
 /** A message to show, or the id of one to take away (it failed). */
 type Change = Sending | string;
 
-const SendingContext = createContext<Shown & { show: (change: Change) => void }>({ mine: 0, sending: [], show: () => {} });
+const SendingContext = createContext<Shown & { show: (change: Change) => void }>({ mine: [], sending: [], show: () => {} });
 
 /**
  * Around a conversation's messages and its reply box: what the box sends shows among the messages at once (useShowSending),
  * till the save it's shown in ends, its refresh with it: React then drops it in the same render that brings the page's own
- * copy. `mine`: how many of the page's messages are the teammate's own. A refresh asked for before the save, and answered
- * after it, already has the message: `nth` says so, and it isn't shown twice.
+ * copy. `mine`: the teammate's own latest messages on the page. A refresh asked for before the save, and answered after it,
+ * already has the message (one of theirs that wasn't there as it was sent, with its text): it isn't shown twice.
  */
-export function SendingReplies({ mine, children }: { mine: number; children: ReactNode }) {
+export function SendingReplies({ mine, children }: { mine: Mine[]; children: ReactNode }) {
   const [shown, show] = useOptimistic<Shown, Change>({ mine, sending: [] }, (current, change) =>
     typeof change === "string"
       ? { ...current, sending: current.sending.filter((message) => message.id !== change) }
-      : change.nth <= current.mine
+      : current.mine.some(({ id, body }) => body === change.text && !change.before.some((message) => message.id === id))
         ? current
         : { ...current, sending: [...current.sending, change] },
   );
@@ -32,10 +34,11 @@ export function SendingReplies({ mine, children }: { mine: number; children: Rea
 
 /** Shows a message as sent, till the transition it's called in ends, or what it returns is called (in one too). */
 export function useShowSending() {
-  const { mine, sending, show } = useContext(SendingContext);
-  return (message: { text: string; note: boolean }) => {
+  const { mine, show } = useContext(SendingContext);
+  return ({ text, note }: { text: string; note: boolean }) => {
     const id = crypto.randomUUID();
-    show({ ...message, id, at: new Date(), nth: mine + sending.length + 1 });
+    // Trimmed, as the server saves it.
+    show({ id, text: text.trim(), note, at: new Date(), before: mine });
     return () => show(id);
   };
 }
@@ -63,7 +66,7 @@ export function SendingMessages({
       name: me.name,
       status: note ? null : (wait?.status ?? null),
       via: note || !wait ? null : "email",
-      body: text.trim(),
+      body: text,
       note,
       original: null,
       imported: null,

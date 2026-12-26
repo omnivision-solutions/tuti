@@ -27,12 +27,12 @@ test("a refresh asked for before a reply was sent, and answered with it, doesn't
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
-  // The conversation with these replies of theirs saved.
+  // The conversation as a refresh brings it, with these of their messages (their text as their id).
   const page = (saved: string[]) =>
     act(async () =>
       root.render(
         h(SendingReplies, {
-          mine: saved.length,
+          mine: saved.map((body) => ({ id: body, body })),
           children: h(
             "div",
             null,
@@ -46,10 +46,14 @@ test("a refresh asked for before a reply was sent, and answered with it, doesn't
   const times = (text: string) => [...box.querySelectorAll("ol > li")].filter((li) => li.textContent.includes(text)).length;
   const [first, second] = [0, 1].map((i) => () => act(async () => box.querySelectorAll("button")[i]!.click()));
 
-  await page([]);
+  await page(["Hello"]);
   await first!();
   expect(times("Reports, then Export.")).toBe(1);
-  await page(["Reports, then Export."]);
+  // Another of theirs, from their phone: this one's still on its way.
+  await page(["Hello", "From my phone"]);
+  expect(times("Reports, then Export.")).toBe(1);
+  // Saved. A long conversation's page has its latest messages only: an older one of theirs has gone from it.
+  await page(["From my phone", "Reports, then Export."]);
   expect(times("Reports, then Export.")).toBe(1);
   await second!();
   expect(times("Then pick PDF.")).toBe(1);
