@@ -21,6 +21,7 @@ const client = {
   widgetMessages: {
     get: { query: get.call },
     send: { mutate: send.call },
+    upload: { mutate: async () => ({ id: "file-1", contentType: "text/plain", uploadUrl: "https://storage.example/file-1" }) },
     seen: { mutate: async () => ({}) },
     here: { mutate: async () => ({}) },
     list: {
@@ -88,7 +89,7 @@ async function open(...messages: ReturnType<typeof message>[]) {
   const click = (name: string) =>
     act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
 
-  const show = (here: boolean, as = reader) => act(async () =>
+  const show = (here: boolean, as: string | null = reader) => act(async () =>
     root.render(
       ((reader = as), here) && h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(WidgetMessages, { projectSlug: "acme", projectName: "Acme", portalSignedIn: true, portalReader: as, conversation: 1 })),
     ),
@@ -200,6 +201,38 @@ test("one the server has after all, its answer lost, goes from the box as it's r
   expect(texts()).toEqual([hi.body, "Thanks!", "Bye"]);
   expect(host.querySelector("textarea")!.value).toBe("One more");
   expect(host.querySelector("[role=alert]")).toBeNull();
+});
+
+test("one that came back, sent again with a file: why that failed is said, not why it came back", async () => {
+  const { host, press } = await open(hi);
+  const alert = () => host.querySelector("[role=alert]");
+  await press("Thanks!");
+  await act(async () => send.answers[0]!(Promise.reject(new Error("Offline"))));
+  const first = alert();
+  const files = host.querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(files, "files", { value: [new File(["notes"], "notes.txt", { type: "text/plain" })] });
+  await act(async () => files.dispatchEvent(new Event("change", { bubbles: true })));
+  await press();
+  // Gone as it's sent, so the same words again are a new alert.
+  expect(alert()).toBeNull();
+  await act(async () => send.answers[1]!(Promise.reject(new Error("Offline"))));
+  expect(alert()!.textContent).toBe("Couldn't send it. Check your connection and try again.");
+  expect(alert()).not.toBe(first);
+  expect(host.querySelector("textarea")!.value).toBe("Thanks!");
+});
+
+test("where it isn't known whose they are, a message stays in its box till it's shown, once it's saved", async () => {
+  const { host, show, read, texts, press } = await open(hi);
+  await show(false);
+  await show(true, null);
+  await read(1, hi);
+  await press("Thanks!");
+  await act(async () => send.answers[0]!({}));
+  expect(texts()).toEqual([hi.body]);
+  expect(host.querySelector("textarea")!.value).toBe("Thanks!");
+  await read(2, hi, message("m2", "Thanks!"));
+  expect(texts()).toEqual([hi.body, "Thanks!"]);
+  expect(host.querySelector("textarea")!.value).toBe("");
 });
 
 test("one another page was sending (it's gone, or it's another panel in the tab) may still be on its way: shown as sent, then back in the box if it hasn't come", async () => {

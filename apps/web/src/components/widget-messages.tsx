@@ -1004,6 +1004,9 @@ function Composer({
     if (settle) {
       type("");
       emptied.current = true;
+    } else {
+      // Kept in the box while it's sent: all of it what's typed now, so why some of it came back goes, and what this says is heard.
+      type(sent);
     }
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
@@ -1378,9 +1381,10 @@ function Conversation({
               send={async (text, _email, attachments) => {
                 const result = await widgetSendMessage(projectSlug, auth, number, text, attachments);
                 if (!("error" in result)) {
-                  // One with files shows, and its box empties, with the server's copy; else Send is ready for the next now.
+                  // One not shown yet (with files, or not known whose) shows, and its box empties, with the server's copy; else
+                  // Send is ready for the next now.
                   const reloaded = reload();
-                  await (attachments.length > 0 && reloaded);
+                  await ((attachments.length > 0 || sentKey === null) && reloaded);
                 }
                 return result;
               }}
