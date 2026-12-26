@@ -42,7 +42,7 @@
     "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "dependencies": {
-    "@hatchet-dev/typescript-sdk": "^1.33.2",
+    "@hatchet-dev/typescript-sdk": "^1.50.1",
     "aws4fetch": "^1.0.20",
     "graphql": "^17.1.0",
     "marked": "^15.0.12",
