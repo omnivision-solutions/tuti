@@ -1133,9 +1133,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     }
   });
   var ready = (window.fetch ? fetch(latestUrl)
-    // Refused: an answer with nothing in it, as for a project that's gone or renamed (which has no launcher). An outage, a rate
-    // limit, no network, or a body that isn't JSON: no answer.
-    .then(function (response) { return response.ok ? response.json() : response.status === 429 || response.status >= 500 ? null : {}; })
+    // A project that's gone or renamed is an answer, without a launcher. An outage, a rate limit, a refusal by something in
+    // between (a firewall), no network, or a body that isn't JSON: no answer.
+    .then(function (response) { return response.ok ? response.json() : null; })
     .catch(function () { return null; }) : Promise.resolve(null))
     .then(function (data) {
       latest = data && typeof data.latest === "string" ? data.latest : null;

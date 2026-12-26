@@ -486,13 +486,12 @@ test("a look that changed since is put right on the same button; with the projec
   const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
   await settled();
   const plain = { name: "Feedback", icon: WIDGET_ICONS.chat, background: "oklch(0.529 0.125 155)" };
-  const refused = (page: FakePage) => void (page.window.fetch = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: "Unknown project" }) })));
-  for (const { now, before, look, kept } of [
+  for (const { now, look, kept } of [
     { now: { latest: null, launcher: { label: "Help", color: "#0f766e", textColor: "#ffffff", position: "bottom-right", icon: "megaphone", iconUrl: null } }, look: { name: "Help", icon: WIDGET_ICONS.megaphone, background: "#0f766e" }, kept: true },
+    // Gone, or renamed.
     { now: { latest: null, launcher: null }, look: plain, kept: false },
-    { before: refused, look: plain, kept: false },
   ]) {
-    const page = nextView(first, { latest: now, before });
+    const page = nextView(first, { latest: now });
     const button = page.button!;
     page.Tuti.open();
     expect(page.frame!.getAttribute("lang")).toBe("de");
@@ -507,12 +506,13 @@ test("a look that changed since is put right on the same button; with the projec
   }
 });
 
-test("with no real answer (an outage, a rate limit, no network, a body that isn't JSON) the button drawn from the last look stays, as does what's kept; the dot and the popup go by nothing said", async () => {
+test("with no real answer (an outage, a rate limit, a firewall's refusal, no network, a body that isn't JSON) the button drawn from the last look stays, as does what's kept; the dot and the popup go by nothing said", async () => {
   const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
   await settled();
   const answers = {
     outage: async () => ({ ok: false, status: 503, json: async () => ({}) }),
     limit: async () => ({ ok: false, status: 429, json: async () => ({ error: "Too many requests" }) }),
+    firewall: async () => ({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) }),
     network: async () => Promise.reject(new TypeError("Failed to fetch")),
     html: async () => ({ ok: true, status: 200, json: async () => JSON.parse("<!doctype html>") }),
   };
