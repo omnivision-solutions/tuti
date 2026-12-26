@@ -74,9 +74,10 @@ function onIdentify(event: MessageEvent) {
     tell({ signingOut: true });
     // Signed out here even if clearing the cookie fails (it lasts until the browser closes or the token expires).
     // Always asked, whatever the panel's page came with: another tab of the site may have set the cookie since. On most
-    // openings on most sites nobody was signed in, and the pages needn't be read again.
+    // openings on most sites nobody was signed in, and the pages needn't be read again: as they are now and once that's done, a
+    // page opened meanwhile included.
     const asRead = nobodyShown();
-    exchange(() => client.widgetSession.signOut.mutate({}, alone).catch(() => {}), () => landed({ signedOut: true }, asRead));
+    exchange(() => client.widgetSession.signOut.mutate({}, alone).catch(() => {}), () => landed({ signedOut: true }, asRead && nobodyShown()));
     return;
   }
   if (typeof data.token !== "string") {

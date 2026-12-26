@@ -77,6 +77,10 @@ test.each([
     await says(nobody);
     signOut.mockClear();
   }, 0],
+  ["a page read as someone, signed in by another tab, was opened while the cookie was being cleared", async () => {
+    await panel("none");
+    signOut.mockImplementationOnce(async () => (document.querySelector("main")!.removeAttribute("data-no-sign-in"), {}));
+  }, 0],
   ["its page loaded a while ago", async () => {
     await panel("none");
     vi.mocked(performance.now).mockReturnValue(11_000);
