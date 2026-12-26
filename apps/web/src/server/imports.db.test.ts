@@ -199,6 +199,22 @@ test("one import runs per project at a time: starting again returns it, and its 
   expect(JSON.stringify(await call(getImport, asOwner(), {}))).not.toContain(FAKE_FEATUREBASE_KEY);
 });
 
+test("a contact whose user is here already moves to the company the import names, found whatever its case; the one their text put them at goes", async () => {
+  await upsertProjectUser(project.id, "app-user-1", { properties: { company: "Globex" } });
+  await prisma.company.create({ data: { projectId: project.id, name: "FENWICK labs", externalId: "fenwick" } });
+  const row = await running();
+  await handlers.importStep({ importId: row.id }, log);
+  const members = await prisma.companyMember.findMany({
+    where: { company: { projectId: project.id } },
+    orderBy: { company: { name: "asc" } },
+    select: { source: true, company: { select: { name: true } }, user: { select: { ssoIdentity: { select: { externalId: true } } } } },
+  });
+  expect(members.map((member) => [member.user.ssoIdentity!.externalId, member.company.name, member.source])).toEqual([
+    ["app-user-1", "FENWICK labs", "TEXT"],
+    ["app-user-2", "Globex", "TEXT"],
+  ]);
+});
+
 test("a page run twice, at once or again later, brings nothing twice", async () => {
   const row = await running();
   const results = await Promise.all([handlers.importStep({ importId: row.id }, log), handlers.importStep({ importId: row.id }, log)]);

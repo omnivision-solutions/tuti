@@ -42,6 +42,8 @@ export type ImportJob = {
   publishArticles: boolean;
   /** Whether posts come as they were (DataImport.publicPosts), else onto Private boards, each post Private. */
   publicPosts: boolean;
+  /** Whether a page brings more than a source read over an API gives at once: a file's, till one is refused (importPage). */
+  bigPages: boolean;
   /** The source's admins, read before a page's transaction that needs them (loadAdmins). */
   admins?: Map<string, FeaturebaseAdmin>;
 };
@@ -200,14 +202,16 @@ export async function resumeImports(log: JobLogger): Promise<JobResult> {
   return { resumed: due.length };
 }
 
-/** A page's work for an import (null: it isn't running, or its key is gone). */
-export function importJob(row: DataImport): ImportJob | null {
+/** A page's work for an import (null: it isn't running, or its key is gone); `small`: a file's in small pages too. */
+export function importJob(row: DataImport, { small = false } = {}): ImportJob | null {
   if (row.state !== "RUNNING" || !row.apiKey) {
     return null;
   }
   const counts = structuredClone(row.counts ?? {}) as ImportCounts;
-  const { read } = IMPORT_SOURCES[row.source].connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId });
-  return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts };
+  const source = IMPORT_SOURCES[row.source];
+  const bigPages = !small && source.credential === "file";
+  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages });
+  return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts, bigPages };
 }
 
 /** What an import's API key is sealed for while it's kept (sealValue: encrypted at rest). */
@@ -389,30 +393,41 @@ async function importPage(importId: string, log: JobLogger): Promise<{ result: J
       throw new Error(`no step “${row.step}”`);
     }
     await assertStarterAdmin(prisma, row);
-    const page = await step.page(job, row.cursor);
-    after = page.after;
-    // Past what an import waits, not waited: the next page asks again, and fails the import with the source's message.
-    waitMs = page.waitMs !== undefined && page.waitMs <= LONGEST_WAIT_MS ? page.waitMs : undefined;
-    next = page.next ? step.name : nextStep(row.parts, step.name);
-    const counted = structuredClone(job.counts);
-    saved = await locked(row.projectId, async (tx) => {
-      // Counted afresh on each try: a retried save mustn't count its page twice.
-      job.counts = structuredClone(counted);
-      // The import's row, held till this commits: the same page failing in another run (its updateMany on the claim)
-      // waits for this save, then finds the claim moved on, so it can't fail an import this page saved, or the reverse.
-      const [held] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM data_import
-        WHERE id = ${row.id} AND state = 'RUNNING' AND step = ${row.step} AND cursor IS NOT DISTINCT FROM ${row.cursor}::text
-        FOR UPDATE`;
-      if (!held) {
-        return false;
+    const bring = async (job: ImportJob) => {
+      const page = await step.page(job, row.cursor);
+      after = page.after;
+      // Past what an import waits, not waited: the next page asks again, and fails the import with the source's message.
+      waitMs = page.waitMs !== undefined && page.waitMs <= LONGEST_WAIT_MS ? page.waitMs : undefined;
+      next = page.next ? step.name : nextStep(row.parts, step.name);
+      const counted = structuredClone(job.counts);
+      return locked(row.projectId, async (tx) => {
+        // Counted afresh on each try: a retried save mustn't count its page twice.
+        job.counts = structuredClone(counted);
+        // The import's row, held till this commits: the same page failing in another run (its updateMany on the claim)
+        // waits for this save, then finds the claim moved on, so it can't fail an import this page saved, or the reverse.
+        const [held] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM data_import
+          WHERE id = ${row.id} AND state = 'RUNNING' AND step = ${row.step} AND cursor IS NOT DISTINCT FROM ${row.cursor}::text
+          FOR UPDATE`;
+        if (!held) {
+          return false;
+        }
+        await assertStarterAdmin(tx, row);
+        await page.save(tx);
+        const data = next ? { step: next, cursor: page.next, counts: job.counts } : { state: "DONE" as const, apiKey: null, step: "", cursor: null, counts: job.counts, finishedAt: new Date() };
+        const resumeAt = next && waitMs ? new Date(Date.now() + waitMs) : null;
+        await tx.dataImport.update({ where: { id: row.id }, data: { ...data, resumeAt, tries: 0, progressAt: new Date() } });
+        return true;
+      });
+    };
+    saved = await bring(job).catch((error: unknown) => {
+      // A row the database refuses fails its page: brought again as small pages, so it holds back no more rows than theirs.
+      const small = job.bigPages && importJob(row, { small: true });
+      if (!small) {
+        throw error;
       }
-      await assertStarterAdmin(tx, row);
-      await page.save(tx);
-      const data = next ? { step: next, cursor: page.next, counts: job.counts } : { state: "DONE" as const, apiKey: null, step: "", cursor: null, counts: job.counts, finishedAt: new Date() };
-      const resumeAt = next && waitMs ? new Date(Date.now() + waitMs) : null;
-      await tx.dataImport.update({ where: { id: row.id }, data: { ...data, resumeAt, tries: 0, progressAt: new Date() } });
-      return true;
+      log.warn(`Import ${importId}: a big page of ${row.step} failed (${String(error)}); in small ones`);
+      return bring(small);
     });
   } catch (error) {
     const wait = waitBefore(row, error);

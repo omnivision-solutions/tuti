@@ -12,6 +12,7 @@ import { embedPosts } from "./duplicates";
 import { type FeaturebaseAuthor, type FeaturebaseBoard, type FeaturebaseComment, type FeaturebaseLocalized, type FeaturebasePost, type FeaturebaseVoter } from "./featurebase";
 import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
+import { CSV_PAGE } from "./import-sources/csv";
 import { adminMember, ALREADY_HERE, contactUsers, type ImportJob, loadAdmins, sourceUserId, type StepPage, tally } from "./imports";
 import { GUEST_NAME, placeholderEmail, syncUsersIn } from "./project-users";
 
@@ -57,8 +58,8 @@ async function recorded(db: Tx, job: ImportJob, kind: string, externalIds: strin
   return new Map(rows.map((row) => [row.externalId, row.localId]));
 }
 
-const remember = (tx: Tx, job: ImportJob, kind: string, externalId: string, localId: string) =>
-  tx.importedRecord.create({ data: { projectId: job.projectId, source: job.source, kind, externalId, localId } });
+const remember = (tx: Tx, job: ImportJob, kind: string, records: { externalId: string; localId: string }[]) =>
+  tx.importedRecord.createMany({ data: records.map((record) => ({ projectId: job.projectId, source: job.source, kind, ...record })) });
 
 /** Images, files and videos the content left out, and what it copied, counted. */
 function countMedia(job: ImportJob, content: HtmlContent) {
@@ -196,9 +197,9 @@ async function importBoards(tx: Tx, job: ImportJob, boards: FeaturebaseBoard[], 
           id = created.id;
         }
       }
-      await remember(tx, job, "board", board.id, id);
+      await remember(tx, job, "board", [{ externalId: board.id, localId: id }]);
       if (madePrivate) {
-        await remember(tx, job, "board-made-private", board.id, id);
+        await remember(tx, job, "board-made-private", [{ externalId: board.id, localId: id }]);
       }
     } else if (job.publicPosts && !folded && boardVisibility(board).postVisibility && !(await recorded(tx, job, "board-made-private", [board.id])).size) {
       // Brought by an import from before author-only boards came Private: made so now, once (a board the team made Public
@@ -332,76 +333,118 @@ async function people(job: ImportJob, authors: (FeaturebaseAuthor | FeaturebaseV
   return contactUsers(job, authors.flatMap((author) => (author?.id && (author.type === "customer" || author.type === "lead") ? [author.id] : [])));
 }
 
+/** What `authorsOf` answers: the user someone who wrote something (`of`: its id in the source) is here. */
+type AuthorOf = (author: FeaturebaseAuthor, of: string) => string;
+
 /**
- * Who wrote something here: an admin the team member with their address, else their placeholder (adminMember); a
- * contact their user; anyone else (a guest, a bot, a contact Featurebase no longer has) a user of the project's
- * under their name, as a lead without an id of their own is (`featurebase:<id>`); one without an id is someone of
- * their own, by what they wrote (`of`: the post's or comment's id), so two anonymous guests aren't one person.
+ * Who wrote a page's posts or comments here, found or made for the whole page at once: an admin the team member with
+ * their address, else their placeholder (adminMember); a contact their user; anyone else (a guest, a bot, a contact
+ * Featurebase no longer has) a user of the project's under their name, as a lead without an id of their own is
+ * (`featurebase:<id>`); one without an id is someone of their own, by what they wrote (`of`: the post's or comment's
+ * id), so two anonymous guests aren't one person.
  */
-async function authorOf(tx: Tx, job: ImportJob, author: FeaturebaseAuthor, contacts: Map<string, string>, of: string): Promise<string> {
-  if (author?.id && author.type === "admin") {
-    return (await adminMember(tx, job, author.id, author)).userId;
+async function authorsOf(tx: Tx, job: ImportJob, written: { author: FeaturebaseAuthor; of: string }[], contacts: Map<string, string>): Promise<AuthorOf> {
+  const others = written.filter(({ author }) => !(author?.id && (author.type === "admin" || contacts.has(author.id))));
+  const admins = await adminsOf(tx, job, written.flatMap(({ author }) => (author?.id && author.type === "admin" ? [{ ...author, id: author.id }] : [])));
+  const guests = await importedGuests(tx, job, others.flatMap(({ author }) => (author?.id && author.guest ? [{ ...author, id: author.id }] : [])));
+  const idOf = (author: FeaturebaseAuthor, of: string) => sourceUserId(job.source, author?.id || `guest:${of}`);
+  const unlisted = others.filter(({ author }) => !(author?.id && author.guest)).map(({ author, of }) => ({ externalId: idOf(author, of), name: author?.name?.trim() || "Anonymous" }));
+  const users = await unlistedUsers(tx, job, unlisted.map(({ externalId }) => externalId));
+  // Made once, by the first thing they wrote: their name isn't changed by what a later post says.
+  const fresh = new Map(unlisted.filter(({ externalId }) => !users.has(externalId)).reverse().map((user) => [user.externalId, user]));
+  if (fresh.size > 0) {
+    const { userIds } = await syncUsersIn(tx, job.projectId, [...fresh.values()]);
+    userIds.forEach((userId, externalId) => users.set(externalId, userId));
   }
-  const contact = author?.id && contacts.get(author.id);
-  if (contact) {
-    return contact;
+  return (author, of) => {
+    if (author?.id && author.type === "admin") {
+      return admins(author.id, author.email);
+    }
+    return (author?.id && (contacts.get(author.id) ?? (author.guest && guests.get(author.id)))) || users.get(idOf(author, of))!;
+  };
+}
+
+/** Who a page's admins are here (adminMember), each looked up once for the address it's seen with. */
+async function adminsOf(tx: Tx, job: ImportJob, seen: { id: string; name?: string | null; email?: string | null }[]): Promise<(id: string, email?: string | null) => string> {
+  const key = (id: string, email?: string | null) => JSON.stringify([id, email ?? null]);
+  const users = new Map<string, string>();
+  for (const admin of seen) {
+    if (!users.has(key(admin.id, admin.email))) {
+      users.set(key(admin.id, admin.email), (await adminMember(tx, job, admin.id, admin)).userId);
+    }
   }
-  if (author?.id && author.guest) {
-    return importedGuest(tx, job, author.id, author);
-  }
-  const externalId = sourceUserId(job.source, author?.id || `guest:${of}`);
-  // Made once: their name isn't changed by what a later post says.
-  const known = await guestUser(tx, job, externalId);
-  if (known) {
-    return known;
-  }
-  const { userIds } = await syncUsersIn(tx, job.projectId, [{ externalId, name: author?.name?.trim() || "Anonymous" }]);
-  return userIds.get(externalId)!;
+  return (id, email) => users.get(key(id, email))!;
 }
 
 /**
- * Someone the source says wasn't signed in, as Tuti's guest (apps/web server/guests.ts): under their name (else a guest's),
- * the address they typed kept as `guestEmail` (never emailed, never matched to accounts), found again by a key no
- * browser's hashed one can be (`import:<source>:<id>`). Made once: a later post doesn't change them.
+ * People the source says weren't signed in, as Tuti's guests (apps/web server/guests.ts), by their id there: under their
+ * name (else a guest's), the address they typed kept as `guestEmail` (never emailed, never matched to accounts), found
+ * again by a key no browser's hashed one can be (`import:<source>:<id>`). Made once: a later post doesn't change them.
  */
-async function importedGuest(tx: Tx, job: ImportJob, id: string, seen: { name?: string | null; email?: string | null }): Promise<string> {
-  const guestKey = `import:${job.source.toLowerCase()}:${id}`;
-  const { id: userId } = await tx.user.upsert({
-    where: { guestProjectId_guestKey: { guestProjectId: job.projectId, guestKey } },
-    create: {
-      id: randomUUID(),
-      name: seen.name?.trim() || GUEST_NAME,
-      email: placeholderEmail(job.projectId, guestKey, "guest"),
-      guestEmail: seen.email?.trim() || null,
-      guestProjectId: job.projectId,
-      guestKey,
-    },
-    update: {},
-    select: { id: true },
-  });
-  return userId;
+async function importedGuests(tx: Tx, job: ImportJob, seen: { id: string; name?: string | null; email?: string | null }[]): Promise<Map<string, string>> {
+  if (seen.length === 0) {
+    return new Map();
+  }
+  const keyOf = (id: string) => `import:${job.source.toLowerCase()}:${id}`;
+  const find = async (ids: string[]) =>
+    new Map((await tx.user.findMany({ where: { guestProjectId: job.projectId, guestKey: { in: ids.map(keyOf) } }, select: { id: true, guestKey: true } })).map((user) => [user.guestKey!, user.id]));
+  let users = await find(seen.map(({ id }) => id));
+  const fresh = new Map(seen.filter(({ id }) => !users.has(keyOf(id))).reverse().map((guest) => [guest.id, guest]));
+  if (fresh.size > 0) {
+    await tx.user.createMany({
+      data: [...fresh.values()].map((guest) => ({
+        id: randomUUID(),
+        name: guest.name?.trim() || GUEST_NAME,
+        email: placeholderEmail(job.projectId, keyOf(guest.id), "guest"),
+        guestEmail: guest.email?.trim() || null,
+        guestProjectId: job.projectId,
+        guestKey: keyOf(guest.id),
+      })),
+    });
+    users = await find(seen.map(({ id }) => id));
+  }
+  return new Map(seen.map(({ id }) => [id, users.get(keyOf(id))!]));
 }
 
-/** The project's user for a guest (or a contact Featurebase no longer has) authorOf made, if it made one. */
-async function guestUser(tx: Tx, job: ImportJob, externalId: string): Promise<string | undefined> {
-  const [known] = await tx.$queryRaw<{ userId: string }[]>`SELECT "userId" FROM sso_identity WHERE "projectId" = ${job.projectId} AND "externalId" = ${externalId}`;
-  return known?.userId;
+/** The project's users for guests (or contacts Featurebase no longer has) authorsOf made, by their external id, those it made. */
+async function unlistedUsers(tx: Tx, job: ImportJob, externalIds: string[]): Promise<Map<string, string>> {
+  if (externalIds.length === 0) {
+    return new Map();
+  }
+  const known = await tx.$queryRaw<{ externalId: string; userId: string }[]>`SELECT "externalId", "userId" FROM sso_identity WHERE "projectId" = ${job.projectId} AND "externalId" = ANY(${externalIds}::text[])`;
+  return new Map(known.map((row) => [row.externalId, row.userId]));
 }
 
 /**
- * A new post's tags by name, each the project's tag of that name whatever its case, made when it has none (as tags.create:
+ * New posts' tags by name, each the project's tag of that name whatever its case, made when it has none (as tags.create:
  * a name is the project's once, by the unique index on lower(name), lowered by Postgres as it is). Names past 40 characters are
  * cut there (never through an emoji).
  */
-async function tagPost(tx: Tx, job: ImportJob, postId: string, tags: FeaturebasePost["tags"]) {
-  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, "").trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
-  if (!names.length) {
+async function tagPosts(tx: Tx, job: ImportJob, posts: { id: string; tags: FeaturebasePost["tags"] }[]) {
+  const wanted = posts.flatMap(({ id, tags }) =>
+    [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, "").trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()].map((name) => ({ postId: id, name })),
+  );
+  if (!wanted.length) {
     return;
   }
+  const names = [...new Set(wanted.map(({ name }) => name))];
   await tx.postTag.createMany({ data: names.map((name) => ({ projectId: job.projectId, name })), skipDuplicates: true });
   // Held until this commits, as posts.setTags holds them: one deleted meanwhile is gone first, or after with its taggings.
-  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) IN (SELECT lower(n) FROM unnest(${names}::text[]) n) ORDER BY id FOR SHARE`;
-  await tx.postTagging.createMany({ data: ids.map(({ id }) => ({ postId, tagId: id })), skipDuplicates: true });
+  await tx.$queryRaw`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) IN (SELECT lower(n) FROM unnest(${names}::text[]) n) ORDER BY id FOR SHARE`;
+  await tx.$executeRaw`
+    INSERT INTO post_tagging ("postId", "tagId")
+    SELECT w."postId", t.id FROM unnest(${wanted.map(({ postId }) => postId)}::text[], ${wanted.map(({ name }) => name)}::text[]) AS w("postId", name)
+    JOIN post_tag t ON t."projectId" = ${job.projectId} AND lower(t.name) = lower(w.name)
+    ON CONFLICT DO NOTHING`;
+}
+
+/**
+ * Ids for `n` rows written together, sorting in their order, as Prisma's own (cuids: the time, then a counter) do: lists
+ * put posts and comments of one date in their ids' order, and many sources' dates have no time.
+ */
+function idsInOrder(n: number): string[] {
+  const at = Date.now().toString(36);
+  return Array.from({ length: n }, (_, i) => `c${at}${i.toString(36).padStart(4, "0")}${randomUUID().replaceAll("-", "").slice(0, 12)}`);
 }
 
 /** Where the posts step got to: Featurebase's page (its cursor) and the last of its posts done (null: none yet). */
@@ -425,7 +468,7 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
   const index = at.after ? items.findIndex((post) => post.id === at.after!.id) : -1;
   const later = at.after ? items.findIndex((post) => post.createdAt > at.after!.createdAt) : 0;
   const start = index >= 0 ? index + 1 : later >= 0 ? later : items.length;
-  const window = items.slice(start, start + FEEDBACK_PAGE.posts);
+  const window = items.slice(start, start + (job.bigPages ? CSV_PAGE.big : FEEDBACK_PAGE.posts));
   const known = await recorded(prisma, job, "post", window.map((post) => post.id));
   // Read on after the page's fetch, then judged. Never held: one merged into another or another merged into (Tuti never
   // merges into a held post; the source merges only approved ones).
@@ -483,7 +526,7 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
       const users = await contacts.save(tx);
       await approvals?.save(tx);
       const saved = await recorded(tx, job, "post", chunk.map((post) => post.id));
-      const made: FeaturebasePost[] = [];
+      const made: { post: FeaturebasePost; content: HtmlContent }[] = [];
       for (const post of chunk) {
         const leftOut = postLeftOut(post, byId);
         const content = contents.get(post.id);
@@ -495,37 +538,7 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
           tally(job.counts, "posts", ALREADY_HERE);
           continue;
         }
-        const authorId = await authorOf(tx, job, post.author, users, post.id);
-        const { postCount: number } = await tx.project.update({ where: { id: job.projectId }, data: { postCount: { increment: 1 } }, select: { postCount: true } });
-        const createdAt = dateOf(post.createdAt, new Date());
-        const updatedAt = dateOf(post.updatedAt, createdAt);
-        const status = postStatus(post.status);
-        const created = await tx.post.create({
-          data: {
-            projectId: job.projectId,
-            boardId: boardIds.get(post.boardId)!,
-            // Featurebase's "only the author" (and whoever else it named): Private, its author and the team.
-            visibility: visibilityFor(post),
-            authorId,
-            number,
-            title: (post.title ?? "").trim().slice(0, 120) || "Untitled",
-            body: content.text,
-            content: content.doc,
-            status,
-            eta: etaMonth(post.eta),
-            voteCount: 1,
-            votes: { create: { userId: authorId, projectId: job.projectId, createdAt } },
-            createdAt,
-            updatedAt,
-            // As moderation holds one: seen only by its author and the team, to approve or reject.
-            heldAt: post.held ? createdAt : null,
-            ...(status !== "OPEN" && { events: { create: { from: "OPEN", to: status, createdAt: updatedAt } } }),
-          },
-          select: { id: true },
-        });
-        await remember(tx, job, "post", post.id, created.id);
-        made.push(post);
-        await tagPost(tx, job, created.id, post.tags);
+        made.push({ post, content });
         tally(job.counts, "posts", null);
         // A duplicate's isn't its own: the original's list brings it (linkDuplicates).
         if (!post.duplicateOf) {
@@ -533,7 +546,39 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
         }
         countMedia(job, content);
       }
-      await linkDuplicates(tx, job, made, chunk);
+      if (made.length > 0) {
+        const authorOf = await authorsOf(tx, job, made.map(({ post }) => ({ author: post.author, of: post.id })), users);
+        const { postCount } = await tx.project.update({ where: { id: job.projectId }, data: { postCount: { increment: made.length } }, select: { postCount: true } });
+        const ids = idsInOrder(made.length);
+        const rows = made.map(({ post, content }, i) => {
+          const createdAt = dateOf(post.createdAt, new Date());
+          return {
+            id: ids[i]!,
+            projectId: job.projectId,
+            boardId: boardIds.get(post.boardId)!,
+            // Featurebase's "only the author" (and whoever else it named): Private, its author and the team.
+            visibility: visibilityFor(post),
+            authorId: authorOf(post.author, post.id),
+            number: postCount - made.length + 1 + i,
+            title: (post.title ?? "").trim().slice(0, 120) || "Untitled",
+            body: content.text,
+            content: content.doc,
+            status: postStatus(post.status),
+            eta: etaMonth(post.eta),
+            voteCount: 1,
+            createdAt,
+            updatedAt: dateOf(post.updatedAt, createdAt),
+            // As moderation holds one: seen only by its author and the team, to approve or reject.
+            heldAt: post.held ? createdAt : null,
+          };
+        });
+        await tx.post.createMany({ data: rows });
+        await tx.vote.createMany({ data: rows.map((row) => ({ postId: row.id, userId: row.authorId, projectId: job.projectId, createdAt: row.createdAt })) });
+        await tx.postEvent.createMany({ data: rows.flatMap((row) => (row.status === "OPEN" ? [] : [{ postId: row.id, from: "OPEN" as const, to: row.status, createdAt: row.updatedAt }])) });
+        await remember(tx, job, "post", made.map(({ post }, i) => ({ externalId: post.id, localId: ids[i]! })));
+        await tagPosts(tx, job, made.map(({ post }, i) => ({ id: ids[i]!, tags: post.tags })));
+      }
+      await linkDuplicates(tx, job, made.map(({ post }) => post), chunk);
     },
   };
 }
@@ -584,8 +629,8 @@ async function linkDuplicates(tx: Tx, job: ImportJob, made: FeaturebasePost[], p
 
 /** Where the votes step got to: the post (by Featurebase id, in that order) and its voters' cursor. */
 type VotesAt = { post: string; voters: string | null };
-/** A page reads at most this many posts' voters, in at most this many requests. */
-const VOTE_POSTS = 50;
+/** A page reads at most this many posts' voters, in at most this many requests (a big page's: each 100 voters count as one). */
+const VOTE_POSTS = 100;
 const VOTE_REQUESTS = 10;
 
 /** Counts the votes and comments of these posts again, from what they have. */
@@ -617,14 +662,14 @@ async function votesPage(job: ImportJob, cursor: string | null): Promise<StepPag
   let requests = 0;
   for (const post of posts.slice(0, VOTE_POSTS)) {
     let voters = at?.post === post.externalId ? at.voters : null;
-    if (requests === VOTE_REQUESTS) {
+    if (requests >= VOTE_REQUESTS) {
       next = { post: post.externalId, voters };
       break;
     }
     do {
       // Null: a post an earlier import brought that the source no longer has (deleted, merged): its votes here stay as they are.
       const page = await job.read.voters!(post.externalId, voters);
-      requests++;
+      requests += job.bigPages ? (page?.items.length ?? 0) / 100 : 1;
       if (page) {
         read.push({ postId: post.localId, voters: page.items });
       }
@@ -642,34 +687,29 @@ async function votesPage(job: ImportJob, cursor: string | null): Promise<StepPag
       const users = await contacts.save(tx);
       const posts = new Map((await tx.post.findMany({ where: { projectId: job.projectId, id: { in: read.map((page) => page.postId) } }, select: { id: true, createdAt: true, authorId: true, duplicateOfId: true } })).map((post) => [post.id, post]));
       const votes: Prisma.VoteCreateManyInput[] = [];
-      for (const { postId, voters } of read) {
+      // A duplicate the import linked: its votes are its original's, listed there.
+      const counted = read.flatMap(({ postId, voters }) => {
         const post = posts.get(postId);
-        const posted = post?.createdAt;
-        // A duplicate the import linked: its votes are its original's, listed there.
-        for (const voter of posted && !(post.duplicateOfId && sourceMerged.has(postId)) ? voters : []) {
-          const userId =
-            voter.type === "admin"
-              ? (await adminMember(tx, job, voter.id, voter)).userId
-              : voter.type === "customer" || voter.type === "lead"
-                ? users.get(voter.id)
-                : voter.guest
-                  ? await importedGuest(tx, job, voter.id, voter)
-                  : undefined;
-          // A guest (or someone Featurebase no longer has) among their own post's voters: the author's vote, made and
-          // counted with the post.
-          if (!userId && voter.id && (await guestUser(tx, job, sourceUserId(job.source, voter.id))) === post!.authorId) {
-            continue;
-          }
-          if (!userId) {
-            tally(job.counts, "votes", voter.type === "customer" || voter.type === "lead" ? `by people ${IMPORT_SOURCES[job.source].name} no longer has` : "by guests");
-            continue;
-          }
-          if (userId === post!.authorId) {
-            continue;
-          }
-          const joined = dateOf(voter.createdAt, posted!);
-          votes.push({ postId, userId, projectId: job.projectId, createdAt: joined > posted! ? joined : posted! });
+        return post && !(post.duplicateOfId && sourceMerged.has(postId)) ? voters.map((voter) => ({ post, voter })) : [];
+      });
+      const isContact = (voter: FeaturebaseVoter) => voter.type === "customer" || voter.type === "lead";
+      const admins = await adminsOf(tx, job, counted.flatMap(({ voter }) => (voter.type === "admin" ? [voter] : [])));
+      const guests = await importedGuests(tx, job, counted.flatMap(({ voter }) => (voter.type !== "admin" && !isContact(voter) && voter.guest ? [voter] : [])));
+      const userOf = (voter: FeaturebaseVoter) => (voter.type === "admin" ? admins(voter.id, voter.email) : (isContact(voter) ? users : guests).get(voter.id));
+      const unlisted = await unlistedUsers(tx, job, counted.flatMap(({ voter }) => (voter.id && !userOf(voter) ? [sourceUserId(job.source, voter.id)] : [])));
+      for (const { post, voter } of counted) {
+        const userId = userOf(voter);
+        // A guest (or someone Featurebase no longer has) among their own post's voters: the author's vote, made and
+        // counted with the post.
+        if ((userId ?? unlisted.get(sourceUserId(job.source, voter.id))) === post.authorId) {
+          continue;
         }
+        if (!userId) {
+          tally(job.counts, "votes", isContact(voter) ? `by people ${IMPORT_SOURCES[job.source].name} no longer has` : "by guests");
+          continue;
+        }
+        const joined = dateOf(voter.createdAt, post.createdAt);
+        votes.push({ postId: post.id, userId, projectId: job.projectId, createdAt: joined > post.createdAt ? joined : post.createdAt });
       }
       const { count } = await tx.vote.createMany({ data: votes, skipDuplicates: true });
       if (count > 0) {
@@ -760,8 +800,9 @@ async function commentsPage(job: ImportJob, cursor: string | null): Promise<Step
         (await tx.comment.findMany({ where: { id: { in: [...parentIds.values()] }, parentId: null }, select: { id: true, postId: true } })).map((parent) => [parent.id, parent.postId]),
       );
       const live = new Set((await tx.post.findMany({ where: { projectId: job.projectId, id: { in: [...posts.values()] } }, select: { id: true } })).map((post) => post.id));
-      const touched: string[] = [];
-      for (const comment of items) {
+      const made: { comment: FeaturebaseComment; content: HtmlContent; postId: string; id: string; parentId: string | null }[] = [];
+      const ids = idsInOrder(items.length);
+      for (const [i, comment] of items.entries()) {
         const kind = comment.isPrivate ? "notes" : "comments";
         const content = contents.get(comment.id);
         const postId = posts.get(comment.postId!);
@@ -774,28 +815,39 @@ async function commentsPage(job: ImportJob, cursor: string | null): Promise<Step
           tally(job.counts, kind, ALREADY_HERE);
           continue;
         }
-        const createdAt = dateOf(comment.createdAt, new Date());
-        const authorId = comment.isPrivate ? (await adminMember(tx, job, comment.author!.id!, comment.author!)).userId : await authorOf(tx, job, comment.author, users, comment.id);
-        const row = { postId: postId!, authorId, body: content.text, content: content.doc, createdAt };
+        const id = ids[i]!;
         const parentId = comment.parentId ? parentIds.get(comment.parentId) : undefined;
-        const parent = parentId && parents.get(parentId) === postId ? parentId : null;
-        const created = comment.isPrivate
-          ? await tx.postNote.create({ data: row, select: { id: true } })
-          : await tx.comment.create({ data: { ...row, projectId: job.projectId, updatedAt: createdAt, parentId: parent, heldAt: comment.held ? createdAt : null }, select: { id: true } });
-        await remember(tx, job, "comment", comment.id, created.id);
+        made.push({ comment, content, postId: postId!, id, parentId: parentId && parents.get(parentId) === postId ? parentId : null });
         if (!comment.isPrivate && !comment.parentId) {
-          parentIds.set(comment.id, created.id);
-          parents.set(created.id, postId!);
+          parentIds.set(comment.id, id);
+          parents.set(id, postId!);
         }
-        // Only a published top-level comment, never on a duplicate (as posts.pinComment allows).
-        if (comment.pinned && !comment.isPrivate && !comment.parentId && !comment.held) {
-          await tx.post.updateMany({ where: { id: postId!, duplicateOfId: null }, data: { pinnedCommentId: created.id } });
-        }
-        touched.push(postId!);
         tally(job.counts, kind, null);
         countMedia(job, content);
       }
-      await recount(tx, touched);
+      if (made.length === 0) {
+        return;
+      }
+      // A private one is an admin's (commentLeftOut).
+      const authorOf = await authorsOf(tx, job, made.map(({ comment }) => ({ author: comment.author, of: comment.id })), users);
+      const rows = made.map(({ comment, content, postId, id, parentId }) => {
+        const createdAt = dateOf(comment.createdAt, new Date());
+        return { comment, parentId, row: { id, postId, authorId: authorOf(comment.author, comment.id), body: content.text, content: content.doc, createdAt } };
+      });
+      await tx.postNote.createMany({ data: rows.flatMap(({ comment, row }) => (comment.isPrivate ? [row] : [])) });
+      await tx.comment.createMany({
+        data: rows.flatMap(({ comment, row, parentId }) =>
+          comment.isPrivate ? [] : [{ ...row, projectId: job.projectId, updatedAt: row.createdAt, parentId, heldAt: comment.held ? row.createdAt : null }],
+        ),
+      });
+      await remember(tx, job, "comment", made.map(({ comment, id }) => ({ externalId: comment.id, localId: id })));
+      for (const { comment, postId, id } of made) {
+        // Only a published top-level comment, never on a duplicate (as posts.pinComment allows).
+        if (comment.pinned && !comment.isPrivate && !comment.parentId && !comment.held) {
+          await tx.post.updateMany({ where: { id: postId, duplicateOfId: null }, data: { pinnedCommentId: id } });
+        }
+      }
+      await recount(tx, made.map(({ postId }) => postId));
     },
   };
 }

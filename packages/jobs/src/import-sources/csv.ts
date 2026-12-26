@@ -482,8 +482,8 @@ const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, "
 
 /** The board posts without one come into. */
 const NO_BOARD = "Feedback";
-/** The most rows one page of people or comments brings, each page saved in its own transaction. Tests shorten it. */
-export const CSV_PAGE = { rows: 100 };
+/** The most rows one page of people or comments brings (`big`: of posts too, while none is refused), each page saved in its own transaction. Tests shorten them. */
+export const CSV_PAGE = { rows: 100, big: 250 };
 
 /** Oldest first (ISO 8601 compares as text); undated ones ("") after them all, each kept in the file's order. */
 export const byDate = <T extends { createdAt: string }>(items: T[]) =>
@@ -516,10 +516,11 @@ export function uniqueIds(keys: string[]): string[] {
   });
 }
 
-/** A page of a list from a numeric cursor (its first row), CSV_PAGE.rows long. */
-function pageOf<T>(all: T[], cursor: string | null) {
+/** A page of a list from a numeric cursor (its first row), CSV_PAGE's length. */
+function pageOf<T>(all: T[], cursor: string | null, big = false) {
   const from = Number(cursor ?? 0);
-  return { items: all.slice(from, from + CSV_PAGE.rows), next: from + CSV_PAGE.rows < all.length ? String(from + CSV_PAGE.rows) : null };
+  const to = from + (big ? CSV_PAGE.big : CSV_PAGE.rows);
+  return { items: all.slice(from, to), next: to < all.length ? String(to) : null };
 }
 
 /**
@@ -639,7 +640,7 @@ const commentTitle = (ref: string) => titleKey(ref.slice(0, 120));
  * title among the posts this project's earlier CSV imports brought (case and spacing aside; the first of that title).
  * One on no such post is on a post left out.
  */
-async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, file: { byIdColumn: Map<string, string>; byTitle: Map<string, string> }) {
+async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, file: { byIdColumn: Map<string, string>; byTitle: Map<string, string> }, bigPages?: boolean) {
   const keyOf = commentTitle;
   const inFile = (ref: string) => file.byIdColumn.get(ref) ?? file.byTitle.get(keyOf(ref));
   // The database only for posts the file doesn't have: every row's, before the page, so each comment's id is its post's.
@@ -672,7 +673,7 @@ async function readComments(state: CsvImportState, projectId: string | undefined
     const ids = uniqueIds(rows.map(({ values }, i) => hashId(posted[i]!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
     return byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, postId: posted[i]!, createdAt: dateOf(values.createdAt) })));
   });
-  const { items, next } = pageOf(all, cursor);
+  const { items, next } = pageOf(all, cursor, bigPages);
   return {
     items: items.map(
       ({ id, values, postId, createdAt }): FeaturebaseComment => ({
@@ -703,7 +704,7 @@ export const csvSource: ImportSourceDefinition = {
   // The file is gone or unreadable (CsvError): for good. Storage that doesn't answer: tried again.
   status: (error) => (error instanceof CsvError ? 400 : null),
   // Each reader reads only its own file, once per connection (a page).
-  connect: (_key, { state, projectId }) => {
+  connect: (_key, { state, projectId, bigPages }) => {
     let people: ReturnType<typeof readPeople> | null = null;
     let posts: ReturnType<typeof readPosts> | null = null;
     const peopleOnce = () => (people ??= keptFor(["people", stateOf(state).files.people], () => readPeople(stateOf(state))));
@@ -714,7 +715,7 @@ export const csvSource: ImportSourceDefinition = {
       checks: { contacts: async () => undefined, feedback: async () => undefined },
       read: {
         admins: async () => [],
-        contacts: async (cursor) => pageOf([...(await peopleOnce()).values()], cursor),
+        contacts: async (cursor) => pageOf([...(await peopleOnce()).values()], cursor, bigPages),
         contact: async (id) => (id.startsWith("email:") ? leadOf(id.slice("email:".length), await peopleOnce()) : null),
         boards: async () => (await postsOnce()).boards,
         // Copies: a page marks its posts (`held`), and these are kept for the next.
@@ -724,7 +725,7 @@ export const csvSource: ImportSourceDefinition = {
           const voters = (await postsOnce()).voters.get(postId);
           return voters ? { items: voters, next: null } : null;
         },
-        comments: async (cursor) => readComments(stateOf(state), projectId, cursor, await postsOnce()),
+        comments: async (cursor) => readComments(stateOf(state), projectId, cursor, await postsOnce(), bigPages),
       },
     };
   },
