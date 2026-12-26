@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { STICKY_PANE_HEADER } from "@/components/pane";
 import { STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
-import { type MoveEmails, useStatusMenu } from "@/components/post-status-select";
+import { type MoveEmails, useStatusMenu, useStatusSaves } from "@/components/post-status-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -197,9 +197,12 @@ const STATUSES = Object.keys(STATUS_LABELS) as PostStatus[];
 function SetStatusMenu({ projectSlug, onPick }: { projectSlug: string; onPick: (status: PostStatus, emails: MoveEmails) => void }) {
   const { picked, pending } = useSelection();
   const { menu, held, pick } = useStatusMenu(projectSlug, picked, onPick);
+  // One of them being moved on its own: judged once that's saved.
+  const { held: saving } = useStatusSaves();
+  const off = pending || picked.some((post) => saving(post.number));
   return (
     <DropdownMenu {...menu}>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled aria-label="Set status" />}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={off} focusableWhenDisabled aria-label="Set status" />}>
         <span className="@max-md:hidden">Set status</span>
         <span className="@md:hidden">Status</span>
         <ChevronDownIcon />
@@ -227,6 +230,7 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   const router = useRouter();
   const client = useTRPCClient();
   const inOrder = useInOrder();
+  const { hold } = useStatusSaves();
   // One post's save through the router: nothing, or what it was refused with, or that it couldn't be reached.
   const saved = (call: () => Promise<unknown>) =>
     call().then(
@@ -292,6 +296,8 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   // went, what didn't (and why), then the list again with none picked.
   const each = (posts: Picked[], run: (post: Picked) => Promise<{ error?: string }>, done: string, together = SAVES_TOGETHER) =>
     startTransition(async () => {
+      // All of them, the one a merge keeps too: the others' voters are on their way to it.
+      hold(picked.map((post) => post.number));
       const failed = await inOrder(() => eachPost(posts, run, together));
       if (failed.length === 0) {
         toast.success(done);

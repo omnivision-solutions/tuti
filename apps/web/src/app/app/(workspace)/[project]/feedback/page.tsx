@@ -19,7 +19,7 @@ import { TagChips } from "@/components/tag-chips";
 import { TagFilter } from "@/components/tag-filter";
 import { ItemGroup } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
-import { PostStatusMenu } from "@/components/post-status-select";
+import { PostStatusMenu, StatusSaves } from "@/components/post-status-select";
 import { STATUS_LABELS, StatusIcon } from "@/components/post-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -167,6 +167,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   return (
     // One queue for the page's status changes (useInOrder): a post's row menu and the pane's Status land in the order made.
     <InOrderProvider>
+    <StatusSaves>
     <PaneLayout>
       {menu}
       <FeedbackKeys order={listed.map((post) => post.number)} open={open} base={withPost(null)} />
@@ -426,6 +427,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
         </Pane>
       )}
     </PaneLayout>
+    </StatusSaves>
     </InOrderProvider>
   );
 }
