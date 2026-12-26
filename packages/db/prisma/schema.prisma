@@ -2170,6 +2170,14 @@ model ConversationAttachment {
   filename          String
   contentType       String
   size              Int
+  /// A picture's small copy for the conversation, beside it in storage (@tuti/content attachmentPreviewKey): null until
+  /// the preview-attachments job has looked at it, true once it's there, false where there's none: the picture itself is
+  /// shown (it moves, is small already, or couldn't be read), or it's no picture. Whoever deletes the file deletes both,
+  /// whatever this says.
+  preview           Boolean?
+  /// The picture's own size, upright, once the job has read it.
+  width             Int?
+  height            Int?
   createdAt         DateTime @default(now())
 
   project Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -2177,6 +2185,8 @@ model ConversationAttachment {
 
   @@index([messageId])
   @@index([projectId])
+  /// What the preview-attachments job has still to look at.
+  @@index([createdAt], where: raw("\"preview\" IS NULL AND \"messageId\" IS NOT NULL"), map: "conversation_attachment_unpreviewed_idx")
   @@map("conversation_attachment")
 }
 

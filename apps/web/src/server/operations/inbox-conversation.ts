@@ -21,7 +21,7 @@ import { isAdminRole } from "@/lib/roles";
 import { spamWhy } from "@/lib/spam-reasons";
 
 import { handBackOffered } from "../ai-turn";
-import { attachmentLinks } from "../attachments";
+import { attachmentLinks, attachmentSelect } from "../attachments";
 import { conversationReads } from "../conversation-reads";
 import { anyArticleToSend, readerToSend } from "../docs-search";
 import { supportDomain } from "../inbound";
@@ -123,7 +123,7 @@ export const getInboxConversation = defineOperation({
             original: z.string().nullable(),
             imported: z.string().nullable(),
             attachments: z.array(
-              z.object({ id: z.string(), filename: z.string(), contentType: z.string(), size: z.number().int(), image: z.boolean(), url: z.string().nullable() }),
+              z.object({ id: z.string(), filename: z.string(), contentType: z.string(), size: z.number().int(), image: z.boolean(), url: z.string().nullable(), previewUrl: z.string().nullable(), width: z.number().int().nullable(), height: z.number().int().nullable() }),
             ),
             attachmentsDropped: z.number().int(),
             teamText: z.string().nullable(),
@@ -219,7 +219,7 @@ export const getInboxConversation = defineOperation({
               emailError: true,
               createdAt: true,
               authorUser: { select: { name: true } },
-              attachments: { orderBy: { createdAt: "asc" }, select: { id: true, key: true, filename: true, contentType: true, size: true } },
+              attachments: { orderBy: { createdAt: "asc" }, select: attachmentSelect },
               attachmentsDropped: true,
               teamText: true,
               language: true,

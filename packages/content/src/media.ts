@@ -22,6 +22,14 @@ export const fileKey = (mediaId: string) => `m/${mediaId}/file`;
 /** An uploaded video (articles), kept as uploaded (no transcoding): played from its signed URL with its video type. */
 export const videoKey = (mediaId: string) => `m/${mediaId}/video`;
 
+/** Where an inbox attachment's small picture is kept: beside the file it was made from (@tuti/jobs attachment-previews.ts). */
+export const attachmentPreviewKey = (key: string) => `${key}-preview`;
+/**
+ * Everything an inbox attachment may have in storage, for whoever deletes it: always both, whatever its row says (a small
+ * picture may be landing as the row is deleted); deleting one that isn't there is no error.
+ */
+export const attachmentKeys = (key: string) => [key, attachmentPreviewKey(key)];
+
 /** URLs to load stored files from, by key: the bucket is private, so the server signs one per file (apps/web server/media-urls.ts). */
 export type MediaUrls = Record<string, string>;
 

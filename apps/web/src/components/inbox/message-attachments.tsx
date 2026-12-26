@@ -5,7 +5,23 @@ import { cn } from "@/lib/utils";
 /** A file's size the way people read it: 340 KB, 1.2 MB. */
 export { fileSize };
 
-type Attachment = { id: string; filename: string; size: number; image: boolean; url: string | null };
+type Attachment = {
+  id: string;
+  filename: string;
+  size: number;
+  image: boolean;
+  url: string | null;
+  /** An image's small copy, once it's made, and the image's own size, once it's read (@tuti/jobs attachment-previews.ts). */
+  previewUrl?: string | null;
+  width?: number | null;
+  height?: number | null;
+};
+
+/**
+ * An image's space before it's there, so nothing moves as it loads: as wide as `max-h-48` lets it be (its 1px border
+ * within that height), its height following. None while its size isn't known: it takes its space as it loads.
+ */
+const shownWidth = ({ width, height }: Attachment) => (width && height ? { width: `calc(min(${width}px, (12rem - 2px) * ${width / height}) + 2px)` } : undefined);
 
 /**
  * What came with a message: images shown, other files to download; and what couldn't be kept (`imported`: from
@@ -36,8 +52,9 @@ export function MessageAttachments({
         <div className="flex flex-wrap gap-2">
           {images.map((image) => (
             <a key={image.id} href={image.url!} target="_blank" rel="noreferrer" title={image.filename}>
+              {/* Not lazy: its link works for an hour or two, and a conversation left open longer would have none to show on scrolling up. */}
               {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to private storage, not an optimisable asset */}
-              <img src={image.url!} alt={image.filename} className="max-h-48 max-w-full rounded-md border object-contain" />
+              <img src={image.previewUrl ?? image.url!} alt={image.filename} width={image.width ?? undefined} height={image.height ?? undefined} style={shownWidth(image)} className="max-h-48 max-w-full rounded-md border object-contain" />
             </a>
           ))}
         </div>

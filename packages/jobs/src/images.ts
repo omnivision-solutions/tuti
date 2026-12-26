@@ -7,9 +7,9 @@ import sharp from "sharp";
 import type { JobLogger, JobResult } from "./index";
 
 /** Formats sharp may read uploads as; anything else (SVG, PDF, HEIC, …) is refused. */
-const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
+export const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
 /** Refuse images that would take too much memory to decode (a "pixel bomb"). */
-const MAX_INPUT_PIXELS = 50_000_000;
+export const MAX_INPUT_PIXELS = 50_000_000;
 
 /**
  * After an image is uploaded: check it really is an image we accept (by its
