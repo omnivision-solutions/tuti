@@ -202,11 +202,35 @@ test("a page's time to answer starts once its site's name is looked up, so a slo
   expect(events).toEqual(["time starts, 0 lookups under way, 1 done", "HEAD hosta.test/a"]);
 });
 
-test("a page still waiting for its site's name once the run's time is up, or redirected to another by then, waits for the next run and isn't broken", async () => {
+/** The run's time to ask ends when `over` is aborted, not by the clock. */
+function endedByHand() {
   const over = new AbortController();
   const timeout = AbortSignal.timeout.bind(AbortSignal);
   linkCheck.now = () => 0;
-  const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.budgetMs ? over.signal : timeout(ms)));
+  return { over, limits: vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.budgetMs ? over.signal : timeout(ms))) };
+}
+
+test("a page waiting for its turn at a site once the run's time is up waits for the next run and isn't broken", async () => {
+  const { over } = endedByHand();
+  routes = { "/moved": { status: 302, location: at("/gone", "hostz.test") }, "/held": "hold" };
+  // The redirect read, its page waits for hostz's own, still held: the time ends then, and only after it is hostz free.
+  const parse = URL.parse.bind(URL);
+  vi.spyOn(URL, "parse").mockImplementation((url, base) => {
+    if (String(url).endsWith("/gone")) {
+      setImmediate(() => (over.abort(), setImmediate(release)));
+    }
+    return parse(url, base);
+  });
+  // hosta's name is found once hostz's page is held.
+  lookupHeld = (host) => host === "hosta.test" && held.length === 0;
+  await article("guide", [at("/moved"), at("/held", "hostz.test")]);
+  await check();
+  expect(events).toEqual(["HEAD hostz.test/held", "HEAD hosta.test/moved"]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("a page still waiting for its site's name once the run's time is up, or redirected to another by then, waits for the next run and isn't broken", async () => {
+  const { over, limits } = endedByHand();
   routes = { "/late": "hold", "/slow": { status: 200 } };
   lookupHeld = (host) => host === "hostb.test" && !over.signal.aborted;
   // The time's up while the first page is asked: it's answered with a redirect to a site not looked up yet.
