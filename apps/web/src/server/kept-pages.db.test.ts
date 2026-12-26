@@ -180,6 +180,19 @@ test("when the database can't say whether a page changed, or the page can't be m
   expect((await visit()).status).toBe(200);
 });
 
+test("what this server remembers for some seconds, from before a change made elsewhere, isn't in a page it keeps", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.com" } }));
+  const { project, kept, visit } = await help();
+  await kept();
+  expect(await kept()).not.toBeNull();
+  // Another server verifies the portal's domain: here its old address is remembered, so this page is still answered here.
+  await prisma.customDomain.create({ data: { projectId: project.id, hostname: "help.acme.example", verificationToken: "t", verifiedAt: new Date() } });
+  expect((await visit()).status).toBe(200);
+  // Made to keep, it's asked for anew: it's at the domain now.
+  expect(await kept()).toBeNull();
+  expect((await visit()).headers.get("location")).toContain("help.acme.example");
+});
+
 test("a trial that ends, with nothing written, ends its pages too", async () => {
   const { project, kept } = await help();
   await prisma.project.update({ where: { id: project.id }, data: { trialEndsAt: new Date(Date.now() + 60_000) } });

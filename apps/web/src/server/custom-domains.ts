@@ -151,6 +151,14 @@ export function forgetCustomDomain(hostname: string) {
   mounts.clear();
 }
 
+/** Forgets where `slug`'s portal is and which one `host` is, alone: read again for a page made to keep (kept-pages.ts). */
+export function forgetPortal(slug: string, host: string) {
+  shared.forgets++;
+  cache.delete(hostnameOf(host));
+  addresses.delete(slug);
+  mounts.delete(slug);
+}
+
 export { mxHosts, txtRecords } from "@tuti/shared/dns";
 
 /** Where the site's check asks for the token, under the path (proxy.ts answers it). */

@@ -12,7 +12,7 @@ import { portalUrl } from "@/lib/hosts";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
 import { READER_COOKIE } from "@/lib/reader-cookie";
 
-import { forgetCustomDomain } from "./custom-domains";
+import { forgetPortal } from "./custom-domains";
 import { forgetLanguages } from "./language-addresses";
 import { renewLicenseDaily } from "./license-renewal";
 
@@ -178,7 +178,7 @@ function put(key: string, entry: Entry) {
 async function make(key: string, entry: Entry, slug: string, host: string, pathname: string): Promise<Page | null> {
   try {
     // What this server remembers for some seconds (addresses, languages) may be from before the version: read again.
-    forgetCustomDomain(host);
+    forgetPortal(slug, host);
     forgetLanguages(slug);
     const page = await render(slug, host, pathname);
     // One so large that a few would push out all the others isn't kept.
