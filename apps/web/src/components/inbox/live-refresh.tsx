@@ -32,7 +32,7 @@ export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
     });
     source.addEventListener("change", refresh);
     source.addEventListener("error", () => {
-      polling ??= setInterval(() => router.refresh(), POLL_MS);
+      polling ??= setInterval(() => void refreshOnceStill(router), POLL_MS);
     });
     return () => {
       source.close();

@@ -5,9 +5,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// conversations.update, held till the test answers it.
+const save = vi.hoisted(() => ({}) as { answer: (saved: object) => void; fail: (error: Error) => void });
+vi.mock("@/components/trpc", () => ({
+  useTRPCClient: () => ({ conversations: { update: { mutate: () => new Promise((answer, fail) => Object.assign(save, { answer, fail })) } } }),
+  errorMessage: String,
+}));
 
-const { actOn, ListKeys, opensNext, pageAhead, refreshAfterAction, refreshOnceStill } = await import("./list-keys");
+const { actOn, ListKeys, opensNext, pageAhead, refreshAfterAction } = await import("./list-keys");
 const { LiveRefresh } = await import("./live-refresh");
+const { CloseButton, SnoozeMenu } = await import("./conversation-controls");
 const { INBOX_REFRESH_COOKIE } = await import("@/lib/inbox-details");
 
 let root: Root;
@@ -94,34 +101,62 @@ test("Close as they press J: J's move is the only one", async () => {
   expect(router.replace).toHaveBeenCalledOnce();
 });
 
-// Next shows a navigation and a refresh asked for after it together: the save's own live refresh held the next one back.
-test("the live refresh waits for the save's answer, and the next conversation to be on the page; one that wasn't saved lets it go", async () => {
+/** The list with the open one's Close (or Reopen) and Snooze beside it, and the live refresh: `changed` is a change coming in on it, 200 ms and more ago. */
+function inbox() {
   vi.useFakeTimers();
   const stream = new EventTarget();
   vi.stubGlobal("EventSource", function () {
     return Object.assign(stream, { close: () => {} });
   });
-  const page = (numbers: number[], open: number) => act(async () => root.render(h("div", null, h(LiveRefresh, { projectSlug: "acme" }), list(numbers, 0, { view: "open", open }))));
-  await page([1, 2, 3], 1);
-  const change = async () => {
-    stream.dispatchEvent(new Event("change"));
-    await act(async () => vi.advanceTimersByTime(1_000));
+  return {
+    page: (numbers: number[], open: number, closed = false) =>
+      act(async () =>
+        root.render(
+          h("div", null, h(LiveRefresh, { projectSlug: "acme" }), list(numbers, 0, { view: closed ? "closed" : "open", open }), h(CloseButton, { projectSlug: "acme", number: open, closed }), h(SnoozeMenu, { projectSlug: "acme", number: open, snoozedUntil: null })),
+        ),
+      ),
+    changed: async () => {
+      stream.dispatchEvent(new Event("change"));
+      await act(async () => vi.advanceTimersByTime(1_000));
+    },
+    press: async (name: string) => {
+      const button = [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((button) => button.textContent.trim() === name)!;
+      await act(async () => button.click());
+    },
   };
-  const next = opensNext(1, "closed");
-  await change();
-  // Saved: the action's own refresh is the same one. And Snooze pressed before the next one has come.
-  await act(async () => void (next(true) && refreshOnceStill(router)));
+}
+
+// Next shows a navigation and a refresh asked for after it together: the save's own live refresh held the next one back.
+test.each([["Close"], ["Not snoozed", "In 3 hours"]])("%s: the next one opens as it's saved, and the page refreshes once, when it's there", async (...presses) => {
+  const { page, changed, press } = inbox();
+  await page([1, 2, 3], 1);
+  for (const name of presses) await press(name);
+  await changed();
+  expect(router.replace).not.toHaveBeenCalled();
+  await act(async () => save.answer({}));
+  expect(router.replace.mock.calls.map(([href]) => new URL(href, "http://a").pathname)).toEqual(["/app/acme/inbox/2"]);
+  // Another pressed before the next one has come.
   await act(async () => void opensNext(1, "snoozed")(true));
-  await change();
+  await changed();
   expect(router.refresh).not.toHaveBeenCalled();
   await page([2, 3], 2);
   expect(router.refresh).toHaveBeenCalledOnce();
   // With nothing on its way, as ever.
-  await change();
+  await changed();
   expect(router.refresh).toHaveBeenCalledTimes(2);
-  const failed = opensNext(2, "closed");
-  await change();
+});
+
+test("a Close that fails stays, and lets the live refresh go; Reopen refreshes as ever", async () => {
+  const { page, changed, press } = inbox();
+  await page([1, 2, 3], 1);
+  await press("Close");
+  await changed();
+  expect(router.refresh).not.toHaveBeenCalled();
+  await act(async () => save.fail(new Error("offline")));
+  expect(router.refresh).toHaveBeenCalledOnce();
+  await page([1, 2, 3], 1, true);
+  await press("Reopen");
+  await act(async () => save.answer({}));
   expect(router.refresh).toHaveBeenCalledTimes(2);
-  await act(async () => void failed(false));
-  expect(router.refresh).toHaveBeenCalledTimes(3);
+  expect(router.replace).not.toHaveBeenCalled();
 });
