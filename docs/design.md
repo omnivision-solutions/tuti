@@ -995,6 +995,8 @@ Use these instead of hand-rolling layout:
   segmented row with counts. A card dropped (or moved from its menu) where its people are emailed asks first: "Mark
   “<title>” in progress?", "This emails up to N people who asked for it that it's in progress."; one that emails
   nobody goes at once. Completed always asks, saying "Nobody is emailed." when it doesn't.
+  How many is read as a status menu opens or a drag starts (here, on Feedback's rows and its Set status), not with the
+  page: a status chosen before it's there waits, the menu open with its statuses disabled, and nothing moves when it can't be read.
 - **`ItemList` + `ItemRow`** (`leading`, `title`, `badges`, `meta`, `actions`):
   every list of things (posts, boards, team, invites, suggestions), usually in
   a `Card`. Titles wrap, never get cut off.
