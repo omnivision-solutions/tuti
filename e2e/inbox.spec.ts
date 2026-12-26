@@ -1456,7 +1456,8 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   // Sent again, they go on to another conversation, and it drops again: said there, the reply back in its box.
   drop = await holdReplies();
   await reply.press("ControlOrMeta+Enter");
-  await expect(messages).toHaveCount(2);
+  // As the two messages they were.
+  await expect(messages).toHaveCount(3);
   await other.click();
   drop();
   await expect(owner.getByText("Not sent: it's back in #1's Reply tab")).toBeVisible();
