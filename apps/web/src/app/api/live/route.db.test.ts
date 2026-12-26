@@ -187,10 +187,14 @@ test("a page's first stream hears that nothing changed since the page was read, 
   const later = heardUntil();
   expect((await opened(later)).current).toBe(true);
 
-  // More changes than it keeps, none of them the page's: it can't tell any more.
-  await prisma.$executeRaw`SELECT pg_notify('tuti_inbox', json_build_object('projectId', ${elsewhere.id}::text, 'conversationId', i)::text) FROM generate_series(1, 1000) i`;
-  await change(project.id);
-  expect(await quiet.next()).toBe(changed(7));
+  // It keeps the last thousand changes, everyone's: one more, none of them the page's, and it can't tell any more.
+  await prisma.$executeRaw`SELECT pg_notify('tuti_inbox', json_build_object('projectId', ${elsewhere.id}::text, 'conversationId', i)::text) FROM generate_series(1, 999) i`;
+  for (let i = 0; i < 999; i++) {
+    await other.next();
+  }
+  expect((await opened(later)).current).toBe(true);
+  await change(elsewhere.id);
+  expect(await other.next()).toBe(changed(7));
   expect((await opened(later)).current).toBe(false);
 
   // The listener's connection drops: unknown while it's gone, and once it's back for a page read before.
