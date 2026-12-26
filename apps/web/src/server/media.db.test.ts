@@ -459,7 +459,11 @@ describe("cleanup", () => {
     }
 
     const log = { info: () => {}, warn: () => {} };
+    const requests = vi.spyOn(globalThis, "fetch");
     expect(await handlers.cleanupMedia({}, log)).toEqual({ deleted: 1, unsentAttachments: 0, failedFiles: 0, guestActions: 0 });
+    // All its files in one request, not one each.
+    expect(requests.mock.calls.map(([request]) => (request as Request).method)).toEqual(["POST"]);
+    requests.mockRestore();
 
     const left = await prisma.media.findMany({ where: { projectId: project.id }, select: { id: true } });
     expect(left.map((m) => m.id).sort()).toEqual([used.id, recent.id].sort());
