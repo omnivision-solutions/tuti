@@ -26,7 +26,10 @@ export type MediaStorage = {
   /** Copies an object within the bucket (the storage does it: the bytes never pass through here), as this type. */
   copy(from: string, to: string, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
-  /** Deletes these keys, a thousand a request (S3's DeleteObjects): one already gone is no error. */
+  /**
+   * Deletes these keys, a thousand a request (S3's DeleteObjects): one already gone is no error. The error it throws has
+   * the `keys` that request couldn't delete, where the storage named them (the rest of its keys are gone).
+   */
   deleteMany(keys: string[]): Promise<void>;
   /** Every key under `prefix` (S3's ListObjectsV2, a page at a time). */
   list(prefix: string): Promise<string[]>;
@@ -164,7 +167,12 @@ export function mediaStorage(): MediaStorage | null {
         const answer = await response.text();
         // Quiet: it lists only the keys it couldn't delete, each as an <Error>.
         if (response.status !== 200 || answer.includes("<Error>")) {
-          throw new Error(`Storage DeleteObjects failed with ${response.status}: ${answer.slice(0, 300)}`);
+          const named = new Set([...answer.matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => xmlUnescape(key!)));
+          const left = keys.slice(at, at + 1000).filter((key) => named.has(key));
+          throw Object.assign(new Error(`Storage DeleteObjects failed with ${response.status}: ${answer.slice(0, 300)}`), {
+            // Only where every one it named is one of these: an answer that can't be told apart says nothing of the rest.
+            keys: response.status === 200 && left.length > 0 && left.length === (answer.match(/<Error>/g) ?? []).length ? left : undefined,
+          });
         }
       }
     },
