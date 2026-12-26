@@ -24,7 +24,7 @@ import { addChangelogSubscribers, listChangelogSubscribers, removeChangelogSubsc
 import { emailPreferences, updateEmailPreferences } from "@/server/operations/email-preferences";
 import { syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
-import { actAs, createProject, onPortal, onPortalHost, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, onPortal, onPortalHost, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
@@ -761,22 +761,78 @@ describe("publishing with Email subscribers", () => {
     expect((await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } })).subscribersEmailDueAt).toBeNull();
   });
 
-  test("an opt-out counts at the address the project's emails go to: one its SSO gives, or either of two accounts differing in case", async () => {
-    const sso = newAddress();
-    const sam = await ssoUser(sso);
-    await confirmed(sso);
-    await optOut(sam.id);
-    // Two accounts at one address in different case: one's opt-out (before Kim confirmed, even) counts for both.
-    const kim = newAddress();
-    const [upper, lower] = [await signUp("Kim"), await signUp("Kim again")];
-    await prisma.user.update({ where: { id: upper.id }, data: { email: kim.toUpperCase() } });
-    await prisma.user.update({ where: { id: lower.id }, data: { email: kim } });
-    await optOut(upper.id);
-    await confirmed(kim);
-    // The editor's count says so too, by its own SQL.
-    expect(await subscriberCount(project.id)).toBe(0);
+  test.each(["everyone, on a public portal", "everyone, on a private one", "a reader group"])("an opt-out counts at the account's address and at the one the project's SSO gives, whatever their capitals, never another project's: an entry for %s", async (audience) => {
+    vi.stubEnv("BILLING_CONFIG", billingFile());
+    const elsewhere = await createProject(owner);
+    /** An account at `email`, which `sso`'s project gives the address `address`. */
+    const person = async (email: string, sso?: { projectId: string; address: string }) => {
+      const user = await prisma.user.create({ data: { id: randomUUID(), name: "Someone", email } });
+      if (sso) {
+        await prisma.ssoIdentity.create({ data: { projectId: sso.projectId, externalId: user.id, userId: user.id, email: sso.address, properties: { groups: ["beta"] } } });
+      }
+      return user.id;
+    };
+    const here = (address: string) => ({ projectId: project.id, address });
+    const there = (address: string) => ({ projectId: elsewhere.id, address });
+    const out = { account: newAddress(), sso: newAddress(), accountBesideSso: newAddress(), accountCapitals: newAddress(), ssoCapitals: newAddress(), twoPeople: newAddress() };
+    const kept = { nobody: newAddress(), optedOutElsewhere: newAddress(), ssoElsewhere: newAddress() };
+    for (const id of [
+      await person(out.account),
+      await person(newAddress(), here(out.sso)),
+      await person(out.accountBesideSso, here(newAddress())),
+      await person(out.accountCapitals.toUpperCase()),
+      await person(newAddress(), here(out.ssoCapitals.toUpperCase())),
+      await person(out.twoPeople),
+      await person(newAddress(), here(out.twoPeople)),
+      // Opted out here, but it's the other project that gives them this address.
+      await person(newAddress(), there(kept.ssoElsewhere)),
+    ]) {
+      await optOut(id);
+    }
+    await prisma.emailOptOut.create({ data: { projectId: elsewhere.id, userId: await person(kept.optedOutElsewhere) } });
+    // At each address, someone who didn't opt out too, who may read the private portal and is in the group: only the opt-outs decide.
+    for (const address of [...Object.values(out), ...Object.values(kept)]) {
+      await person(newAddress(), here(address));
+      await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: address, confirmedAt: new Date() } });
+    }
+    await prisma.project.update({ where: { id: project.id }, data: { plan: "business", ...(audience.includes("private") && { portalAccess: "PRIVATE" }) } });
+    await prisma.readerGroup.create({ data: { projectId: project.id, key: "beta", name: "Beta", conditions: inGroupNamed("beta") } });
+
+    // Every place that asks: a page about one address, the team's adding and list, the editor's count, and the sender.
+    const reach = async (addresses: Record<string, string>) =>
+      Object.fromEntries(await Promise.all(Object.entries(addresses).map(async ([name, email]) => [name, await changelogReach(project.id, { email, confirmed: true })])));
+    expect(await reach(out)).toEqual(Object.fromEntries(Object.keys(out).map((name) => [name, "opted-out"])));
+    expect(await reach(kept)).toEqual(Object.fromEntries(Object.keys(kept).map((name) => [name, "gets"])));
+    const added = await call(addChangelogSubscribers, team(), { emails: [...Object.values(out), ...Object.values(kept)] });
+    expect(added.skipped.map((s) => [s.email, s.reason]).sort()).toEqual(Object.values(out).map((email) => [email, "opted_out"]).sort());
+    const listed = await call(listChangelogSubscribers, team(), { status: "opted_out", limit: 50, cursor: 0 });
+    expect(listed.subscribers.map((s) => s.email).sort()).toEqual(Object.values(out).sort());
+    const entry = await call(createChangelogEntry, team(), { title: "Dark mode", body: "x", groups: audience === "a reader group" ? ["beta"] : [] });
+    const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    expect(await subscriberCount(project.id, id)).toBe(3);
+    await call(publishChangelogEntry, team(), { number: entry.number, emailSubscribers: true });
+    const emailed = (addresses: Record<string, string>) => Object.fromEntries(Object.entries(addresses).map(([name, email]) => [name, entryEmailsTo(email).length]));
+    expect(emailed({ ...out, ...kept })).toEqual({ ...Object.fromEntries(Object.keys(out).map((name) => [name, 0])), nobody: 1, optedOutElsewhere: 1, ssoElsewhere: 1 });
+  });
+
+  test("a batch of subscribers is read without comparing each with everyone opted out, nor with everyone emailed so far", async () => {
+    await confirmed();
+    const { Prisma } = await import("@tuti/db");
+    // The job's own query, as it sends it.
+    const queryRaw = vi.spyOn(prisma, "$queryRaw");
     await publishEntry("Dark mode");
-    expect([...entryEmailsTo(sso), ...entryEmailsTo(kim)]).toEqual([]);
+    const [strings, ...values] = queryRaw.mock.calls.find(([query]) => "raw" in query && query.join("").includes('s."token"') && query.join("").includes("ORDER BY"))! as [TemplateStringsArray, ...unknown[]];
+    queryRaw.mockRestore();
+    const [, rows] = await prisma.$transaction([
+      // On a handful of rows Postgres would compare them all whatever the query: told not to, unless it has no other way.
+      prisma.$executeRaw`SET LOCAL enable_nestloop = off`,
+      prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN ${Prisma.sql(strings, ...values)}`,
+    ]);
+    const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+    expect(plan).toContain("email_opt_out");
+    expect(plan).not.toContain("Nested Loop Anti Join");
+    // Those emailed are looked up, never joined: how many there are is only known to Postgres long after they're sent.
+    expect(plan).toMatch(/SubPlan .* IS FALSE/);
   });
 
   test("a big list (past what one query's parameters could hold as addresses): counted, opt-outs and all, in the database", async () => {

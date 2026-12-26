@@ -65,17 +65,27 @@ type Db = Pick<typeof prisma, "$queryRaw" | "project">;
 export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "opted-out" | "blocked";
 
 /**
- * SQL: whether someone at `email` (an address, or a column) turned all of the project's emails off. It matches their
- * account's address, or the one the project's SSO gives them (where its emails go, as postAudience has it), in any
- * case. Checked in the query that reads the subscribers, so no list of addresses is sent (a long one would pass
- * Postgres's limit on a query's parameters).
+ * SQL: the addresses, in lowercase, of everyone who turned all of the project's emails off, as two lists: their
+ * accounts' own, and the ones the project's SSO gives them (where its emails go, as postAudience has it).
  */
-export const optedOutSql = (projectId: string, email: Prisma.Sql) => Prisma.sql`EXISTS (
-  SELECT 1 FROM "email_opt_out" o
-  JOIN "user" u ON u."id" = o."userId"
-  LEFT JOIN "sso_identity" si ON si."userId" = u."id" AND si."projectId" = o."projectId"
-  WHERE o."projectId" = ${projectId} AND (lower(u."email") = lower(${email}) OR lower(si."email") = lower(${email}))
-)`;
+const optedOutLists = (projectId: string) => [
+  Prisma.sql`SELECT lower(u."email") AS "email" FROM "email_opt_out" o
+    JOIN "user" u ON u."id" = o."userId" WHERE o."projectId" = ${projectId}`,
+  Prisma.sql`SELECT lower(si."email") AS "email" FROM "email_opt_out" o
+    JOIN "sso_identity" si ON si."userId" = o."userId" AND si."projectId" = o."projectId" WHERE o."projectId" = ${projectId}`,
+];
+const listedSql = (list: Prisma.Sql, email: Prisma.Sql) => Prisma.sql`EXISTS (SELECT 1 FROM (${list}) opted WHERE opted."email" = lower(${email}))`;
+
+/**
+ * SQL: whether someone at `email` (an address, or a column) turned all of the project's emails off: it's in either of
+ * optedOutLists, in any case. Checked in the query that reads the subscribers, so no list of addresses is sent (a long
+ * one would pass Postgres's limit on a query's parameters). Never one match on two addresses with an OR: Postgres would
+ * compare every subscriber with everyone opted out.
+ */
+export const optedOutSql = (projectId: string, email: Prisma.Sql) => listedSql(Prisma.join(optedOutLists(projectId), " UNION ALL "), email);
+
+/** SQL: not optedOutSql, a list at a time: Postgres then finds one subscriber (each email's own check) by index, not by reading both lists whole. */
+const notOptedOutSql = (projectId: string, email: Prisma.Sql) => Prisma.join(optedOutLists(projectId).map((list) => Prisma.sql`NOT ${listedSql(list, email)}`), " AND ");
 
 /**
  * Whether the project lets readers in on a private portal (its plan has private portals): who readsPortalSql counts.
@@ -158,14 +168,16 @@ const inGroupsSql = (projectId: string, groups: GroupRule[]) => Prisma.sql`EXIST
  * the job waits while the project's email is paused, and the editor's counts are 0 then). `unsentOf`: of those, the ones with no email of that
  * entry sent yet. `groups`: the entry's (entryGroups), whose subscribers only it goes to. The sender reads its rows and
  * the editor counts them, both from this. `count`: the editor's alone (countChecks), its own SQL for two of the checks.
+ * `IS FALSE`, not NOT EXISTS: as a join, Postgres compared everyone with every email sent so far, since it plans by what it
+ * last counted, before this entry's were sent, so each batch read took longer than the one before.
  */
 const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsentOf?: string, groups: EntryGroups = null, count?: { reads: Prisma.Sql; notOptedOut: Prisma.Sql }) => Prisma.sql`
   FROM "changelog_subscriber" s
   WHERE s."projectId" = ${projectId} AND s."confirmedAt" IS NOT NULL AND s."confirmedAt" <= ${emailedAt}
     AND ${count?.reads ?? readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
-    AND ${count?.notOptedOut ?? Prisma.sql`NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}`}
+    AND ${count?.notOptedOut ?? notOptedOutSql(projectId, Prisma.raw(`s."email"`))}
     AND NOT EXISTS (SELECT 1 FROM "email_block" b WHERE b."projectId" = ${projectId} AND b."email" = lower(s."email"))
-    ${unsentOf ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM "changelog_email" e WHERE e."entryId" = ${unsentOf} AND e."subscriberId" = s."id" AND e."sentAt" IS NOT NULL)` : Prisma.empty}
+    ${unsentOf ? Prisma.sql`AND (EXISTS (SELECT 1 FROM "changelog_email" e WHERE e."entryId" = ${unsentOf} AND e."subscriberId" = s."id" AND e."sentAt" IS NOT NULL)) IS FALSE` : Prisma.empty}
     ${groups ? Prisma.sql`AND ${inGroupsSql(projectId, groups)}` : Prisma.empty}`;
 
 /**
@@ -174,8 +186,8 @@ const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsen
  * mistake here is a wrong number on the editor, not an email.
  * - A public portal's leaves a private one's checks out: planned for every subscriber, they cost so much on paper that
  *   Postgres compiles the query first (JIT), which takes longer than running it.
- * - The opted out are one set of addresses, read once, which each subscriber is looked up in; optedOutSql's OR compares
- *   every subscriber with everyone opted out. No NULL in it (someone with no SSO address): NOT IN would be true of nobody.
+ * - The opted out are one set of addresses, read once, which each subscriber is looked up in. No NULL in it (someone
+ *   with no SSO address): NOT IN would be true of nobody.
  * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 opted out of one project, at its
  * defaults); past that they're compared one by one again. NOT EXISTS over the same set (a hash join) then.
  */
