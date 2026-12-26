@@ -19,7 +19,7 @@ const { InOrderProvider, useInOrder } = await import("./trpc");
 afterEach(() => document.body.replaceChildren());
 
 test("picked posts move five at a time as one save in the page's order, a row's own status picked meanwhile after them all; a merge goes one at a time", async () => {
-  const posts = [1, 2, 3, 4, 5, 6, 7].map((number) => ({ id: `p${number}`, number, title: `Post ${number}`, voteCount: 0, emails: {}, sample: false }));
+  const posts = [1, 2, 3, 4, 5, 6, 7].map((number) => ({ id: `p${number}`, number, title: `Post ${number}`, status: "OPEN" as const, voteCount: 0, emails: {}, sample: false }));
   let inOrder!: ReturnType<typeof useInOrder>;
   // A row's own status menu, as far as its save goes.
   function Row() {
