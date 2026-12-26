@@ -716,7 +716,8 @@ export async function settleHold(conversationId: string, judgement: SpamJudgemen
         return null;
       }
       // Kept for the models alone (a sign): read, it goes, as it may be another of the sender's addresses.
-      await tx.inboundEmail.updateMany({ where: { conversationId, replyTo: { not: null } }, data: { replyTo: null } });
+      // By its project too, whose index finds them: the conversation alone has none.
+      await tx.inboundEmail.updateMany({ where: { projectId: held.projectId, conversationId, replyTo: { not: null } }, data: { replyTo: null } });
       const spam = !!judgement?.spam;
       // Marked during the hold by a release from before that doesn't know of it (it leaves `spamHeldAt`): Mark as spam
       // has decided, nothing to settle; its Not spam unmarked it but told nobody (it had no reason), so it's released
