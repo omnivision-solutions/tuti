@@ -68,7 +68,8 @@
   "2026-12-22": 1,
   "2026-12-23": 2,
   "2026-12-24": 57,
-  "2026-12-25": 7
+  "2026-12-25": 81,
+  "2026-12-26": 70
  },
  "tests": [
   {
@@ -4159,6 +4160,24 @@
      "at": "2026-12-20T17:18:12Z",
      "run": 50655667302,
      "job": 156307003800,
+     "proven": true
+    }
+   ]
+  },
+  {
+   "file": "apps/web/src/components/inbox/read-race.db.test.ts",
+   "title": "the page treats a conversation deleted before loading read state as read",
+   "events": [
+    {
+     "at": "2026-12-25T22:35:53Z",
+     "run": 51857907707,
+     "job": 160325927085,
+     "proven": true
+    },
+    {
+     "at": "2026-12-25T22:54:05Z",
+     "run": 51860360095,
+     "job": 160333750302,
      "proven": true
     }
    ]
