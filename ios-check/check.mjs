@@ -1,5 +1,6 @@
 // Walks the app through what an iPhone should show; screenshots and what the probe logged go to out/. node check.mjs <udid> <app.app>
 import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, writeFileSync } from "node:fs";
+const fetch = async (...a) => { for (let i = 0; ; i++) try { return await globalThis.fetch(...a); } catch (e) { if (i > 5) throw e; await new Promise((r) => setTimeout(r, 200)); } };
 const [udid, app] = process.argv.slice(2); const ID = "so.tuti.kept"; mkdirSync("out", { recursive: true }); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sim = (...a) => execFileSync("xcrun", ["simctl", ...a], { encoding: "utf8", timeout: 120_000 });
 const ad = (...a) => { try { return execFileSync("agent-device", [...a, "--platform", "ios", "--udid", udid], { encoding: "utf8", timeout: 420_000, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { const s = `${e.stdout ?? ""}${e.stderr ?? e.message}`; console.log(`   ! ${a.join(" ")}: ${s.split("\n").slice(0, 2).join(" ").slice(0, 300)}`); return s; } };
@@ -30,10 +31,6 @@ await step("1 fresh sign-in, no project chosen", async () => {
   ad("fill", field("Server address"), "http://localhost:7800"); ad("fill", field("Email"), "e2e-olive@example.com"); shot("filled"); ad("keyboard", "enter"); await wait(800); ad("type", "made-up-password"); shot("password"); ad("keyboard", "enter"); if (!(await until(t, fresh("inbox"), 6000))) { ad("press", field("Sign in") ?? 'text="Sign in to Tuti"'); await wait(800); const f = field("Password"); if (f) ad("fill", f, "made-up-password"); ad("keyboard", "enter"); await wait(800); ad("press", 'role=button label="Sign in"'); }
   if (!(await until(t, fresh("inbox")))) { shot("not-in"); say("tree", tree()); writeFileSync("out/log.jsonl", (await log()).map((l) => JSON.stringify(l)).join("\n")); process.exit(1); } say("in", "yes"); await wait(1500); shot("signed-in"); ad("alert", "dismiss"); await wait(500); shot("inbox"); await show(t, "inbox");
 });
-if (on("T")) await step("T where the title is at a launch, by the app's JavaScript", async () => {
-  const seen = {}; for (const round of [1, 2]) for (const v of ["main", "now", "later", "later150"]) { useJs(v); await keepAll(); for (const delay of [0, 1500]) { await ctl({ delay }); for (let i = 0; i < 5; i++) { const t = launch(); await until(t, fresh("inbox")); await wait(900); const y = (await at(t, "row"))?.[0]?.[1]; const k = `${v} answer after ${delay}`; (seen[k] ??= []).push(y); if (y < 260 && !seen[`shot ${k}`]) { seen[`shot ${k}`] = 1; shot(`small-title-${v}-${delay}`); } const d = (await log(t)).find((l) => l.what === "drawn inbox"); (seen[`${k}: ms to the rows`] ??= []).push(d.t - (await log(t)).find((l) => l.what === "js").t); kill(); await wait(300); } } }
-  for (const [k, v] of Object.entries(seen)) say(k, v); useJs("now");
-});
 if (on("2")) await step("2 cold starts with a copy", async () => {
   await keepAll(); const ms = [], stop = video("launch"); await wait(1500); await ctl({ delay: 1500 });
   for (let i = 0; i < 6; i++) { const t = launch(); if (i === 0) { await wait(900); shot("launch-copy"); } const d = await until(t, (l) => l.what === "drawn inbox"); const f = await until(t, fresh("inbox")); if (i) ms.push([d?.t - t, f?.t - t]); if (i === 5) await show(t, "inbox"); await wait(500); kill(); await wait(600); }
@@ -52,7 +49,7 @@ const chip = (name) => { const all = ad("snapshot", "-i").split("\n").filter((l)
 if (on("4")) await step("4 turned: another view's copy, nudged at its start", async () => {
   kill(); let t = launch(); await until(t, fresh("inbox")); await wait(500); chip("Mine"); await until(t, fresh("inbox", (l) => l.rows === 25 || l.rows === 30)); await wait(1200); chip("Needs reply"); await wait(1500); drag(500, -120); drag(400, 250); await wait(800);
   ad("orientation", "landscape-left"); await wait(1800); shot("turned"); await ctl({ hang: true }); await theyWrite(51, 53); await ctl({ hang: false, hold: "all" }); t = Date.now(); chip("Mine"); await until(t, (l) => l.what === "inbox" && l.copy, 5000); drag(300, -12); await wait(500); shot("turned-copy"); await ctl({ hold: false }); const landed = await until(t, fresh("inbox")); await place(t, "row", landed); shot("turned-server"); await show(t, "inbox"); ad("orientation", "portrait"); await wait(1000);
-});
+}); 
 const conversation = async (name, gesture) => { await theyWrite(5); await keepAll(async () => { const t = Date.now(); openConversation(5); await until(t, fresh("conversation")); await wait(800); }); const t0 = launch(); await until(t0, fresh("inbox")); await ctl({ hang: true }); await theyWrite(5, 5); await ctl({ hang: false, hold: "all" }); const stop = video(name); await wait(1200); const t = Date.now(); openConversation(5); await until(t, (l) => l.what === "conversation" && l.rows > 0); await wait(700); const g = Date.now(); await gesture(); await wait(600); shot(`${name}-copy`); say("   gesture took", Date.now() - g); await ctl({ hold: false }); const landed = await until(t, fresh("conversation")); await place(t, "msg", landed); shot(`${name}-server`); await wait(500); await stop(); await show(t, "conversation"); };
 if (on("5a")) {
   await step("5a a conversation's copy, scrolled up", () => conversation("conv-scrolled", () => ad("scroll", "up", "0.4", "--no-post-gesture-stabilization")));
@@ -73,4 +70,9 @@ if (on("7c")) {
 }
 if (on("8")) await step("8 one live change: the rows drawn again", async () => { kill(); const t0 = launch(); await until(t0, fresh("inbox")); await wait(1500); const t = Date.now(); for (const n of [20, 21, 22]) { await theyWrite(n); await wait(1500); } await show(t, "inbox"); });
 if (on("9")) await step("9 the kept projects, dark", async () => { await keepAll(); sim("ui", udid, "appearance", "dark"); await ctl({ delay: 5000 }); launch(); await wait(1200); shot("dark-copy"); await wait(6000); shot("dark-server"); sim("ui", udid, "appearance", "light"); });
+if (on("T")) await step("T where the title is at a launch, by the app's JavaScript", async () => {
+  const seen = {}; for (const round of [1, 2]) for (const v of ["main", "now", "later", "later150"]) { useJs(v); await keepAll(); for (const delay of [0, 1500]) { await ctl({ delay }); for (let i = 0; i < 5; i++) { const t = launch(); await until(t, fresh("inbox")); await wait(900); const y = (await at(t, "row"))?.[0]?.[1]; const k = `${v} answer after ${delay}`; (seen[k] ??= []).push(y); if (y < 260 && !seen[`shot ${k}`]) { seen[`shot ${k}`] = 1; shot(`small-title-${v}-${delay}`); } const d = (await log(t)).find((l) => l.what === "drawn inbox"); (seen[`${k}: ms to the rows`] ??= []).push(d.t - (await log(t)).find((l) => l.what === "js").t); kill(); await wait(300); } } }
+  for (const [k, v] of Object.entries(seen)) say(k, v);
+});
+if (on("T")) useJs("now");
 writeFileSync("out/log.jsonl", (await log()).map((l) => JSON.stringify(l)).join("\n")); try { sim("spawn", udid, "launchctl", "print", "system"); } catch {} ad("close"); process.exit(0);
