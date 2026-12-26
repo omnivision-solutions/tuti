@@ -165,6 +165,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // Shown as it was kept on the phone, with no connection: when it was last loaded.
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
+  // Replies the server has, as it answered them, shown at the end till a fetch brings them: any fetch without one began
+  // before it was saved, so everything in it is older.
+  const [arrived, setArrived] = useState<Message[]>([]);
+
   // What's being written, kept on the phone as it's typed (and by sends and uploads that finish after the screen's gone).
   const draft = useSyncExternalStore(
     useCallback((listener: () => void) => subscribeDraft(draftKey, listener), [draftKey]),
@@ -440,7 +444,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   const translating = (message: Message) => retried.has(message.id) && !(retried.get(message.id) === null && message.language !== null);
 
   const deliver = async (unsent: Unsent) => {
-    const sent = await sendUnsent(client, draftKey, number, unsent, load);
+    const sent = await sendUnsent(client, draftKey, number, unsent, load, (message) =>
+      setArrived((now) => [...now, message].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))),
+    );
     if (!sent) {
       // An edit kept as its first version had gone out is said by the effect below, with why; a reply that went but
       // wasn't closed says so (its error), never "Not sent".
@@ -554,9 +560,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   };
 
   const person = conversation ? personName(conversation.user) : "";
-  const rows: Row[] = conversation
-    ? [...draft.unsent.map((unsent) => ({ unsent })).reverse(), ...conversation.messages.map((message, index) => ({ message, index })).reverse()]
-    : [];
+  const messages = conversation ? [...conversation.messages, ...arrived.filter((message) => !conversation.messages.some((one) => one.id === message.id))] : [];
+  // One that has arrived is in the draft till its send's own fetch is in: its message is shown, never its bubble too.
+  const waiting = draft.unsent.filter((unsent) => !arrived.some((message) => message.requestId === unsent.id));
+  const rows: Row[] = conversation ? [...waiting.map((unsent) => ({ unsent })).reverse(), ...messages.map((message, index) => ({ message, index })).reverse()] : [];
 
   return (
     // In the pane on iOS the Inbox's padding already puts it under the header: counted again, the composer floats above the keyboard.
@@ -649,7 +656,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
               <Bubble
                 message={item.message}
                 person={person}
-                runs={runsOn(conversation.messages, item.index, person)}
+                runs={runsOn(messages, item.index, person)}
                 colors={colors}
                 translating={translating(item.message)}
                 linksDead={copyFrom !== null && now - copyFrom > LINKS_LAST_MS}
