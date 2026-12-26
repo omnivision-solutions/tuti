@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
-import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
+import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, optedOutOf, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -2030,6 +2030,37 @@ test("S2's migration marks again the rows the release before S1 unsubscribed mea
 });
 
 describe("the list (changelogSubscribers.list, Users → Subscribers)", () => {
+  // The list works "opted out" out its own way (fast over a big list), sending another: they can't come to disagree.
+  test("says opted out of exactly those the sender leaves out for it", async () => {
+    const tag = randomUUID();
+    const at = (name: string) => `e2e-${tag}-${name}@example.com`;
+    const elsewhere = await createProject(await signUp("Elsewhere"));
+    // Someone's account and their address from the project's app, either possibly in capitals or missing; opted out here, in another project, or not.
+    const people = [
+      { name: "account", out: project.id },
+      { name: "account-capitals", capitals: true, out: project.id },
+      { name: "app", app: at("app-given"), out: project.id },
+      { name: "app-capitals", app: at("app-capitals-given").toUpperCase(), out: project.id },
+      { name: "app-none", app: null, out: project.id },
+      { name: "other-project", app: at("other-given"), appOf: elsewhere.id, out: project.id },
+      { name: "out-elsewhere", app: at("elsewhere-given"), out: elsewhere.id },
+      { name: "in", app: at("in-given"), out: null },
+    ] as const;
+    for (const person of people) {
+      const { id } = await signUp(person.name, at(person.name));
+      if ("capitals" in person) await prisma.user.update({ where: { id }, data: { email: at(person.name).toUpperCase() } });
+      if ("app" in person) await prisma.ssoIdentity.create({ data: { projectId: "appOf" in person ? person.appOf : project.id, externalId: person.name, userId: id, email: person.app } });
+      if (person.out) await prisma.emailOptOut.create({ data: { projectId: person.out, userId: id } });
+    }
+    const emails = [...people.map((person) => at(person.name)), ...["app", "app-capitals", "other", "elsewhere", "in"].map((name) => at(`${name}-given`)), at("nobody")];
+    await prisma.changelogSubscriber.createMany({ data: emails.map((email) => ({ projectId: project.id, email, confirmedAt: new Date() })) });
+
+    const { subscribers } = await call(listChangelogSubscribers, team(), { q: tag, status: "opted_out", limit: 50, cursor: 0 });
+    const left = await optedOutOf(prisma, project.id, emails);
+    expect(subscribers.map((subscriber) => subscriber.email).sort()).toEqual([...left].sort());
+    expect([...left].sort()).toEqual(["account", "account-capitals", "app", "app-given", "app-capitals", "app-capitals-given", "app-none", "other-project"].map(at).sort());
+  });
+
   test("every address, users or not, newest first: where each stands, the user at it, found by search and by status", async () => {
     const tag = randomUUID();
     const at = (name: string) => `e2e-${tag}-${name}@example.com`;
