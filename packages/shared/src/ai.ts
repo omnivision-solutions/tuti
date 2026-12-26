@@ -184,7 +184,7 @@ export async function complete({
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
-    throw requestFailed("AI request failed", response.status, json?.error?.message ?? "no details");
+    throw requestFailed("AI request failed", response.status, json?.error?.message ?? "no details", response.headers.get("retry-after"));
   }
   // Answered, so paid for, whatever the reply says.
   await meter({
@@ -200,6 +200,9 @@ export async function complete({
   }
   return content;
 }
+
+/** How long to wait where `error`, thrown by complete, is the provider refusing for now (429): milliseconds, null when it didn't say; undefined for any other error. */
+export const providerBusyFor = (error: unknown): number | null | undefined => (error instanceof ProviderDidNotAnswer ? error.busyForMs : undefined);
 
 /** Whether `error`, thrown by complete, chat, decide or embed, means the AI provider didn't answer (ProviderDidNotAnswer). */
 export function providerDidNotAnswer(error: unknown): boolean {

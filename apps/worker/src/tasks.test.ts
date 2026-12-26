@@ -198,9 +198,13 @@ test("an article's translation may take ten minutes and wait a day for its turn,
     executionTimeout: "10m",
     scheduleTimeout: "24h",
     concurrency: [
+      // The page's own first: a page queued twice waits there, holding none of its project's places…
       { expression: "input.articleId + ':' + input.language", maxRuns: 1 },
-      // …and two on the whole server (TRANSLATE_RUNS).
-      { expression: "'translate-article'", maxRuns: 2 },
+      // …then six of a project's, so its language never holds up another's page (one queued by the previous release, with no
+      // project, is a group of its own rather than failing on the missing key)…
+      { expression: "has(input.projectId) ? input.projectId : input.articleId", maxRuns: 6 },
+      // …and twelve on the whole server (TRANSLATE_RUNS).
+      { expression: "'translate-article'", maxRuns: 12 },
     ],
   });
   const run = (retryCount: number) => taskFn("translateArticle", 3, () => false)({ articleId: "a", language: "de" }, { retryCount: () => retryCount, cancelled: false });
@@ -208,7 +212,7 @@ test("an article's translation may take ten minutes and wait a day for its turn,
   expect(await run(3)).toEqual({ lastTry: true });
 });
 
-test("a changelog entry's translation is an article's: the same limits, its group two runs beside articles' two (each task's group is its own), told which try is its last", () => {
+test("a changelog entry's translation is an article's: the same limits, four of a project's and six on the server beside the articles', told which try is its last", () => {
   expect(taskOptions("translateChangelogEntry")).toMatchObject({
     name: "translate-changelog-entry",
     retries: 3,
@@ -216,7 +220,8 @@ test("a changelog entry's translation is an article's: the same limits, its grou
     scheduleTimeout: "24h",
     concurrency: [
       { expression: "input.entryId + ':' + input.language", maxRuns: 1 },
-      { expression: "'translate-changelog-entry'", maxRuns: 2 },
+      { expression: "has(input.projectId) ? input.projectId : input.entryId", maxRuns: 4 },
+      { expression: "'translate-changelog-entry'", maxRuns: 6 },
     ],
   });
   return expect(taskFn("translateChangelogEntry", 3, () => false)({ entryId: "e", language: "de" }, { retryCount: () => 3, cancelled: false })).resolves.toEqual({ lastTry: true });
@@ -249,11 +254,6 @@ test("API references' words translate in their own job and slot, so a large spec
   // A group of its own, apart from the labels' one slot.
   const groups = (key: "translateReferences" | "translateLabels") => (taskOptions(key) as { concurrency: { expression: string }[] }).concurrency.map(({ expression }) => expression);
   expect(groups("translateReferences")).not.toContain("'translate-labels'");
-  // The server's translate slots together: never more than 6.
-  const slots = (["translateArticle", "translateChangelogEntry", "translateLabels", "translateReferences"] as const).map(
-    (key) => (taskOptions(key) as { concurrency: { expression: string; maxRuns: number }[] }).concurrency.find(({ expression }) => expression.startsWith("'"))!.maxRuns,
-  );
-  expect(slots.reduce((sum, runs) => sum + runs, 0)).toBeLessThanOrEqual(6);
 });
 
 test("a read of an app's sign-in services: tried once, one at a time per project and 4 on the server, waiting its turn 2 minutes at most", () => {

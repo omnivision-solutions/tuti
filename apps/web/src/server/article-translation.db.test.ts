@@ -301,6 +301,8 @@ test("a translation that can't be queued, or whose job is lost, waits and is que
   const unreachable = vi.spyOn(handlers, "translateArticle").mockRejectedValue(new Error("Hatchet unreachable"));
   try {
     await languages({ languages: [{ code: "de" }] });
+    // With its project, whose pages share a lane of the worker's translations (apps/worker's tasks.ts).
+    expect(unreachable.mock.calls[0]![0]).toMatchObject({ projectId: project.id });
   } finally {
     unreachable.mockRestore();
   }

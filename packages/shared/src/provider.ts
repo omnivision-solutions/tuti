@@ -75,6 +75,8 @@ export function decisionsAvailable(): boolean {
  */
 export class ProviderDidNotAnswer extends Error {
   override name = "ProviderDidNotAnswer";
+  /** Refused for asking too much at once (429): how long the provider asked to be left alone (Retry-After), in milliseconds; null when it didn't say. */
+  busyForMs?: number | null;
 }
 
 /** A time limit, or fetch's own failures (no connection, the connection cut while the reply came). */
@@ -100,10 +102,20 @@ export async function askProvider<T>(url: string | URL, init: RequestInit): Prom
   }
 }
 
-/** An AI request's failure status, in `what`'s words ("AI request failed (503): …"): ProviderDidNotAnswer for 408, 429 and 5xx. */
-export function requestFailed(what: string, status: number, details: string): Error {
+/**
+ * An AI request's failure status, in `what`'s words ("AI request failed (503): …"): ProviderDidNotAnswer for 408, 429 and
+ * 5xx, a 429's with how long to wait (`retryAfter`, the header).
+ */
+export function requestFailed(what: string, status: number, details: string, retryAfter: string | null = null): Error {
   const message = `${what} (${status}): ${details}`;
-  return status === 408 || status === 429 || status >= 500 ? new ProviderDidNotAnswer(message) : new Error(message);
+  if (status === 408 || status === 429 || status >= 500) {
+    const seconds = Number(retryAfter || NaN);
+    // (Its other form is a date.)
+    const until = Date.parse(retryAfter ?? "");
+    const busyForMs = seconds >= 0 ? seconds * 1000 : until ? Math.max(until - Date.now(), 0) : null;
+    return Object.assign(new ProviderDidNotAnswer(message), status === 429 && { busyForMs });
+  }
+  return new Error(message);
 }
 
 /**

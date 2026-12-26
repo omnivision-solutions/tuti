@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer, providerRefused } from "@tuti/shared";
+import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerBusyFor, providerDidNotAnswer, providerRefused } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
 import { AI_TURN_TRANSLATION_WAIT_MS, AI_TURN_WAIT_MS, inboxDue } from "./inbox-due";
 import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
+import { modelRefused } from "./when-not-busy";
 
 /**
  * Inbox in the team's language (docs/plan.md L22): with "Translate conversations" on, a customer's message in another
@@ -158,6 +159,9 @@ async function asker(projectId: string, maxMs = Infinity, until = Infinity) {
     try {
       return await ask(maxTokens);
     } catch (error) {
+      if (providerBusyFor(error) !== undefined) {
+        modelRefused(ai.model);
+      }
       // A model whose output (or context) is smaller than a long message's ask refuses it (a 400 on OpenRouter, vLLM,
       // OpenAI): asked again with what every request asked before, which a short enough translation fits.
       // A provider that didn't answer (a timeout, 408, 429) would refuse the smaller ask too: that's for the retry.
