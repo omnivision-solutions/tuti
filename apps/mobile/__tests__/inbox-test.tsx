@@ -238,7 +238,7 @@ describe("the Inbox", () => {
 
   it("fetches a changed conversation's row and the counts when the stream says it changed", async () => {
     const changed = row("Invite link expired");
-    const other = row("CSV export stops at 500 rows");
+    const other = row("CSV export stops at 500 rows", { lastMessageAt: new Date(Date.now() - 90_000).toISOString() });
     serve({ "/conversations?view=open&limit": page([other, changed]) });
     await render(<Inbox />);
     await screen.findByText("Invite link expired");
@@ -255,6 +255,11 @@ describe("the Inbox", () => {
 
     const rows = screen.getAllByRole("button", { name: /\(#\d+\)/ });
     expect(rows[0]).toHaveAccessibleName(/^Unread, Maya Chen, Northwind: Invite link expired .* latest message 1 minute ago$/);
+    // The other row isn't drawn again for it: its age moves on with the clock's own tick.
+    const otherRow = () => screen.getByRole("button", { name: /CSV export stops/ });
+    expect(otherRow()).toHaveAccessibleName(/latest message 1 minute ago$/);
+    await act(() => jest.advanceTimersByTimeAsync(10_000));
+    expect(otherRow()).toHaveAccessibleName(/latest message 2 minutes ago$/);
     expect(mockApi.mock.calls.filter(([path]) => path === "/inbox/views").length).toBe(2);
   });
 
