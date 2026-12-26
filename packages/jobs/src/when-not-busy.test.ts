@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** The module anew (what it knows of the provider is the process's), and a refusal as the AI client it's loaded with throws it. */
+const load = async () => {
+  vi.resetModules();
+  const [{ whenNotBusy }, { requestFailed }] = [await import("./when-not-busy"), await import("@tuti/shared")];
+  return { whenNotBusy, busy: (retryAfter: string | null = null) => requestFailed("AI request failed", 429, "too many", retryAfter) };
+};
+
+/** Requests as a provider gets them: each answered, or refused, when the test says. */
+function provider() {
+  const asked: { answer: (text: string) => void; refuse: (error: Error) => void }[] = [];
+  return { asked, ask: () => new Promise<string>((answer, refuse) => asked.push({ answer, refuse })) };
+}
+
+test("a provider that refuses a request for now is left room: a third as many go out as were under way, for five minutes", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 60 * 60_000;
+  const answers = Array.from({ length: 6 }, () => whenNotBusy("a", giveUpAt, ask));
+  expect(asked).toHaveLength(6);
+  // Two at once from now on, however many wait.
+  asked[0]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  answers.push(whenNotBusy("a", giveUpAt, ask));
+  for (const [ended, out] of [[1, 6], [2, 6], [3, 6], [4, 7], [5, 8]] as const) {
+    asked[ended]!.answer("fine");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(asked).toHaveLength(out);
+  }
+  // Five minutes on, as many as there are.
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  answers.push(...Array.from({ length: 6 }, () => whenNotBusy("a", giveUpAt, ask)));
+  expect(asked).toHaveLength(14);
+  asked.slice(6).forEach(({ answer }) => answer("the rest"));
+  expect(await Promise.all(answers)).toHaveLength(13);
+});
+
+test("requests refused together leave room once, not once each: of six refused, two go out again, not one", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const answers = Array.from({ length: 6 }, () => whenNotBusy("a", Date.now() + 60_000, ask));
+  asked.slice().forEach(({ refuse }) => refuse(busy("1")));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(asked).toHaveLength(6 + 2);
+  for (let i = 6; i < 12; i++) {
+    asked[i]!.answer("fine");
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  expect(await Promise.all(answers)).toHaveLength(6);
+});
+
+test("asked again after the wait it names, or two seconds and twice as long each time; past the run's time it fails with the refusal; any other failure at once", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const failed = whenNotBusy("a", Date.now() + 60_000, ask).catch((error: Error) => error.message);
+  asked[0]!.refuse(busy("20"));
+  await vi.advanceTimersByTimeAsync(19_999);
+  expect(asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(2);
+  asked[1]!.refuse(busy());
+  await vi.advanceTimersByTimeAsync(3_999);
+  expect(asked).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(3);
+  // 36 seconds left, and it asks for 40.
+  asked[2]!.refuse(busy("40"));
+  expect(await failed).toBe("AI request failed (429): too many");
+  const refused = whenNotBusy("a", Date.now() + 60_000, ask).catch((error: Error) => error.message);
+  asked[3]!.refuse(new Error("The product's language setting changed"));
+  expect(await refused).toBe("The product's language setting changed");
+});
+
+test("one waiting its turn past its run's time gives up then, though nothing under way has ended", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 60_000;
+  void whenNotBusy("a", giveUpAt, ask);
+  const refused = whenNotBusy("a", giveUpAt, ask).catch((error: Error) => error.message);
+  asked[1]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(0);
+  const late = whenNotBusy("a", giveUpAt, ask).catch((error: Error) => error.message);
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await Promise.all([refused, late])).toEqual(["AI request failed (429): too many", "The provider takes no more requests for now"]);
+  expect(asked).toHaveLength(2);
+});
+
+test("a model that refuses everything holds up only its own pages, and after half a minute they give up at its next refusal, or waiting their turn", async () => {
+  const { whenNotBusy, busy } = await load();
+  const giveUpAt = () => Date.now() + 5 * 60_000;
+  const said = (request: Promise<string>) => request.catch((error: Error) => error.message);
+  const refusing = vi.fn(async () => Promise.reject(busy()));
+  const early = Array.from({ length: 6 }, () => said(whenNotBusy("refuses", giveUpAt(), refusing)));
+  await vi.advanceTimersByTimeAsync(10_000);
+  // Another project's model, asked as if nothing were wrong.
+  const { asked, ask } = provider();
+  const others = Array.from({ length: 6 }, () => whenNotBusy("fine", giveUpAt(), ask));
+  expect(asked).toHaveLength(6);
+  asked.forEach(({ answer }) => answer("fine"));
+  await Promise.all(others);
+  // Well before their own five minutes.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(new Set(await Promise.all(early))).toEqual(new Set(["AI request failed (429): too many"]));
+  refusing.mockClear();
+  const late = [said(whenNotBusy("refuses", giveUpAt(), refusing)), said(whenNotBusy("refuses", giveUpAt(), refusing))];
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await Promise.all(late)).toEqual(["AI request failed (429): too many", "The provider takes no more requests for now"]);
+  expect(refusing).toHaveBeenCalledTimes(1);
+});
+
+test("a model that names a wait isn't taken for one that refuses everything while that lasts: another page refused meanwhile waits too", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 5 * 60_000;
+  const answers = [whenNotBusy("a", giveUpAt, ask)];
+  asked[0]!.refuse(busy("60"));
+  await vi.advanceTimersByTimeAsync(40_000);
+  answers.push(whenNotBusy("a", giveUpAt, ask));
+  asked[1]!.refuse(busy("20"));
+  await vi.advanceTimersByTimeAsync(21_000);
+  asked[2]!.answer("fine");
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[3]!.answer("fine");
+  expect(await Promise.all(answers)).toEqual(["fine", "fine"]);
+});
+
+test("a refusal, then another failure: a page refused a while later still waits", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 5 * 60_000;
+  const failed = whenNotBusy("a", giveUpAt, ask).catch((error: Error) => error.message);
+  asked[0]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[1]!.refuse(new Error("timed out"));
+  expect(await failed).toBe("timed out");
+  await vi.advanceTimersByTimeAsync(40_000);
+  const later = whenNotBusy("a", giveUpAt, ask);
+  asked[2]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[3]!.answer("fine");
+  expect(await later).toBe("fine");
+});
+
+test("room that comes past the run's time isn't taken", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 60_000;
+  const first = whenNotBusy("a", giveUpAt, ask);
+  void whenNotBusy("a", giveUpAt, ask).catch(() => {});
+  asked[1]!.refuse(busy("50"));
+  await vi.advanceTimersByTimeAsync(0);
+  const late = whenNotBusy("a", giveUpAt, ask).catch((error: Error) => error.message);
+  await vi.advanceTimersByTimeAsync(60_000);
+  // Its last look at the line was in time; the next is not, and finds room.
+  asked[0]!.answer("fine");
+  await first;
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await late).toBe("The provider takes no more requests for now");
+  expect(asked).toHaveLength(2);
+});
+
+test.each([
+  { named: "5", waits: [5_000, 5_000, 5_000, 5_000, 5_000, 5_000] },
+  { named: "0", waits: [250, 500, 1_000, 2_000] },
+])("refused again and again, a wait it names ($named s) is kept to; one of nothing grows", async ({ named, waits }) => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const answer = whenNotBusy("a", Date.now() + 60_000, ask);
+  for (const [i, ms] of waits.entries()) {
+    asked[i]!.refuse(busy(named));
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(asked).toHaveLength(i + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveLength(i + 2);
+  }
+  asked.at(-1)!.answer("fine");
+  expect(await answer).toBe("fine");
+});

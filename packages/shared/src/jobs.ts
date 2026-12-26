@@ -64,7 +64,9 @@ export const jobs = {
    */
   translateArticle: {
     name: "translate-article",
-    input: z.object({ articleId: z.string(), language: z.string() }),
+    // Its project's: a few at once each (apps/worker), so one project's language never holds up another's page. Optional: the
+    // previous release queues it without one (a day's worth may wait through an update), limited by the server's cap alone.
+    input: z.object({ articleId: z.string(), language: z.string(), projectId: z.string().optional() }),
     // The provider not answering is tried again a few times; the last try keeps why, and retryArticleTranslations goes on.
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },
@@ -74,7 +76,7 @@ export const jobs = {
   /** A published changelog entry into one language kept up to date (docs/plan.md L16): as translateArticle. */
   translateChangelogEntry: {
     name: "translate-changelog-entry",
-    input: z.object({ entryId: z.string(), language: z.string() }),
+    input: z.object({ entryId: z.string(), language: z.string(), projectId: z.string().optional() }),
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },
     concurrencyKey: "input.entryId + ':' + input.language",

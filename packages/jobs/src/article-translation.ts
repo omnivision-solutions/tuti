@@ -1,6 +1,6 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog, providerRefused } from "@tuti/shared";
+import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog, providerBusyFor, providerRefused } from "@tuti/shared";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
@@ -12,6 +12,7 @@ import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
 import { TEXT_SETS, type TextSet, textsOf } from "./text-translation";
+import { whenNotBusy } from "./when-not-busy";
 
 /**
  * Translations (docs/plan.md, Languages): a published article (L6) or changelog entry (L16) into each of the project's
@@ -45,6 +46,8 @@ const NO_AI = "AI isn't set up";
 export const lostAfterMs = () => (process.env.JOBS_DRIVER === "inline" ? 60 : 25 * 60) * 60_000;
 export const retryDelay = (tries: number) => Math.min(RETRY_FIRST_MS * 2 ** Math.max(0, tries - 1), RETRY_MAX_MS);
 
+/** How long into a run its requests wait for a provider that refuses them for now: half of the 10 minutes a run may take. */
+const BUSY_FOR_MS = 5 * 60_000;
 const ABOUT_ARTICLE = "an article from a software product's help center: its title, meta description and search keywords (the first paragraphs), then its text";
 const ABOUT_ENTRY = "an entry from a software product's changelog (release notes): its title (the first paragraph), then its text";
 
@@ -102,7 +105,7 @@ type Version = {
 };
 
 /** A version's row as the queues read it. */
-type Row = { id: string; language: string; retryAt: Date | null; memory?: unknown } & Partial<Record<"articleId" | "entryId", string>>;
+type Row = { id: string; language: string; retryAt: Date | null; memory?: unknown; projectId?: string } & Partial<Record<"articleId" | "entryId", string>>;
 /**
  * The translations table's delegate, as the machinery uses it: article_translation and changelog_translation have the
  * same columns (but their source's), so one shape serves both.
@@ -264,10 +267,10 @@ async function translate(kind: Kind, parentId: string, language: string, log: Jo
       // source changing) queue their own run.
       const [version] = (await kind.table().findMany({
         where: { [kind.parent]: parentId, language },
-        select: { automatic: true, updatedAt: true, ...(kind.name === "article" && { updateSections: true }) },
-      })) as unknown as { automatic: boolean; updatedAt: Date; updateSections?: string[] }[];
+        select: { projectId: true, automatic: true, updatedAt: true, ...(kind.name === "article" && { updateSections: true }) },
+      })) as unknown as { projectId: string; automatic: boolean; updatedAt: Date; updateSections?: string[] }[];
       if (version && (version.automatic ? version.updatedAt.getTime() === started.updatedAt?.getTime() : (version.updateSections ?? []).length > 0)) {
-        await queue(kind, parentId, language);
+        await queue({ kind, parentId, language, projectId: version.projectId });
       }
       return result;
     }
@@ -460,14 +463,15 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
   }
   // The setting is checked before each request too, so a job it made stale stops early instead of paying for the rest.
   let stale = false;
-  const ask = async (system: string, user: string) => {
+  const giveUpAt = Date.now() + BUSY_FOR_MS;
+  const ask = (system: string, user: string) => whenNotBusy(ai.model, giveUpAt, async () => {
     const now = await prisma.projectLanguage.findUnique({ where: { projectId_code: { projectId: published.projectId, code: language } }, select: { productVersion: true } });
     if (now?.productVersion !== version) {
       stale = true;
       throw new Error("The product's language setting changed");
     }
     return complete({ system, user, timeoutMs: 60_000, ...ai });
-  };
+  });
   // Remembered translations only from the same setting: one made under the other treats the product's words the other way.
   // A glossary change needs nothing here: the save (the only writer of the glossary) cleared the segments using a term it
   // changed, so the rest are reused, those using unchanged terms too (the check takes a word starting with a term's
@@ -673,9 +677,9 @@ async function searchable(translationId: string, tries: number, read: Date | nul
 }
 
 /** Queues a translate job, never failing the caller: the page waits, and the retry job or Try again picks it up. */
-async function queue(kind: Kind, parentId: string, language: string) {
+async function queue({ kind, parentId, language, projectId }: Page) {
   try {
-    await (kind.name === "article" ? enqueue("translateArticle", { articleId: parentId, language }) : enqueue("translateChangelogEntry", { entryId: parentId, language }));
+    await (kind.name === "article" ? enqueue("translateArticle", { articleId: parentId, language, projectId }) : enqueue("translateChangelogEntry", { entryId: parentId, language, projectId }));
   } catch (error) {
     serverLog.error("Queuing a translation failed", { kind: kind.name, parentId, language, error });
     // It waits like a failed translation, so the retry job queues it again (and Try again counts it).
@@ -696,7 +700,7 @@ const pageKey = (kind: Kind, parentId: string, language: string) => `${kind.name
 /** At most this many pages per retry run and kind (the oldest due first); the next run takes the rest. Tests lower it. */
 export const retryBatch = { size: 500 };
 
-type Page = { kind: Kind; parentId: string; language: string };
+type Page = { kind: Kind; parentId: string; language: string; projectId: string };
 
 /** Queues pages one after another, each counted as on its way until its turn has been queued. */
 async function queueEach(pages: Page[]) {
@@ -708,8 +712,8 @@ async function queueEach(pages: Page[]) {
   };
   held.forEach((key) => onTheirWay.set(key, (onTheirWay.get(key) ?? 0) + 1));
   try {
-    for (const { kind, parentId, language } of pages) {
-      await queue(kind, parentId, language);
+    for (const page of pages) {
+      await queue(page);
       release(held.shift()!);
     }
   } finally {
@@ -764,7 +768,7 @@ async function queueTranslations(kind: Kind, parentId: string) {
     await kind.table(tx).createMany({ data: missing.map(({ code }) => ({ [kind.parent]: parentId, projectId: source.projectId, language: code })), skipDuplicates: true });
     await safetyNet(kind, { [kind.parent]: parentId, language: { in: languages } }, tx);
   });
-  queueAll(() => queueEach(languages.map((language) => ({ kind, parentId, language }))));
+  queueAll(() => queueEach(languages.map((language) => ({ kind, parentId, language, projectId: source.projectId }))));
 }
 
 /** An article was published or its published text changed (the article-changed job): queueTranslations. */
@@ -774,16 +778,18 @@ export const queueArticleTranslations = (articleId: string) => queueTranslations
  * One article's version translated in the background (Update those sections, or a published draft's sections that need
  * the new translation): its safety net first, then queued, as a language's pages are.
  */
-export async function queueVersion(articleId: string, language: string) {
-  await safetyNet(ARTICLE, { articleId, language });
-  queueAll(() => queueEach([{ kind: ARTICLE, parentId: articleId, language }]));
+export const queueVersion = (articleId: string, language: string) => queueOne(ARTICLE, articleId, language);
+
+async function queueOne(kind: Kind, parentId: string, language: string) {
+  const where = { [kind.parent]: parentId, language };
+  await safetyNet(kind, where);
+  // (None: deleted meanwhile, nothing to translate.)
+  const [version] = await kind.table().findMany({ where, select: { projectId: true } });
+  if (version) queueAll(() => queueEach([{ kind, parentId, language, projectId: version.projectId! }]));
 }
 
 /** A changelog entry's version in `language` translated again (Keep up to date turned on in its editor), as queueVersion. */
-export async function queueEntryVersion(entryId: string, language: string) {
-  await safetyNet(ENTRY, { entryId, language });
-  queueAll(() => queueEach([{ kind: ENTRY, parentId: entryId, language }]));
-}
+export const queueEntryVersion = (entryId: string, language: string) => queueOne(ENTRY, entryId, language);
 
 /** An article's versions the translate job writes: those kept up to date, and others where the team asked for sections (Update those sections). */
 const translatedByJob = {
@@ -845,7 +851,7 @@ export async function queueLanguageTranslations(
       // On the row, so the retries of one that fails send everything too.
       await kind.table().updateMany({ where: { id: { in: rows.map(({ id }) => id) } }, data: { retranslate: { increment: 1 } } });
     }
-    pages.push(...rows.map((row) => ({ kind, parentId: row[kind.parent]!, language })));
+    pages.push(...rows.map((row) => ({ kind, parentId: row[kind.parent]!, language, projectId })));
   }
   queueAll(() => queueEach(pages));
   return pages.length;
@@ -1005,7 +1011,7 @@ export type GlossaryPlan = Awaited<ReturnType<typeof planGlossaryChanges>>;
  */
 export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: GlossaryPlan, { dryRun = false } = {}): Promise<GlossaryChanges | null> {
   const { projectId, codes, touched, labels, matchTerms } = plan;
-  const pages: Page[] = touched.filter((version) => version.automatic).map(({ kind, sourceId, language }) => ({ kind, parentId: sourceId, language }));
+  const pages: Page[] = touched.filter((version) => version.automatic).map(({ kind, sourceId, language }) => ({ kind, parentId: sourceId, language, projectId }));
   const behind = touched.filter((version) => !version.automatic && Object.keys(version.reasons).length > 0).length;
   if (codes.length === 0 || dryRun) {
     return { retranslated: pages.length, behind, queue: async () => {} };
@@ -1171,9 +1177,9 @@ export async function retryArticleTranslations(): Promise<JobResult> {
     const due = await prisma.articleTranslation.updateManyAndReturn({
       where: { retryAt: { lte: new Date() }, automatic: false, publishedAt: { not: null }, tries: { gt: 0 }, updateSections: { equals: [] }, article: articles },
       data: { retryAt: new Date(Date.now() + lostAfterMs()) },
-      select: { articleId: true, language: true },
+      select: { articleId: true, language: true, projectId: true },
     });
-    await queueEach(due.map(({ articleId, language }) => ({ kind: ARTICLE, parentId: articleId, language })));
+    await queueEach(due.map(({ articleId, language, projectId }) => ({ kind: ARTICLE, parentId: articleId, language, projectId })));
     return { skipped: NO_AI, queued: due.length, ...(named > 0 && { named }) };
   }
   let queued = 0;
@@ -1248,10 +1254,10 @@ async function retryKind(kind: Kind): Promise<number> {
   const due = await kind.table().updateManyAndReturn({
     where: { id: { in: ready.map(({ id }) => id) }, retryAt: { lte: now }, ...byJob },
     data: { retryAt: new Date(Date.now() + lostAfterMs()) },
-    select: { id: true, [kind.parent]: true, language: true, retryAt: true },
+    select: { id: true, [kind.parent]: true, language: true, retryAt: true, projectId: true },
   });
   // Each job's end sets the next try's time, or clears it.
-  await queueEach(due.map((row) => ({ kind, parentId: row[kind.parent]!, language: row.language })));
+  await queueEach(due.map((row) => ({ kind, parentId: row[kind.parent]!, language: row.language, projectId: row.projectId! })));
   return due.length;
 }
 
