@@ -18,6 +18,18 @@ import { createApiReference, updateApiReference } from "./operations/api-referen
 import { askAPerson, escalateDocs as escalateOperation, supportContact } from "./operations/docs-escalate";
 import { getDocsInsights } from "./operations/docs-insights";
 
+/** What waits for the request to have answered, where a test holds it (`held`); else it runs at once, as outside a request. */
+const later = vi.hoisted(() => ({ held: null as (() => Promise<void>)[] | null }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => {
+    if (!later.held) {
+      throw new Error("Outside a request");
+    }
+    later.held.push(task);
+  },
+}));
+
 /** Makes announcing a new conversation fail (webhooks, the team's email), once it's started. */
 const announcing = vi.hoisted(() => ({ fails: false }));
 vi.mock("./operations/conversations", async (importOriginal) => {
@@ -70,6 +82,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  later.held = null;
   model.requests.length = 0;
   // Every scripted reply was used, and nothing asked the model unscripted.
   model.done();
@@ -233,12 +246,17 @@ describe("asking a person", () => {
     expect((await conversations())[0]).toMatchObject({ userId: null, email: address, visitorHash: expect.any(String) });
   });
 
-  test("a follow-up goes with the questions asked before it in the conversation, in the note and the summary", async () => {
+  test("a follow-up goes with the questions asked before it, in the note and the summary, which nobody waits for", async () => {
     const reader = asReader();
     const first = await asked(reader, { question: "How do I sign in?", status: "ANSWERED", answer: "With your email and password." });
     const followUp = await asked(reader, { question: "And with Google on mobile?", followsId: first.id });
-    model.reply("They want to sign in to the mobile app with Google.");
+    later.held = [];
     expect(await escalateDocs(project.slug, followUp.id, newAddress(), "")).toMatchObject({ conversation: 1 });
+    // Started before the model is asked, with what's known.
+    expect(model.requests).toHaveLength(0);
+    expect(messages((await conversations())[0]!).at(-1)).toEqual({ author: "AI", note: true, body: "Asked before: How do I sign in?" });
+    model.reply("They want to sign in to the mobile app with Google.");
+    await later.held[0]!();
     const [conversation] = await conversations();
     // Their words, not the earlier answer.
     expect(messages(conversation!).at(-1)).toEqual({
