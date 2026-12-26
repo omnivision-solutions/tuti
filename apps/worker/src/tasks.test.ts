@@ -7,13 +7,14 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { stopSignal, taskFn, taskOptions, WORKER_SLOTS } from "./tasks";
 
-const { changelogEmailed, importStep, translateArticle, translateChangelogEntry } = vi.hoisted(() => ({
+const { changelogEmailed, importStep, translateArticle, translateChangelogEntry, webhookDelivery } = vi.hoisted(() => ({
   changelogEmailed: vi.fn(async (_input: unknown, _log: unknown, stop: () => boolean) => ({ stopped: stop() })),
   importStep: vi.fn(async (_input: unknown, _log: unknown, stop: () => boolean) => ({ stopped: stop() })),
   translateArticle: vi.fn(async (_input: unknown, _log: unknown, run: { lastTry: boolean }) => run),
   translateChangelogEntry: vi.fn(async (_input: unknown, _log: unknown, run: { lastTry: boolean }) => run),
+  webhookDelivery: vi.fn(async (_input: unknown, _log: unknown, run: { firstTry: boolean }) => run),
 }));
-vi.mock("@tuti/jobs", () => ({ changelogEmailed, importStep, translateArticle, translateChangelogEntry, codeChange: vi.fn(), handlers: {} }));
+vi.mock("@tuti/jobs", () => ({ changelogEmailed, importStep, translateArticle, translateChangelogEntry, webhookDelivery, codeChange: vi.fn(), handlers: {} }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -55,6 +56,12 @@ test("every job that's queued says how long it may wait for its turn (left out, 
   expect(taskOptions("webhookDelivery")).toMatchObject({ scheduleTimeout: "24h", concurrency: { expression: "input.deliveryId", maxRuns: 1 } });
 });
 
+test("a webhook delivery's run is told whether it's its first try: a copy may stop there, its retries never", async () => {
+  const run = (retryCount: number) => taskFn("webhookDelivery", 8, () => false)({ deliveryId: "d", resubmitted: true }, { retryCount: () => retryCount, cancelled: false });
+  expect(await run(0)).toEqual({ firstTry: true });
+  expect(await run(1)).toEqual({ firstTry: false });
+});
+
 test("the jobs that may run for minutes, all at their caps, leave the worker slots for the rest", () => {
   type Options = { executionTimeout?: string; concurrency?: { expression: string; maxRuns: number } | { expression: string; maxRuns: number }[] };
   // A cap on the whole server: a group that's the same for every input ('import-step'), or one of two (translate-message's).
@@ -66,8 +73,9 @@ test("the jobs that may run for minutes, all at their caps, leave the worker slo
 });
 
 test("a post's followers are emailed in one run of up to ten minutes, not cut off at Hatchet's 60 seconds with a retry beside it, ten posts at once", () => {
-  for (const key of ["postShipped", "replyEmailed"] as const) {
-    expect(taskOptions(key)).toMatchObject({ executionTimeout: "10m", scheduleTimeout: "1h", concurrency: [{ maxRuns: 10 }] });
+  for (const [key, own] of [["postShipped", "input.postId"], ["replyEmailed", "input.commentId"]] as const) {
+    // One run of a post at a time first: the copies its safety net queues while it waits or sends take none of the ten.
+    expect(taskOptions(key)).toMatchObject({ executionTimeout: "10m", scheduleTimeout: "1h", concurrency: [{ expression: own, maxRuns: 1 }, { maxRuns: 10 }] });
   }
 });
 

@@ -1,5 +1,5 @@
 import { ConcurrencyLimitStrategy } from "@hatchet-dev/typescript-sdk";
-import { changelogEmailed, codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage } from "@tuti/jobs";
+import { changelogEmailed, codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage, webhookDelivery } from "@tuti/jobs";
 import { codeChangesSettings, type JobInput, type JobKey, jobs, log } from "@tuti/shared";
 
 /** A job's definition, as `jobs` (in @tuti/shared) declares them. */
@@ -145,7 +145,7 @@ export function taskOptions(key: JobKey) {
     // past which its retries ran beside it.
     ...((key === "postShipped" || key === "replyEmailed") && {
       executionTimeout: CHANGELOG_EMAIL_TIMEOUT,
-      concurrency: [{ expression: `'${job.name}'`, maxRuns: POST_EMAIL_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+      concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: POST_EMAIL_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     ...(key === "imageUploaded" && { concurrency: [{ expression: "'image-uploaded'", maxRuns: IMAGE_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }] }),
     ...(key === "changelogEmailed" && {
@@ -231,7 +231,8 @@ type Run = { retryCount: () => number; cancelled: boolean };
 /**
  * A job's function, as its Hatchet task runs it. A code change's run is told whether it's the last try: until then a
  * failure leaves it analysing (it's retried). An import's run stops going from page to page (it queues the next run)
- * once the worker is stopping, or Hatchet has given up on the run; a changelog entry's emails stop the same way.
+ * once the worker is stopping, or Hatchet has given up on the run; a changelog entry's emails stop the same way. A
+ * webhook delivery's run is told whether it's the first try (a copy's retries go on, where a copy itself may stop).
  */
 export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
   return (input: unknown, ctx: Run) =>
@@ -243,6 +244,8 @@ export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
           ? translateArticle(input as JobInput<"translateArticle">, log, { lastTry: ctx.retryCount() >= retries })
           : key === "translateChangelogEntry"
             ? translateChangelogEntry(input as JobInput<"translateChangelogEntry">, log, { lastTry: ctx.retryCount() >= retries })
+        : key === "webhookDelivery"
+        ? webhookDelivery(input as JobInput<"webhookDelivery">, log, { firstTry: ctx.retryCount() === 0 })
         : key === "importStep"
         ? importStep(input as JobInput<"importStep">, log, () => stopping() || ctx.cancelled)
         : key === "changelogEmailed"
