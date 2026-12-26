@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { BracesIcon, ChevronRightIcon, ChevronDownIcon, ChevronsUpDownIcon, ExternalLinkIcon, FileTextIcon, FolderIcon, GripVerticalIcon, LayoutGridIcon, PanelsTopLeftIcon, PanelLeftIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { createContext, type DragEvent, type ReactNode, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, type DragEvent, type ReactNode, useContext, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useInsetBreakpoint } from "@/hooks/use-inset-breakpoint";
@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ancestry, height, MAX_COLLECTION_DEPTH } from "@/lib/collection-tree";
+import { moved, type TreeMove } from "@/lib/docs-moves";
 import type { AccessChoices } from "@/server/docs-queries";
 import { useDocsSaves } from "@/components/docs-saves";
 
@@ -59,7 +60,6 @@ type Drop = Move & { where: Where };
 /** A place in a "Move to…" menu: a collection is indented by how deep it is (`depth`: 0 at the top level) and named with the ones it's in (`name`). */
 type Place = { key: string; label: string; name?: string; depth?: number; disabled?: boolean; move: () => void };
 
-const rowKey = (over: Over) => `${over.kind}:${over.slug}`;
 /** Where `slug` goes among `siblings` (it may be one of them) to land just before or after `target`. */
 const positionAt = (siblings: { slug: string }[], slug: string, target: string, where: Where) =>
   siblings.filter((s) => s.slug !== slug).findIndex((s) => s.slug === target) + (where === "after" ? 1 : 0);
@@ -128,14 +128,14 @@ export function NewCollectionButton({ parent }: { parent: string }) {
 export function MoveMenu({
   id,
   name,
-  disabled,
+  disabled = false,
   up,
   down,
   places = [],
 }: {
   id: string;
   name: string;
-  disabled: boolean;
+  disabled?: boolean;
   up?: () => void;
   down?: () => void;
   places?: Place[];
@@ -181,10 +181,9 @@ export function MoveMenu({
   );
 }
 
-/** One row: what it is (a link to its page) and, on hover or focus, its buttons; `drop` marks where a drop would land. */
+/** One row: what it is (a link to its page) and, on hover or focus, its buttons; `data-drop` (while a row is dragged over it) marks where a drop would land. */
 function Row({
   draggable,
-  drop,
   handlers,
   children,
   actions,
@@ -192,7 +191,6 @@ function Row({
   className,
 }: {
   draggable: boolean;
-  drop: Where | undefined;
   handlers: object;
   children: ReactNode;
   actions?: ReactNode;
@@ -204,7 +202,6 @@ function Row({
     <div
       {...handlers}
       draggable={draggable}
-      data-drop={drop}
       className={cn(
         // A quiet Docs selection across the full row, including its controls.
         "group/row relative flex min-h-8 items-center gap-0.5 rounded-lg pr-1 text-sm hover:bg-muted has-[a[aria-current=page]]:bg-accent has-[a[aria-current=page]]:text-foreground has-[a[aria-current=page]]:[&_svg]:text-foreground",
@@ -245,16 +242,16 @@ const rowLink =
  * It's a nested list of links (`nav` › `ul` › `li`), each collection with a button that opens or
  * closes it (`aria-expanded`), rather than an ARIA tree: links and buttons work with Tab, Enter and
  * a screen reader as they are. Rows are dragged into place, or moved from their handle's menu (up,
- * down, "Move to…"), which works from the keyboard. A drop or a menu item is one move, applied at
- * once on the server under the project's lock. "+" on a tab or a collection adds an article or a
+ * down, "Move to…"), which works from the keyboard. A drop or a menu item is one move, shown at
+ * once and applied on the server under the project's lock, in the order made. "+" on a tab or a collection adds an article or a
  * collection there. On phones it's a "Browse the help center" button above the page.
  */
 export function DocsWorkspace({
   projectSlug,
-  tabs,
-  collections,
+  tabs: savedTabs,
+  collections: savedCollections,
   references,
-  uncollected,
+  uncollected: savedUncollected,
   access,
   parents,
   deleted,
@@ -287,8 +284,18 @@ export function DocsWorkspace({
   const base = `/app/${projectSlug}/help-center`;
   const saves = useDocsSaves(projectSlug);
   const [pending, startTransition] = useTransition();
+  // The moves under way, each shown at once, till the page as saved is in. One refused is taken out: its row is back where
+  // it was, whatever else is still being saved.
+  const [moves, showMoves] = useOptimistic<TreeMove[]>([]);
+  const { tabs, collections, uncollected } = moves.reduce(moved, { tabs: savedTabs, collections: savedCollections, uncollected: savedUncollected });
   const [dragging, setDragging] = useState<{ kind: Kind; slug: string } | null>(null);
-  const [target, setTarget] = useState<{ key: string; where: Where } | null>(null);
+  // The row a drop would land on, marked on its element: a row passed doesn't draw the whole tree again.
+  const target = useRef<Element | null>(null);
+  const mark = (row: Element | null, where: Where = "into") => {
+    if (target.current !== row) target.current?.removeAttribute("data-drop");
+    row?.setAttribute("data-drop", where);
+    target.current = row;
+  };
   const [browsing, setBrowsing] = useState(false);
   const [tabsOpen, setTabsOpen] = useState(false);
   const [newTab, setNewTab] = useState(false);
@@ -302,8 +309,8 @@ export function DocsWorkspace({
   const [adding, setAdding] = useState<NewCollection | null>(null);
   // The tab "API reference" adds one to, while its dialog is open.
   const [addingReference, setAddingReference] = useState<{ tab?: string } | null>(null);
-  // The handle to focus again once the move is done, moved or refused: it's disabled while the move runs
-  // (some browsers then drop its focus), and its row may have moved.
+  // The handle to focus again once the move is done, moved or refused, where the focus went with its row (in another
+  // list it's a new element). Not from where they've gone on to meanwhile: an article they're writing in, a menu.
   const refocus = useRef<string | null>(null);
 
   useEffect(() => {
@@ -312,6 +319,9 @@ export function DocsWorkspace({
       return;
     }
     refocus.current = null;
+    if (document.activeElement && document.activeElement !== document.body) {
+      return;
+    }
     // A phone sheet can still be mounted while its exit transition finishes.
     document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`).forEach((handle) => {
       if (handle.getClientRects().length) handle.focus();
@@ -375,6 +385,8 @@ export function DocsWorkspace({
   const move = ({ kind, slug, name, into, tab, position }: Move, focus?: string) => {
     refocus.current = focus ?? null;
     startTransition(async () => {
+      const shown = { kind, slug, into, tab, position };
+      showMoves((now) => [...now, shown]);
       const result =
         kind === "tab"
           ? await saves.moveTab(slug, position ?? tabs.length)
@@ -383,6 +395,7 @@ export function DocsWorkspace({
             : await saves.moveArticle(slug, into, position);
       if (result.error) {
         toast.error(result.error);
+        startTransition(() => showMoves((now) => now.filter((each) => each !== shown)));
       } else {
         toast.success(`${name} moved`);
       }
@@ -457,7 +470,7 @@ export function DocsWorkspace({
     },
     onDragEnd: () => {
       setDragging(null);
-      setTarget(null);
+      mark(null);
     },
     onDragOver: (event: DragEvent) => {
       const drop = dropFor(event, over);
@@ -467,13 +480,11 @@ export function DocsWorkspace({
       event.preventDefault();
       event.stopPropagation();
       event.dataTransfer.dropEffect = "move";
-      if (target?.key !== rowKey(over) || target.where !== drop.where) {
-        setTarget({ key: rowKey(over), where: drop.where });
-      }
+      mark(event.currentTarget, drop.where);
     },
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-        setTarget(null);
+        mark(null);
       }
     },
     onDrop: (event: DragEvent) => {
@@ -481,13 +492,12 @@ export function DocsWorkspace({
       event.preventDefault();
       event.stopPropagation();
       setDragging(null);
-      setTarget(null);
+      mark(null);
       if (drop) {
         move(drop);
       }
     },
   });
-  const dropAt = (over: Over) => (target?.key === rowKey(over) ? target.where : undefined);
 
   const articleRows = (articles: TreeArticle[], collection: string | null) =>
     articles.map((article) => {
@@ -502,15 +512,13 @@ export function DocsWorkspace({
       return (
         <li key={article.slug}>
           <Row
-            draggable={!pending}
-            drop={dropAt(over)}
+            draggable
             handlers={handlers(over)}
             className="pl-6"
             actions={
               <MoveMenu
                 id={id}
                 name={article.title}
-                disabled={pending}
                 up={index > 0 ? () => move({ ...moving, into: collection, position: index - 1 }, id) : undefined}
                 down={index < articles.length - 1 ? () => move({ ...moving, into: collection, position: index + 1 }, id) : undefined}
                 places={places}
@@ -564,8 +572,7 @@ export function DocsWorkspace({
             return (
               <li key={collection.slug}>
                 <Row
-                  draggable={!pending}
-                  drop={dropAt(over)}
+                  draggable
                   handlers={handlers(over)}
                   count={collection.articles.length}
                   actions={
@@ -574,7 +581,6 @@ export function DocsWorkspace({
                       <MoveMenu
                         id={id}
                         name={collection.name}
-                        disabled={pending}
                         up={index > 0 ? () => move({ ...moving, into: collection.parent, position: index - 1 }, id) : undefined}
                         down={index < siblings.length - 1 ? () => move({ ...moving, into: collection.parent, position: index + 1 }, id) : undefined}
                         places={places}
@@ -623,7 +629,7 @@ export function DocsWorkspace({
       <ul aria-label="API references">
         {list.map((reference) => (
           <li key={reference.slug}>
-            <Row draggable={false} drop={undefined} handlers={{}} count={reference.count} className="@min-[61rem]/app:pr-9">
+            <Row draggable={false} handlers={{}} count={reference.count} className="@min-[61rem]/app:pr-9">
               {/* In line with the collections' names, past their chevrons. */}
               <span aria-hidden className="size-6 shrink-0" />
               <Link
@@ -655,7 +661,7 @@ export function DocsWorkspace({
           </>
         )}
         {dragging?.kind === "article" && (
-          <Row draggable={false} drop={dropAt(over)} handlers={handlers(over)} className="pl-6">
+          <Row draggable={false} handlers={handlers(over)} className="pl-6">
             <span className="py-1.5 text-muted-foreground">Not in a collection</span>
           </Row>
         )}
@@ -681,8 +687,7 @@ export function DocsWorkspace({
       return (
         <li key={tab.slug} className="flex flex-col gap-0.5">
           <Row
-            draggable={!pending}
-            drop={dropAt(over)}
+            draggable
             handlers={handlers(over)}
             actions={
               <>
@@ -697,7 +702,6 @@ export function DocsWorkspace({
                 <MoveMenu
                   id={id}
                   name={tab.name}
-                  disabled={pending}
                   up={index > 0 ? () => move({ ...moving, position: index - 1 }, id) : undefined}
                   down={index < tabs.length - 1 ? () => move({ ...moving, position: index + 1 }, id) : undefined}
                   places={[]}
@@ -747,7 +751,7 @@ export function DocsWorkspace({
               </PopoverContent>
             </Popover>
             <div className="flex items-center gap-1">
-              <Row draggable={false} drop={undefined} handlers={{}} className="min-w-0 flex-1 pl-2">
+              <Row draggable={false} handlers={{}} className="min-w-0 flex-1 pl-2">
                 <Link href={base} aria-current={pathname === base ? "page" : undefined} className={rowLink}>
                   <LayoutGridIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   Overview
@@ -757,7 +761,7 @@ export function DocsWorkspace({
             </div>
             <nav aria-label="Help center" aria-busy={pending} className="flex flex-col">
               <div className="flex flex-col gap-0.5">
-                <Row draggable={false} drop={undefined} handlers={{}} className="[&>div]:opacity-100" actions={<AddContentMenu label="Add to the help center" parent={null} tab={activeTab?.slug} article={false} />}>
+                <Row draggable={false} handlers={{}} className="[&>div]:opacity-100" actions={<AddContentMenu label="Add to the help center" parent={null} tab={activeTab?.slug} article={false} />}>
                   <span className={sectionHeader}>Collections</span>
                 </Row>
                 {collectionRows(childrenOf(null).filter((c) => !activeTab || c.tab === activeTab.slug), activeTab ? `Collections in ${activeTab.name}` : "Collections")}
