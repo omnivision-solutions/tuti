@@ -333,7 +333,7 @@ export async function widgetStartConversation(
       origin: "WIDGET",
       channel: "WIDGET",
       pageLanguage,
-      // Checked again under the project's lock: starts at once can't all pass the check above.
+      // Checked again under a lock of theirs: starts at once can't all pass the check above.
       perDay: { where: who.where, max: NEW_CONVERSATIONS_PER_DAY },
       // The spam filter: someone the team blocked is blocked here too. A visitor's typed address proves nothing to it.
       filter: async (tx, first) => spamVerdict(tx, { ...(await arrivalOf(tx, who.projectId, who.userId)), ...first }),
