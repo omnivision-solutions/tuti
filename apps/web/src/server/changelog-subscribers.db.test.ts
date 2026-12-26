@@ -773,6 +773,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.user.update({ where: { id: lower.id }, data: { email: kim } });
     await optOut(upper.id);
     await confirmed(kim);
+    // The editor's count says so too, by its own SQL.
+    expect(await subscriberCount(project.id)).toBe(0);
     await publishEntry("Dark mode");
     expect([...entryEmailsTo(sso), ...entryEmailsTo(kim)]).toEqual([]);
   });
@@ -968,6 +970,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    // The editor's counts are those it goes to.
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([4, 4]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 4 });
     expect([kim, lee, viaDomain, sso, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1, 1, 1, 1]);
     // Done: nobody left (the others aren't its audience).
@@ -996,49 +1000,9 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "pro" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([1, 1]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
-  });
-
-  test.each([
-    { when: "as it reads its subscribers", afterKim: false },
-    { when: "as it counts who's left", afterKim: true },
-  ])("the portal made private $when, just after the run read that it's public: the entry stays due for its reader, who gets it next, and nobody else does", async ({ afterKim }) => {
-    vi.stubEnv("BILLING_CONFIG", billingFile());
-    const [kim, lee] = [newAddress(), newAddress()];
-    await confirmed(kim);
-    await confirmed(lee);
-    await prisma.project.update({ where: { id: project.id }, data: { plan: "business" } });
-    await prisma.portalReader.create({ data: { projectId: project.id, email: lee } });
-    const entry = await call(createChangelogEntry, team(), { title: "Dark mode", body: "x" });
-    const jobs = await import("@tuti/jobs");
-    const enqueue = vi.spyOn(jobs, "enqueue").mockResolvedValue(undefined);
-    await call(publishChangelogEntry, team(), { number: entry.number, emailSubscribers: true });
-    enqueue.mockRestore();
-    const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
-    // Another run has taken Lee on (and lets go below), so this one passes over Lee and still has to count them.
-    const { id: subscriberId } = await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: lee } });
-    await prisma.changelogEmail.create({ data: { entryId, subscriberId } });
-
-    let kimEmailed = false;
-    sending.hook = async () => void (kimEmailed = true);
-    const { findUnique } = prisma.project;
-    const reads = vi.spyOn(prisma.project, "findUnique");
-    // Private between the run's read of who may read the portal and the query that read is for.
-    reads.mockImplementation(((args: Parameters<typeof findUnique>[0]) =>
-      (async () => {
-        const read = await findUnique(args);
-        if (args.select?.plan && (afterKim ? kimEmailed : args.select.portalAccess)) {
-          reads.mockRestore();
-          await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-        }
-        return read;
-      })()) as unknown as typeof findUnique);
-    expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: afterKim ? 1 : 0, left: 1 });
-
-    await prisma.changelogEmail.delete({ where: { entryId_subscriberId: { entryId, subscriberId } } });
-    expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
-    expect([entryEmailsTo(kim).length, entryEmailsTo(lee).length]).toEqual([afterKim ? 1 : 0, 1]);
   });
 
 });

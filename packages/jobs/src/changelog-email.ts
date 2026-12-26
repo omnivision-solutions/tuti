@@ -68,18 +68,13 @@ export type ChangelogReach = "gets" | "paused" | "unconfirmed" | "private" | "op
  * SQL: whether someone at `email` (an address, or a column) turned all of the project's emails off. It matches their
  * account's address, or the one the project's SSO gives them (where its emails go, as postAudience has it), in any
  * case. Checked in the query that reads the subscribers, so no list of addresses is sent (a long one would pass
- * Postgres's limit on a query's parameters). The addresses are one set that doesn't depend on `email`, so Postgres reads
- * it once and looks each subscriber up in it; an OR of the two compares every subscriber with everyone opted out. No NULL
- * in it (someone with no SSO address): NOT IN would then be true of nobody.
- * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 people opted out of one project, at its
- * defaults); past that it's compared one by one again. NOT EXISTS over the same set (a hash join, which spills to disk) then.
+ * Postgres's limit on a query's parameters).
  */
-export const optedOutSql = (projectId: string, email: Prisma.Sql) => Prisma.sql`lower(${email}) IN (
-  SELECT a."address" FROM "email_opt_out" o
+export const optedOutSql = (projectId: string, email: Prisma.Sql) => Prisma.sql`EXISTS (
+  SELECT 1 FROM "email_opt_out" o
   JOIN "user" u ON u."id" = o."userId"
   LEFT JOIN "sso_identity" si ON si."userId" = u."id" AND si."projectId" = o."projectId"
-  CROSS JOIN LATERAL (VALUES (lower(u."email")), (lower(si."email"))) AS a("address")
-  WHERE o."projectId" = ${projectId} AND a."address" IS NOT NULL
+  WHERE o."projectId" = ${projectId} AND (lower(u."email") = lower(${email}) OR lower(si."email") = lower(${email}))
 )`;
 
 /**
@@ -92,31 +87,20 @@ async function hasReaders(projectId: string, db: Pick<typeof prisma, "project"> 
 }
 
 /**
- * hasReaders for a query over the whole list: "public" while the portal is, which leaves a private portal's checks out of
- * readsPortalSql. Planned for every subscriber, they cost so much on paper that Postgres compiles the query first (JIT),
- * which takes longer than running it. The query still asks that the portal is public, so one made private in between
- * finds nobody for that read, its readers included: never what decides that an entry is done.
- */
-async function listReaders(projectId: string, db: Pick<typeof prisma, "project"> = prisma): Promise<boolean | "public"> {
-  const project = await db.project.findUnique({ where: { id: projectId }, select: { plan: true, portalAccess: true } });
-  return project?.portalAccess === "PUBLIC" ? "public" : !!project && planIncludes(project.plan, "privatePortal");
-}
-
-/**
  * SQL: whether the owner of `email` (a subscriber's, so a proven address) may read the project's portal, as
  * canReadPortal has it: anyone on a public one; on a private one, its team (a member at the address, verified), and
  * where the plan lets readers in (`readers`, hasReaders), someone the project's app gave the address (SSO, the API)
- * or one of its readers (the address, or its domain). `readers` "public" (listReaders): only whether it's public.
+ * or one of its readers (the address, or its domain).
  */
-const readsPortalSql = (projectId: string, email: Prisma.Sql, readers: boolean | "public") => Prisma.sql`(
+const readsPortalSql = (projectId: string, email: Prisma.Sql, readers: boolean) => Prisma.sql`(
   EXISTS (SELECT 1 FROM "project" rp WHERE rp."id" = ${projectId} AND rp."portalAccess" = 'PUBLIC')
-  ${readers === "public" ? Prisma.empty : Prisma.sql`OR EXISTS (SELECT 1 FROM "team_member" tm JOIN "user" tu ON tu."id" = tm."userId"
+  OR EXISTS (SELECT 1 FROM "team_member" tm JOIN "user" tu ON tu."id" = tm."userId"
     WHERE tm."projectId" = ${projectId} AND tu."emailVerified" AND lower(tu."email") = lower(${email}))
   OR (${readers} AND (
     EXISTS (SELECT 1 FROM "sso_identity" ri WHERE ri."projectId" = ${projectId} AND ri."email" = lower(${email}))
     OR EXISTS (SELECT 1 FROM "portal_reader" pr WHERE pr."projectId" = ${projectId}
       AND pr."email" IN (lower(${email}), substring(lower(${email}) from '@[^@]*$')))
-  ))`}
+  ))
 )`;
 
 /**
@@ -173,16 +157,39 @@ const inGroupsSql = (projectId: string, groups: GroupRule[]) => Prisma.sql`EXIST
  * the project's block list (it complained, or bounced for good: email-blocks.ts; changelogReach's "blocked") (paused still counts here:
  * the job waits while the project's email is paused, and the editor's counts are 0 then). `unsentOf`: of those, the ones with no email of that
  * entry sent yet. `groups`: the entry's (entryGroups), whose subscribers only it goes to. The sender reads its rows and
- * the editor counts them, both from this.
+ * the editor counts them, both from this. `count`: the editor's alone (countChecks), its own SQL for two of the checks.
  */
-const audienceSql = (projectId: string, emailedAt: Date, readers: boolean | "public", unsentOf?: string, groups: EntryGroups = null) => Prisma.sql`
+const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsentOf?: string, groups: EntryGroups = null, count?: { reads: Prisma.Sql; notOptedOut: Prisma.Sql }) => Prisma.sql`
   FROM "changelog_subscriber" s
   WHERE s."projectId" = ${projectId} AND s."confirmedAt" IS NOT NULL AND s."confirmedAt" <= ${emailedAt}
-    AND ${readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
-    AND NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}
+    AND ${count?.reads ?? readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
+    AND ${count?.notOptedOut ?? Prisma.sql`NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}`}
     AND NOT EXISTS (SELECT 1 FROM "email_block" b WHERE b."projectId" = ${projectId} AND b."email" = lower(s."email"))
     ${unsentOf ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM "changelog_email" e WHERE e."entryId" = ${unsentOf} AND e."subscriberId" = s."id" AND e."sentAt" IS NOT NULL)` : Prisma.empty}
     ${groups ? Prisma.sql`AND ${inGroupsSql(projectId, groups)}` : Prisma.empty}`;
+
+/**
+ * readsPortalSql and optedOutSql as the editor's counts ask them, for the same people but fast over a big list, which
+ * someone waits for. Never for sending: what's sent, and each subscriber's check before it, keep the rules above, so a
+ * mistake here is a wrong number on the editor, not an email.
+ * - A public portal's leaves a private one's checks out: planned for every subscriber, they cost so much on paper that
+ *   Postgres compiles the query first (JIT), which takes longer than running it. It still asks that the portal is public.
+ * - The opted out are one set of addresses, read once, which each subscriber is looked up in; optedOutSql's OR compares
+ *   every subscriber with everyone opted out. No NULL in it (someone with no SSO address): NOT IN would be true of nobody.
+ * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 opted out of one project, at its
+ * defaults); past that they're compared one by one again. NOT EXISTS over the same set (a hash join) then.
+ */
+const countChecks = (projectId: string, isPublic: boolean, readers: boolean) => ({
+  reads: isPublic
+    ? Prisma.sql`EXISTS (SELECT 1 FROM "project" rp WHERE rp."id" = ${projectId} AND rp."portalAccess" = 'PUBLIC')`
+    : readsPortalSql(projectId, Prisma.raw(`s."email"`), readers),
+  notOptedOut: Prisma.sql`lower(s."email") NOT IN (
+    SELECT a."address" FROM "email_opt_out" o
+    JOIN "user" u ON u."id" = o."userId"
+    LEFT JOIN "sso_identity" si ON si."userId" = u."id" AND si."projectId" = o."projectId"
+    CROSS JOIN LATERAL (VALUES (lower(u."email")), (lower(si."email"))) AS a("address")
+    WHERE o."projectId" = ${projectId} AND a."address" IS NOT NULL)`,
+});
 
 /**
  * audienceSql's people, oldest first. `only`: just this one (as they are now, in a claim's transaction). `limit`: that
@@ -194,7 +201,7 @@ async function audience(
   { only, unsentOf, groups, after, limit }: { only?: string; unsentOf?: string; groups?: EntryGroups; after?: { at: string; id: string }; limit?: number } = {},
   db: Prisma.TransactionClient = prisma,
 ) {
-  const readers = only ? await hasReaders(projectId, db) : await listReaders(projectId, db);
+  const readers = await hasReaders(projectId, db);
   return db.$queryRaw<{ id: string; email: string; token: string; language: string | null; at: string }[]>`
     SELECT s."id", s."email", s."token", s."language", s."createdAt"::text AS "at" ${audienceSql(projectId, emailedAt, readers, unsentOf, groups)}
       ${only ? Prisma.sql`AND s."id" = ${only}` : Prisma.empty}
@@ -220,9 +227,18 @@ export async function optedOutOf(db: Db, projectId: string, emails: string[]): P
   return new Set(rows.map((row) => row.email));
 }
 
-/** How many audienceSql has, counted in the database (a big list's rows never leave it). `readers`: listReaders' unless given. */
-async function audienceSize(projectId: string, emailedAt: Date, unsentOf?: string, groups: EntryGroups = null, readers?: boolean) {
-  const sql = audienceSql(projectId, emailedAt, readers ?? (await listReaders(projectId)), unsentOf, groups);
+/** How many audienceSql has, counted in the database (a big list's rows never leave it). */
+async function audienceSize(projectId: string, emailedAt: Date, unsentOf?: string, groups: EntryGroups = null) {
+  const sql = audienceSql(projectId, emailedAt, await hasReaders(projectId), unsentOf, groups);
+  const [row] = await prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS "count" ${sql}`;
+  return row!.count;
+}
+
+/** audienceSize for the editor's counts (countChecks). */
+async function editorCount(projectId: string, emailedAt: Date, unsentOf?: string, groups: EntryGroups = null) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, portalAccess: true } });
+  const readers = planIncludes(project.plan, "privatePortal");
+  const sql = audienceSql(projectId, emailedAt, readers, unsentOf, groups, countChecks(projectId, project.portalAccess === "PUBLIC", readers));
   const [row] = await prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS "count" ${sql}`;
   return row!.count;
 }
@@ -233,7 +249,7 @@ async function audienceSize(projectId: string, emailedAt: Date, unsentOf?: strin
  */
 export async function subscriberCount(projectId: string, entryId?: string): Promise<number> {
   // While the project's email is paused nothing is: the resume lets what it held go.
-  return (await projectEmailWaits(projectId)) ? 0 : audienceSize(projectId, new Date(), undefined, entryId ? await entryGroups(entryId) : null);
+  return (await projectEmailWaits(projectId)) ? 0 : editorCount(projectId, new Date(), undefined, entryId ? await entryGroups(entryId) : null);
 }
 
 /**
@@ -246,7 +262,7 @@ export async function subscribersLeft(entryId: string): Promise<number> {
   });
   // Not while it waits (changelogEmailed): the project's email paused, or no own domain to send from (EP5).
   return entry.subscribersEmailedAt && entry.subscribersEmailDueAt && !(await projectEmailWaits(entry.projectId)) && !(await changelogEmailNeeds(entry.projectId))
-    ? audienceSize(entry.projectId, entry.subscribersEmailedAt, entryId, await entryGroups(entryId))
+    ? editorCount(entry.projectId, entry.subscribersEmailedAt, entryId, await entryGroups(entryId))
     : 0;
 }
 
@@ -801,8 +817,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   }
   // Done once everyone it's for (as they are now) has it. Not from the claims: one another run held (and so this run
   // skipped) may be let go since, past the cap; then its subscriber has none, and would be left out for good.
-  // hasReaders, not listReaders: a portal made private just now still has its readers counted, so the entry stays due for them.
-  const left = await audienceSize(projectId, emailedAt, entryId, await entryGroups(entryId), await hasReaders(projectId));
+  const left = await audienceSize(projectId, emailedAt, entryId, await entryGroups(entryId));
   if (left > 0 && full) {
     // Due from now: the safety net brings it back in ten minutes, and again, however many days the list takes (its
     // look-back is two), and it goes on as the window makes room.
