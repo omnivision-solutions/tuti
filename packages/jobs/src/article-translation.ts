@@ -8,7 +8,7 @@ import { OutOfCredits } from "./credits";
 import { freeLanguageSlug } from "./docs-slugs";
 import { changedIn, type Glossary, glossaryChangedFor, glossaryFor, projectGlossary } from "./glossary";
 import { behindKey, behindSections, docOfSections, metaOf, ownedByTeam, type Section, type SectionMeta, sourceSections, versionSections, withTranslation } from "./translation-sections";
-import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
+import { enqueue, enqueueAll, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
 import { TEXT_SETS, type TextSet, textsOf } from "./text-translation";
@@ -270,7 +270,7 @@ async function translate(kind: Kind, parentId: string, language: string, log: Jo
         select: { projectId: true, automatic: true, updatedAt: true, ...(kind.name === "article" && { updateSections: true }) },
       })) as unknown as { projectId: string; automatic: boolean; updatedAt: Date; updateSections?: string[] }[];
       if (version && (version.automatic ? version.updatedAt.getTime() === started.updatedAt?.getTime() : (version.updateSections ?? []).length > 0)) {
-        await queue({ kind, parentId, language, projectId: version.projectId });
+        await queue([{ kind, parentId, language, projectId: version.projectId }]);
       }
       return result;
     }
@@ -676,17 +676,28 @@ async function searchable(translationId: string, tries: number, read: Date | nul
   }
 }
 
-/** Queues a translate job, never failing the caller: the page waits, and the retry job or Try again picks it up. */
-async function queue({ kind, parentId, language, projectId }: Page) {
-  try {
-    await (kind.name === "article" ? enqueue("translateArticle", { articleId: parentId, language, projectId }) : enqueue("translateChangelogEntry", { entryId: parentId, language, projectId }));
-  } catch (error) {
-    serverLog.error("Queuing a translation failed", { kind: kind.name, parentId, language, error });
-    // It waits like a failed translation, so the retry job queues it again (and Try again counts it).
-    await kind
-      .table()
-      .updateMany({ where: { [kind.parent]: parentId, language }, data: { error: TRANSLATION_WAITS.error, retryAt: new Date(Date.now() + retryDelay(1)) } })
-      .catch((error: unknown) => serverLog.error("Saving a translation's failure failed", { kind: kind.name, parentId, language, error }));
+/**
+ * Queues translate jobs (articles', then entries'), never failing the caller: a page not queued waits, and the retry job or
+ * Try again picks it up. `settled` hears of each page once its turn is over.
+ */
+async function queue(pages: Page[], settled: (page: Page) => void = () => {}) {
+  for (const kind of KINDS) {
+    const own = pages.filter((page) => page.kind === kind);
+    const done = async (at: number, error?: unknown) => {
+      const { parentId, language } = own[at]!;
+      if (error) {
+        serverLog.error("Queuing a translation failed", { kind: kind.name, parentId, language, error });
+        // It waits like a failed translation, so the retry job queues it again (and Try again counts it).
+        await kind
+          .table()
+          .updateMany({ where: { [kind.parent]: parentId, language }, data: { error: TRANSLATION_WAITS.error, retryAt: new Date(Date.now() + retryDelay(1)) } })
+          .catch((error: unknown) => serverLog.error("Saving a translation's failure failed", { kind: kind.name, parentId, language, error }));
+      }
+      settled(own[at]!);
+    };
+    await (kind.name === "article"
+      ? enqueueAll("translateArticle", own.map(({ parentId, language, projectId }) => ({ articleId: parentId, language, projectId })), done)
+      : enqueueAll("translateChangelogEntry", own.map(({ parentId, language, projectId }) => ({ entryId: parentId, language, projectId })), done));
   }
 }
 
@@ -702,20 +713,20 @@ export const retryBatch = { size: 500 };
 
 type Page = { kind: Kind; parentId: string; language: string; projectId: string };
 
-/** Queues pages one after another, each counted as on its way until its turn has been queued. */
+/** Queues pages, each counted as on its way until its turn has been queued. */
 async function queueEach(pages: Page[]) {
-  const held = pages.map(({ kind, parentId, language }) => pageKey(kind, parentId, language));
-  const release = (key: string) => {
+  const held = new Set(pages);
+  const keyOf = ({ kind, parentId, language }: Page) => pageKey(kind, parentId, language);
+  const release = (page: Page) => {
+    held.delete(page);
+    const key = keyOf(page);
     const count = (onTheirWay.get(key) ?? 1) - 1;
     if (count > 0) onTheirWay.set(key, count);
     else onTheirWay.delete(key);
   };
-  held.forEach((key) => onTheirWay.set(key, (onTheirWay.get(key) ?? 0) + 1));
+  pages.map(keyOf).forEach((key) => onTheirWay.set(key, (onTheirWay.get(key) ?? 0) + 1));
   try {
-    for (const page of pages) {
-      await queue(page);
-      release(held.shift()!);
-    }
+    await queue(pages, release);
   } finally {
     held.forEach(release);
   }
