@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { lookup, type LookupAddress } from "node:dns";
 import { isIP } from "node:net";
 
 import { type Doc, docLinks, portalDocsLink } from "@tuti/content";
@@ -6,7 +7,7 @@ import { type Prisma, prisma } from "@tuti/db";
 import { type JobInput, log as serverLog } from "@tuti/shared";
 import { redirectKey } from "@tuti/shared/portal-redirects";
 import { isPrivate, publicOnlyLookup } from "@tuti/shared/webhook-url";
-import { Agent, fetch } from "undici";
+import { Agent, fetch, type Response } from "undici";
 
 import { portalOrigin } from "./events";
 import { enqueue, type JobLogger, type JobResult } from "./index";
@@ -25,7 +26,10 @@ export const CHECK_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHECK_STALE_MS = 60 * 60 * 1000;
 /** An outside page counts as broken from this many failed checks in a row. */
 export const BROKEN_AFTER = 2;
-const HOSTS_AT_ONCE = 4;
+/** Hosts a run asks at once, each one request at a time (requests()): 4 runs at most on the server (the worker's LINK_CHECK_RUNS). */
+const HOSTS_AT_ONCE = 20;
+/** Names all the process's runs look up at once: Node does two at a time, webhooks' too, so more would only queue ahead of those. */
+const NAMES_AT_ONCE = 2;
 const MAX_REDIRECTS = 3;
 const USER_AGENT = "Tuti-Link-Check/1 (+https://tuti.so)";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,8 +58,6 @@ const holding = { articles: { some: served } } satisfies Prisma.CollectionWhereI
 const filled = { OR: [holding, { children: { some: { OR: [holding, { children: { some: holding } }] } } }] } satisfies Prisma.CollectionWhereInput;
 /** A tab with such a collection, or a served article as its page. ponytail: a first tab holding only uncollected articles isn't counted. */
 const filledTab = { OR: [{ collections: { some: filled } }, { landingArticle: served }] } satisfies Prisma.DocsTabWhereInput;
-
-const publicOnly = new Agent({ connect: { lookup: publicOnlyLookup } });
 
 /** Takes the project's check, unless a run holds it: when it was taken, or null. */
 async function claimLinkCheck(projectId: string): Promise<Date | null> {
@@ -282,9 +284,12 @@ async function docsPages(projectId: string, slugs: string[], paths: string[]): P
   return new Set(lists.flat().flatMap((row) => (row.slug ? [row.slug] : [])));
 }
 
+/** The run's time to ask is up: the page it's thrown for waits for the next run. */
+class TimeUp extends Error {}
+
 /**
  * What each page answered (its status after redirects; null: no answer; undefined: not asked, as it's at a private
- * address); none for a page not asked for by `deadline`. A few hosts at once, each host's pages one after another,
+ * address); none for a page not asked for by `deadline`. Some hosts at once, each host's pages one after another,
  * `linkCheck.paceMs` apart.
  */
 async function answersFor(pages: string[], deadline: number): Promise<Map<string, number | null | undefined>> {
@@ -295,6 +300,7 @@ async function answersFor(pages: string[], deadline: number): Promise<Map<string
   }
   const hosts = [...byHost.values()];
   const answers = new Map<string, number | null | undefined>();
+  const { send, close } = requests(deadline);
   await Promise.all(
     Array.from({ length: HOSTS_AT_ONCE }, async () => {
       for (let host = hosts.shift(); host; host = hosts.shift()) {
@@ -305,22 +311,105 @@ async function answersFor(pages: string[], deadline: number): Promise<Map<string
           if (linkCheck.now() >= deadline) {
             return;
           }
-          answers.set(page, await answer(page));
+          try {
+            answers.set(page, await answer(page, send));
+          } catch (error) {
+            if (error instanceof TimeUp) {
+              return;
+            }
+            throw error;
+          }
         }
       }
     }),
   );
+  void close();
   return answers;
 }
 
+let looking = 0;
+const waiting: (() => void)[] = [];
+/** A name's addresses, public ones only (publicOnlyLookup), NAMES_AT_ONCE at a time; not looked up for a run that's `over` by its turn. */
+async function lookUp(name: string, over: AbortSignal): Promise<LookupAddress[]> {
+  while (looking === NAMES_AT_ONCE) {
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  }
+  looking++;
+  try {
+    if (over.aborted) {
+      throw new TimeUp();
+    }
+    return await new Promise((resolve, reject) => {
+      const ask = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true" ? lookup : publicOnlyLookup;
+      ask(name, { all: true }, (error, addresses) => (error ? reject(error) : resolve(addresses as LookupAddress[])));
+    });
+  } finally {
+    looking--;
+    waiting.shift()?.();
+  }
+}
+
+type Send = (at: URL, method: "HEAD" | "GET") => Promise<Response>;
+
+/**
+ * How a run sends its requests: one at a time to a host, another host's page redirected there included, and each name
+ * looked up (NAMES_AT_ONCE) before its request's time limit starts: else, among many hosts, a few slow names would use up
+ * the others' time, and have them counted as broken. Neither wait goes on past `deadline` (TimeUp).
+ */
+function requests(deadline: number): { send: Send; close: () => Promise<void> } {
+  const over = AbortSignal.timeout(Math.max(0, deadline - linkCheck.now()));
+  const timeUp = new Promise<never>((_, reject) => over.addEventListener("abort", () => reject(new TimeUp())));
+  timeUp.catch(() => {});
+  const names = new Map<string, Promise<LookupAddress[]>>();
+  // The addresses connected to are the ones checked here (publicOnlyLookup).
+  const lookedUp = (name: string) => {
+    const known = names.get(name);
+    if (known) {
+      return known;
+    }
+    const found = lookUp(name, over);
+    names.set(name, found);
+    // A failed lookup is the one page's: the host's next page looks again.
+    found.catch(() => names.delete(name));
+    return found;
+  };
+  const dispatcher = new Agent({
+    connect: {
+      lookup: (name, options, callback) => {
+        lookedUp(name).then(
+          (addresses) => (options.all ? callback(null, addresses) : callback(null, addresses[0]!.address, addresses[0]!.family)),
+          (error: Error) => callback(error, "", 0),
+        );
+      },
+    },
+  });
+  const busy = new Map<string, Promise<unknown>>();
+  const send: Send = async (at, method) => {
+    const name = at.hostname.replace(/^\[|\]$/g, "");
+    if (!isIP(name)) {
+      await Promise.race([lookedUp(name), timeUp]);
+    }
+    while (busy.has(at.host)) {
+      await Promise.race([busy.get(at.host), timeUp]);
+    }
+    const sent = fetch(at, { method, redirect: "manual", signal: AbortSignal.timeout(linkCheck.timeoutMs), headers: { "user-agent": USER_AGENT }, dispatcher });
+    const done = sent.then((response) => response.body?.cancel()).catch(() => {});
+    busy.set(at.host, done);
+    await done;
+    busy.delete(at.host);
+    return sent;
+  };
+  return { send, close: () => dispatcher.close() };
+}
+
 /** A page's answer to HEAD, or to GET where HEAD got an error (some sites refuse HEAD). */
-async function answer(page: string): Promise<number | null | undefined> {
-  const head = await ask(page, "HEAD");
-  return typeof head === "number" && head >= 400 ? ask(page, "GET") : head;
+async function answer(page: string, send: Send): Promise<number | null | undefined> {
+  const head = await ask(page, "HEAD", send);
+  return typeof head === "number" && head >= 400 ? ask(page, "GET", send) : head;
 }
 
 /** One request, following up to MAX_REDIRECTS redirects, each to a public address only (none followed into a private one: undefined). */
-async function ask(page: string, method: "HEAD" | "GET"): Promise<number | null | undefined> {
+async function ask(page: string, method: "HEAD" | "GET", send: Send): Promise<number | null | undefined> {
   const open = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true";
   let at = new URL(page);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -331,17 +420,13 @@ async function ask(page: string, method: "HEAD" | "GET"): Promise<number | null 
     }
     let response;
     try {
-      response = await fetch(at, {
-        method,
-        redirect: "manual",
-        signal: AbortSignal.timeout(linkCheck.timeoutMs),
-        headers: { "user-agent": USER_AGENT },
-        ...(!open && { dispatcher: publicOnly }),
-      });
+      response = await send(at, method);
     } catch (error) {
-      return (error as { cause?: { code?: string } }).cause?.code === "EPRIVATE" ? undefined : null;
+      if (error instanceof TimeUp) {
+        throw error;
+      }
+      return (error as { code?: string }).code === "EPRIVATE" ? undefined : null;
     }
-    await response.body?.cancel().catch(() => {});
     const location = response.headers.get("location");
     const next = response.status >= 300 && response.status < 400 && location ? URL.parse(location, at) : null;
     if (!next) {
