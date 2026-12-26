@@ -172,20 +172,29 @@ test("at most 20 hosts are asked at once", async () => {
 test("a host other sites' pages redirect to is asked one request at a time too", async () => {
   const moved = { status: 301, location: at("/held", "hostz.test") };
   routes = { "/moved": moved, "/held": "hold" };
-  // Each is held till every site's redirect has been answered, and long enough for the others to come beside it, were they let.
+  // Requests started (each sets its time limit as it's sent), and redirects read (a location, against its page's address).
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const parse = URL.parse.bind(URL);
+  let started = 0;
+  let read = 0;
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.timeoutMs && started++, timeout(ms)));
+  vi.spyOn(URL, "parse").mockImplementation((url, base) => (base && read++, parse(url, base)));
+  // hostz's name is found by the time a request to it is held: once every redirect is read, its page needs no I/O to be sent,
+  // so a turn of the event loop later all those let through have started.
+  const startedByEach: number[] = [];
   onHeld = () => {
-    const response = held.at(-1)!;
+    const response = held.pop()!;
     const answer = () => {
-      held = held.filter((other) => other !== response);
+      startedByEach.push(started);
       response.writeHead(200).end();
     };
-    const wait = () => void (events.filter((event) => event.endsWith("/moved")).length < 3 ? setImmediate(wait) : setTimeout(answer, 50));
+    const wait = () => void setImmediate(read < 3 ? wait : answer);
     wait();
   };
   await article("guide", [at("/moved"), at("/moved", "hostb.test"), at("/moved", "hostc.test"), at("/held", "hostz.test")]);
   await check();
-  expect(events.filter((event) => event === "HEAD hostz.test/held")).toHaveLength(4);
-  expect(mostHeld).toBe(1);
+  // The three redirects' own, and hostz's one more each time the one before is answered.
+  expect(startedByEach).toEqual([4, 5, 6, 7]);
 });
 
 test("a page's time to answer starts once its site's name is looked up, so a slow name doesn't use it up", async () => {
