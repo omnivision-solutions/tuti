@@ -25,7 +25,7 @@ import {
   TicketIcon,
   UserIcon,
 } from "lucide-react";
-import Link from "@/components/link";
+import Link, { ItemLink } from "@/components/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
@@ -116,7 +116,7 @@ export function AppSidebar({
         {/* On a project's pages, where ⌘K is (not Account settings or New project). */}
         {onProject && <SearchButton />}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent data-one-open>
         {nav.map((group, i) => (
           // Each group under the one before, a line between them (no gap down to the last).
           <SidebarGroup key={i} className={cn(i > 0 && "border-t border-sidebar-border/70")}>
@@ -128,7 +128,7 @@ export function AppSidebar({
                       isActive={item === active}
                       tooltip={item.title}
                       // Its count is read with it ("Feedback, 2 to triage").
-                      render={<Link href={item.href} aria-describedby={item.badge ? countId(item.title) : undefined} />}
+                      render={<ItemLink href={item.href} aria-describedby={item.badge ? countId(item.title) : undefined} />}
                     >
                       <item.icon />
                       <span>{item.title}</span>
@@ -239,20 +239,20 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
   if (!bar || hidden) {
     return null;
   }
-  const tab = "relative flex max-w-20 flex-1 flex-col items-center gap-0.5 rounded-xl pt-1.5 pb-1 text-xs font-medium text-muted-foreground [&>svg]:size-5";
-  const on = "bg-card text-foreground shadow-xs ring-1 ring-sidebar-border";
+  const tab = "group/tab relative flex max-w-20 flex-1 flex-col items-center gap-0.5 rounded-xl pt-1.5 pb-1 text-xs font-medium text-muted-foreground [&>svg]:size-5 opened:bg-card opened:text-foreground opened:shadow-xs opened:ring-1 opened:ring-sidebar-border";
   return (
     <nav
       aria-label="Main"
       data-tab-bar
+      data-one-open
       className="fixed inset-x-0 bottom-0 z-20 flex justify-around gap-1 bg-sidebar px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden [:root:has([data-pinned-actions],[data-hides-tab-bar])_&]:hidden"
     >
       {bar.tabs.map((item) => (
-        <Link
+        <ItemLink
           key={item.href}
           href={item.href}
           aria-current={item === bar.open ? "page" : undefined}
-          className={cn(tab, item === bar.open && on)}
+          className={tab}
         >
           <item.icon aria-hidden />
           {item.short ? (
@@ -267,13 +267,13 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
           )}
           {!!item.badge && (
             // Part of the link's name ("Inbox 4 open").
-            <span className={cn(COUNT, "absolute top-0.5 left-[calc(50%+0.25rem)] ring-2", item === bar.open ? "ring-card" : "ring-sidebar", countColour(item.badge))}>
+            <span className={cn(COUNT, "absolute top-0.5 left-[calc(50%+0.25rem)] ring-2 ring-sidebar group-opened/tab:ring-card", countColour(item.badge))}>
               <NavCount badge={item.badge} />
             </span>
           )}
-        </Link>
+        </ItemLink>
       ))}
-      <button type="button" onClick={() => setOpenMobile(true)} className={cn(tab, !bar.open && on)}>
+      <button type="button" onClick={() => setOpenMobile(true)} data-active={!bar.open || undefined} className={tab}>
         <LayoutGridIcon aria-hidden />
         More
       </button>

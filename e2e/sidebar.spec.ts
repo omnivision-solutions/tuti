@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, holdNavigations, signUp, tokenFill } from "./helpers";
 
 test("the sidebar starts collapsed and remembers the user's choice across pages and reloads", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
@@ -411,7 +411,13 @@ test("on phones the tab bar goes between the main parts and opens the rest under
   await expect(bar.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
 
   // The Inbox is the window's height and scrolls inside: it ends above the bar.
+  // Its tab looks open from the press, and Feedback's lets go, while the page is still on its way.
+  const release = await holdNavigations(team, /\/inbox\?_rsc=/);
   await bar.getByRole("link", { name: "Inbox" }).click();
+  const open = await tokenFill(team, "--card");
+  await expect(bar.getByRole("link", { name: "Inbox" })).toHaveCSS("background-color", open);
+  await expect(bar.getByRole("link", { name: "Feedback" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await release();
   await team.waitForURL(`**/app/${slug}/inbox`);
   const inbox = team.locator(".inbox-workspace");
   await expect.poll(async () => (await inbox.boundingBox())!.y + (await inbox.boundingBox())!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
@@ -426,6 +432,7 @@ test("on phones the tab bar goes between the main parts and opens the rest under
   await team.waitForURL(`**/app/${slug}/changelog`);
   await expect(team.getByRole("dialog")).toBeHidden();
   await expect(bar.getByRole("link", { name: "Feedback" })).not.toHaveAttribute("aria-current", "page");
+  await expect(bar.getByRole("button", { name: "More" })).toHaveCSS("background-color", open);
 
   // Loaded with a post open beside the list, the bar isn't there from the first paint (before any script runs).
   const firstPaint = await browser.newContext({ storageState: await team.context().storageState(), javaScriptEnabled: false, viewport: { width: 390, height: 844 } });

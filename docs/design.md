@@ -556,7 +556,7 @@ grey would cover.
   keep Content, Access and Settings. Recently deleted articles can still be restored from the overview.
 
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
-  pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
+  pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu), as is one pressed from the press on (here, on the phone tab bar and in the Inbox's list, what's pressed looks open at once and what was open lets go: `ItemLink`, `opened:`, no spinner); a count
   is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), filled in `beak` (orange; in the app's own look, lime with ink numerals) where people wait on the
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).

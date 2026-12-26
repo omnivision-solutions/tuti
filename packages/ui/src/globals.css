@@ -29,6 +29,10 @@
   }
 }
 
+/* What's open in a list with one open at a time (the app's sidebar and tab bar, the Inbox's list): from a press until its
+   page is here, what was pressed instead (ItemLink, apps/web, marks both; the pressed one on the `<li>` around it). */
+@custom-variant opened (&:where([data-opening], [data-opening] > *, :is([data-active], [data-selected], [aria-current="page"]):not([data-let-go])));
+
 /* The small sizes, a step up from Tailwind's (Figtree reads small): body in dense UI at 15px, meta lines, captions and
    badges at 13px, never smaller (docs/design.md). */
 @theme {
