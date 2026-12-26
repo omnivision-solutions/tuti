@@ -41,6 +41,8 @@ export async function GET(request: Request) {
   const { who } = context;
   return inboxStream(request, {
     wants: (change) => change.projectId === projectId,
+    // The page's, as it opens its stream (LiveRefresh); the app sends none.
+    heard: new URL(request.url).searchParams.get("heard"),
     // Someone came online. The app takes it as those conversations changing (its open one shows it); the web's pages know
     // which of them show it (components/inbox/live-refresh.tsx), and a page from before they did refreshes on any change.
     arrival: (online) => (!app ? [{ online }] : online.length > ROWS ? [{}] : online.map((conversation) => ({ conversation }))),

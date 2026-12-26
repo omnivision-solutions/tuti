@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { PlanPicker } from "@/components/plan-picker";
+import { RefreshFor } from "@/components/refresh-for";
 import { formatShortDate } from "@/lib/format";
 import { plansWithFacts, pricingPage } from "@/lib/pricing-plans";
 import { actAs, createProject, signUp } from "@/test/helpers";
@@ -359,4 +360,14 @@ test("owing more than the credits there, the balance shows none left, never belo
   expect(page).toMatch(meter("Balance", "7 of 10 left"));
   expect(page).toContain("3 credits owed, taken the next time Tuti AI runs.");
   expect(page).not.toContain("Tuti AI is paused");
+});
+
+test("back from paying, the page reads itself again for a while, so what Stripe says a moment later shows; not on any other visit", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const reads = async (query: string) => {
+    const searchParams = Object.fromEntries(new URLSearchParams(query));
+    const page = (await BillingSettingsPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve(searchParams) } as PageProps<"/app/[project]/settings/billing">)) as React.ReactElement<{ children: React.ReactElement[] }>;
+    return page.props.children.some((child) => child?.type === RefreshFor);
+  };
+  expect(await Promise.all(["subscribed=1", "paid=1", "badge=1", ""].map(reads))).toEqual([true, true, true, false]);
 });

@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Page } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, openRefreshing, signUp } from "./helpers";
 
 async function editor(browser: Browser) {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -29,7 +29,7 @@ async function holdQueueRefresh(page: Page) {
   const held = new Promise<void>((done) => { release = done; });
   await page.route("**/api/live?*", async (route) => {
     await held;
-    await route.fallback();
+    await openRefreshing(route);
   });
   return release;
 }

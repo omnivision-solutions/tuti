@@ -174,7 +174,8 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
   // Its ask's timer exists once the page has hydrated (the text's editor is drawn only then): moved on only after that.
   await expect(other.getByRole("textbox", { name: "Article", exact: true })).toBeVisible();
-  await other.clock.runFor(5_000);
+  // (And a moment: tRPC sends the ask from a timer of its own.)
+  await other.clock.runFor(5_100);
   await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`);
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
 });
