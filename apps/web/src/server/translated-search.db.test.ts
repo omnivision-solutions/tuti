@@ -121,6 +121,8 @@ test("an article and its translation are found before their words are stored, an
 });
 
 test("publishing stores an article's words, and embedding its version its own; a changed text is found by its new words only", async () => {
+  // With embeddings off too, as on a server without AI.
+  vi.stubEnv("OPENAI_API_KEY", "");
   await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
   const { id } = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id } });
   await embedTranslation(id, log);
