@@ -93,11 +93,11 @@ type Prompt = "link" | "video" | "alt" | "filename";
 /** A title written above a bare editor, as it's published: no box, set like a heading (add its size). */
 export const BARE_TITLE =
   "w-full min-w-0 bg-transparent font-heading font-bold tracking-tight outline-none placeholder:text-muted-foreground/60";
-/** How many of the pictures pasted, dropped or picked together upload at once: each is decoded whole in the worker, which other projects' pictures share. */
-const PICTURES_TOGETHER = 3;
 /** Where images can be uploaded to; without it, the editor has no images. */
 /** `mediaUrls`: signed URLs of the images in `initial` (server/media-urls.ts); new uploads add theirs. */
 export type EditorUploads = { projectSlug: string; mediaUrls: MediaUrls };
+/** How many of the pictures pasted, dropped or picked together upload at once: each is decoded whole in the worker, which other projects' pictures share. */
+const PICTURES_TOGETHER = 3;
 
 /**
  * The rich text editor for one content profile (see @tuti/content). It submits the
