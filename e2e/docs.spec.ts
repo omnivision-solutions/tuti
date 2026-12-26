@@ -1088,10 +1088,10 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await expect(main.getByRole("list", { name: "Collections" }).getByRole("heading", { level: 2 })).toHaveText(["Getting started", "Billing"]);
 
   // A refused move (someone deleted the collection meanwhile) says why, and focus goes back to the handle that started it.
-  // The drag's move is done once its refreshed rows are in (they stream in after its toast; the handles are off until
+  // The drag's move is done once its refreshed rows are in (they stream in after its toast; the tree is busy until
   // then). Only then is the collection deleted, so the page still shows it.
   const moveTo = structure.getByRole("button", { name: "Move Inviting your team", exact: true });
-  await expect(moveTo).toBeEnabled();
+  await expect(structure).toHaveAttribute("aria-busy", "false");
   await api("/collections/billing", {}, "DELETE");
   await moveTo.focus();
   await team.keyboard.press("Enter");

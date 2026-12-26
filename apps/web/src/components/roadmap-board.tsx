@@ -4,7 +4,7 @@ import type { PostStatus, PostVisibility } from "@tuti/db";
 import { CalendarIcon, ChevronUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { STATUS_LABELS, StatusIcon } from "@/components/post-status-badge";
@@ -44,6 +44,17 @@ type Card = {
   excerpt: string | null;
 };
 
+type Column = { status: PostStatus; posts: Card[] };
+
+/** The columns with `card` in `to`'s, where the page then has it: Completed's latest first, the others' most voted for, then newest. */
+const withMove = (columns: Column[], { card, to }: { card: Card; to: PostStatus }) =>
+  columns.map(({ status, posts }) => {
+    const others = posts.filter((post) => post.id !== card.id);
+    if (status !== to) return { status, posts: others };
+    const next = to === "COMPLETED" ? 0 : others.findIndex((post) => post.votes < card.votes || (post.votes === card.votes && post.number < card.number));
+    return { status, posts: others.toSpliced(next < 0 ? others.length : next, 0, { ...card, status: to }) };
+  });
+
 /** A move asked about first: its card, the status it goes to and what the question says (statusPrompt). */
 type Asked = { card: Card; status: PostStatus; prompt: string };
 
@@ -53,14 +64,21 @@ type Asked = { card: Card; status: PostStatus; prompt: string };
  * status menu does (statusPrompt). A card moved
  * from its status menu takes the focus in its new column, on its status button, so the keyboard carries on from it.
  */
-export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectSlug: string; columns: { status: PostStatus; posts: Card[] }[]; completedDays: number }) {
+export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { projectSlug: string; columns: Column[]; completedDays: number }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const save = useSavePostStatus(projectSlug, startTransition);
+  // The moves under way, each shown at once, till the page as saved is in. One refused is taken out: its card is back
+  // where it was, whatever else is still being saved.
+  const [moves, showMoves] = useOptimistic<{ card: Card; to: PostStatus }[]>([]);
+  const columns = moves.reduce(withMove, saved);
   const [dragging, setDragging] = useState<Card | null>(null);
   const [over, setOver] = useState<PostStatus | null>(null);
   // The move asked about.
   const [asking, setAsking] = useState<Asked | null>(null);
+  // The one confirmed, its question open till it's saved. Another card's stays: it can be asked about meanwhile.
+  const [confirmed, setConfirmed] = useState<Asked | null>(null);
+  const confirming = asking !== null && asking === confirmed;
   // The last move asked about, kept while its question fades out.
   const [question, setQuestion] = useState<Asked | null>(null);
   // Asks before moving `card` to `status` when the move emails its people (statusPrompt, as a post's menu asks); false
@@ -104,26 +122,33 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   // if the move began with a key on its control and the focus is still there: gone with it (to the page), or in its
   // closing question. Anywhere else (pressed elsewhere, tabbed on, another card's question open), it stays.
   useEffect(() => {
-    if (moved && moved !== focused.current && columns.some(({ status, posts }) => status === moved.status && posts.some((post) => post.id === moved.id))) {
+    if (moved && moved !== focused.current && saved.some(({ status, posts }) => status === moved.status && posts.some((post) => post.id === moved.id))) {
       focused.current = moved;
       const at = document.activeElement;
       if (moved.presses === presses.current && asking === null && (!at || at === document.body || at.closest('[role="alertdialog"]'))) {
         board.current?.querySelector<HTMLElement>(`[data-card="${moved.id}"] [aria-label^="Status:"]`)?.focus();
       }
     }
-  }, [moved, columns, asking]);
+  }, [moved, saved, asking]);
 
   // `byKey`: confirmed with a key in the question. A drag, or a click on its Mark button, leaves the focus alone.
-  const move = (card: Card, status: PostStatus, byKey = false) => {
+  const move = (card: Card, status: PostStatus, asked: Asked | null = null, byKey = false) => {
     const from = byKey ? presses.current : -1;
+    setConfirmed(asked);
     startTransition(async () => {
+      const shown = { card, to: status };
+      showMoves((now) => [...now, shown]);
       const result = await save(card.number, status);
-      setAsking(null);
+      setAsking((now) => (now === asked ? null : now));
       if (result.error) {
         toast.error(result.error);
         // The card back where it is (saved, it's refreshed already), in this move's transition (after an await, React's
-        // own updates aren't, unless started again).
-        startTransition(() => router.refresh());
+        // own updates aren't, unless started again), and the focus with it.
+        startTransition(() => {
+          showMoves((now) => now.filter((each) => each !== shown));
+          setMoved({ id: card.id, status: card.status, presses: from });
+          router.refresh();
+        });
       } else {
         toast.success(`${card.title}: ${STATUS_LABELS[status]}`);
         setMoved({ id: card.id, status, presses: from });
@@ -202,7 +227,7 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
                   data-card={card.id}
                   onKeyDownCapture={picked(card.id, true)}
                   onPointerDownCapture={picked(card.id, false)}
-                  draggable={!pending}
+                  draggable
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", card.id);
@@ -281,8 +306,8 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
         ))}
       </div>
 
-      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !pending && setAsking(null)}>
-        <AlertDialogContent closeDisabled={pending}>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !confirming && setAsking(null)}>
+        <AlertDialogContent closeDisabled={confirming}>
           <AlertDialogHeader>
             <AlertDialogTitle className="wrap-anywhere">
               Mark “{question?.card.title}” {label}?
@@ -292,9 +317,9 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
             {/* Enter or Space clicks it with `detail` 0: confirmed with a key. */}
-            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={(event) => asking && move(asking.card, asking.status, event.detail === 0)}>
+            <AlertDialogAction disabled={confirming} focusableWhenDisabled onClick={(event) => asking && move(asking.card, asking.status, asking, event.detail === 0)}>
               Mark {label}
             </AlertDialogAction>
           </AlertDialogFooter>

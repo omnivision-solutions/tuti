@@ -50,5 +50,40 @@ test("a move refused by the server says why and refreshes the page in the move (
   // Refreshed once, while the move was still under way: the board shows what's saved before it's free again.
   expect(pendingAtRefresh).toEqual([true]);
   expect(document.querySelector("[data-pending]")).toBeNull();
+  expect(document.querySelector('section[aria-label="Planned"] [data-card="c1"]')).not.toBeNull();
+  await act(async () => root.unmount());
+});
+
+test("cards moved one after another are in their new columns before they're saved, in the order the page then has; a question about one stays while another saves; confirmed with a key and refused, the focus goes back with it", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const ada = { ...card, id: "c2", number: 8, title: "Night theme", votes: 5, emails: { COMPLETED: 1 } };
+  const columns = [
+    { status: "PLANNED" as const, posts: [ada, card] },
+    { status: "IN_PROGRESS" as const, posts: [{ ...card, id: "c3", number: 9, status: "IN_PROGRESS" as const, votes: 3 }, { ...card, id: "c4", number: 2, status: "IN_PROGRESS" as const }] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  const answers: ((error?: Error) => void)[] = [];
+  mutate.mockImplementation(() => new Promise((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve({})))));
+  const move = async (id: string, to: string) => {
+    await act(async () => document.querySelector(`[data-card="${id}"]`)!.dispatchEvent(drag("dragstart")));
+    await act(async () => document.querySelector(`section[aria-label="${to}"]`)!.dispatchEvent(drag("drop")));
+  };
+  const cards = (column: string) => [...document.querySelectorAll<HTMLElement>(`section[aria-label="${column}"] [data-card]`)].map((each) => each.dataset.card);
+  // One vote, and newer than the other with one: between the two there.
+  await move("c1", "In progress");
+  expect([cards("Planned"), cards("In progress")]).toEqual([["c2"], ["c3", "c1", "c4"]]);
+  // Asked about (it emails someone) while the first saves: it stays where it is, and its question stays as that lands.
+  await move("c2", "Completed");
+  const mark = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent === "Mark completed");
+  expect(cards("Completed")).toEqual([]);
+  await act(async () => answers[0]!());
+  expect(mark()!.ariaDisabled).not.toBe("true");
+  await act(async () => mark()!.click());
+  expect(cards("Completed")).toEqual(["c2"]);
+  expect(mutate).toHaveBeenLastCalledWith({ project: "acme", number: 8, status: "completed" });
+  await act(async () => answers[1]!(new TRPCClientError("offline")));
+  expect(cards("Planned")).toEqual(["c2", "c1"]);
+  expect(document.activeElement).toBe(document.querySelector('[data-card="c2"] [aria-label="Status: Planned"]'));
   await act(async () => root.unmount());
 });
