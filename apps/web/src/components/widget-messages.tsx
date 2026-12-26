@@ -841,9 +841,10 @@ const unsentStore = {
 /** A message of theirs shown as it's sent, and the ids of the ones there before it: the server's copy of it isn't one of those. */
 type Sent = { message: Message; before: string[] };
 
+let sentCount = 0;
 const sentNow = (body: string, before: Message[]): Sent => ({
   message: {
-    id: `sent-${Date.now()}`,
+    id: `sent-${++sentCount}`,
     fromTeam: false,
     name: null,
     // As the server keeps it.
