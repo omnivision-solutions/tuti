@@ -30,6 +30,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
+import { forgetAll } from "@/components/inbox/reply-drafts";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -565,6 +566,7 @@ function NavUser({ user }: { user: { name: string; email: string; image: string 
             <DropdownMenuItem
               onClick={async () => {
                 await authClient.signOut();
+                forgetAll();
                 // To signing in again, not "/": that's the marketing site on Tuti's cloud (apps/marketing), another app.
                 router.push("/app/auth/sign-in");
                 router.refresh();

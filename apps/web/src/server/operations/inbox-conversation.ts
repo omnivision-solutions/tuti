@@ -111,6 +111,8 @@ export const getInboxConversation = defineOperation({
             id: z.string(),
             author: z.enum(["USER", "TEAM", "AI", "TUTI"]),
             authorId: z.string().nullable(),
+            /** The viewer's own, as their client sent it (conversations.reply's `requestId`): the reply box knows it's saved. */
+            requestId: z.string().nullable(),
             name: z.string(),
             status: z.string().nullable(),
             /**
@@ -406,6 +408,7 @@ export const getInboxConversation = defineOperation({
           id: message.id,
           author: message.author,
           authorId: message.authorId,
+          requestId: message.author === "TEAM" && message.authorId === me ? message.requestId : null,
           name: byName(message),
           status: emailed(message),
           // An imported reply by the channel it was saved with; a reply held by the email limits is on its way by email.
