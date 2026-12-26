@@ -99,6 +99,8 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
     if (strict && dropped.length > 0) {
       throw new TooManyProperties(user.externalId);
     }
+    // Never kept, for someone new or known: Prisma drops a key of this name from JSON it writes (createMany below), raw SQL doesn't.
+    delete properties["__proto__"];
     // Their `groups` property in its old column too, for instances from before it (see SsoIdentity.legacyGroups).
     const legacyGroups = user.properties && "groups" in user.properties ? groupsOf(properties.groups) : undefined;
     if (user.companies || (user.properties && "company" in user.properties)) {
