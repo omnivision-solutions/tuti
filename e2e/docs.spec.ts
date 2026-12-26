@@ -56,6 +56,9 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
   const dialog = team.getByRole("dialog", { name: "New collection" });
+  // In the app's own fonts, though it opens at the end of the page, outside the layout that sets them.
+  await expect(dialog.getByRole("heading", { name: "New collection" })).toHaveCSS("font-family", /^bricolage,/);
+  await expect(dialog.getByLabel("Name")).toHaveCSS("font-family", /^figtree,/);
   // Cancel closes it and adds nothing, whatever was typed.
   await dialog.getByLabel("Name").fill("Discarded");
   await dialog.getByRole("button", { name: "Cancel" }).click();

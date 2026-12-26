@@ -3,6 +3,26 @@
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
 
+/* Where no layout sets them: the app's pages set both (app/layout.tsx), portals and the widget theirs (portalFontStyle). */
+:root {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+}
+/* Next.js's own 404 (an unknown portal, an address no page has) shows the brand's heading font, cut down to its letters
+   (not-found-font.ts), then until it loads the device's Arial at the whole font's size, as next/font measures it. */
+@font-face {
+  font-family: "Bricolage Grotesque Fallback";
+  src: local("Arial");
+  ascent-override: 91.48%;
+  descent-override: 26.56%;
+  line-gap-override: 0%;
+  size-adjust: 101.66%;
+}
+.next-error-h1,
+.next-error-h1 + div {
+  --font-heading: var(--font-not-found), "Bricolage Grotesque Fallback";
+}
+
 /* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
    and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
    now are, toasts go under menus (z-50) so the menu draws over them; only then, so a dialog's or popover's toasts stay

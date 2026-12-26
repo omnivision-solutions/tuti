@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./analytics": "./src/analytics.tsx",
+    "./base-fonts": "./src/base-fonts.ts",
     "./brand-fonts": "./src/brand-fonts.ts",
     "./button": "./src/button.tsx",
     "./github-mark": "./src/github-mark.tsx",
@@ -12,6 +13,7 @@
     "./plan-line": "./src/plan-line.tsx",
     "./popover": "./src/popover.tsx",
     "./scrolling-row": "./src/scrolling-row.ts",
+    "./text-fonts": "./src/text-fonts.ts",
     "./tuti-logo": "./src/tuti-logo.tsx"
   },
   "dependencies": {
