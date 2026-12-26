@@ -1847,7 +1847,8 @@ export const updateConversation = defineOperation({
         }
         if (marked && held!.spamHeldAt) {
           // The mark ends the hold: the Reply-To kept for the model (a sign, maybe another of the sender's addresses) goes.
-          await tx.inboundEmail.updateMany({ where: { conversationId: conversation.id, replyTo: { not: null } }, data: { replyTo: null } });
+          // By its project too, whose index finds them: the conversation alone has none.
+          await tx.inboundEmail.updateMany({ where: { projectId, conversationId: conversation.id, replyTo: { not: null } }, data: { replyTo: null } });
         }
       }
       // Woken by hand, as when its time passes: open again (unless it's being closed, or is or becomes spam). A snooze
