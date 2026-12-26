@@ -11,6 +11,7 @@ import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
 import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
+import { heardToken, nobodyShown } from "@/lib/widget-nobody-shown";
 import { useTranslations } from "next-intl";
 
 type SignedIn = { id: string; token: string; name: string; named: boolean; email: string | null };
@@ -50,13 +51,15 @@ function onIdentify(event: MessageEvent) {
     }
   };
   // Traded (or cleared): the panel's reader cookie changed, so its pages are read again for whoever's here now (a private
-  // portal shows itself only to its readers), with the news of who that is.
-  const landed = (result: SignInResult) => {
+  // portal shows itself only to its readers), with the news of who that is. `asRead`: they're that person's (or nobody's) as they are.
+  const landed = (result: SignInResult, asRead = false) => {
     for (const subscriber of subscribers) {
       subscriber.landedNow(result);
     }
     startTransition(() => {
-      refresh();
+      if (!asRead) {
+        refresh();
+      }
       tell(result);
     });
   };
@@ -69,12 +72,16 @@ function onIdentify(event: MessageEvent) {
   if (data.token === null) {
     tell({ signingOut: true });
     // Signed out here even if clearing the cookie fails (it lasts until the browser closes or the token expires).
-    exchange(() => client.widgetSession.signOut.mutate({}, alone).catch(() => {}), () => landed({ signedOut: true }));
+    // Always asked, whatever the panel's page came with: another tab of the site may have set the cookie since. On most
+    // openings on most sites nobody was signed in, and the pages needn't be read again.
+    const asRead = nobodyShown();
+    exchange(() => client.widgetSession.signOut.mutate({}, alone).catch(() => {}), () => landed({ signedOut: true }, asRead));
     return;
   }
   if (typeof data.token !== "string") {
     return;
   }
+  heardToken();
   // A token came: someone's signing in, however long trading it takes.
   tell({ pending: true });
   const token = data.token;
