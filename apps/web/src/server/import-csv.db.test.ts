@@ -242,11 +242,11 @@ test("the same comment on two spreadsheets' post 1 is two comments, one on each"
 });
 
 test("people and comments come a page at a time, each page its own run: resumed mid-comments, each comes once", async () => {
-  const was = { rows: CSV_PAGE.rows, ms: IMPORT_RUN.ms };
-  CSV_PAGE.rows = 1;
+  const was = { ...CSV_PAGE, ms: IMPORT_RUN.ms };
+  Object.assign(CSV_PAGE, { rows: 1, big: 1 });
   IMPORT_RUN.ms = 0;
   onTestFinished(() => {
-    CSV_PAGE.rows = was.rows;
+    Object.assign(CSV_PAGE, { rows: was.rows, big: was.big });
     IMPORT_RUN.ms = was.ms;
   });
   const comments = { mediaId: await upload("Post,Comment,Date\nDark mode,First,2024-01-11\nDark mode,Second,2024-01-12\nCSV export,Third,2024-02-02\n"), fields: ["post", "text", "createdAt"] };
@@ -323,6 +323,33 @@ test("a page the database refuses halfway leaves nothing behind, and goes on wit
   expect(made[3]!.author.id).not.toBe(made[4]!.author.id);
   // Both companies' spellings are one, with both people.
   expect(await prisma.company.findMany({ where: { projectId: project.id }, select: { name: true, _count: { select: { members: true } } } })).toEqual([{ name: "Acme", _count: { members: 2 } }]);
+});
+
+test("a row the database refuses holds back no more than its own small page: the rows before it come, and the import waits there", async () => {
+  // A character Postgres doesn't take, in the 41st title.
+  const rows = Array.from({ length: 60 }, (_, i) => (i === 40 ? "Post 40\u0000" : `Post ${i}`));
+  const stopped = await startCsv({ posts: { mediaId: await upload(`Title\n${rows.join("\n")}\n`), fields: ["title"] } });
+  expect(stopped).toMatchObject({ state: "running", resumesAt: expect.any(String), counts: { posts: { imported: 25, leftOut: {} }, votes: { imported: 25 } } });
+  const made = await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { number: true, title: true } });
+  expect(made).toEqual(rows.slice(0, 25).map((title, i) => ({ number: i + 1, title })));
+});
+
+test("the same upload imported again with its columns mapped otherwise is read by the new mapping", async () => {
+  const mediaId = await upload("Title,Summary,Details\nDark mode,Night owls,On phones too\n");
+  await startCsv({ posts: { mediaId, fields: ["title", "details", null] } });
+  await startCsv({ posts: { mediaId, fields: [null, "title", "details"] } });
+  expect(await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, body: true } })).toEqual([
+    { title: "Dark mode", body: "Night owls" },
+    { title: "Night owls", body: "On phones too" },
+  ]);
+});
+
+test("comments uploaded before the posts they name are here come on them when that upload is imported again", async () => {
+  const comments = { mediaId: await upload("Post,Comment\nDark mode,Yes please\n"), fields: ["post", "text"] };
+  expect((await startCsv({ comments })).counts.comments).toEqual({ imported: 0, leftOut: { "on posts left out": 1 } });
+  await startCsv({ posts: { mediaId: await upload("Title\nDark mode\n"), fields: ["title"] } });
+  await startCsv({ comments });
+  expect(await commentsOn()).toEqual([{ title: "Dark mode", voteCount: 1, comments: [{ body: "Yes please" }] }]);
 });
 
 test("a file that can't be read any more fails the import for good, saying why", async () => {

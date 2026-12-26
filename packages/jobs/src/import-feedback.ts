@@ -447,9 +447,6 @@ function idsInOrder(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `c${at}${i.toString(36).padStart(4, "0")}${randomUUID().replaceAll("-", "").slice(0, 12)}`);
 }
 
-/** Whether the source is files read whole already: a page of theirs asks nothing of anyone, so it can be bigger. */
-const fromFile = (job: ImportJob) => IMPORT_SOURCES[job.source].credential === "file";
-
 /** Where the posts step got to: Featurebase's page (its cursor) and the last of its posts done (null: none yet). */
 type PostsAt = { page: string | null; after: { id: string; createdAt: string } | null };
 
@@ -471,7 +468,7 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
   const index = at.after ? items.findIndex((post) => post.id === at.after!.id) : -1;
   const later = at.after ? items.findIndex((post) => post.createdAt > at.after!.createdAt) : 0;
   const start = index >= 0 ? index + 1 : later >= 0 ? later : items.length;
-  const window = items.slice(start, start + (fromFile(job) ? CSV_PAGE.rows : FEEDBACK_PAGE.posts));
+  const window = items.slice(start, start + (job.bigPages ? CSV_PAGE.big : FEEDBACK_PAGE.posts));
   const known = await recorded(prisma, job, "post", window.map((post) => post.id));
   // Read on after the page's fetch, then judged. Never held: one merged into another or another merged into (Tuti never
   // merges into a held post; the source merges only approved ones).
@@ -632,7 +629,7 @@ async function linkDuplicates(tx: Tx, job: ImportJob, made: FeaturebasePost[], p
 
 /** Where the votes step got to: the post (by Featurebase id, in that order) and its voters' cursor. */
 type VotesAt = { post: string; voters: string | null };
-/** A page reads at most this many posts' voters, in at most this many requests (a file's: each 100 voters count as one). */
+/** A page reads at most this many posts' voters, in at most this many requests (a big page's: each 100 voters count as one). */
 const VOTE_POSTS = 100;
 const VOTE_REQUESTS = 10;
 
@@ -672,7 +669,7 @@ async function votesPage(job: ImportJob, cursor: string | null): Promise<StepPag
     do {
       // Null: a post an earlier import brought that the source no longer has (deleted, merged): its votes here stay as they are.
       const page = await job.read.voters!(post.externalId, voters);
-      requests += fromFile(job) ? (page?.items.length ?? 0) / 100 : 1;
+      requests += job.bigPages ? (page?.items.length ?? 0) / 100 : 1;
       if (page) {
         read.push({ postId: post.localId, voters: page.items });
       }
@@ -911,11 +908,8 @@ export async function avatarsPage(job: ImportJob, cursor: string | null): Promis
   };
 }
 
-/** Posts embedded a page: this many requests at once, each of 100 posts. */
-const EMBEDDING_REQUESTS = 4;
-
 /**
- * The imported posts embedded for duplicates, 100 a request; they're checked for duplicates by the embeddings backfill
+ * The imported posts embedded for duplicates, 100 at a time; they're checked for duplicates by the embeddings backfill
  * (scripts/backfill-embeddings.ts), which takes up every post not checked yet. Duplicate detection is a nicety: an
  * embedding provider failing ends this step, logged, never the import that brought everything (the backfill embeds them).
  */
@@ -926,17 +920,16 @@ async function embeddingsPage(job: ImportJob, cursor: string | null): Promise<St
   const records = await prisma.importedRecord.findMany({
     where: { projectId: job.projectId, source: job.source, kind: "post", ...(cursor && { externalId: { gt: cursor } }) },
     orderBy: { externalId: "asc" },
-    take: EMBEDDING_REQUESTS * 100,
+    take: 100,
     select: { externalId: true, localId: true },
   });
   try {
-    const posts = await prisma.post.findMany({ where: { projectId: job.projectId, id: { in: records.map((record) => record.localId) } }, select: { id: true, projectId: true, title: true, body: true } });
-    await Promise.all(Array.from({ length: EMBEDDING_REQUESTS }, (_, i) => embedPosts(posts.slice(i * 100, (i + 1) * 100))));
+    await embedPosts(await prisma.post.findMany({ where: { projectId: job.projectId, id: { in: records.map((record) => record.localId) } }, select: { id: true, projectId: true, title: true, body: true } }));
   } catch (error) {
     log.warn(`Import ${job.id}: embedding its posts for duplicates failed, so they're left unembedded`, { error });
     return { next: null, save: NOTHING };
   }
-  return { next: records.length === EMBEDDING_REQUESTS * 100 ? records.at(-1)!.externalId : null, save: NOTHING };
+  return { next: records.length === 100 ? records.at(-1)!.externalId : null, save: NOTHING };
 }
 
 /** Feedback's steps, in order (@tuti/jobs IMPORT_PARTS). */

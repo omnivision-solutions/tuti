@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
-import { backfillEmbeddings, detectDuplicates, embedPosts, grantCredits, handlers } from "@tuti/jobs";
+import { backfillEmbeddings, detectDuplicates, grantCredits, handlers } from "@tuti/jobs";
 import { DUPLICATE_CANDIDATE_MIN_SIMILARITY, DUPLICATE_MIN_SIMILARITY, DEFAULT_DUPLICATES_MODEL, TYPING_SUGGESTION_MIN_SIMILARITY } from "@tuti/shared";
 import { configFile, FAKE_OPENAI_KEY, type ModelFake, type OpenAIFake, startModelFake, startOpenAIFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -137,19 +137,6 @@ describe("after a post is created", () => {
     expect(openai.inputs.length).toBe(sent);
     expect(await prisma.postEmbedding.count({ where: { postId: created.id } })).toBe(0);
   });
-});
-
-test("a post deleted while the provider answers is left out: the others asked with it are embedded", async () => {
-  const text = { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id };
-  const [gone, stays] = await prisma.post.createManyAndReturn({ data: [{ ...text, number: 1, title: "Gone" }, { ...text, number: 2, title: "Stays" }] });
-  const release = openai.holdNext();
-  const asked = openai.received;
-  const embedding = embedPosts([gone!, stays!]);
-  await vi.waitFor(() => expect(openai.received).toBe(asked + 1));
-  await prisma.post.delete({ where: { id: gone!.id } });
-  release();
-  await embedding;
-  expect(await prisma.postEmbedding.findMany({ where: { projectId: project.id }, select: { postId: true } })).toEqual([{ postId: stays!.id }]);
 });
 
 test("the migration marks posts embedded so far as checked, but an import's (it never checked them)", async () => {

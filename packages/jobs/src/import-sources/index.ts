@@ -117,9 +117,9 @@ export type ImportSourceDefinition = {
   credential: "key" | "url" | "file";
   /**
    * Reading stops past `deadline` (ms since the epoch). `state`: what its `find` kept on the import (none yet, or a
-   * check). `projectId`: the project it imports into (none for the start's check).
+   * check). `projectId`: the project it imports into (none for the start's check). `bigPages`: a file's (ImportJob).
    */
-  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string }) => ImportConnection;
+  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string; bigPages?: boolean }) => ImportConnection;
   /** A source's error's HTTP status (0: unreachable), null for any other error. */
   status: (error: unknown) => number | null;
   /**
