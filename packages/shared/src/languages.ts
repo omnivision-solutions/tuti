@@ -42,6 +42,8 @@ export function liveLanguages(languages: { code: string; live: boolean }[], limi
  * How each language is searched (docs/plan.md, Search in every language): its Postgres text search configuration, which
  * stems words ("Rechnungen" finds "Rechnung"), or `simple` where Postgres has no stemmer for it (Polish); null for
  * Japanese, Korean and Chinese, written without spaces between words, which match inside words by trigrams instead.
+ * Translations' words are stored as this says (@tuti/jobs storeTranslationWords): a change to a language's needs a
+ * migration that sets their "searchWords" to null, to be stored again.
  */
 export const SEARCH_CONFIGS: Record<Language, string | null> = {
   en: "english",

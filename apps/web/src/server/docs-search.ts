@@ -1,5 +1,5 @@
 import { type ArticleListing, Prisma, prisma } from "@tuti/db";
-import { FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
+import { builtWords, FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, ANSWERABLE_MIN_SIMILARITY, decisionsAvailable, embed, embeddingsEnabled, type Language, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
 
 import { type Reader, SIGNED_OUT } from "@/lib/read-access";
@@ -556,10 +556,10 @@ async function wordMatches(projectId: string, query: string, limit: number, read
   // The passage is a piece of the text; "…" marks where it was cut. Its title and keywords match too
   // (keywords: words readers use that the text doesn't); when the text doesn't, the team's description stands in for it.
   // Whole words (stemmed: "invites" finds "invite"), or the start of each word as typed, unstemmed (`prefixQuery`), both
-  // stored on the article (article_search_words). The passage, read from the whole text, only for the articles returned.
-  // The words of one from before they were stored (fillSearchWords gets to it) are built here, as its trigger would.
-  const wordsOf = (row: "a" | "f") => Prisma.raw(`coalesce(${row}."searchWords", search_words('english', ${row}.title, ${row}.keywords, ${row}.body))`);
-  const startsOf = (row: "a" | "f") => Prisma.raw(`coalesce(${row}."searchStarts", search_words('simple', ${row}.title, ${row}.keywords, ${row}.body))`);
+  // stored on the article (storeArticleWords). The passage, read from the whole text, only for the articles returned.
+  // One whose words aren't stored yet (its text just changed) has them built here.
+  const wordsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", ${builtWords("english", row)})`;
+  const startsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchStarts", ${builtWords("simple", row)})`;
   const articles = prisma.$queryRaw<
     { slug: string; title: string; passage: string; cutStart: boolean; cutEnd: boolean; description: string; inText: boolean; rank: number }[]
   >`

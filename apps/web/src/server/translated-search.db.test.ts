@@ -61,16 +61,12 @@ async function article(slug: string, translations: Record<string, { title: strin
 
 const search = (language: string, query: string, options: { meaning?: boolean } = { meaning: false }) => searchTranslatedDocs(project.id, language, query, 10, SIGNED_OUT, options);
 
-test("every language's words are stored as its search reads them: by its configuration (null: none, searched by trigrams)", async () => {
-  // Plurals each stemmer cuts its own way, so a language's words made with another's configuration differ.
-  const title = "Invoices Rechnungen factures facturas faturas fatture facturen";
-  await article("invoices", Object.fromEntries(Object.keys(SEARCH_CONFIGS).map((language) => [language, { title, body: title }])));
+test("every language's search configuration is one this Postgres has", async () => {
+  const configs = new Set((await prisma.$queryRaw<{ cfgname: string }[]>`SELECT cfgname FROM pg_ts_config`).map((row) => row.cfgname));
   for (const [language, config] of Object.entries(SEARCH_CONFIGS)) {
-    const [row] = await prisma.$queryRaw<{ stored: string | null; read: string | null }[]>`
-      SELECT "searchWords"::text AS stored, (setweight(to_tsvector(${config}::regconfig, title), 'A') || to_tsvector(${config}::regconfig, body))::text AS read
-      FROM article_translation WHERE "projectId" = ${project.id} AND language = ${language}`;
-    expect(row!.stored, language).toBe(row!.read);
-    expect(row!.stored === null, language).toBe(config === null);
+    if (config) {
+      expect(configs.has(config), `${language}: ${config}`).toBe(true);
+    }
   }
 });
 
@@ -94,31 +90,65 @@ test("where only a translation's title or keywords match, its description stands
   expect(await snippets("Rechnung")).toEqual(["Hier finden Sie alle Rechnungen."]);
 });
 
-test("a translation whose text changes is found by its new words, not its old ones", async () => {
-  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
-  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
-  expect(await search("de", "Rechnung")).toEqual([]);
-  expect((await search("de", "Quittung")).map((result) => result.title)).toEqual(["Abrechnung"]);
-});
-
-test("an article and its translation from before their words were stored are found all the same; the hourly job stores them, once", async () => {
-  const slug = await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." }, ja: { title: "請求", body: "請求書" } });
-  const stored = () => prisma.$queryRaw`
+/** What's stored of the project's article and its German version: their words, and what storing them leaves alone. */
+const stored = async () =>
+  (await prisma.$queryRaw<{ words: string | null; starts: string | null; german: string | null; updatedAt: Date; sourceHash: string | null; translated: Date }[]>`
     SELECT a."searchWords"::text AS words, a."searchStarts"::text AS starts, t."searchWords"::text AS german, a."updatedAt", a."sourceHash", t."updatedAt" AS translated
-    FROM article a JOIN article_translation t ON t."articleId" = a.id AND t.language = 'de' WHERE a."projectId" = ${project.id}`;
-  const before = await stored();
-  // As the migration that adds the columns leaves them.
+    FROM article a JOIN article_translation t ON t."articleId" = a.id AND t.language = 'de' WHERE a."projectId" = ${project.id}`)[0]!;
+/** What finds the article: a word of its text, one still being typed, and a word of its German version. */
+const found = async (word: string, typed: string, german: string) =>
+  [
+    await searchDocs(project.id, word, 10, SIGNED_OUT, { meaning: false }),
+    await searchDocs(project.id, typed, 10, SIGNED_OUT, { meaning: false }),
+    await search("de", german),
+  ].map((results) => results.length);
+
+test("an article and its translation are found before their words are stored, and after; the hourly job stores them, once", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." }, ja: { title: "請求", body: "請求書" } });
+  // The job is every project's: other tests' first.
+  await fillSearchWords(log);
+  // As the migration leaves those already there.
   await prisma.$executeRaw`UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL WHERE "projectId" = ${project.id}`;
   await prisma.$executeRaw`UPDATE article_translation SET "searchWords" = NULL WHERE "projectId" = ${project.id}`;
-  expect((await searchDocs(project.id, "download", 10, SIGNED_OUT, { meaning: false })).map((result) => result.slug)).toEqual([slug]);
-  // One still being typed.
-  expect((await searchDocs(project.id, "invo", 10, SIGNED_OUT, { meaning: false })).map((result) => result.slug)).toEqual([slug]);
-  expect((await search("de", "Rechnung")).map((result) => result.slug)).toEqual([slug]);
+  const before = await stored();
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
 
   expect(await handlers.purgeArticles({}, log)).toMatchObject({ worded: 2 });
-  expect(await stored()).toEqual(before);
+  expect(await stored()).toEqual({ ...before, words: expect.stringContaining("'invoic'"), starts: expect.stringContaining("'invoices'"), german: expect.stringContaining("'rechnung'") });
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
   // Nothing left: the Japanese one, never stored, isn't tried again.
-  expect(await fillSearchWords()).toBe(0);
+  expect(await fillSearchWords(log)).toBe(0);
+});
+
+test("publishing stores an article's words, and embedding its version its own; a changed text is found by its new words only", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  const { id } = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id } });
+  await embedTranslation(id, log);
+  expect(await stored()).toMatchObject({ words: expect.any(String), starts: expect.any(String), german: expect.any(String) });
+  // Any writer, the previous release too: no job follows these.
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } });
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([0, 0, 0]);
+  expect(await found("receipt", "bill", "Quittung")).toEqual([1, 1, 1]);
+});
+
+test.each(["article", "translation"] as const)("words built from a text that changes meanwhile aren't stored (%s)", async (which) => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  await prisma.$executeRaw`UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL WHERE "projectId" = ${project.id}`;
+  let filling: Promise<number> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await (which === "article"
+      ? tx.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } })
+      : tx.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } }));
+    // The fill has built the old text's words, and waits for this save.
+    filling = fillSearchWords(log);
+    await expect
+      .poll(async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n)
+      .toBe(1);
+  });
+  await filling;
+  expect(which === "article" ? (await stored()).words : (await stored()).german).toBeNull();
+  expect(await found(which === "article" ? "receipt" : "download", which === "article" ? "bill" : "sett", which === "article" ? "Rechnung" : "Quittung")).toEqual([1, 1, 1]);
 });
 
 test("Japanese, written without spaces, is found inside a sentence; each term the reader types must be there", async () => {

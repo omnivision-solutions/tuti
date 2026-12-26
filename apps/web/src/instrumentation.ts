@@ -17,9 +17,9 @@ export async function register() {
     // without waiting for the hourly job, which never runs with jobs inline (docs/plan.md L10). Not awaited either.
     const { fillChangelogSlugs, fillSearchWords, fillSourceHashes, logOldFormProjects } = await import("@tuti/jobs");
     void fillSourceHashes(log).catch((error: unknown) => log.error("Storing articles' hashes failed", { error }));
-    // Articles' and translations' search words missing (from before they were stored), as the hashes; search builds them itself
-    // meanwhile. Not awaited.
-    void fillSearchWords().catch((error: unknown) => log.error("Storing articles' search words failed", { error }));
+    // Articles' and translations' search words missing (from before they were stored, or a previous release's writes), as
+    // the hashes; search builds them itself meanwhile. Not awaited.
+    void fillSearchWords(log).catch((error: unknown) => log.error("Storing articles' search words failed", { error }));
     // Published changelog entries' slugs missing (from before entries had them, or a previous release's publishes during
     // the deploy): their addresses are their numbers until then. Not awaited.
     void fillChangelogSlugs(log).catch((error: unknown) => log.error("Setting changelog entries' slugs failed", { error }));
@@ -64,6 +64,6 @@ export async function register() {
     setInterval(() => void handlers.expireExports({}, log).catch((error) => log.error("Expiring exports failed", { error })), 60 * 60_000).unref();
     const { fillSearchWords, fillSourceHashes } = await import("@tuti/jobs");
     setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
-    setInterval(() => void fillSearchWords().catch((error) => log.error("Storing articles' search words failed", { error })), 60 * 60_000).unref();
+    setInterval(() => void fillSearchWords(log).catch((error) => log.error("Storing articles' search words failed", { error })), 60 * 60_000).unref();
   }
 }

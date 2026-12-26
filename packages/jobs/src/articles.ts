@@ -1,7 +1,7 @@
 import { type Doc, fromPlainText, toChunks } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { articleChunkText, contentHash, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, toVectorLiteral } from "@tuti/shared";
-import { SEARCH_CONFIGS } from "@tuti/shared/languages";
+import { LANGUAGE_CODES, searchConfig } from "@tuti/shared/languages";
 
 import { queueArticleTranslations, translationSource } from "./article-translation";
 import type { JobLogger, JobResult } from "./index";
@@ -31,6 +31,8 @@ export async function articleChanged({ articleId }: JobInput<"articleChanged">, 
   // A failure here (its lock waited on past the transaction's timeout) holds up nothing else: the startup and hourly fill
   // (fillSourceHashes) stores it, and until then its versions kept up to date just aren't counted current.
   await storeSourceHash(articleId).catch((error: unknown) => log.warn(`Storing article ${articleId}'s hash failed: ${String(error)}`));
+  // Its search words, the same way (fillSearchWords): search builds them itself until then.
+  await storeArticleWords(articleId).catch((error: unknown) => log.warn(`Storing article ${articleId}'s search words failed: ${String(error)}`));
   // Its languages kept up to date follow (each its own job: a failure there never holds up search).
   await queueArticleTranslations(articleId).catch((error: unknown) => log.warn(`Queuing article ${articleId}'s translations failed: ${String(error)}`));
   if (!embeddingsEnabled()) {
@@ -103,11 +105,12 @@ const translationChunksOf = (translation: TranslationText | null) =>
  * writes a version; safe to run late or twice: chunks are only written while the version still has the text they came from.
  */
 export async function embedTranslation(translationId: string, log: JobLogger): Promise<JobResult> {
-  if (!embeddingsEnabled()) {
-    return { skipped: true };
-  }
   const translation = await prisma.articleTranslation.findUnique({ where: { id: translationId }, select: translationSelect });
-  if (!translation) {
+  if (translation) {
+    // Its search words first, as an article's: with embeddings or without.
+    await storeTranslationWords({ id: translationId, language: translation.language }).catch((error: unknown) => log.warn(`Storing translation ${translationId}'s search words failed: ${String(error)}`));
+  }
+  if (!translation || !embeddingsEnabled()) {
     return { skipped: true };
   }
   const next = translationChunksOf(translation);
@@ -189,33 +192,63 @@ export async function fillSourceHashes(log: JobLogger) {
   return articles.length;
 }
 
-/** How many rows fillSearchWords fills at once: a save of one of them waits for the batch, well under a second. */
-const WORDS_BATCH = 25;
+/** The rows with words of their own, in SQL: an article (`a`), a translation (`t`), or either as a subquery's row (`f`). */
+type WordsRow = "a" | "t" | "f";
 
 /**
- * Stores the search words of the articles and translations from before they were stored (the triggers keep them since):
- * setting the title to itself runs the trigger, and changes neither `updatedAt` nor the hash. When the server starts and
- * hourly, as fillSourceHashes; a run cut short leaves the rest to the next. In batches, each committed, never waiting for
- * a row someone else has (a save, another server's run). By id, so a run tries each row once. Languages without words of
- * their own (searched by trigrams) are left out.
+ * A row's words as search matches them, built from its text by a Postgres text search configuration: its title counts most
+ * (A), then its keywords (B), then its body (D). What's stored, and what search builds itself for a row without them.
  */
-export async function fillSearchWords() {
-  const byTrigrams = Object.entries(SEARCH_CONFIGS).flatMap(([language, config]) => (config === null ? [language] : []));
-  let filled = 0;
-  for (const [table, missing] of [
-    [Prisma.sql`article`, Prisma.sql`"searchWords" IS NULL`],
-    [Prisma.sql`article_translation`, Prisma.sql`"searchWords" IS NULL AND language <> ALL(${byTrigrams}::text[])`],
-  ] as const) {
-    for (let after: string | null = ""; after !== null; ) {
-      const rows: { id: string }[] = await prisma.$queryRaw`
-        WITH batch AS (SELECT id FROM ${table} WHERE ${missing} AND id > ${after} ORDER BY id LIMIT ${WORDS_BATCH} FOR UPDATE SKIP LOCKED),
-          done AS (UPDATE ${table} t SET title = t.title FROM batch WHERE t.id = batch.id RETURNING t.id)
-        SELECT id FROM done ORDER BY id`;
-      filled += rows.length;
-      after = rows.at(-1)?.id ?? null;
-    }
-  }
-  return filled;
+export function builtWords(config: string, row: WordsRow): Prisma.Sql {
+  const [title, keywords, body] = ["title", "keywords", "body"].map((column) => Prisma.raw(`${row}.${column}`));
+  return Prisma.sql`(setweight(to_tsvector(${config}::regconfig, ${title}), 'A')
+    || setweight(to_tsvector(${config}::regconfig, coalesce(array_to_string(${keywords}, ' '), '')), 'B') || to_tsvector(${config}::regconfig, ${body}))`;
+}
+
+/**
+ * Stores an article's search words where it has none: `searchWords`, stemmed, and `searchStarts`, as written. Built before
+ * its row is locked, so no save waits for them, and written only while it still has the text they're from (a save in
+ * between clears them, a trigger, and queues this again). Raw, so its `updatedAt` stays.
+ */
+const storeArticleWords = (articleId: string) => prisma.$executeRaw`
+  UPDATE article SET "searchWords" = built.words, "searchStarts" = built.starts
+  FROM (
+    SELECT a.id, a.title, a.keywords, a.body, ${builtWords("english", "a")} AS words, ${builtWords("simple", "a")} AS starts
+    FROM article a WHERE a.id = ${articleId} AND a."searchWords" IS NULL OFFSET 0
+  ) built
+  WHERE article.id = built.id AND (article.title, article.keywords, article.body) IS NOT DISTINCT FROM (built.title, built.keywords, built.body)`;
+
+/** storeArticleWords for a translation, stemmed in its language; none for one searched by trigrams (searchConfig). */
+async function storeTranslationWords({ id, language }: { id: string; language: string }) {
+  const config = searchConfig(language);
+  return config === null ? 0 : prisma.$executeRaw`
+    UPDATE article_translation SET "searchWords" = built.words
+    FROM (
+      SELECT t.id, t.title, t.keywords, t.body, ${builtWords(config, "t")} AS words
+      FROM article_translation t WHERE t.id = ${id} AND t."searchWords" IS NULL OFFSET 0
+    ) built
+    WHERE article_translation.id = built.id AND article_translation.language = ${language}
+      AND (article_translation.title, article_translation.keywords, article_translation.body) IS NOT DISTINCT FROM (built.title, built.keywords, built.body)`;
+}
+
+/**
+ * Stores the search words of every article and translation without them: ones from before they were stored, and ones whose
+ * text changed in a write that queued no job (a draft's, the previous release's during a deploy). When the server starts
+ * and hourly, as fillSourceHashes; one at a time, so a run cut short leaves the rest to the next.
+ * ponytail: two servers starting at once may build the same ones twice.
+ */
+export async function fillSearchWords(log: JobLogger) {
+  const byTrigrams = LANGUAGE_CODES.filter((language) => searchConfig(language) === null);
+  const articles = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM article WHERE "searchWords" IS NULL`;
+  const translations = await prisma.$queryRaw<{ id: string; language: string }[]>`
+    SELECT id, language FROM article_translation WHERE "searchWords" IS NULL AND language <> ALL(${byTrigrams}::text[])`;
+  let stored = 0;
+  const store = async (id: string, words: Promise<number>) => {
+    stored += await words.catch((error: unknown) => (log.warn(`${id}'s search words weren't stored: ${String(error)}`), 0));
+  };
+  for (const { id } of articles) await store(id, storeArticleWords(id));
+  for (const translation of translations) await store(translation.id, storeTranslationWords(translation));
+  return stored;
 }
 
 /** For the backfill: embeds every published article (unchanged ones are skipped), carrying on past failures. */
@@ -273,5 +306,5 @@ export async function purgeArticles(_input: JobInput<"purgeArticles">, log: JobL
   const cutoff = new Date(Date.now() - DELETED_ARTICLE_DAYS * 24 * 60 * 60 * 1000);
   const { count } = await prisma.article.deleteMany({ where: { deletedAt: { lt: cutoff } } });
   log.info(`purged ${count} article(s) deleted more than ${DELETED_ARTICLE_DAYS} days ago`);
-  return { purged: count, hashed: await fillSourceHashes(log), worded: await fillSearchWords() };
+  return { purged: count, hashed: await fillSourceHashes(log), worded: await fillSearchWords(log) };
 }
