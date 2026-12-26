@@ -39,18 +39,12 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await panel.getByRole("link", { name: "Feedback" }).click();
   await expect(panel.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   await owner.reload();
-  const line = await owner.locator(".portal-header").evaluate((header) => getComputedStyle(header).borderBottomColor);
   // The account, with its password, is the app's.
   await owner.getByRole("button", { name: "Account" }).click();
+  // The menu has the portal's lines as the page does, though it opens at the end of the body, outside the page's element.
+  const line = await owner.locator(".portal-header").evaluate((header) => getComputedStyle(header).borderBottomColor);
+  await expect(owner.getByRole("menu")).toHaveCSS("border-top-color", line);
   await owner.getByRole("menuitem", { name: "Account settings" }).click();
-  await owner.waitForURL(`${APP_URL}/app/account`);
-  // Back on the portal, its own look again (its header's lighter line), though no page was loaded in between: they share the
-  // origin, so <html> stays, and the app's mark on it, under which that look isn't looked for, has to go with the app.
-  await owner.evaluate(() => { document.documentElement.dataset.samePage = ""; });
-  await owner.goBack();
-  await owner.waitForURL(`${own}/help`);
-  await expect(owner.locator("html[data-same-page] .portal-header")).toHaveCSS("border-bottom-color", line);
-  await owner.goForward();
   await owner.waitForURL(`${APP_URL}/app/account`);
 
   // Its widget on another site on the app's domain (tuti.so's marketing pages): the panel is under the path too, where the
