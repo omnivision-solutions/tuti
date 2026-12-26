@@ -145,6 +145,17 @@ test("signing in with a link at a language's address keeps the language an accou
   expect((await prisma.user.findUniqueOrThrow({ where: { id: user!.id } })).language).toBe("fr");
 });
 
+test("signing in with a link at a language's address leaves the language of an account whose address only looks alike to SQL's LIKE (\"_\")", async () => {
+  const id = randomUUID();
+  const [lookalike, email] = [await signUp("Lookalike", `e2e-axb-${id}@example.com`), `e2e-a_b-${id}@example.com`];
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
+  await ask(email);
+  const { user } = await confirm(await linkTo(email, `Bei ${project.name} anmelden`));
+  const languageOf = async (userId: string) => (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).language;
+  expect([await languageOf(user!.id), await languageOf(lookalike.id)]).toEqual(["de", null]);
+});
+
 test("from a portal's sign-up, a new account gets the name typed, trimmed; an existing account keeps its own", async () => {
   const askNamed = (email: string, name: string) => {
     const form = new FormData();

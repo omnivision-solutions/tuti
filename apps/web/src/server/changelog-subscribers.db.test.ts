@@ -933,6 +933,17 @@ describe("publishing with Email subscribers", () => {
     expect(entryEmailsTo(ada.email)).toHaveLength(1);
   });
 
+  test("turning emails back on at an address leaves the opt-out of someone whose address only looks alike to SQL's LIKE (\"_\")", async () => {
+    const id = randomUUID();
+    const [ada, other] = [await signUp("Ada", `e2e-a_b-${id}@example.com`), await signUp("Other", `e2e-axb-${id}@example.com`)];
+    for (const user of [ada, other]) {
+      await optOut(user.id);
+    }
+    await subscribe(ada.email);
+    expect((await confirm(await confirmationTo(ada.email), true)).status).toBe(303);
+    expect((await prisma.emailOptOut.findMany({ where: { projectId: project.id } })).map((row) => row.userId)).toEqual([other.id]);
+  });
+
   test("never a sample entry (Home's sample content): not when published with Email subscribers, nor if it were ever due", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -1909,8 +1920,9 @@ describe("the team's own subscribers: changelogSubscribers.add and .remove, user
   });
 
   test("a removal names the user that named the address, nobody where several did", async () => {
-    const [shared, alone] = [newAddress(), newAddress()];
-    for (const [id, email] of [["app-a", shared], ["app-b", shared], ["app-c", alone]]) {
+    // "_" is anything to SQL's LIKE: app-d, whose address looks like app-c's, isn't at it.
+    const [shared, alone] = [newAddress(), `e2e-a_b-${randomUUID()}@example.com`];
+    for (const [id, email] of [["app-a", shared], ["app-b", shared], ["app-c", alone], ["app-d", alone.replace("a_b", "axb")]]) {
       await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: id!, userId: (await signUp("Shared")).id, email } });
     }
     await call(addChangelogSubscribers, key(), { emails: [shared, alone] });

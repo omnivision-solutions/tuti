@@ -365,6 +365,17 @@ describe("groups from conditions", () => {
       data: { projectId: project.id, externalId: `user-${randomUUID()}`, userId: (await signUp()).id, email: other.email.toUpperCase(), properties: { plan: "enterprise" } },
     });
     expect(await reads(other)).toEqual(yes);
+    // Not one whose address only looks alike to SQL's LIKE, where "_" matches anything.
+    const id = randomUUID();
+    const lookalike = await signUp("Lookalike", `e2e-a_b-${id}@example.com`);
+    await signIn({ email: `e2e-axb-${id}@example.com`, properties: { plan: "enterprise" } });
+    expect(await reads(lookalike)).toEqual(no);
+    // Nor one Postgres's lower() makes theirs ("İ" is a plain "i" to it), kept in capitals.
+    const ivan = await signUp("Ivan", `e2e-ivan-${id}@example.com`);
+    await prisma.ssoIdentity.create({
+      data: { projectId: project.id, externalId: `user-${id}`, userId: (await signUp()).id, email: `E2E-\u0130VAN-${id}@EXAMPLE.COM`, properties: { plan: "enterprise" } },
+    });
+    expect(await reads(ivan)).toEqual(no);
     // Another project's users with it don't.
     const otherProject = await createProject(owner);
     const elsewhere = await signUp("Elsewhere", `e2e-${randomUUID()}@example.com`);
