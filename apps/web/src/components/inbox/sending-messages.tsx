@@ -32,11 +32,14 @@ export function SendingReplies({ mine, children }: { mine: Mine[]; children: Rea
   return <SendingContext.Provider value={{ ...shown, show }}>{children}</SendingContext.Provider>;
 }
 
+/** How many were shown as sent, for an id of their own (crypto.randomUUID needs https, which a self-hosted server may not have). */
+let shownSoFar = 0;
+
 /** Shows a message as sent, till the transition it's called in ends, or what it returns is called (in one too). */
 export function useShowSending() {
   const { mine, show } = useContext(SendingContext);
   return ({ text, note }: { text: string; note: boolean }) => {
-    const id = crypto.randomUUID();
+    const id = `sending-${++shownSoFar}`;
     // Trimmed, as the server saves it.
     show({ id, text: text.trim(), note, at: new Date(), before: mine });
     return () => show(id);
