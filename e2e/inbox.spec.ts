@@ -2019,7 +2019,8 @@ test("a letter typed in a reply redraws the reply box, not the page, whatever wa
       const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; args?: { elementCount?: number } }[] };
       perLetter.push(Math.max(0, ...traceEvents.filter(({ name }) => name === "UpdateLayoutTree").map(({ args }) => args?.elementCount ?? 0)));
     }
-    return Math.min(...perLetter);
+    // A letter the trace says nothing of doesn't count; with none left it's Infinity, and fails.
+    return Math.min(...perLetter.filter((elements) => elements > 0));
   };
   // From the list by its link, a menu opened and a reply sent first: what the browser learned of each lasts until a reload.
   await owner.goto(`/app/${slug}/inbox`);
