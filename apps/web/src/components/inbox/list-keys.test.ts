@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/app/acme/inbox/1" }));
 // conversations.update, held till the test answers it.
 const save = vi.hoisted(() => ({}) as { answer: (saved: object) => void; fail: (error: Error) => void });
 vi.mock("@/components/trpc", () => ({
@@ -116,9 +116,11 @@ function inbox() {
         ),
       ),
     changed: async () => {
-      stream.dispatchEvent(new Event("change"));
+      stream.dispatchEvent(new MessageEvent("change", { data: "{}" }));
       await act(async () => vi.advanceTimersByTime(1_000));
     },
+    /** The stream can't open: the page refreshes every 10 seconds instead. */
+    blocked: () => stream.dispatchEvent(new Event("error")),
     press: async (name: string) => {
       const button = [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((button) => button.textContent.trim() === name)!;
       await act(async () => button.click());
@@ -144,6 +146,19 @@ test.each([["Close"], ["Not snoozed", "In 3 hours"]])("%s: the next one opens as
   // With nothing on its way, as ever.
   await changed();
   expect(router.refresh).toHaveBeenCalledTimes(2);
+});
+
+test("with the live stream blocked, the refresh every 10 seconds waits for the next one too", async () => {
+  const { page, blocked, press } = inbox();
+  await page([1, 2, 3], 1);
+  blocked();
+  await press("Close");
+  await act(async () => vi.advanceTimersByTime(10_000));
+  await act(async () => save.answer({}));
+  await act(async () => vi.advanceTimersByTime(10_000));
+  expect(router.refresh).not.toHaveBeenCalled();
+  await page([2, 3], 2);
+  expect(router.refresh).toHaveBeenCalledOnce();
 });
 
 test("a Close that fails stays, and lets the live refresh go; Reopen refreshes as ever", async () => {
