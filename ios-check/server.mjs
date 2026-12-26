@@ -1,7 +1,7 @@
 // A small made-up Tuti server for the phone app: 7800 the app's, 7801 the check's (it answers while the app's is down).
 // POST 7801/ctl {delay, hang, fail, down}; /msg?n=1,2 (they write again); /log (the app's probe); GET /log.
 import http from "node:http"; import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-const S = { delay: 0, hang: false, fail: false, down: false }; const LOG = process.env.LOG ?? "ios-check.log"; writeFileSync(LOG, "");
+const S = { delay: 0, hold: false, hang: false, fail: false, down: false }; const LOG = process.env.LOG ?? "ios-check.log"; writeFileSync(LOG, "");
 const say = (o) => appendFileSync(LOG, JSON.stringify(o) + "\n"); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const start = Date.now(); const iso = (minutes) => new Date(start - minutes * 60_000).toISOString();
 const WORDS = "the export stops at five hundred rows when I filter by date and then open the report again in another tab".split(" ");
@@ -31,7 +31,7 @@ const app = http.createServer(async (q, r) => {
   const url = new URL(q.url, "http://x"); let raw = ""; for await (const c of q) raw += c; const path = url.pathname;
   if (path === "/api/live") { r.writeHead(200, { "content-type": "text/event-stream" }); r.write("retry: 3000\nevent: ready\ndata: {}\n\n"); streams.add(r); r.on("close", () => streams.delete(r)); return; }
   const name = path.replace("/api/trpc/", ""); say({ t: Date.now(), who: "server", what: `${q.method} ${name}` });
-  await wait(path.startsWith("/api/trpc") ? S.delay : 0); if (S.hang) return;
+  await wait(path.startsWith("/api/trpc") ? S.delay : 0); while (path.startsWith("/api/trpc") && (S.hold === "all" || (S.hold === "reads" && q.method === "GET"))) await wait(30); if (S.hang) return;
   if (path === "/api/v1/openapi.json") return json(r, 200, spec); if (path === "/api/auth/ok") return json(r, 200, { ok: true });
   if (path === "/api/auth/get-session") return json(r, 200, { session: { id: "s" }, user: { id: "owner" } }); if (path === "/api/auth/sign-out") return json(r, 200, { success: true });
   if (path === "/api/auth/app/sign-in/email") return json(r, 200, { token: "made-up-token", cookie: "made-up=1" });
