@@ -6,6 +6,9 @@ import { getSession } from "@/server/session";
 import { CLIENT_HEADER, ContextError, requestContext, sessionContext, stillContext, type TrpcContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 
+/** An arrival names at most this many conversations to the app, which fetches a row for each: past it, one fetch of everything is less. */
+const ROWS = 3;
+
 /**
  * The team's live updates for a project's support inbox (server/live.ts): the app's inbox and conversation pages,
  * and the sidebar's count. For the project's team only (`live.inbox`, through the router); ends once the session does or
@@ -38,6 +41,9 @@ export async function GET(request: Request) {
   const { who } = context;
   return inboxStream(request, {
     wants: (change) => change.projectId === projectId,
+    // Someone came online. The app takes it as those conversations changing (its open one shows it); the web's pages know
+    // which of them show it (components/inbox/live-refresh.tsx), and a page from before they did refreshes on any change.
+    arrival: (online) => (!app ? [{ online }] : online.length > ROWS ? [{}] : online.map((conversation) => ({ conversation }))),
     stillAllowed: async () => {
       const still = await stillContext(who, { id: projectId, slug });
       return !!still && (await allowed(still, slug)) === projectId;

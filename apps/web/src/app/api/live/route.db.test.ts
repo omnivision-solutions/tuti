@@ -5,11 +5,14 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { createApiKey } from "@/test/developers";
+import { widgetToken } from "@/server/auth/widget-session";
 import { KEEPALIVE_MS, listening } from "@/server/live";
-import { createConversation, replyToConversation, updateConversation } from "@/server/operations/conversations";
+import { createConversation, getConversation, replyToConversation, updateConversation } from "@/server/operations/conversations";
+import type { WidgetAuth } from "@/server/widget-person";
 import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request as browser } from "@/test/next-headers";
+import { widgetHere, widgetStartConversation } from "@/test/widget-messages";
 
 import { GET } from "./route";
 
@@ -153,6 +156,49 @@ test("the web app's cookie stream names the conversation too, and still answers 
 
   actAs(null);
   expect((await open({ query: `?project=${project.slug}`, slug: null })).status).toBe(404);
+});
+
+test("someone opening the widget's Messages tells the team which conversations show them online, all of theirs in this project and nobody else's", async () => {
+  const elsewhere = await createProject(owner);
+  await prisma.project.updateMany({ where: { id: { in: [project.id, elsewhere.id] } }, data: { supportInbox: true } });
+  await call(createConversation, asOwner(), { email: "e2e-other@example.com", body: "Me too" });
+  // Sam's one account writes in both projects.
+  const [sam, quinn] = [await signUp("Sam"), await signUp("Quinn")];
+  const [here, there] = [{ token: widgetToken(project.id, sam.id) }, { token: widgetToken(elsewhere.id, sam.id) }];
+  const start = async (slug: string, auth: WidgetAuth, email?: string) => (await widgetStartConversation(slug, auth, "Help", email)) as { number: number; visitor?: string };
+  const [first, second] = [(await start(project.slug, here)).number, (await start(project.slug, here)).number];
+  await call(updateConversation, asOwner(), { number: first, status: "closed" });
+  for (const _ of [1, 2, 3, 4]) {
+    await start(elsewhere.slug, there);
+  }
+  const kim = await start(project.slug, {}, "e2e-kim@example.com");
+
+  const app = await open({ token: `Bearer ${tokenOf(owner)}` });
+  const appElsewhere = await open({ token: `Bearer ${tokenOf(owner)}`, slug: elsewhere.slug });
+  actAs(owner);
+  const web = await open({ query: `?project=${project.slug}`, slug: null });
+  actAs(null);
+  for (const stream of [app, appElsewhere, web]) {
+    expect(await stream.next()).toBe(ready);
+  }
+
+  // Never wrote: no conversation shows it, so the app isn't told (the web's Users list still shows when they were last seen).
+  await widgetHere(project.slug, { token: widgetToken(project.id, quinn.id) });
+  expect(await web.next()).toBe('event: change\ndata: {"online":[]}');
+  // Sam: each conversation of theirs says so, the closed one too.
+  await widgetHere(project.slug, here);
+  expect([await app.next(), await app.next()].sort()).toEqual([changed(first), changed(second)]);
+  expect(await web.next()).toMatch(new RegExp(`^event: change\ndata: {"online":\\[(${first},${second}|${second},${first})\\]}$`));
+  for (const number of [first, second]) {
+    expect((await call(getConversation, asOwner(), { number })).onlineUntil).not.toBeNull();
+  }
+  // Signed out, by their visitor token.
+  await widgetHere(project.slug, { visitor: kim.visitor });
+  expect(await app.next()).toBe(changed(kim.number));
+  expect(await web.next()).toBe(`event: change\ndata: {"online":[${kim.number}]}`);
+  // Four conversations, too many for the app to fetch a row each: anything may have changed. The first thing the other project's stream hears.
+  await widgetHere(elsewhere.slug, there);
+  expect(await appElsewhere.next()).toBe("event: change\ndata: {}");
 });
 
 test("the web app's stream stays open with Inbox off: every project page listens to it, and a refused one would poll the page instead", async () => {
