@@ -80,7 +80,7 @@ export const FAKE_MODELS = [
 ];
 
 /** A scripted answer: a reply (status 200) or an error status. */
-type Step = { status: number; retryAfter?: number; content?: string; toolCalls?: FakeToolCall[]; during?: () => Promise<unknown>; match?: string };
+type Step = { status: number; retryAfter?: number | string; content?: string; toolCalls?: FakeToolCall[]; during?: () => Promise<unknown>; match?: string };
 
 export type ModelFake = {
   /** Base URL to use as OPENAI_BASE_URL. */
@@ -107,8 +107,8 @@ export type ModelFake = {
   otherwise(content: string, match: string): void;
   /** The next request (in order with replies; `match` as there) gets these tool calls instead of a reply. */
   toolCalls(calls: FakeToolCall[], match?: string): void;
-  /** The next request fails with this HTTP status (`retryAfter`: its Retry-After header, in seconds). */
-  fail(status: number, retryAfter?: number): void;
+  /** The next request fails with this HTTP status (`retryAfter`: its Retry-After header, seconds or a date). */
+  fail(status: number, retryAfter?: number | string): void;
   /**
    * Every image request, in order. Each is answered, unscripted, with a real PNG in its aspect ratio and resolution
    * (1K as Gemini's table has it: 1024×1024 at 1:1, 1376×768 at 16:9; 2K and 4K twice and four times as wide and tall), costing FAKE_IMAGE_COST.

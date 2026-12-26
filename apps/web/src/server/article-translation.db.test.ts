@@ -270,22 +270,6 @@ test("tried again on its own after 15 minutes, twice as long each time, up to a 
   expect([1, 2, 3, 7, 100].map(retryDelay)).toEqual([15, 30, 60, 960, 1440].map((minutes) => minutes * 60_000));
 });
 
-test("a provider refusing a request for now (429) is waited out within the run: the page is translated, what was answered meanwhile never asked again", async () => {
-  await languages({ languages: [{ code: "de" }] });
-  // Two requests' worth of text (6,000 characters each at most).
-  const long = [`First ${"part ".repeat(1000)}`, `Second ${"half ".repeat(1000)}`].map((text) => text.trim()).join("\n\n");
-  await draft(long);
-  model.reply(reply("de", long), undefined, "First part");
-  model.fail(429, 0);
-  model.fail(429, 0);
-  model.reply(reply("de", long));
-  await publish();
-  expect(await translation()).toMatchObject({ error: null, tries: 0 });
-  expect((await translation()).body).toContain("[de] Second half");
-  // Sent side by side, in either order.
-  expect(model.requests.map(({ user }) => (user.includes("First part") ? "first" : "second")).sort()).toEqual(["first", "second", "second", "second"]);
-});
-
 test("on its last try, any other error marks the page as waiting, to be tried again in a day", async () => {
   await languages({ languages: [{ code: "de" }] });
   await draft();
@@ -624,4 +608,21 @@ test("the product setting changing marks many manual versions behind in a few st
   const behind = await prisma.articleTranslation.findMany({ where: { projectId: project.id, language: "fr" }, select: { behind: true } });
   expect(behind).toHaveLength(1200);
   expect(behind.every((row) => Object.values(row.behind as Record<string, string>).every((why) => why === PRODUCT_SETTING_CHANGED) && Object.keys(row.behind as object).length === 1)).toBe(true);
+});
+
+// Last: a refusal leaves the provider room for five minutes (when-not-busy.ts), and tests above translate a page while another waits for its answer.
+test("a provider refusing a request for now (429) is waited out within the run: the page is translated, what was answered meanwhile never asked again", async () => {
+  await languages({ languages: [{ code: "de" }] });
+  // Two requests' worth of text (6,000 characters each at most).
+  const long = [`First ${"part ".repeat(1000)}`, `Second ${"half ".repeat(1000)}`].map((text) => text.trim()).join("\n\n");
+  await draft(long);
+  model.reply(reply("de", long), undefined, "First part");
+  model.fail(429, 0);
+  model.fail(429, 0);
+  model.reply(reply("de", long));
+  await publish();
+  expect(await translation()).toMatchObject({ error: null, tries: 0 });
+  expect((await translation()).body).toContain("[de] Second half");
+  // Sent side by side, in either order.
+  expect(model.requests.map(({ user }) => (user.includes("First part") ? "first" : "second")).sort()).toEqual(["first", "second", "second", "second"]);
 });

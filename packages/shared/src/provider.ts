@@ -104,13 +104,15 @@ export async function askProvider<T>(url: string | URL, init: RequestInit): Prom
 
 /**
  * An AI request's failure status, in `what`'s words ("AI request failed (503): …"): ProviderDidNotAnswer for 408, 429 and
- * 5xx, a 429's with how long to wait (`retryAfter`, the header, in seconds).
+ * 5xx, a 429's with how long to wait (`retryAfter`, the header).
  */
 export function requestFailed(what: string, status: number, details: string, retryAfter: string | null = null): Error {
   const message = `${what} (${status}): ${details}`;
   if (status === 408 || status === 429 || status >= 500) {
-    const seconds = retryAfter?.trim() ? Number(retryAfter) : NaN;
-    return Object.assign(new ProviderDidNotAnswer(message), status === 429 && { busyForMs: seconds >= 0 ? seconds * 1000 : null });
+    const seconds = Number(retryAfter || NaN);
+    // (Its other form is a date.)
+    const busyForMs = seconds >= 0 ? seconds * 1000 : Math.max(Date.parse(retryAfter ?? "") - Date.now(), 0) || null;
+    return Object.assign(new ProviderDidNotAnswer(message), status === 429 && { busyForMs });
   }
   return new Error(message);
 }

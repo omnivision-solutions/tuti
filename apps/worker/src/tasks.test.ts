@@ -198,12 +198,13 @@ test("an article's translation may take ten minutes and wait a day for its turn,
     executionTimeout: "10m",
     scheduleTimeout: "24h",
     concurrency: [
-      // Six of a project's pages, so its language never holds up another's page (one queued by the previous release, with
-      // no project, is a group of its own rather than failing on the missing key)…
-      { expression: "has(input.projectId) ? input.projectId : input.articleId", maxRuns: 6 },
+      // The page's own first: a page queued twice waits there, holding none of its project's places…
       { expression: "input.articleId + ':' + input.language", maxRuns: 1 },
-      // …and twenty on the whole server (TRANSLATE_RUNS).
-      { expression: "'translate-article'", maxRuns: 20 },
+      // …then six of a project's, so its language never holds up another's page (one queued by the previous release, with no
+      // project, is a group of its own rather than failing on the missing key)…
+      { expression: "has(input.projectId) ? input.projectId : input.articleId", maxRuns: 6 },
+      // …and twelve on the whole server (TRANSLATE_RUNS).
+      { expression: "'translate-article'", maxRuns: 12 },
     ],
   });
   const run = (retryCount: number) => taskFn("translateArticle", 3, () => false)({ articleId: "a", language: "de" }, { retryCount: () => retryCount, cancelled: false });
@@ -211,16 +212,16 @@ test("an article's translation may take ten minutes and wait a day for its turn,
   expect(await run(3)).toEqual({ lastTry: true });
 });
 
-test("a changelog entry's translation is an article's: the same limits, four of a project's and eight on the server beside the articles', told which try is its last", () => {
+test("a changelog entry's translation is an article's: the same limits, four of a project's and six on the server beside the articles', told which try is its last", () => {
   expect(taskOptions("translateChangelogEntry")).toMatchObject({
     name: "translate-changelog-entry",
     retries: 3,
     executionTimeout: "10m",
     scheduleTimeout: "24h",
     concurrency: [
-      { expression: "has(input.projectId) ? input.projectId : input.entryId", maxRuns: 4 },
       { expression: "input.entryId + ':' + input.language", maxRuns: 1 },
-      { expression: "'translate-changelog-entry'", maxRuns: 8 },
+      { expression: "has(input.projectId) ? input.projectId : input.entryId", maxRuns: 4 },
+      { expression: "'translate-changelog-entry'", maxRuns: 6 },
     ],
   });
   return expect(taskFn("translateChangelogEntry", 3, () => false)({ entryId: "e", language: "de" }, { retryCount: () => 3, cancelled: false })).resolves.toEqual({ lastTry: true });

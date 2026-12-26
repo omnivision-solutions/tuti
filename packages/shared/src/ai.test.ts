@@ -64,6 +64,8 @@ test("the provider didn't answer: a time limit, no connection, a rate limit, an 
   // Too much at once: how long it asks to be left alone, where it says; no other failure is that.
   model.fail(429, 3);
   expect(providerBusyFor(await asked())).toBe(3_000);
+  model.fail(429, new Date(Date.now() + 3_600_000).toUTCString());
+  expect(providerBusyFor(await asked())).toBeGreaterThan(3_000_000);
   model.fail(429);
   expect(providerBusyFor(await asked())).toBeNull();
   model.fail(503, 3);

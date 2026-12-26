@@ -37,7 +37,7 @@ const IMAGE_RUNS = 8;
  * project's are a request or two). API references' words get one of their own (a large spec's run takes minutes: in the
  * labels' slot it would hold every project's labels up). Entries' announcements wait for their languages (ANNOUNCEMENT_WAITS_MS).
  */
-const TRANSLATE_RUNS = { translateArticle: 20, translateChangelogEntry: 8, translateLabels: 1, translateReferences: 1 } as const;
+const TRANSLATE_RUNS = { translateArticle: 12, translateChangelogEntry: 6, translateLabels: 1, translateReferences: 1 } as const;
 /**
  * Of those, one project's at once: a whole language's pages queue together, and another project's page never waits behind
  * them. One queued without its project (by the previous release) is a group of its own.
@@ -167,15 +167,17 @@ export function taskOptions(key: JobKey) {
     }),
     // A long article is several requests of up to a minute each, and one more round for segments that failed their
     // checks (Hatchet's default is 60 seconds); a whole language queued at once waits its turn rather than being dropped.
-    // A few at once for each project, so one's language (hundreds of pages) never holds up another's page.
+    // A few at once for each project, so one's language (hundreds of pages) never holds up another's page. Hatchet takes the
+    // limits in order, and a run keeps its place in one while it waits at the next: the page's own first, so a page queued
+    // twice doesn't hold one of its project's places while the first run goes, nor a project's waiting pages the server's.
     // A changelog entry's, a project's labels' and its API references' words' the same, each its share of the server's
     // translations (TRANSLATE_RUNS).
     ...((key === "translateArticle" || key === "translateChangelogEntry" || key === "translateLabels" || key === "translateReferences") && {
       executionTimeout: "10m" as const,
       scheduleTimeout: "24h" as const,
       concurrency: [
-        ...(key === "translateArticle" || key === "translateChangelogEntry" ? [{ ...PROJECT_TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }] : []),
         ...(own ? [own] : []),
+        ...(key === "translateArticle" || key === "translateChangelogEntry" ? [{ ...PROJECT_TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }] : []),
         { expression: `'${job.name}'`, maxRuns: TRANSLATE_RUNS[key], limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
       ],
     }),

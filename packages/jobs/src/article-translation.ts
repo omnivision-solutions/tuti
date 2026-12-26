@@ -12,6 +12,7 @@ import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
 import { TEXT_SETS, type TextSet, textsOf } from "./text-translation";
+import { whenNotBusy } from "./when-not-busy";
 
 /**
  * Translations (docs/plan.md, Languages): a published article (L6) or changelog entry (L16) into each of the project's
@@ -47,26 +48,6 @@ export const retryDelay = (tries: number) => Math.min(RETRY_FIRST_MS * 2 ** Math
 
 /** How long into a run its requests wait for a provider that refuses them for now: half of the 10 minutes a run may take. */
 const BUSY_FOR_MS = 5 * 60_000;
-/**
- * A request the provider refuses because too much is asked at once (429), asked again after the wait it names, or 2 seconds,
- * twice as long each time up to a minute; and up to half as long again, so those refused together don't come back together.
- * The run's other requests, answered and paid for, are kept meanwhile: failing the run would ask, and pay, for them again.
- */
-async function whenNotBusy(giveUpAt: number, ask: () => Promise<string>): Promise<string> {
-  for (let tries = 0; ; tries++) {
-    try {
-      return await ask();
-    } catch (error) {
-      const busyFor = providerBusyFor(error);
-      const wait = Math.max(busyFor ?? Math.min(2_000 * 2 ** tries, 60_000), 250 * 2 ** tries) * (1 + Math.random() / 2);
-      if (busyFor === undefined || Date.now() + wait > giveUpAt) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
-}
-
 const ABOUT_ARTICLE = "an article from a software product's help center: its title, meta description and search keywords (the first paragraphs), then its text";
 const ABOUT_ENTRY = "an entry from a software product's changelog (release notes): its title (the first paragraph), then its text";
 
