@@ -46,10 +46,15 @@ test("one still processing once the polls run out is `tooLong`", async () => {
   vi.useFakeTimers();
   uploadStatus.mockResolvedValue({ status: "PROCESSING" });
   const result = uploadImage("acme", image());
+  // Soon after the first look, then less and less often.
+  await vi.advanceTimersByTimeAsync(500);
+  expect(uploadStatus).toHaveBeenCalledTimes(3);
   // Exactly the polls' minute: running every timer would also run any repeating one started elsewhere, without end.
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(uploadStatus).toHaveBeenCalledTimes(63);
+  await vi.advanceTimersByTimeAsync(500);
   expect(await result).toEqual({ error: "The image is taking too long. Try again.", reason: "tooLong" });
-  expect(uploadStatus).toHaveBeenCalledTimes(60);
+  expect(uploadStatus).toHaveBeenCalledTimes(63);
 });
 
 test("the server's own refusals carry no reason: its words, said as they are", async () => {
