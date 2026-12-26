@@ -28,8 +28,14 @@ test("the hint finds the project's user whatever the capitals in their saved add
   // As an older instance may have saved it.
   await prisma.ssoIdentity.update({ where: { userId }, data: { email: "E2E-Kim@Example.com" } });
   // Beside a conversation from someone who typed the address signed out.
-  const maybe = async (projectId: string) => (await personPanel(projectId, { userId: null, email: "e2e-kim@example.com", emailVerified: false })).maybe;
+  const maybe = async (projectId: string, email = "e2e-kim@example.com") => (await personPanel(projectId, { userId: null, email, emailVerified: false })).maybe;
   expect(await maybe(project.id)).toMatchObject({ name: "Kim Lee", id: "kim-1" });
+  // Nor for an address theirs only looks like to SQL's LIKE, where "_" matches anything; an account that posted here neither.
+  expect(await maybe(project.id, "e2e-k_m@example.com")).toBeNull();
+  const account = await prisma.user.create({ data: { id: crypto.randomUUID(), name: "Lee", email: "E2E-Lee@example.com", emailVerified: true } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: account.id, number: 1, title: "Dark mode" } });
+  expect(await maybe(project.id, "e2e-lee@example.com")).toMatchObject({ name: "Lee", id: null });
+  expect(await maybe(project.id, "e2e-l_e@example.com")).toBeNull();
   const other = await createProject(await signUp());
   expect(await maybe(other.id)).toBeNull();
 });

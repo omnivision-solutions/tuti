@@ -9,7 +9,7 @@ import { appUrl } from "@/lib/hosts";
 import { isAdminRole } from "@/lib/roles";
 import { SPAM_REASON_KEYS, type SpamReason } from "@/lib/spam-reasons";
 
-import { attachmentLinks, checkUploads, claimUploads, startUpload } from "../attachments";
+import { attachmentLinks, attachmentSelect, checkUploads, claimUploads, startUpload } from "../attachments";
 import { logEvents, teamActor } from "../conversation-events";
 import { conversationReads } from "../conversation-reads";
 import { portalAddress } from "../custom-domains";
@@ -170,6 +170,14 @@ const attachmentOutput = z
       .optional()
       .describe("In conversations.get: a link to it, signed for a while (images to show, other files saved under their name); null without media storage")
       .meta({ examples: ["https://media.example.com/attachments/screenshot.png?signature=abc"] }),
+    previewUrl: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("In conversations.get: a link to an image's small copy, to show in a list of messages, signed as `url` is; null when it has none (not made yet, a small or moving image, any other file)")
+      .meta({ examples: ["https://media.example.com/attachments/screenshot.png-preview?signature=abc"] }),
+    width: z.number().int().nullable().optional().describe("In conversations.get: an image's own width in pixels, the right way up; null when it isn't known").meta({ examples: [1280] }),
+    height: z.number().int().nullable().optional().describe("In conversations.get: an image's own height in pixels, the right way up; null when it isn't known").meta({ examples: [800] }),
   })
   .meta({ id: "ConversationAttachment", description: "A file a message came with, kept in the media storage" });
 
@@ -544,6 +552,12 @@ export const MAX_SEARCH_LENGTH = 200;
 /** Text for a `contains` (a LIKE): its wildcards, and the escape, typed as themselves. */
 const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
 
+/** The number a search for `q` finds a conversation by (`12` or `#12`), as conversations have them (a 32-bit integer), or null. */
+function searchedNumber(q: string) {
+  const number = /^#?\d{1,10}$/.test(q) ? Number(q.replace("#", "")) : null;
+  return number !== null && number <= 2_147_483_647 ? number : null;
+}
+
 /**
  * The conversations a search for `q` finds, whatever the case: the one with that number (`12` or `#12`), and those with
  * the text in their subject, in who they're with as the Inbox shows them (conversationPerson's name and email; their
@@ -555,7 +569,7 @@ const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
  */
 export async function conversationsMatching(projectId: string, q: string): Promise<Prisma.ConversationWhereInput> {
   const has = { contains: likeText(q), mode: "insensitive" as const };
-  const asNumber = /^#?\d{1,10}$/.test(q) ? Number(q.replace("#", "")) : null;
+  const number = searchedNumber(q);
   // Once the project's text companies are records (CO1b), their records', as conversationCompanies reads them; until then the text.
   const { textCompaniesMovedAt: moved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
   const atCompany: Prisma.UserWhereInput = moved
@@ -575,8 +589,7 @@ export async function conversationsMatching(projectId: string, q: string): Promi
   const addresses = colleagues.map((colleague) => colleague.email);
   return {
     OR: [
-      // A number as conversations have them (a 32-bit integer).
-      ...(asNumber !== null && asNumber <= 2_147_483_647 ? [{ number: asNumber }] : []),
+      ...(number !== null ? [{ number }] : []),
       { subject: has },
       // Someone known by their address alone: the name it came with only once it's verified, as shown.
       { userId: null, email: has },
@@ -706,6 +719,10 @@ export const listConversations = defineOperation({
       input.assignee === undefined || input.assignee === "none" ? null : await teamMemberByEmail(projectId, input.assignee);
     const me = teamMemberId(actor);
     const history = await historySince(projectId);
+    // The mobile app (its session's calls alone have `sessionId`) searches within a view only for the row of a
+    // conversation that changed, by its number, and reads no other (apps/mobile/src/lib/inbox.ts, `rowInput`): that one,
+    // without reading every message for the number's text. Every phone with the Inbox open asks at each change.
+    const appRow = actor.kind === "user" && actor.sessionId && input.view && input.q ? searchedNumber(input.q) : null;
     const where: Prisma.ConversationWhereInput = {
       projectId,
       // Spam lists what's filed, not what the spam filter is still holding (in no list till it's judged).
@@ -717,7 +734,7 @@ export const listConversations = defineOperation({
       // past the plan's history. A view is the Inbox's own filter (viewWhere), so the two list the same.
       AND: [
         input.view ? viewWhere(input.view, projectId, me, history) : visibleConversations(history),
-        ...(input.q ? [await conversationsMatching(projectId, input.q)] : []),
+        ...(appRow !== null ? [{ number: appRow }] : input.q ? [await conversationsMatching(projectId, input.q)] : []),
         ...(input.snoozed === true ? [{ snoozedUntil: { gt: new Date() } }, { status: { not: "CLOSED" as const } }, { spam: false }] : []),
         ...(input.snoozed === false ? [awake()] : []),
       ],
@@ -848,10 +865,10 @@ export const getConversation = defineOperation({
         await attachmentLinks(
           await prisma.conversationAttachment.findMany({
             where: { message: { conversationId: conversation.id } },
-            select: { id: true, key: true, filename: true, contentType: true },
+            select: attachmentSelect,
           }),
         )
-      ).map((link) => [link.id, link.url]),
+      ).map(({ id, url, previewUrl, width, height }) => [id, { url, previewUrl, width, height }]),
     );
     const online = conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey(conversation)) : null;
     const me = teamMemberId(actor);
@@ -877,7 +894,7 @@ export const getConversation = defineOperation({
         const fromYou = message.author === "TEAM" && message.authorId === me;
         return {
           ...shown,
-          attachments: shown.attachments.map((a) => ({ ...a, url: links.get(a.id) ?? null })),
+          attachments: shown.attachments.map((a) => ({ ...a, url: null, ...links.get(a.id) })),
           fromYou,
           // Another writer's ids are their client's own bookkeeping.
           requestId: fromYou ? message.requestId : null,
@@ -1847,7 +1864,8 @@ export const updateConversation = defineOperation({
         }
         if (marked && held!.spamHeldAt) {
           // The mark ends the hold: the Reply-To kept for the model (a sign, maybe another of the sender's addresses) goes.
-          await tx.inboundEmail.updateMany({ where: { conversationId: conversation.id, replyTo: { not: null } }, data: { replyTo: null } });
+          // By its project too, whose index finds them: the conversation alone has none.
+          await tx.inboundEmail.updateMany({ where: { projectId, conversationId: conversation.id, replyTo: { not: null } }, data: { replyTo: null } });
         }
       }
       // Woken by hand, as when its time passes: open again (unless it's being closed, or is or becomes spam). A snooze

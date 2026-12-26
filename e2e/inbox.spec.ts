@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, tokenFill, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -828,7 +828,25 @@ test("the views, the list and the open conversation side by side, each scrolling
   expect((await owner.getByRole("complementary", { name: "Conversation details", exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual((await conversation.boundingBox())!.y);
   // A conversation near the bottom of the list (the oldest but #1) opens beside it, the list where it was.
   const listAt = await scrollTop(list);
-  await list.getByRole("link", { name: /Question number 2 / }).click();
+  // What's pressed last looks open at once, and only it, while its page is still on its way; to the ear, #1 is still the open one.
+  const release = await holdNavigations(owner, /[?&]_rsc=/);
+  const row = (name: RegExp) => list.getByRole("listitem").filter({ has: owner.getByRole("link", { name }) });
+  const [first, second] = [row(/Can't export to CSV/), row(/Question number 2 /)];
+  const part = (name: RegExp) => owner.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name });
+  const [open, closed] = [await tokenFill(owner, "--secondary"), "rgba(0, 0, 0, 0)"];
+  await second.getByRole("link", { name: /Question number 2 / }).click();
+  await expect(second).toHaveCSS("background-color", open);
+  await expect(first).toHaveCSS("background-color", closed);
+  await expect(first.locator('[aria-current="page"]')).toHaveCount(1);
+  await part(/^Feedback/).click();
+  await expect(part(/^Feedback/)).toHaveCSS("font-weight", "600");
+  await expect(part(/^Inbox/)).toHaveCSS("font-weight", "400");
+  await expect(first).toHaveCSS("background-color", open);
+  await expect(second).toHaveCSS("background-color", closed);
+  await second.getByRole("link", { name: /Question number 2 / }).click();
+  await expect(part(/^Inbox/)).toHaveCSS("font-weight", "600");
+  await expect(part(/^Feedback/)).toHaveCSS("font-weight", "400");
+  await release();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/2$`));
   await expect(list.getByRole("link", { name: /Question number 2 / })).toHaveAttribute("aria-current", "page");
   expect(await scrollTop(list)).toBe(listAt);
@@ -1396,6 +1414,9 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await sending;
   await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
+  // It shows in the conversation at once, out of the box.
+  await expect(messages.last()).toContainText("On its way.");
+  await expect(reply).toHaveValue("");
   await other.click();
   // Still sending: the other conversation opens only once the reply has gone (the router's navigation waits for it).
   await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
@@ -1411,6 +1432,56 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
   await expect(owner).toHaveURL(/\/inbox\/1\?view=waiting$/);
   await expect(messages.last()).toContainText("On its way.");
   await expect(reply).toHaveValue("");
+});
+
+test("a reply shows in the conversation as it's sent; one that couldn't be is back in the box, and they hear of it wherever they've gone on to", async ({ browser }) => {
+  const { owner, other, reply, messages } = await twoConversations(browser);
+  // Replies are held on their way till the connection drops.
+  const holdReplies = async () => {
+    let drop!: () => void;
+    const held = new Promise<void>((resolve) => (drop = resolve));
+    await owner.route("**/*", async (route) => {
+      if (!callsTrpc(route.request(), "conversations.reply")) {
+        return route.fallback();
+      }
+      await held;
+      await route.abort();
+    });
+    return drop;
+  };
+  let drop = await holdReplies();
+  await reply.fill("On its way.");
+  // ⌘Enter twice sends it once.
+  await reply.press("ControlOrMeta+Enter");
+  await reply.press("ControlOrMeta+Enter");
+  await expect(messages).toHaveCount(2);
+  await expect(messages.last()).toContainText("On its way.");
+  await expect(reply).toHaveValue("");
+  await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
+  await expect(owner.getByText("Sent", { exact: true })).toHaveCount(0);
+  await expect(reply).toBeFocused();
+  await reply.pressSequentially("As a PDF too.");
+  // They go to the note's tab, and the connection drops: what they're writing stays a note, and says where the reply is.
+  await owner.getByRole("tab", { name: "Internal note" }).click();
+  await owner.getByRole("textbox", { name: "Internal note" }).fill("Ask billing.");
+  drop();
+  await expect(owner.getByText("Not sent: it's back in the Reply tab")).toBeVisible();
+  await expect(messages).toHaveCount(1);
+  await expect(owner.getByRole("textbox", { name: "Internal note" })).toHaveValue("Ask billing.");
+  await owner.getByRole("tab", { name: "Reply" }).click();
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
+
+  // Sent again, they go on to another conversation, and it drops again: said there, the reply back in its box.
+  drop = await holdReplies();
+  await reply.press("ControlOrMeta+Enter");
+  await expect(messages).toHaveCount(2);
+  await other.click();
+  drop();
+  await expect(owner.getByText("Not sent: it's back in #1's Reply tab")).toBeVisible();
+  await expect(owner).toHaveURL(/\/inbox\/2$/);
+  await owner.goBack();
+  await expect(owner).toHaveURL(/\/inbox\/1$/);
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {
@@ -1999,6 +2070,40 @@ test("the reply box stays at the bottom of the screen, and a long conversation o
   await expect(owner.getByRole("complementary", { name: "About them" })).toContainText("Property49");
   await expect(messages.first()).toBeInViewport();
   await expect(reply).toBeInViewport();
+});
+
+test("a letter typed in a reply redraws the reply box, not the page, whatever was opened before it", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/conversations", { email: "e2e-asker@example.com", subject: "Export to CSV", body: "Can I export my data?" });
+  // How many elements' style the browser works out for a letter: the least of five letters, as a live update may land in one.
+  const restyled = async () => {
+    const box = owner.getByRole("textbox", { name: "Reply", exact: true });
+    await box.fill("Hello ");
+    const perLetter: number[] = [];
+    for (const letter of "there") {
+      await browser.startTracing(owner, { categories: ["devtools.timeline"] });
+      await box.press(letter);
+      await owner.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; args?: { elementCount?: number } }[] };
+      perLetter.push(Math.max(0, ...traceEvents.filter(({ name }) => name === "UpdateLayoutTree").map(({ args }) => args?.elementCount ?? 0)));
+    }
+    // A letter the trace says nothing of doesn't count; with none left it's Infinity, and fails.
+    return Math.min(...perLetter.filter((elements) => elements > 0));
+  };
+  // From the list by its link, a menu opened and a reply sent first: what the browser learned of each lasts until a reload.
+  await owner.goto(`/app/${slug}/inbox`);
+  await owner.getByRole("main").getByRole("link", { name: /Export to CSV/ }).click();
+  await owner.getByRole("textbox", { name: "Reply", exact: true }).fill("Yes, from Settings.");
+  await owner.getByRole("button", { name: "More ways to send" }).click();
+  await expect(owner.getByRole("menu")).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await owner.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(owner.getByRole("list", { name: "Messages" }).getByText("Yes, from Settings.")).toBeVisible();
+  // The page has hundreds.
+  expect(await restyled()).toBeLessThan(50);
 });
 
 test("with an address for the project, an email to it lands in the inbox without the part it quotes", async ({ browser }, testInfo) => {

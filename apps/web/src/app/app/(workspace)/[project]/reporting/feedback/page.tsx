@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { ItemList, ItemRow } from "@/components/item-list";
 import { count, countTrend, DailyChart, helpfulTrend, percent, ReportPane, Stat, Stats } from "@/components/reports";

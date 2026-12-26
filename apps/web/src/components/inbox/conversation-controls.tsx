@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { actOn, refreshAfterAction } from "@/components/inbox/list-keys";
+import { actOn, opensNext, refreshAfterAction, refreshOnceStill } from "@/components/inbox/list-keys";
 import { cn } from "@/lib/utils";
 import { CONVERSATION_STATUS_STYLES } from "@/lib/conversation-statuses";
 import { initial } from "@/lib/format";
@@ -23,20 +23,26 @@ type Change = Omit<Parameters<Trpc["conversations"]["update"]["mutate"]>[0], "pr
 
 /**
  * Saves a change to the conversation (conversations.update): `{ error }` for its toast, or what Not spam left in place
- * (`notice`). The page refreshes after, its refresh applied after the caller's own steps (actOn's), as an action's was.
+ * (`notice`). The page refreshes after, its refresh applied after the caller's own steps (actOn's), as an action's was;
+ * where the next one opens (`next`, opensNext's), whose page is read after the save, once that's there, for the sidebar's count.
  */
 function useSave(projectSlug: string, number: number) {
   const trpc = useTRPCClient();
   const router = useRouter();
-  return async (change: Change | "summarize"): Promise<{ error?: string; notice?: string }> => {
+  return async (change: Change | "summarize", next?: (saved: boolean) => boolean): Promise<{ error?: string; notice?: string }> => {
     try {
       const saved =
         change === "summarize"
           ? await trpc.conversations.summarize.mutate({ project: projectSlug, number })
           : await trpc.conversations.update.mutate({ project: projectSlug, number, ...change });
-      refreshAfterAction(router);
+      if (next?.(true)) {
+        void refreshOnceStill(router);
+      } else {
+        refreshAfterAction(router);
+      }
       return { notice: "notice" in saved ? (saved.notice ?? undefined) : undefined };
     } catch (error) {
+      next?.(false);
       return { error: errorMessage(error) };
     }
   };
@@ -56,7 +62,7 @@ export function CloseButton({ projectSlug, number, closed }: Props & { closed: b
       onClick={() =>
         startTransition(async () => {
           const moved = actOn(number, !closed);
-          const result = await save({ status: closed ? "open" : "closed" });
+          const result = await save({ status: closed ? "open" : "closed" }, closed ? undefined : opensNext(number, "closed"));
           if (result.error) {
             toast.error(result.error);
           } else {
@@ -215,7 +221,7 @@ export function SnoozeMenu({ projectSlug, number, snoozedUntil }: Props & { snoo
   const snooze = (until: Date | null) =>
     startTransition(async () => {
       const moved = actOn(number, until !== null);
-      const result = await save({ snoozedUntil: until && until.toISOString() });
+      const result = await save({ snoozedUntil: until && until.toISOString() }, until ? opensNext(number, "snoozed") : undefined);
       if (result.error) {
         toast.error(result.error);
       } else {

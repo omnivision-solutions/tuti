@@ -8,7 +8,7 @@ import { postPath } from "@/lib/post-urls";
 import { displayDoc } from "../content";
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { howShipped, likeFirst, postAskers, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
+import { howShipped, likeFirst, MAX_LISTED, postAskers, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
 import { TEAM_VIEWER } from "../post-visibility";
 import { emailedOnMove } from "./code-changes";
 import { conversationPerson } from "./conversations";
@@ -16,7 +16,7 @@ import { defineOperation, OperationError } from "./define";
 import { postTags } from "./read";
 import { companyMembers } from "./users";
 
-/** A post's page for the team (`posts.team`) and Feedback's pane beside the list (`posts.pane`): what each reads. */
+/** A post's page for the team (`posts.team`) and Feedback's pane beside the list (`posts.pane`): what each reads; and who a move emails (`posts.moveEmails`). */
 
 const STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
 const VISIBILITIES = ["PUBLIC", "PRIVATE", "TEAM"] as const satisfies readonly PostVisibility[];
@@ -77,6 +77,30 @@ async function voterCompanies(projectId: string, property: string | null, moved:
     GROUP BY m.name ORDER BY voters DESC, m.name LIMIT ${COMPANIES_SHOWN}`;
   return { count: rows[0]?.count ?? 0, top: rows.map(({ name, voters, total }) => ({ name, voters, total: total === null ? null : Number(total) })) };
 }
+
+/**
+ * How many people moving each of these posts to each status emails now, with the status it has: read as a status menu of
+ * Feedback's list or the roadmap opens, or a card is dragged, not with their pages (counting every listed post's voters
+ * was most of the time they took). A number that isn't a post of the project's is left out.
+ */
+export const getMoveEmails = defineOperation({
+  name: "posts.moveEmails",
+  title: "Count who a move emails",
+  summary: "How many people moving each post to each status would email, for the question asked before such a move.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  // As many as Feedback's list has rows to pick. ponytail: a query's input is in its address, about 8 KB for all of them,
+  // picked one by one; split the read if a proxy that takes less ever refuses it.
+  input: z.object({ numbers: z.array(number).min(1).max(MAX_LISTED) }),
+  output: z.object({ posts: z.array(z.object({ number: z.number(), status, emails: z.partialRecord(status, z.number()) })) }),
+  run: async ({ projectId }, input) => {
+    const posts = await prisma.post.findMany({ where: { projectId, number: { in: input.numbers } }, select: { id: true, number: true, status: true } });
+    const emails = await emailedOnMove(projectId, posts);
+    return { posts: posts.map((post) => ({ number: post.number, status: post.status, emails: emails.get(post.id)! })) };
+  },
+});
 
 /**
  * Feedback's pane: the post a row opened, beside the list, to triage it there (its text, its properties, its voters and a
@@ -273,8 +297,9 @@ export const getTeamPost = defineOperation({
         duplicateOf: { select: { number: true, title: true } },
         duplicates: { orderBy: { createdAt: "asc" }, select: { number: true, title: true } },
         links: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, repo: true, number: true, tag: true, url: true, title: true, codeChangeId: true } },
-        // The latest linked, and how many there are (not those past the plan's history).
-        _count: { select: { conversations: { where: { conversation: linked } } } },
+        // The latest linked, and how many there are (not those past the plan's history). The post said again in each count:
+        // without it, Prisma counts every project's rows first.
+        _count: { select: { conversations: { where: { conversation: linked, post: { projectId, number: input.number } } } } },
         conversations: {
           where: { conversation: linked },
           orderBy: { createdAt: "desc" },
@@ -305,7 +330,7 @@ export const getTeamPost = defineOperation({
             parentId: true,
             heldAt: true,
             author: { select: { id: true, name: true, image: true } },
-            _count: { select: { likes: true } },
+            _count: { select: { likes: { where: { comment: { post: { projectId, number: input.number } } } } } },
             likes: { where: { userId: userId ?? "" }, select: { userId: true } },
           },
         },

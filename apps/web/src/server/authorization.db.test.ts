@@ -1530,6 +1530,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } & IdCases = {
     call: (caller, slug) => caller.posts.merge({ project: slug, number: 2, into: 1 }),
   },
   // Feedback's pane beside the list, and a post's page: the team's.
+  "posts.moveEmails": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.moveEmails({ project: slug, numbers: [1] }) },
   "posts.pane": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.pane({ project: slug, number: 1 }) },
   // A post's page: Pin in a comment's menu, the fixture's comment on #1 (unpinned again for the next caller); another
   // project's team, through its own post #1, reaches no comment of this project's.

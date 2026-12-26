@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, HeartIcon, MoreHorizontalIcon, ReplyIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";

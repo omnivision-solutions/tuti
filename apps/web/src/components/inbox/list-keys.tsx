@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import { COMMAND_MENU_NAVIGATE } from "@/lib/command-menu-event";
+import type { View } from "@/components/inbox/inbox-panes";
 import { INBOX_REFRESH_COOKIE } from "@/lib/inbox-details";
 import { feedbackStep } from "@/lib/feedback-steps";
 import { pageShortcut } from "@/lib/shortcut-keys";
@@ -23,6 +24,10 @@ let opening = false;
 let rows: number[] = [];
 /** Navigations the team member started (a link, J or K, Back): one after an action started is theirs, not its move. */
 let picks = 0;
+/** The page a navigation from here opens (a click waits for a save in flight), till a conversation or a list has come. */
+let heading: string | null = null;
+/** The page they're on, or on their way to. */
+export const pageAhead = () => heading ?? window.location.pathname;
 /**
  * The open conversation acted on, the list as it was as the action started, `picks` then, and its refresh's time
  * (refreshAfterAction): the list's render of that refresh checks.
@@ -41,8 +46,37 @@ export function refreshAfterAction(router: { refresh: () => void }) {
   document.cookie = `${INBOX_REFRESH_COOKIE}=${lastRefresh}; path=/; samesite=lax`;
   router.refresh();
 }
-/** The list on the page's: opens the next one once the open one (`number`) has left it (see actOn). */
-let moveOn: ((number: number, from: number[]) => void) | null = null;
+/**
+ * The list on the page's: opens the next one once the open one (`number`) has left it (see actOn), or, `done` with, before
+ * the list says so; whether it did.
+ */
+let moveOn: ((number: number, from: number[], done?: Done) => boolean) | null = null;
+
+/** Done with by Close or Snooze. */
+type Done = "closed" | "snoozed";
+/** The views one stays in, or comes into, once it's `done` with (viewWhere): only the list after it says whether it's gone. */
+const KEPT_IN: Record<Done, View[]> = { closed: ["closed", "spam"], snoozed: ["closed", "spam", "snoozed", "ai"] };
+
+/** Close or Snooze being saved, then the one it opened being on its way: till that's on the page (or somewhere they went instead is). */
+let moving = Promise.resolve();
+let landed = () => {};
+let refreshing = false;
+/**
+ * The page refreshed once the Inbox isn't moving on, however many ask meanwhile: a refresh asked for before would hold the
+ * next one back till it's answered too (Next shows the two together), or be dropped for it.
+ */
+export async function refreshOnceStill(router: { refresh: () => void }) {
+  if (refreshing) {
+    return;
+  }
+  refreshing = true;
+  for (let last; last !== moving; ) {
+    last = moving;
+    await last;
+  }
+  refreshing = false;
+  router.refresh();
+}
 
 /**
  * Called as the team member's own action on the open conversation (`number`) starts (Close, Assign, Send and close, …);
@@ -77,6 +111,24 @@ export function actOn(number: number, done = false) {
 }
 
 /**
+ * Called as Close or Snooze (`done`) starts; the function it returns, once it's answered. `saved`, the next one opens at
+ * once, not after a refresh has shown this one gone from the list (a round trip more). Whether it did: not where it may stay
+ * in the list (a search, KEPT_IN), nor after the last one shown with more to load, nor once they've gone somewhere
+ * themselves; then the caller refreshes, and actOn's decides.
+ */
+export function opensNext(number: number, done: Done) {
+  const from = rows.includes(number) ? rows : known.order;
+  const at = picks;
+  let answered!: () => void;
+  moving = new Promise((resolve) => (answered = resolve));
+  return (saved: boolean) => {
+    const opens = saved && picks === at && from.includes(number) && !!moveOn?.(number, from, done);
+    answered();
+    return opens;
+  };
+}
+
+/**
  * The Inbox's list, beside the conversation (`open`, the one open): `j` and `k` open the next and the previous
  * conversation in its rows (`data-row-link`, each its number), `j` the first with none open; from where the open one
  * stood in the list as it opened, however it's moved since (answered, to the top; closed, out of it), as Feedback's
@@ -86,6 +138,8 @@ export function actOn(number: number, done = false) {
  */
 export function ListKeys({
   place,
+  view,
+  more,
   open,
   none,
   className,
@@ -94,6 +148,10 @@ export function ListKeys({
   refreshed = 0,
 }: {
   place: string;
+  /** Null for a search's results. */
+  view: View | null;
+  /** It has more than it shows ("Load more"). */
+  more: boolean;
   /** The latest action's refresh this render has (INBOX_REFRESH_COOKIE, as the page read it). */
   refreshed?: number;
   open: number | null;
@@ -163,6 +221,8 @@ export function ListKeys({
       const here = link && !link.hasAttribute("download") && (!link.target || link.target === "_self");
       if (event.type === "popstate" || event.type === COMMAND_MENU_NAVIGATE || (here && event instanceof MouseEvent && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey)) {
         picks++;
+        // Back or Forward: the address is that page's already.
+        heading = here ? link.pathname : event instanceof CustomEvent ? new URL(String(event.detail), window.location.origin).pathname : null;
       }
     };
     document.addEventListener("click", picked, true);
@@ -178,29 +238,46 @@ export function ListKeys({
   // The list as it was when this one opened: answered (moved up, or out of the view), J and K go on from where it stood.
   useEffect(() => {
     known = { place, order: rowNumbers(ref.current) };
+    heading = null;
   }, [place, open]);
 
+  // A list that's just come (another page): an action that finished as the last one went (the team moved on
+  // meanwhile, some way `picks` doesn't count) isn't this one's to act on. Not the same list with no `more` to load now:
+  // that's what the action's own refresh can bring.
   useEffect(() => {
-    const go = (number: number, from: number[]) => {
-      const now = rowNumbers(ref.current);
-      if (number !== open || now.includes(number)) {
-        return;
+    acted = null;
+  }, [open, none]);
+
+  useEffect(() => {
+    const go = (number: number, from: number[], done?: Done) => {
+      const leaves = !!done && !!view && !KEPT_IN[done].includes(view);
+      const now = rowNumbers(ref.current).filter((row) => !leaves || row !== number);
+      const below = feedbackStep(now, from, number, 1);
+      if (number !== open || now.includes(number) || (done && (!leaves || (below === null && more)))) {
+        return false;
       }
-      const to = feedbackStep(now, from, number, 1) ?? now[0];
+      const to = below ?? now[0];
       const link = rowLinks(ref.current).find((link) => Number(link.dataset.rowLink) === to);
       opening = true;
+      heading = new URL(link?.href ?? none, window.location.origin).pathname;
+      // Moved on: nothing else of this action's does.
+      picks++;
+      // One before it still on its way (Close, then Snooze) isn't coming.
+      landed();
+      moving = new Promise((resolve) => (landed = resolve));
       router.replace(link?.href ?? none, { scroll: false });
+      return true;
     };
-    // A list that's just come (another page): an action that finished as the last one went (the team moved on
-    // meanwhile, some way `picks` doesn't count) isn't this one's to act on.
-    acted = null;
     moveOn = go;
     return () => {
       if (moveOn === go) {
         moveOn = null;
       }
     };
-  }, [router, open, none]);
+  }, [router, open, none, view, more]);
+
+  // The next page to render the list, or to come without it.
+  useEffect(() => () => landed());
 
   // Each render (each refresh of the list): the open one acted on, gone from it, moves on (see actOn).
   useEffect(() => {
@@ -237,6 +314,7 @@ export function ListKeys({
       const link = rowLinks(ref.current).find((link) => Number(link.dataset.rowLink) === to);
       if (link) {
         picks++;
+        heading = link.pathname;
         opening = true;
         router.replace(link.href, { scroll: false });
       }

@@ -1,7 +1,7 @@
 import type { fixSummary } from "@/lib/docs-review";
 import { cn } from "cn";
 import { ChevronRightIcon, CircleAlertIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { ArticleSentenceJump } from "@/components/article-sentence-jump";

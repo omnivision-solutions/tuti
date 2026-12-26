@@ -27,7 +27,8 @@ async function upToPage<T>(filters: PostFilters, find: (page: { skip: number; ta
   return { posts: posts.slice(0, end - skip), more: posts.length > end - skip };
 }
 
-const teamPostSelect = {
+/** Of the posts `ids`, said again in the count: without them, Prisma counts every project's suggestions first. */
+const teamPostSelect = (ids: string[]) => ({
   id: true,
   number: true,
   title: true,
@@ -46,8 +47,8 @@ const teamPostSelect = {
   owner: { select: { name: true, image: true } },
   // Its tags, by name (the team's own words: never in a reader's read).
   taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { id: true, name: true } } } },
-  _count: { select: { duplicateSuggestions: { where: possibleDuplicateOf } } },
-} satisfies Prisma.PostSelect;
+  _count: { select: { duplicateSuggestions: { where: { ...possibleDuplicateOf, postId: { in: ids } } } } },
+}) satisfies Prisma.PostSelect;
 
 /**
  * What Feedback's list narrows to besides the status: a board, words in the title or description,
@@ -67,6 +68,16 @@ const voterIdentities = (projectId: string) => Prisma.sql`
     -- The team votes as the team, not as one of the project's users (as readerOf).
     AND NOT EXISTS (SELECT 1 FROM team_member t WHERE t."projectId" = ${projectId} AND t."userId" = v."userId")`;
 
+/**
+ * The accounts whose votes are a reader group's: who voterIdentities finds in it, from the group's people to their
+ * accounts. The other way, from every vote to its voter, Postgres compares each vote with each of the group's people.
+ */
+const groupVoters = (projectId: string, group: GroupRule) => Prisma.sql`
+  WITH person AS MATERIALIZED (SELECT s."userId", s.email FROM sso_identity s WHERE s."projectId" = ${projectId} AND ${inGroupSql(group, Prisma.sql`s`)})
+  SELECT "userId" FROM person
+  UNION SELECT u.id FROM person JOIN "user" u ON u."emailVerified" AND lower(u.email) = person.email
+  EXCEPT SELECT "userId" FROM team_member WHERE "projectId" = ${projectId}`;
+
 /** A post with a pending suggestion that it duplicates a post still listed. */
 const possibleDuplicate = Prisma.sql`EXISTS (SELECT 1 FROM duplicate_suggestion d JOIN post o ON o.id = d."originalId"
   WHERE d."postId" = p.id AND d.status = 'PENDING' AND o."duplicateOfId" IS NULL)`;
@@ -82,7 +93,7 @@ function teamPostFilter(projectId: string, { board, q, duplicatesOnly, group, ta
     ${tags?.length ? Prisma.sql`AND EXISTS (SELECT 1 FROM post_tagging t WHERE t."postId" = p.id AND t."tagId" IN (${Prisma.join(tags)}))` : Prisma.empty}
     ${
       group
-        ? Prisma.sql`AND EXISTS (SELECT 1 FROM vote v ${voterIdentities(projectId)} WHERE v."postId" = p.id AND ${inGroupSql(group, Prisma.sql`s`)})`
+        ? Prisma.sql`AND p.id IN (SELECT v."postId" FROM vote v WHERE v."projectId" = ${projectId} AND v."userId" IN (${groupVoters(projectId, group)}))`
         : Prisma.empty
     }`;
 }
@@ -131,7 +142,7 @@ export async function teamPosts(projectId: string, filters: PostFilters, scope: 
     const where = Prisma.sql`${teamPostFilter(projectId, scope)} AND p."heldAt" IS ${scope.held ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
       ${filters.status ? Prisma.sql`AND p.status = ${filters.status}::"PostStatus"` : Prisma.empty}`;
     const ids = await pageIds(projectId, filters.sort, where, page);
-    return inOrder(ids, await prisma.post.findMany({ where: { id: { in: ids } }, select: teamPostSelect }));
+    return inOrder(ids, await prisma.post.findMany({ where: { id: { in: ids } }, select: teamPostSelect(ids) }));
   });
 }
 
@@ -340,7 +351,8 @@ export async function boardsWithCounts(projectId: string, viewer: PostViewer, la
         postButton: true,
         titlePlaceholder: true,
         detailsPlaceholder: true,
-        _count: { select: { posts: { where: { duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
+        // The project said again: without it, Prisma counts every project's posts first.
+        _count: { select: { posts: { where: { projectId, duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
       },
     }),
     boardNames(languages),

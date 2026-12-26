@@ -527,12 +527,13 @@ export const ID_CLASH = "Another reply was sent with this one's id. Edit it to s
  * why, and Retry posts it again with the same id: one whose answer was lost comes back as the reply already saved,
  * without `closed` or `keptOpen` (a repeat's answer doesn't say what the first did). `request_id_used` (an edit whose
  * first version was sent): `saved` fetches the conversation, answering its messages or rejecting, to tell which. The
- * answer, or null when it wasn't sent.
+ * answer, or null when it wasn't sent. `arrived` is told the message as the server saved it, before that fetch, to show
+ * meanwhile (not for a repeated Send and close: whether it closed is still to be told).
  */
 /** What a send's fetch of the conversation answers: its messages, and its status (a Send and close repeated needs it). */
 export type Fetched = Pick<Conversation, "messages" | "status">;
 
-export function sendUnsent(client: Client, key: string, number: number, unsent: Unsent, saved: () => Promise<Fetched>) {
+export function sendUnsent(client: Client, key: string, number: number, unsent: Unsent, saved: () => Promise<Fetched>, arrived?: (message: Message) => void) {
   const going = sends.get(unsent.id);
   if (going) {
     return going;
@@ -556,7 +557,7 @@ export function sendUnsent(client: Client, key: string, number: number, unsent: 
   const drop = (draft: Draft) => ({ ...draft, unsent: draft.unsent.filter((one) => one.id !== unsent.id) });
   // Out of `sends` before the draft changes, so what's shown then says it isn't sending any more.
   const send = (async (): Promise<Sent | null> => {
-    let sent: Sent & { id: string };
+    let sent: Sent & Awaited<ReturnType<typeof sendReply>>;
     try {
       sent = await sendReply(client, number, unsent);
     } catch (error) {
@@ -585,11 +586,16 @@ export function sendUnsent(client: Client, key: string, number: number, unsent: 
       updateDraft(key, mark(error instanceof Error ? error.message : String(error)), since);
       return null;
     }
+    const closeUntold = unsent.close && sent.closed === undefined && sent.keptOpen === undefined;
+    if (!closeUntold) {
+      // Its files' links come with the fetch.
+      arrived?.({ ...sent, attachments: sent.attachments.map((file) => ({ ...file, url: null })), fromYou: true, requestId: unsent.id, fromAddress: null, seenAt: null, emailStatus: null, emailError: null });
+    }
     const fetched = await saved().then(
       (conversation) => conversation,
       (error: unknown) => ({ why: error instanceof Error ? error.message : String(error) }),
     );
-    const answer = unsent.close && sent.closed === undefined && sent.keptOpen === undefined ? await closeRepeat(client, number, fetched) : sent;
+    const answer: Sent = closeUntold ? await closeRepeat(client, number, fetched) : sent;
     sends.delete(unsent.id);
     if (answer.notClosed !== undefined) {
       // Sent, but the close couldn't be done or told: kept for Retry, whose repeat only closes.

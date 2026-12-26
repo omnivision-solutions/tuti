@@ -125,8 +125,9 @@ export async function supportContact(projectSlug: string): Promise<{ messages: b
       productsOff: true,
       mailSubdomain: { select: { subdomain: true } },
       emailDomain: { select: { address: true, receivedAt: true } },
-      // An email that became a conversation, not one refused or ignored (spam, a bounce).
-      inboundEmails: { where: { conversationId: { not: null } }, take: 1, select: { id: true } },
+      // An email that became a conversation, not one refused or ignored (spam, a bounce). In the project's index's order:
+      // with none given Prisma asks for them by id, and Postgres reads every project's to find this one's first.
+      inboundEmails: { where: { conversationId: { not: null } }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
     },
   });
   const domain = supportDomain();

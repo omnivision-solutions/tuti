@@ -556,7 +556,7 @@ grey would cover.
   keep Content, Access and Settings. Recently deleted articles can still be restored from the overview.
 
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
-  pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
+  pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu), as is one pressed from the press on (here, on the phone tab bar and in the Inbox's list, what's pressed looks open at once and what was open lets go: `ItemLink`, `opened:`, no spinner); a count
   is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), filled in `beak` (orange; in the app's own look, lime with ink numerals) where people wait on the
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
   rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
@@ -966,7 +966,7 @@ Use these instead of hand-rolling layout:
   the bar steps aside while text is being typed (the keyboard is up then).
   Where Tuti's own chat launcher shows in the app (its cloud), what's held at the
   bottom of the screen keeps its buttons clear of the launcher's corner
-  (`launcher:`): a bar (that one, Code changes' Approve) stops them left of it, a
+  (`launcher:`, or `clear-of-launcher` where the bar shows on laptops too): a bar (that one, Code changes' Approve) stops them left of it, a
   row more if they need it. The launcher isn't in the Inbox or on Settings' pages with a preview (`AppWidget`), so
   the Inbox's reply box needs no room for it.
   It assumes the launcher at the bottom right, where Tuti's help project keeps it:
@@ -995,6 +995,8 @@ Use these instead of hand-rolling layout:
   segmented row with counts. A card dropped (or moved from its menu) where its people are emailed asks first: "Mark
   “<title>” in progress?", "This emails up to N people who asked for it that it's in progress."; one that emails
   nobody goes at once. Completed always asks, saying "Nobody is emailed." when it doesn't.
+  How many is read as a status menu opens or a drag starts (here, on Feedback's rows and its Set status), not with the
+  page: a status chosen before it's there waits, the menu open with its statuses disabled, and nothing moves when it can't be read.
 - **`ItemList` + `ItemRow`** (`leading`, `title`, `badges`, `meta`, `actions`):
   every list of things (posts, boards, team, invites, suggestions), usually in
   a `Card`. Titles wrap, never get cut off.

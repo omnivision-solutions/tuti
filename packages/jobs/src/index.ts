@@ -2,13 +2,14 @@ import { jobs, log, type JobInput, type JobKey } from "@tuti/shared";
 import { getHatchet } from "@tuti/shared/hatchet";
 
 import { apiReferenceChanged } from "./api-references";
-import { articleChanged, purgeArticles } from "./articles";
+import { articleChanged, purgeArticles, storeSearchWords } from "./articles";
 import { checkLinks, linkChecksDue } from "./broken-links";
 export { BROKEN_AFTER, CHECK_STALE_MS, checkedArticle, linkCheck, linkChecksDue, linkChecksSettled, startLinkCheck } from "./broken-links";
 import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { dropCopy as dropChangelogCopy, SENT_CHANGELOG_EMAIL } from "./changelog-bulk";
 export { CHANGELOG_RUN, changelogEmailed, changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, sendChangelogTestEmail, subscriberCount, subscribersLeft } from "./changelog-email";
+import { previewAttachments } from "./attachment-previews";
 import { cleanupMedia, releaseMedia, sweepDeletedProjects } from "./cleanup";
 export { GUEST_LIMIT_WINDOW_MS } from "./cleanup";
 import { pruneDocsSearches } from "./docs-searches";
@@ -107,7 +108,7 @@ export { ARTICLE_REVISIONS_KEPT, docOf, recordRevision, versions, editName, hasT
 export { applyPlanLicense, grantLicenseCredits, grantPlanLicenseCredits, lockPlanLicense, releasePlanLicense } from "./plan-licenses";
 export { apiReferenceChanged, dropHidden, indexApiReferences, indexReference } from "./api-references";
 export { backfillEmbeddings } from "./backfill";
-export { articleChanged, DELETED_ARTICLE_DAYS, embedPublishedArticles, embedTranslation, fillSourceHashes, purgeArticles } from "./articles";
+export { articleChanged, builtWords, DELETED_ARTICLE_DAYS, embedPublishedArticles, embedTranslation, fillSourceHashes, purgeArticles } from "./articles";
 export { FAILED_SEARCHES_PER_DAY, INSIGHTS_DAYS, SEARCHES_KEPT_DAYS } from "./docs-searches";
 export { detectDuplicates, embedPosts } from "./duplicates";
 export { forgetRepositories, type GithubRepo, includeRepositories, inInstallation, installationRepositories, syncRepositories, listedRepositories, repositoryConnection } from "./github-repositories";
@@ -149,6 +150,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   articleChanged,
   apiReferenceChanged,
   imageUploaded,
+  previewAttachments,
   cleanupMedia,
   sweepDeletedProjects,
   buildExport,
@@ -156,6 +158,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   expireExports,
   releaseMedia,
   purgeArticles,
+  storeSearchWords,
   pruneDocsSearches,
   deleteOldHistory,
   grantPlanLicenseCredits: () => grantPlanLicenseCredits(),

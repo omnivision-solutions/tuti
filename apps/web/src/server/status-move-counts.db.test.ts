@@ -4,7 +4,9 @@ import { emailedOnMove } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
+import { getMoveEmails } from "@/server/operations/team-post";
 import { prisma } from "@tuti/db";
+import { billingFile } from "@tuti/testkit";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
@@ -18,22 +20,22 @@ test("a bulk move counts only the posts it emails: one already past the status c
     const post = await call(createPost, as(author.id), { board: "feature-requests", title });
     await call(setVote, as(voter.id), { number: post.number, voted: true });
     if (status) await call(updatePost, as(owner.id), { number: post.number, status });
-    return prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: post.number } }, select: { id: true, status: true } });
+    return prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: post.number } }, select: { number: true } });
   };
   const open = await posted("Dark mode");
   const started = await posted("CSV export", "in_progress");
   const done = await posted("SSO", "completed");
 
-  const counts = await emailedOnMove(project.id, [open, started, done]);
-  // Open: every move emails its author and voter.
-  expect(counts.get(open.id)).toEqual({ PLANNED: 2, IN_PROGRESS: 2, COMPLETED: 2 });
-  // In progress already: Planned and In progress email nobody (and they heard In progress); Completed still does.
-  expect(counts.get(started.id)).toEqual({ PLANNED: 0, IN_PROGRESS: 0, COMPLETED: 2 });
-  // Completed already: nothing emails.
-  expect(counts.get(done.id)).toEqual({ PLANNED: 0, IN_PROGRESS: 0, COMPLETED: 0 });
-  // Picked together and moved to Planned: only the open one's people.
-  const planned = [open, started, done].reduce((sum, post) => sum + (counts.get(post.id)?.PLANNED ?? 0), 0);
-  expect(planned).toBe(2);
+  // As the menus read it, each with the status it's counted from; a number the project doesn't have is left out.
+  const { posts } = await call(getMoveEmails, as(owner.id), { numbers: [open.number, started.number, done.number, 99] });
+  expect(posts.toSorted((a, b) => a.number - b.number)).toEqual([
+    // Open: every move emails its author and voter.
+    { number: open.number, status: "OPEN", emails: { PLANNED: 2, IN_PROGRESS: 2, COMPLETED: 2 } },
+    // In progress already: Planned and In progress email nobody (and they heard In progress); Completed still does.
+    { number: started.number, status: "IN_PROGRESS", emails: { PLANNED: 0, IN_PROGRESS: 0, COMPLETED: 2 } },
+    // Completed already: nothing emails.
+    { number: done.number, status: "COMPLETED", emails: { PLANNED: 0, IN_PROGRESS: 0, COMPLETED: 0 } },
+  ]);
 });
 
 test("people emailed about a status already aren't counted again when a post moves back there", async () => {
@@ -101,4 +103,22 @@ test("a post merged into another counts nobody: postShipped never emails a dupli
   const merged = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: duplicate.number } }, select: { id: true, status: true } });
 
   expect((await emailedOnMove(project.id, [merged])).get(merged.id)).toEqual({ PLANNED: 0, IN_PROGRESS: 0, COMPLETED: 0 });
+});
+
+test("while the project's email is paused, or its private portal is the team's only (a plan without them), the menus are told nobody", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  try {
+    const owner = await signUp("Owner");
+    const project = await createProject(owner);
+    const as = (userId: string) => ({ actor: { kind: "user" as const, userId }, projectId: project.id });
+    const { number } = await call(createPost, as((await signUp("Author")).id), { board: "feature-requests", title: "Dark mode" });
+    const planned = async () => (await call(getMoveEmails, as(owner.id), { numbers: [number] })).posts[0]!.emails.PLANNED;
+    expect(await planned()).toBe(1);
+    await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
+    expect(await planned()).toBe(0);
+    await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null, portalAccess: "PRIVATE" } });
+    expect(await planned()).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

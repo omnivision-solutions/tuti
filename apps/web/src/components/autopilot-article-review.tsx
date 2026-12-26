@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -343,7 +343,7 @@ export function ArticleReview({
       {view}
       {/* One bar: while any edit waits for someone, none goes out by itself (Approve takes them all). */}
       {scheduled.length > 0 && waiting.length === 0 && (
-        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between clear-of-launcher">
           <p className="text-sm font-medium">
             <GoesOut at={scheduled[0]!.dueAt!} />
             {teammateEdit && <span className="block font-normal text-muted-foreground">Includes your team&apos;s unpublished edit: it waits for you</span>}
@@ -366,7 +366,7 @@ export function ArticleReview({
       )}
       {waiting.length > 0 && (
         // Stays at the bottom of the screen while the article scrolls.
-        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end clear-of-launcher">
           {(stopped || teammateEdit) && (
             <p className="text-sm text-muted-foreground">
               {stopped && <Stopped by={stopped.waitReason!} at={stopped.wouldHaveGoneOutAt ?? null} />}

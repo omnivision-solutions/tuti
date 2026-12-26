@@ -1,3 +1,6 @@
+import { channel } from "node:diagnostics_channel";
+
+import { prisma } from "@tuti/db";
 import { configFile } from "@tuti/testkit";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
@@ -109,6 +112,16 @@ test("a post's .md URL, or its page asked for as Markdown, is served by its Mark
   expect(await served("text/markdown", "/feedback/ideas")).toEqual(["/feedback/ideas", null]);
 });
 
+test("keeping articles' pages is off without a config file: made each time, with nothing asked of the database for it, nor any request listened to", async () => {
+  const asked = vi.spyOn(prisma, "$queryRawUnsafe");
+  for (let i = 0; i < 3; i++) {
+    const response = await proxy(new NextRequest("http://acme.tuti.example/help/billing", { headers: { host: "acme.tuti.example", "sec-fetch-dest": "document" } }));
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://acme.tuti.example/portal/acme/help/billing");
+  }
+  expect(asked).not.toHaveBeenCalled();
+  expect(channel("http.server.request.start").hasSubscribers).toBe(false);
+});
+
 test("an article's page asked for as Markdown (an AI agent's Accept header) is served by its Markdown route; browsers get the page", async () => {
   const served = async (accept: string | null, path = "/help/billing", method = "GET") => {
     const response = await proxy(new NextRequest(`http://acme.tuti.example${path}`, { method, headers: { host: "acme.tuti.example", ...(accept && { accept }) } }));
@@ -217,6 +230,30 @@ test("Customize's preview: a portal page with its param (kept on the links it fo
   expect(await customizing("/help", { "sec-fetch-dest": "iframe" })).toBe("1");
   expect(await customizing("/help")).toBe("");
   expect(await customizing("/help", { "x-tuti-customize": "1" })).toBe("");
+});
+
+test("a public portal's help center and changelog, read signed out, are the same for everyone: said on the response, and the page gets no cookie but the language's", async () => {
+  const asked = async (path: string, cookie = "", { host = "acme.tuti.example", method = "GET", ...headers }: Record<string, string> = {}) => {
+    const response = await proxy(new NextRequest(`http://${host}${path}`, { method, headers: { host, ...(cookie && { cookie }), ...headers } }));
+    return { same: response.headers.get("x-tuti-same-for-everyone"), cookie: response.headers.get("x-middleware-request-cookie") };
+  };
+  expect(await asked("/help/billing")).toEqual({ same: "1", cookie: null });
+  expect(await asked("/help/billing", "tuti_reader=someone; _ga=1")).toEqual({ same: "1", cookie: null });
+  expect(await asked("/changelog", "tuti_reader=someone; _ga=1; tuti_language=de")).toEqual({ same: "1", cookie: "tuti_language=de" });
+
+  // Someone's: signed in, whatever the cookie (one Tuti doesn't have yet too). It reaches the page.
+  for (const cookie of ["tuti.session_token=x", "__Secure-tuti.session_token=x", "tuti_widget_reader=x", "tuti_preview_reader=x", "tuti_new=x"]) {
+    expect(await asked("/help/billing", cookie)).toEqual({ same: null, cookie });
+  }
+  // Pages with a guest's own posts on them, what an address says, a form's answer, the app, and a header the request sends.
+  for (const path of ["/feedback/ideas", "/roadmap", "/account", "/widget", "/help?q=words", "/helpful"]) {
+    expect((await asked(path, "", { "x-tuti-same-for-everyone": "1" })).same, path).toBeNull();
+  }
+  expect((await asked("/help/billing", "", { method: "POST" })).same).toBeNull();
+  expect((await asked("/app/acme/inbox", "", { host: "tuti.example", "x-tuti-same-for-everyone": "1" })).same).toBeNull();
+  // A private portal's reader.
+  portal.visitor = "allowed";
+  expect((await asked("/help/billing")).same).toBeNull();
 });
 
 test("Tuti's own portal under its path on the app's domain (tuti.example/help/…), and nothing else of the app's", async () => {

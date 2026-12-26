@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
-import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
+import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, optedOutOf, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -773,6 +773,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.user.update({ where: { id: lower.id }, data: { email: kim } });
     await optOut(upper.id);
     await confirmed(kim);
+    // The editor's count says so too, by its own SQL.
+    expect(await subscriberCount(project.id)).toBe(0);
     await publishEntry("Dark mode");
     expect([...entryEmailsTo(sso), ...entryEmailsTo(kim)]).toEqual([]);
   });
@@ -933,6 +935,17 @@ describe("publishing with Email subscribers", () => {
     expect(entryEmailsTo(ada.email)).toHaveLength(1);
   });
 
+  test("turning emails back on at an address leaves the opt-out of someone whose address only looks alike to SQL's LIKE (\"_\")", async () => {
+    const id = randomUUID();
+    const [ada, other] = [await signUp("Ada", `e2e-a_b-${id}@example.com`), await signUp("Other", `e2e-axb-${id}@example.com`)];
+    for (const user of [ada, other]) {
+      await optOut(user.id);
+    }
+    await subscribe(ada.email);
+    expect((await confirm(await confirmationTo(ada.email), true)).status).toBe(303);
+    expect((await prisma.emailOptOut.findMany({ where: { projectId: project.id } })).map((row) => row.userId)).toEqual([other.id]);
+  });
+
   test("never a sample entry (Home's sample content): not when published with Email subscribers, nor if it were ever due", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -968,6 +981,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    // The editor's counts are those it goes to.
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([4, 4]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 4 });
     expect([kim, lee, viaDomain, sso, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1, 1, 1, 1]);
     // Done: nobody left (the others aren't its audience).
@@ -996,6 +1011,7 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "pro" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([1, 1]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
   });
@@ -1909,8 +1925,9 @@ describe("the team's own subscribers: changelogSubscribers.add and .remove, user
   });
 
   test("a removal names the user that named the address, nobody where several did", async () => {
-    const [shared, alone] = [newAddress(), newAddress()];
-    for (const [id, email] of [["app-a", shared], ["app-b", shared], ["app-c", alone]]) {
+    // "_" is anything to SQL's LIKE: app-d, whose address looks like app-c's, isn't at it.
+    const [shared, alone] = [newAddress(), `e2e-a_b-${randomUUID()}@example.com`];
+    for (const [id, email] of [["app-a", shared], ["app-b", shared], ["app-c", alone], ["app-d", alone.replace("a_b", "axb")]]) {
       await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: id!, userId: (await signUp("Shared")).id, email } });
     }
     await call(addChangelogSubscribers, key(), { emails: [shared, alone] });
@@ -2030,6 +2047,37 @@ test("S2's migration marks again the rows the release before S1 unsubscribed mea
 });
 
 describe("the list (changelogSubscribers.list, Users → Subscribers)", () => {
+  // The list works "opted out" out its own way (fast over a big list), sending another: they can't come to disagree.
+  test("says opted out of exactly those the sender leaves out for it", async () => {
+    const tag = randomUUID();
+    const at = (name: string) => `e2e-${tag}-${name}@example.com`;
+    const elsewhere = await createProject(await signUp("Elsewhere"));
+    // Someone's account and their address from the project's app, either possibly in capitals or missing; opted out here, in another project, or not.
+    const people = [
+      { name: "account", out: project.id },
+      { name: "account-capitals", capitals: true, out: project.id },
+      { name: "app", app: at("app-given"), out: project.id },
+      { name: "app-capitals", app: at("app-capitals-given").toUpperCase(), out: project.id },
+      { name: "app-none", app: null, out: project.id },
+      { name: "other-project", app: at("other-given"), appOf: elsewhere.id, out: project.id },
+      { name: "out-elsewhere", app: at("elsewhere-given"), out: elsewhere.id },
+      { name: "in", app: at("in-given"), out: null },
+    ] as const;
+    for (const person of people) {
+      const { id } = await signUp(person.name, at(person.name));
+      if ("capitals" in person) await prisma.user.update({ where: { id }, data: { email: at(person.name).toUpperCase() } });
+      if ("app" in person) await prisma.ssoIdentity.create({ data: { projectId: "appOf" in person ? person.appOf : project.id, externalId: person.name, userId: id, email: person.app } });
+      if (person.out) await prisma.emailOptOut.create({ data: { projectId: person.out, userId: id } });
+    }
+    const emails = [...people.map((person) => at(person.name)), ...["app", "app-capitals", "other", "elsewhere", "in"].map((name) => at(`${name}-given`)), at("nobody")];
+    await prisma.changelogSubscriber.createMany({ data: emails.map((email) => ({ projectId: project.id, email, confirmedAt: new Date() })) });
+
+    const { subscribers } = await call(listChangelogSubscribers, team(), { q: tag, status: "opted_out", limit: 50, cursor: 0 });
+    const left = await optedOutOf(prisma, project.id, emails);
+    expect(subscribers.map((subscriber) => subscriber.email).sort()).toEqual([...left].sort());
+    expect([...left].sort()).toEqual(["account", "account-capitals", "app", "app-given", "app-capitals", "app-capitals-given", "app-none", "other-project"].map(at).sort());
+  });
+
   test("every address, users or not, newest first: where each stands, the user at it, found by search and by status", async () => {
     const tag = randomUUID();
     const at = (name: string) => `e2e-${tag}-${name}@example.com`;
@@ -2066,6 +2114,12 @@ describe("the list (changelogSubscribers.list, Users → Subscribers)", () => {
     expect(await subscribe(at("pat"))).toEqual({ sentTo: at("pat") });
     expect((await list({ q: `${tag}-pat` })).subscribers).toEqual([expect.objectContaining({ status: "opted_out", subscribedAt: null, removable: true })]);
     await prisma.changelogSubscriber.delete({ where: { projectId_email: { projectId: project.id, email: at("pat") } } });
+    // Their account's own address counts too, in any capitals.
+    const ada = await signUp("Ada");
+    await call(addChangelogSubscribers, team(), { emails: [ada.email] });
+    await prisma.user.update({ where: { id: ada.id }, data: { email: ada.email.toUpperCase() } });
+    await optOut(ada.id);
+    expect((await list({ q: ada.email, status: "opted_out" })).subscribers.map((s) => s.email)).toEqual([ada.email.toLowerCase()]);
     // Unsubscribed, then asking again on the portal: waiting on their new link.
     expect(await subscribe(at("left"))).toEqual({ sentTo: at("left") });
     expect((await list({ q: `${tag}-left` })).subscribers).toEqual([expect.objectContaining({ status: "pending", removable: true })]);

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import Link from "next/link";
+import Link, { ItemLink } from "@/components/link";
 import { ArrowRightIcon, BotIcon, CheckIcon, CircleCheckIcon, ClockIcon, HourglassIcon, InboxIcon, SearchIcon, ShieldAlertIcon, SparklesIcon, UserIcon, UserXIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import { cache, type ReactNode } from "react";
@@ -216,6 +216,8 @@ export async function InboxPanes({
             )}
             <ListKeys
               place={`${slug}:${q ? `search:${q}` : view}`}
+              view={q ? null : view}
+              more={total > conversations.length}
               open={open}
               none={inboxHref(slug, view, null, pages, 1, q)}
               refreshed={Number((await cookies()).get(INBOX_REFRESH_COOKIE)?.value) || 0}
@@ -241,7 +243,7 @@ export async function InboxPanes({
                   {view !== "ai" && view !== "spam" && <span className={cn(none && view !== "open" && "@min-[52.5rem]/inbox:hidden")}>{view === "open" ? "You’re up to date." : whereFrom}</span>}
                 </div>
               ) : (
-                <div className="inbox-rows [&>ul]:m-0">
+                <div data-one-open className="inbox-rows [&>ul]:m-0">
                   <ItemList>
                     {conversations.map((c) => {
                       // Their company, as the team's app says (Users' company property), when it says one.
@@ -263,7 +265,7 @@ export async function InboxPanes({
                           // Isolated: what's raised over the cover stays in the row, under the page's sticky header.
                           // A dense list: rows a little tighter than other lists', so twice as many fit. Tinted while picked
                           // (PickConversation), more where it's the one open or under the pointer.
-                          className={cn("group/row has-[[data-pick]:checked]:bg-primary/13 has-[[data-pick]:checked]:hover:bg-primary/18 has-[[data-pick]:checked]:data-selected:bg-primary/18 inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 data-selected:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read")}
+                          className={cn("group/row has-[[data-pick]:checked]:bg-primary/13 has-[[data-pick]:checked]:hover:bg-primary/18 has-[[data-pick]:checked]:opened:bg-primary/18 inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 bg-transparent opened:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read")}
                           leading={
                             <PickConversation number={c.number} label={`${name}: ${c.subject}`}>
                               <Avatar className="size-7.5 text-xs">
@@ -275,7 +277,7 @@ export async function InboxPanes({
                           title={
                             // Named for screen readers by whom, what and which: one person's conversations told apart.
                             // Who on one line, cut short (in full on hover, and in the conversation).
-                            <Link
+                            <ItemLink
                               href={inboxHref(slug, view, c.number, pages, 1, q)}
                               scroll={false}
                               data-row-link={c.number}
@@ -288,7 +290,7 @@ export async function InboxPanes({
                                 {name}
                                 {company && <span className="inbox-row-company font-normal text-muted-foreground ml-0.75 text-xs"> {company}</span>}
                               </span>
-                            </Link>
+                            </ItemLink>
                           }
                           badges={c.sample && <SampleBadge />}
                           meta={
@@ -342,7 +344,7 @@ export async function InboxPanes({
                             // short to the eye, in words to the ear (and on hover). A link of the row's own over its link, so
                             // the hover reaches them and a click opens it too; not a stop of its own for the keyboard.
                             <>
-                              <Link
+                              <ItemLink
                                 href={inboxHref(slug, view, c.number, pages, 1, q)}
                                 scroll={false}
                                 tabIndex={-1}
@@ -358,7 +360,7 @@ export async function InboxPanes({
                                 <time dateTime={since.toISOString()} title={age} className="text-xs leading-5 font-normal whitespace-nowrap text-muted-foreground tabular-nums">
                                   {shortDuration(since)}
                                 </time>
-                              </Link>
+                              </ItemLink>
                               <span className="sr-only">{age}</span>
                             </>
                           }

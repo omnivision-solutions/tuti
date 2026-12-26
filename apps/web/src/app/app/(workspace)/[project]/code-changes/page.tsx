@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { aiProvider, codeChangesEnabled, codeChangesFix, decisionsMissing } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 
 import { SentHereNotice } from "@/components/autopilot-list";

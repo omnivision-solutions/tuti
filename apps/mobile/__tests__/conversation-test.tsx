@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 
 import ConversationRoute, { ConversationPane } from "~/app/conversation/[number]";
 import { onForgetChosen } from "~/lib/layout";
 import { ApiError } from "~/lib/api";
-import { cached, cacheGeneration, conversationKey, forgetCached, keep, startCache } from "~/lib/offline";
+import { cached, cacheGeneration, conversationKey, forgetCached, inboxKey, keep, startCache } from "~/lib/offline";
 import { CLOSE_LEFT, type Conversation, FIRST_SENT, forgetDrafts, getDraft, type Message, type Unsent, updateDraft } from "~/lib/conversation";
 import { getTriage, showTriage } from "~/lib/details";
 import { restTrpc } from "./fake-trpc";
@@ -287,6 +287,292 @@ describe("reading offline", () => {
     await render(<ConversationRoute />);
     expect(await screen.findByText("Conversation not found.")).toBeTruthy();
     expect(screen.queryByText("Hi! The export stops at 500 rows.")).toBeNull();
+  });
+});
+
+it("shows a picture's small copy, in its own shape before it's there, a tap opening the picture itself; without one, the picture as it was sent", async () => {
+  const picture = (name: string, fields: object) => ({ id: name, filename: name, contentType: "image/jpeg", size: 3_000_000, url: `https://files.example/${name}`, ...fields });
+  const attachments = [
+    picture("wide", { previewUrl: "https://files.example/wide-preview", width: 4000, height: 1000 }),
+    picture("tall", { previewUrl: "https://files.example/tall-preview", width: 1170, height: 2532 }),
+    picture("moving", { previewUrl: null, width: 300, height: 200 }),
+    // Not read yet, and an older server's, which doesn't say.
+    picture("new", { previewUrl: null, width: null, height: null }),
+    picture("older", {}),
+  ] as Message["attachments"];
+  mockApi.mockImplementation(async (path) => (path === "/conversations/12" ? conversation([message({ attachments })]) : {}));
+  await render(<ConversationRoute />);
+  await screen.findByLabelText("wide");
+  const image = (name: string) => screen.getByLabelText(name).children[0] as ReturnType<typeof screen.getByLabelText>;
+  const drawn = () => attachments.map(({ filename }) => [image(filename).props.source.uri, StyleSheet.flatten(image(filename).props.style).aspectRatio]);
+  const at = (name: string) => `https://files.example/${name}`;
+  // No taller than 220 by 280.
+  const known = [[at("wide-preview"), 4], [at("tall-preview"), 220 / 280], [at("moving"), 1.5]];
+  expect(drawn()).toEqual([...known, [at("new"), 4 / 3], [at("older"), 4 / 3]]);
+
+  for (const { filename } of attachments) {
+    await fireEvent(image(filename), "load", { nativeEvent: { source: { width: 2000, height: 1000 } } });
+  }
+  expect(drawn()).toEqual([...known, [at("new"), 2], [at("older"), 2]]);
+
+  await fireEvent.press(screen.getByLabelText("wide"));
+  expect(jest.requireMock<{ openBrowserAsync: jest.Mock }>("expo-web-browser").openBrowserAsync).toHaveBeenCalledWith(at("wide"));
+});
+
+describe("a reply the server has, while the conversation is fetched again", () => {
+  beforeEach(() => forgetDrafts());
+  /** The conversation, then each fetch after it and each reply, answered when the test says. */
+  async function open() {
+    const fetches: { resolve: (conversation: Conversation) => void; reject: (error: Error) => void }[] = [];
+    const replies: { body: { body: string; requestId: string; seen?: string }; resolve: (message: object) => void }[] = [];
+    let opened = false;
+    mockApi.mockImplementation((path, init) => {
+      if (path === "/conversations/12/messages") {
+        return new Promise((resolve) => replies.push({ body: init!.body as never, resolve }));
+      }
+      if (path !== "/conversations/12") {
+        return Promise.resolve({});
+      }
+      if (!opened) {
+        opened = true;
+        return Promise.resolve(conversation([message({})]));
+      }
+      return new Promise((resolve, reject) => fetches.push({ resolve: resolve as never, reject }));
+    });
+    await render(<ConversationRoute />);
+    await screen.findByText("Hi! The export stops at 500 rows.");
+    return { fetches, replies };
+  }
+  const reply = async (body: string) => {
+    await fireEvent.changeText(screen.getByLabelText("Reply"), body);
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+  };
+  /** What the server saved of a reply: its answer, and the message in later fetches. */
+  const savedAs = (id: string, { body }: { body: { body: string; requestId: string } }, minute: number) =>
+    message({ id, author: "team", name: "Olive", fromYou: true, body: body.body, requestId: body.requestId, createdAt: `2026-11-25T09:${10 + minute}:00.000Z` });
+  /** The messages shown, oldest first. */
+  const shown = () => (screen.getByTestId("messages").props.data as ({ message: Message } | { unsent: Unsent })[]).map((one) => ("unsent" in one ? `waiting: ${one.unsent.body}` : one.message.body)).reverse();
+  const ASKED = "Hi! The export stops at 500 rows.";
+
+  it("shows it as sent at once, and once: before, while and after the fetch that brings it", async () => {
+    const { fetches, replies } = await open();
+    await reply("A fix is on its way.");
+    expect(screen.getByText("Sending…")).toBeTruthy();
+    const saved = savedAs("m1", replies[0]!, 0);
+    await act(async () => replies[0]!.resolve({ ...saved, keptOpen: false }));
+    expect(screen.queryByText("Sending…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+
+    // Its own live change asks again before the send's fetch is in, which is then an older one, not shown.
+    await act(async () => mockFocus!());
+    expect(fetches).toHaveLength(2);
+    await act(async () => fetches[0]!.resolve(conversation([message({}), saved])));
+    expect(getDraft(key).unsent).toEqual([]);
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+    await act(async () => fetches[1]!.resolve(conversation([message({}), saved, message({ id: "m2", body: "Thanks!" })])));
+    expect(shown()).toEqual([ASKED, "A fix is on its way.", "Thanks!"]);
+  });
+
+  it("stays shown when that fetch fails", async () => {
+    const { fetches, replies } = await open();
+    await reply("A fix is on its way.");
+    await act(async () => replies[0]!.resolve({ ...savedAs("m1", replies[0]!, 0), keptOpen: false }));
+    await act(async () => fetches[0]!.reject(new ApiError(0, "unreachable", NETWORK)));
+    expect(shown()).toEqual([ASKED, "A fix is on its way."]);
+    expect(screen.queryByText(/^Not sent/)).toBeNull();
+  });
+
+  it("keeps two in the server's order, each answered in its own time, the second saying what was seen of theirs", async () => {
+    const { replies } = await open();
+    await reply("First.");
+    await reply("Second.");
+    // The last message fetched, not the reply before it: they may have written in between.
+    expect(replies.map(({ body }) => body.seen)).toEqual(["2026-11-25T09:00:00.000Z", "2026-11-25T09:00:00.000Z"]);
+    await act(async () => replies[1]!.resolve({ ...savedAs("m2", replies[1]!, 2), keptOpen: false }));
+    expect(shown()).toEqual([ASKED, "Second.", "waiting: First."]);
+    await act(async () => replies[0]!.resolve({ ...savedAs("m1", replies[0]!, 1), keptOpen: false }));
+    expect(shown()).toEqual([ASKED, "First.", "Second."]);
+    await reply("Third.");
+    expect(replies[2]!.body.seen).toBe("2026-11-25T09:00:00.000Z");
+  });
+
+  it("still says Sending… on a repeated Send and close, till the fetch tells whether it closed", async () => {
+    const closing: Unsent = { id: "u1", body: "Thanks!", note: false, close: true, files: [], seen: null, error: NETWORK };
+    updateDraft(key, (draft) => ({ ...draft, unsent: [closing] }));
+    const { fetches, replies } = await open();
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    await act(async () => replies[0]!.resolve(first));
+    expect(screen.getByText("Sending…")).toBeTruthy();
+    await act(async () => fetches[0]!.resolve(conversation([message({}), first], "closed")));
+    expect(shown()).toEqual([ASKED, "Thanks!"]);
+  });
+});
+
+describe("what was kept, while the server is asked", () => {
+  // The app in front, so a conversation is read as it's looked at.
+  const app = AppState as { currentState: unknown };
+  const { currentState } = app;
+  beforeEach(() => {
+    app.currentState = "active";
+    forgetDrafts();
+    startCache(mockSession.owner);
+  });
+  afterEach(() => {
+    app.currentState = currentState;
+    jest.useRealTimers();
+  });
+  const keepIt = (fields: Partial<Conversation> = {}, at?: number) => keep(conversationKey(mockSession, 12), { ...conversation([message({})]), ...fields }, cacheGeneration(), mockSession.owner, at);
+  /** The conversation answers when the test says, each fetch on its own; anything else at once. */
+  function hold() {
+    const fetches: { resolve: (conversation: Conversation) => void; reject: (error: Error) => void }[] = [];
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? new Promise((resolve, reject) => fetches.push({ resolve: resolve as never, reject })) : Promise.resolve(path === "/conversations/12/messages" ? first : {})));
+    return fetches;
+  }
+  const posts = (path: string) => mockApi.mock.calls.filter(([asked, init]) => asked === path && init?.method === "POST").map(([, init]) => init!.body);
+  const canSend = () => screen.getByRole("button", { name: "Send" }).props.accessibilityState.disabled === false;
+
+  it("shows the messages at once, but not where it stands, and neither sends nor marks it read till the server has answered", async () => {
+    keepIt({ unread: true, priority: true, handBack: true });
+    const fetches = hold();
+    await render(<ConversationPane number={12} onLeave={() => {}} />);
+    expect(screen.getByText("Hi! The export stops at 500 rows.")).toBeTruthy();
+    expect(screen.queryByText(/^Offline/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /details$/ })).toBeNull();
+    expect(screen.queryByText("Priority")).toBeNull();
+    expect(getTriage(key)).toBeNull();
+
+    // Written meanwhile, and not sent.
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
+    expect(canSend()).toBe(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(posts("/conversations/12/messages")).toEqual([]);
+    expect(posts("/conversations/12/read")).toEqual([]);
+
+    // They wrote again since it was kept: the reply answers what's shown now.
+    const since = message({ id: "m2", body: "It stopped again.", createdAt: "2026-11-25T09:30:00.000Z" });
+    await act(async () => fetches[0]!.resolve({ ...conversation([message({}), since]), unread: true }));
+    expect(screen.getByText("It stopped again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open, unassigned, details" })).toBeTruthy();
+    expect(posts("/conversations/12/read")).toEqual([{ seen: since.createdAt }]);
+    expect(canSend()).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(posts("/conversations/12/messages")).toEqual([expect.objectContaining({ body: "A fix is on its way.", seen: since.createdAt })]);
+  });
+
+  it("keeps the messages being read in place as newer ones come in with the server's answer", async () => {
+    keepIt();
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    const place = () => screen.getByTestId("messages").props.maintainVisibleContentPosition;
+    expect(place()).toBeUndefined();
+    const at = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 800 } } });
+    await fireEvent(screen.getByTestId("messages"), "scrollBeginDrag", at(0));
+    await fireEvent(screen.getByTestId("messages"), "scroll", at(100));
+    await act(async () => fetches[0]!.resolve(conversation([message({}), message({ id: "m2", body: "It stopped again." })])));
+    expect(place()).toBeTruthy();
+  });
+
+  it("keeps what's written when the server says the AI has it: Take over comes first", async () => {
+    keepIt();
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
+    await act(async () => fetches[0]!.resolve({ ...conversation([message({})]), handledBy: "ai" }));
+    expect(screen.getByRole("button", { name: "Take over" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(getDraft(key).reply).toBe("A fix is on its way.");
+  });
+
+  it("sends no unsent reply again from a copy: Retry waits for the server too", async () => {
+    keepIt();
+    updateDraft(key, (draft) => ({ ...draft, unsent: [edit] }));
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    expect(posts("/conversations/12/messages")).toEqual([]);
+    await act(async () => fetches[0]!.resolve(conversation([message({})])));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    expect(posts("/conversations/12/messages")).toHaveLength(1);
+    // The fetch after it, so nothing is left sending.
+    await act(async () => fetches[1]!.resolve(conversation([message({}), first])));
+  });
+
+  it("says it's offline once a fetch has waited in vain, though a newer one has started, and asks again; replies can be sent then, as ever", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-25T10:00:00Z") });
+    keepIt();
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    await act(async () => mockFocus!());
+    expect(fetches).toHaveLength(2);
+    await act(async () => fetches[0]!.reject(new ApiError(408, "unreachable", NETWORK)));
+    expect(screen.getByText(/^Offline · updated/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
+    expect(canSend()).toBe(true);
+    await act(async () => fetches[1]!.reject(new ApiError(408, "unreachable", NETWORK)));
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(fetches).toHaveLength(3);
+    await act(async () => fetches[2]!.resolve(conversation([message({ body: "From the server." })])));
+    expect(screen.getByText("From the server.")).toBeTruthy();
+    expect(screen.queryByText(/^Offline/)).toBeNull();
+  });
+
+  it.each([
+    ["Try again", async () => fireEvent.press(screen.getByRole("button", { name: "Try again" }))],
+    ["by itself after half a minute", async () => act(() => jest.advanceTimersByTimeAsync(30_000))],
+  ])("comes back from a server that failed (%s), its age said meanwhile, and the reply can be sent then", async (_, again) => {
+    const at = new Date("2026-11-25T10:00:00Z");
+    jest.useFakeTimers({ now: at });
+    keepIt({}, at.getTime() - 5 * 60_000);
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
+    await act(async () => fetches[0]!.reject(new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502).")));
+    expect(screen.getByText(/\(502\)/)).toBeTruthy();
+    expect(screen.getByText("Updated 5 minutes ago")).toBeTruthy();
+    expect(screen.getByText("Hi! The export stops at 500 rows.")).toBeTruthy();
+    expect(canSend()).toBe(false);
+
+    await again();
+    expect(fetches).toHaveLength(2);
+    await act(async () => fetches[1]!.resolve(conversation([message({})])));
+    expect(screen.queryByText(/\(502\)/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(canSend()).toBe(true);
+  });
+
+  it.each([
+    ["goes, from the screen and the phone, when it's deleted, but not the project's others", new ApiError(404, "NOT_FOUND", "There's no conversation #12."), ["acme"], false, true],
+    ["goes with all that's kept of its project when they're off the team", new ApiError(404, "NOT_FOUND", "No such project, or it isn't yours"), [], false, false],
+    ["stays when the server is only down", new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502)."), [], true, true],
+  ])("%s", async (_, error, projects, stays, othersStay) => {
+    keepIt();
+    keep(inboxKey(mockSession, "open"), { rows: [] }, cacheGeneration(), mockSession.owner);
+    const fetches = hold();
+    const held = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path, init) => (path === "/projects" ? Promise.resolve({ projects: projects.map((slug) => ({ slug })) }) : held(path, init)));
+    await render(<ConversationRoute />);
+    await act(async () => fetches[0]!.reject(error));
+    expect(screen.getByText(error.message)).toBeTruthy();
+    expect(screen.queryByText("Hi! The export stops at 500 rows.") !== null).toBe(stays);
+    expect([conversationKey(mockSession, 12), inboxKey(mockSession, "open")].map((one) => cached(one, mockSession.owner) !== null)).toEqual([stays, othersStay]);
+  });
+
+  it.each([
+    ["no picture whose link may have stopped working, till the server gives a new one", 61 * 60_000, undefined],
+    ["a picture whose link still works", 59 * 60_000, "https://files.example.com/old"],
+  ])("draws %s", async (_, age, uri) => {
+    jest.useFakeTimers({ now: new Date("2026-11-25T10:00:00Z") });
+    const picture = (url: string) => [message({ attachments: [{ id: "a1", filename: "screen.png", contentType: "image/png", size: 1000, url }] })];
+    keepIt({ messages: picture("https://files.example.com/old") }, Date.now() - age);
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    const box = () => screen.getByLabelText("screen.png");
+    const drawn = () => (box().children[0] as unknown as { props: { source: { uri?: string } } }).props.source.uri;
+    expect(drawn()).toBe(uri);
+    expect(!!box().props.accessibilityState?.disabled).toBe(uri === undefined);
+    await act(async () => fetches[0]!.resolve(conversation(picture("https://files.example.com/new"))));
+    expect(drawn()).toBe("https://files.example.com/new");
   });
 });
 

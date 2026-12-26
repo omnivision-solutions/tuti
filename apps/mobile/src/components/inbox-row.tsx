@@ -20,6 +20,8 @@ type Props = {
   onPress: (row: Row) => void;
   onSnooze?: (row: Row) => void;
   onClose?: (row: Row) => void;
+  /** From a copy the server hasn't answered over yet, so it may have changed since: neither can be done for now. */
+  held?: boolean;
   /** Open beside the list (a wide window). */
   selected?: boolean;
   /** The row's own element, by its conversation's number (to move a screen reader's focus to it). */
@@ -31,19 +33,20 @@ type Props = {
  * unread in bold with a dot; "Priority" on one marked so. Swiped left, Snooze and Close (each when given); a screen reader
  * has them as its actions.
  */
-export const InboxRow = memo(function InboxRow({ row, colors, q, now, onPress, onSnooze, onClose, selected = false, onNode }: Props) {
+export const InboxRow = memo(function InboxRow({ row, colors, q, now, onPress, onSnooze, onClose, held = false, selected = false, onNode }: Props) {
   const swipe = useRef<SwipeableMethods>(null);
   const actions = [
     onSnooze && { name: "snooze", label: "Snooze", icon: { ios: "clock", android: "schedule" } as const, ink: colors.onFace, background: colors.snooze, run: onSnooze },
     onClose && { name: "close", label: "Close", icon: { ios: "checkmark", android: "check" } as const, ink: colors.onPrimary, background: colors.primary, run: onClose },
   ].filter((action) => !!action);
-  const pressable = <RowBody row={row} colors={colors} q={q} now={now} onPress={onPress} actions={actions} selected={selected} onNode={onNode} />;
+  const pressable = <RowBody row={row} colors={colors} q={q} now={now} onPress={onPress} actions={held ? [] : actions} selected={selected} onNode={onNode} />;
   if (!actions.length) {
     return pressable;
   }
   return (
     <Swipeable
       ref={swipe}
+      enabled={!held}
       friction={1.5}
       rightThreshold={40}
       overshootRight={false}
@@ -82,7 +85,7 @@ export const InboxRow = memo(function InboxRow({ row, colors, q, now, onPress, o
   );
 });
 
-function RowBody({ row, colors, q, now, onPress, actions, selected, onNode }: Omit<Props, "onSnooze" | "onClose"> & { actions: { name: string; label: string; run: (row: Row) => void }[] }) {
+function RowBody({ row, colors, q, now, onPress, actions, selected, onNode }: Omit<Props, "onSnooze" | "onClose" | "held"> & { actions: { name: string; label: string; run: (row: Row) => void }[] }) {
   const person = personOf(row);
   const line = lineOf(row);
   const weight = row.unread ? "700" : "400";

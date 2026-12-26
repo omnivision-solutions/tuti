@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { TeamRole } from "@tuti/db";
 import { planDisplay, roomierPlan, teamLimit } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { InviteDialog, RevokeInvitationButton, UnsentInvitations } from "@/components/invitations";
 import { ItemList, ItemRow } from "@/components/item-list";

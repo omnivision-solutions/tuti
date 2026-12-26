@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useId, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";

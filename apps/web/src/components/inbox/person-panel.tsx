@@ -1,5 +1,5 @@
 import type { PostStatus } from "@tuti/db";
-import Link from "next/link";
+import Link from "@/components/link";
 import { LightbulbIcon, MessagesSquareIcon } from "lucide-react";
 import { DetailSection, SCROLL_LIST } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";

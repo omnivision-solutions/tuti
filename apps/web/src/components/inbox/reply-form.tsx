@@ -2,15 +2,17 @@
 
 import { ChevronDownIcon, FileTextIcon, SparklesIcon, LockKeyholeIcon, ArrowRightIcon, LanguagesIcon, MailIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import { flushSync } from "react-dom";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
 
 import { AttachButton, type Upload, UploadList, useUploads } from "@/components/attachment-uploads";
-import { actOn, refreshAfterAction } from "@/components/inbox/list-keys";
+import { actOn, pageAhead, refreshAfterAction } from "@/components/inbox/list-keys";
 import { InsertArticleDialog, type InsertableArticle } from "@/components/inbox/insert-article";
 import { MessageText } from "@/components/inbox/message-text";
+import { useShowSending } from "@/components/inbox/sending-messages";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
@@ -27,12 +29,22 @@ import { TRPCClientError } from "@trpc/client";
 
 type Kind = "reply" | "note";
 
+/**
+ * What's sent, one after another: each waits for the one before (`last`), so they arrive in the order written. `unsaved`:
+ * those already shown in the conversation, out of the box, and not saved yet. One `failed`: none after it goes.
+ */
+type Line = { last: Promise<unknown>; unsaved: { kind: Kind; text: string }[]; failed: boolean };
+const newLine = (): Line => ({ last: Promise.resolve(), unsaved: [], failed: false });
+
 /** Reply and Internal note: tabs underlined across the top of the box. */
 const TAB =
   "-mb-px inline-flex items-center gap-1.25 rounded-none border-b-2 border-transparent px-0.5 py-2 text-xs leading-5 data-active:border-primary data-active:bg-transparent data-active:font-semibold data-active:shadow-none dark:data-active:bg-transparent";
 
 /** How long typing stops before the reply's translation is previewed. */
 const PREVIEW_AFTER_MS = 800;
+
+/** How long after a preview was asked for a send still waits for it: past it, the reply is translated as it's sent. */
+const PREVIEW_WAIT_MS = 20_000;
 
 /** Why Draft with AI is off, while the project is out of credits. */
 const PAUSED = "This project is out of credits";
@@ -121,9 +133,15 @@ export function ReplyForm({
     restored.files,
   );
   const [error, setError] = useState<string>();
+  // Saving with what's sent still in the box (`pending`), or shown in the conversation already (`sending`).
   const [pending, startTransition] = useTransition();
+  const [sending, startSending] = useTransition();
+  const showSending = useShowSending();
+  const line = useRef<Line>(newLine());
   const [drafting, startDrafting] = useTransition();
   const [notice, setNotice] = useState(restored.notice);
+  // The other tab, once what was sent from it couldn't be and is back there: said till they go to it.
+  const [backIn, setBackIn] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [inserting, setInserting] = useState(false);
@@ -151,6 +169,8 @@ export function ReplyForm({
   const [preview, setPreview] = useState<ReplyPreview>();
   // Asked for again (the customer's language changed since): the preview is made afresh for the same text.
   const [previewAgain, setPreviewAgain] = useState(0);
+  // The latest preview asked for, its answer in or on its way: a reply sent before it shows waits for it (each is a paid translation).
+  const onItsWay = useRef<{ for: string; language: string; at: number; answer: Promise<ReplyPreview> }>(undefined);
   const toTranslate = translated && drafts.reply.trim();
   const shownPreview = previewToShow(preview, toTranslate || undefined, translated?.language);
   // Asked for once they stop typing, but not while this text's failure shows (with "Send in English"), nor while it sends
@@ -165,26 +185,23 @@ export function ReplyForm({
     let stale = false;
     // Once they stop typing for a moment: each preview is a model call (the project's credits).
     const timer = setTimeout(async () => {
-      type Result = { error: string } | { failed: string } | { preview: { text: string; language: string } | null };
-      const result: Result = await trpc.conversations.translateReply.mutate({ project: projectSlug, number, body: toTranslate }).then(
-        (preview): Result =>
-          preview.status === "translated" ? { preview: { text: preview.text!, language: preview.language! } } : preview.status === "failed" ? { failed: preview.error! } : { preview: null },
-        (error: unknown): Result => (error instanceof TRPCClientError && error.shape ? { error: error.message } : { failed: "The translation couldn't be fetched" }),
-      );
-      if (stale) {
-        return;
-      }
-      // Cancelled (stale) once a send starts; a failure that still replaces a failed send's keeps its Send and close.
-      setPreview((shown) => previewAfter(shown,
-        "error" in result
-          ? { for: toTranslate, failed: result.error, language: translated.language }
-          : "failed" in result
-            ? { for: toTranslate, failed: result.failed, language: translated.language }
-            : result.preview
-              ? { for: toTranslate, ...result.preview }
+      const failed = (why: string): ReplyPreview => ({ for: toTranslate, failed: why, language: translated.language });
+      const answer = trpc.conversations.translateReply.mutate({ project: projectSlug, number, body: toTranslate }).then(
+        (preview): ReplyPreview =>
+          preview.status === "translated"
+            ? { for: toTranslate, text: preview.text!, language: preview.language! }
+            : preview.status === "failed"
+              ? failed(preview.error!)
               : // Nothing in it to translate (a link, a number): it goes as written.
                 { for: toTranslate, asWritten: true },
-      ));
+        (error: unknown) => failed(error instanceof TRPCClientError && error.shape ? error.message : "The translation couldn't be fetched"),
+      );
+      onItsWay.current = { for: toTranslate, language: translated.language, at: Date.now(), answer };
+      const result = await answer;
+      // Cancelled (stale) once a send starts; a failure that still replaces a failed send's keeps its Send and close.
+      if (!stale) {
+        setPreview((shown) => previewAfter(shown, result));
+      }
     }, PREVIEW_AFTER_MS);
     return () => {
       stale = true;
@@ -199,6 +216,8 @@ export function ReplyForm({
   const fromNotes = kind === "reply" && Boolean(drafts.reply.trim());
   const waitsId = useId();
   const note = kind === "note";
+  // Nothing to send but what's on its way (Enter pressed twice): once they've written on, it can be sent.
+  const busy = pending || (sending && !drafts[kind].trim() && files.ids.length === 0);
   // What the team saw as they started this reply: held while it's being written or has files attached (a message arriving
   // meanwhile, which the page's live refresh shows above, may go unread), the page's latest again once the box is empty
   // (a file that couldn't upload, left in the list, isn't going anywhere: it doesn't hold it).
@@ -218,6 +237,19 @@ export function ReplyForm({
       seen: replySeen,
     });
   }, [key, drafts, files.uploads, replySeen]);
+  // Closing the tab on a message shown but not saved yet: the browser asks first.
+  useEffect(() => {
+    if (!sending) {
+      return;
+    }
+    const ask = (event: BeforeUnloadEvent) => {
+      if (line.current.unsaved.length > 0) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [sending]);
 
   // A reply drafted from the docs, into the reply box, to edit and send. What's written in the reply is the team's notes on what
   // it should say: the draft takes its place (⌘Z brings them back), unless they've typed since, when it goes below.
@@ -323,20 +355,84 @@ export function ReplyForm({
     }
   };
 
-  const send = (close = false, untranslated = false) =>
-    startTransition(async () => {
-      const sending = kind;
-      const text = drafts[sending];
-      // The preview they saw, sent as it is; none yet (or out of date): translated as it's sent.
-      const translation =
-        sending === "note" ? undefined : untranslated ? ("untranslated" as const) : shownPreview && "text" in shownPreview ? { text: shownPreview.text, language: shownPreview.language } : undefined;
-      const attached = files.ids;
+  const send = (close = false, untranslated = false) => {
+    const text = drafts[kind];
+    // The preview they saw, sent as it is; none yet (or out of date): translated as it's sent.
+    const translation =
+      kind === "note" ? undefined : untranslated ? ("untranslated" as const) : shownPreview && "text" in shownPreview ? { text: shownPreview.text, language: shownPreview.language } : undefined;
+    // Not in yet, but asked for, for this very text and language: waited for, rather than translated a second time.
+    const asked = onItsWay.current;
+    const coming = !note && !untranslated && !shownPreview && asked && asked.for === toTranslate && asked.language === translated?.language ? asked : undefined;
+    const attached = files.ids;
+    const message = { kind, text };
+    const queue = line.current;
+    // In the conversation at once, and out of the box: a reply or note as it's written. With files, translated (both look
+    // different once sent) or closing it (the next one opens), it stays in the box till it's saved.
+    const shows = !!text.trim() && !close && attached.length === 0 && (note || !translated);
+    if (shows) {
+      queue.unsaved.push(message);
+      setDrafts((current) => ({ ...current, [kind]: "" }));
+      setError(undefined);
+    }
+    (shows ? startSending : startTransition)(async () => {
+      const unshow = shows ? showSending({ text, note }) : () => {};
       // Closed with it, it's done with: out of the view, the next one opens. Only answered (waiting on them now), it stays
       // open, the reply there to read, though it's left the view (Needs reply), as Featurebase and Intercom do.
-      const moved = close && sending === "reply" ? actOn(number, true) : () => {};
-      const result = await reply({ text, note: sending === "note", attached, close: close && sending === "reply", translation });
+      const moved = close && !note ? actOn(number, true) : () => {};
+      const saving = queue.last.then(async () => {
+        if (queue.failed) {
+          return null;
+        }
+        const ready = coming && (await Promise.race([coming.answer, new Promise<undefined>((late) => setTimeout(late, coming.at + PREVIEW_WAIT_MS - Date.now()))]));
+        const came = ready && "text" in ready ? ready : undefined;
+        if (came) {
+          // Shown, and there to send again should this fail.
+          setPreview(came);
+        }
+        const result = await reply({ text, note, attached, close: close && !note, translation: translation ?? (came && { text: came.text, language: came.language }) });
+        queue.failed = !!result.error;
+        return result;
+      });
+      queue.last = saving;
+      const result = await saving;
+      if (shows && (!result || result.error)) {
+        // Now, not as this ends: that can wait for another's refresh.
+        startSending(unshow);
+      }
+      if (!result) {
+        // The one before it failed, and put this one back in the box too.
+        return;
+      }
+      if (result.error) {
+        line.current = newLine();
+      }
+      if (result.error && shows) {
+        // Back in the box, those waiting behind it too, before anything written since. At once (flushSync): a key pressed
+        // before the box shows it would save the box as it was, without it.
+        flushSync(() => {
+          setDrafts((current) =>
+            queue.unsaved.reduceRight((drafts, { kind, text }) => ({ ...drafts, [kind]: drafts[kind] ? `${text.trimEnd()}\n\n${drafts[kind]}` : text }), current),
+          );
+          setReplySeen(replySeen);
+        });
+        if (!pageAhead().endsWith(`/${projectSlug}/inbox/${number}`)) {
+          // They've opened something else, which shows once this ends.
+          toast.error(`Not sent: it's back in #${number}'s ${note ? "Internal note" : "Reply"} tab`);
+        }
+      } else if (shows) {
+        queue.unsaved.shift();
+      }
+      // Which tabs have something back: the one they're on says why it wasn't sent, and of the other that it's there,
+      // without moving what they're writing to it.
+      const back = shows && result.error ? queue.unsaved.map((message) => message.kind) : [];
+      if (back.some((kind) => kind !== current.current)) {
+        setBackIn(current.current === "note" ? "Reply" : "Internal note");
+      }
+      const elsewhere = back.length > 0 && !back.includes(current.current);
       // Not translated: said in the preview, beside "Send in English".
-      setError(result.translation === "outdated" ? "Their language changed since this preview: check the new one, then send again." : result.translation === "failed" ? undefined : result.error);
+      setError(
+        elsewhere ? undefined : result.translation === "outdated" ? "Their language changed since this preview: check the new one, then send again." : result.translation === "failed" ? undefined : result.error,
+      );
       setNotice(result.notice);
       if (result.translation) {
         // The page as it is now: the customer's new language (outdated), or translated at all, where it was loaded before
@@ -345,6 +441,7 @@ export function ReplyForm({
       }
       if (result.translation === "outdated") {
         setPreview(undefined);
+        onItsWay.current = undefined;
         setPreviewAgain((n) => n + 1);
       }
       if (result.translation === "failed") {
@@ -357,21 +454,24 @@ export function ReplyForm({
         // isn't taken for its answer (Send and close moves on at its own). Another conversation opened meanwhile waits for
         // this transition (React finishes them together), so it's still this page.
         refreshAfterAction(router);
-        // Only what was sent: anything added meanwhile stays. (Still here: a row opened meanwhile waits for the reply.)
-        setDrafts((current) => ({ ...current, [sending]: current[sending] === text ? "" : current[sending] }));
-        files.sent(attached);
+        if (!shows) {
+          // Only what was sent: anything added meanwhile stays. (Still here: a row opened meanwhile waits for the reply.)
+          setDrafts((current) => ({ ...current, [kind]: current[kind] === text ? "" : current[kind] }));
+          files.sent(attached);
+        }
         // Sent from "Send in English", whose box goes with the reply: back to the reply.
         if (untranslated) {
           textarea.current?.focus();
         }
         // Said as it goes: closed, the next conversation opens in its place (with why it isn't emailed yet, which its
         // message says too).
-        if (sending === "reply") {
+        if (!note) {
           toast.success("Sent", { description: emailWaits?.why });
         }
         moved();
       }
     });
+  };
 
   return (
     <>
@@ -398,6 +498,7 @@ export function ReplyForm({
               setKind(value as Kind);
               current.current = value as Kind;
               setError(undefined);
+              setBackIn(undefined);
             }}
           >
             <TabsList className="h-auto gap-4 overflow-visible rounded-none bg-transparent p-0">
@@ -439,7 +540,7 @@ export function ReplyForm({
                 event.preventDefault();
                 openPicker();
               }
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !drafting && !files.uploading) {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !busy && !drafting && !files.uploading) {
                 event.preventDefault();
                 form.current?.requestSubmit();
               }
@@ -495,6 +596,11 @@ export function ReplyForm({
         )}
         <UploadList uploads={files.uploads} remove={files.remove} />
         {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+        {backIn && (
+          <p role="alert" className="text-sm text-muted-foreground">
+            Not sent: it&apos;s back in the {backIn} tab
+          </p>
+        )}
         {/* On a phone, the send buttons go to a row of their own (on the right) rather than past the screen's edge. */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
@@ -544,7 +650,7 @@ export function ReplyForm({
                       variant="ghost"
                       size="sm"
                       className="inbox-ai-draft px-1.75 text-xs leading-5 text-muted-foreground @max-[77rem]/app:[&>span:not(.sr-only)]:hidden"
-                      disabled={drafting || pending || draftWithAi === "paused"}
+                      disabled={drafting || pending || sending || draftWithAi === "paused"}
                       // Out of credits, still reached from the keyboard, where its tooltip says why it's off.
                       focusableWhenDisabled
                       aria-label={drafting ? undefined : "Draft with AI"}
@@ -581,8 +687,8 @@ export function ReplyForm({
             nothing else to take it. Off (sending, a file still uploading), the pair is one flat faded pill: no shadow, and no
             line between them. */}
           <div className={note ? "ml-auto flex items-center" : "ml-auto inline-flex items-center gap-0 rounded-lg shadow-xs has-[[aria-disabled=true]]:shadow-none"}>
-            <Button type="submit" className={note ? undefined : "rounded-r-none border-r-0 bg-clip-border shadow-none"} disabled={pending || drafting || files.uploading} focusableWhenDisabled>
-              {pending ? (
+            <Button type="submit" className={note ? undefined : "rounded-r-none border-r-0 bg-clip-border shadow-none"} disabled={busy || drafting || files.uploading} focusableWhenDisabled>
+              {busy ? (
                 "Sending…"
               ) : note ? (
                 "Add note"
@@ -604,7 +710,7 @@ export function ReplyForm({
                             size="icon"
                             className="rounded-l-none border-l border-l-primary-foreground/25 bg-clip-border shadow-none"
                             aria-label="More ways to send"
-                            disabled={pending || drafting || files.uploading}
+                            disabled={busy || drafting || files.uploading}
                             focusableWhenDisabled
                           />
                         }

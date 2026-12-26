@@ -1,8 +1,11 @@
 import type { PostStatus } from "@tuti/db";
 import { statusMoveEmails } from "@tuti/shared/status-emails";
 
+/** Whether a move to this status can email anyone (Planned, In progress, Completed), whatever the post's status now. */
+export const mayEmail = (to: PostStatus) => statusMoveEmails("OPEN", to) !== null;
+
 /**
- * What a status move asks first, naming how many it emails (`emails`: emailedOnMoves' counts for the post), or null
+ * What a status move asks first, naming how many it emails (`counts`: posts.moveEmails' for the post), or null
  * when it goes without asking. Completed always asks ("Nobody is emailed." when it emails nobody); Planned and In
  * progress moving forward (statusMoveEmails) ask only when they email someone; any other move never does.
  */

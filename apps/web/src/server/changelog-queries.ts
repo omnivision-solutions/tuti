@@ -160,7 +160,7 @@ export async function entryTold(entryId: string): Promise<{ asked: number; subsc
  * (`collecting`: still gathering them). Null for none.
  */
 export async function draftToWrite(projectId: string) {
-  const select = { number: true, title: true, collecting: true, _count: { select: { pullRequests: true } } } as const;
+  const select = { number: true, title: true, collecting: true } as const;
   return (
     (await prisma.changelogEntry.findFirst({
       where: { projectId, publishedAt: null, releasedAt: { not: null }, pullRequests: { some: {} } },

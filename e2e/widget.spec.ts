@@ -3593,7 +3593,8 @@ test("a collection in the widget's Help center: the shared header with its name 
   // Its name is the header's, the page's heading, said once; under it its description alone, no icon.
   const heading = header.getByRole("heading", { name: "Support inbox", level: 1 });
   await expect(heading).toBeVisible();
-  await expect(panel.getByText("Support inbox", { exact: true })).toHaveCount(1);
+  // (Beside what Next.js tells screen readers of the new page: its heading, when its title comes after it.)
+  await expect(panel.getByText("Support inbox", { exact: true }).and(panel.locator(":not(#__next-route-announcer__)"))).toHaveCount(1);
   await expect(panel.getByText("Email and the widget, in one place.")).toBeVisible();
   await expect(panel.locator("svg.lucide-inbox")).toHaveCount(0);
   // Its articles as rows with chevrons, then the collection in it.
@@ -5115,6 +5116,27 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(reply).toBeFocused();
   await expect(reply).toHaveValue("Thanks!");
   releaseSignOut();
+  // Sent, it shows at once and the box is empty for the next, before the server has answered. The connection drops: it
+  // leaves the conversation and is back in the box, above what they typed since, saying so aloud.
+  const sends = "**/api/trpc/widgetMessages.send**";
+  let dropSend!: () => void;
+  const dropped = new Promise<void>((resolve) => (dropSend = resolve));
+  await visitor.route(sends, async (route) => {
+    await dropped;
+    await route.abort();
+  });
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(messages).toHaveCount(3);
+  await expect(messages.last()).toContainText("Thanks!");
+  await expect(reply).toHaveValue("");
+  await checkpoint(visitor, "widget-message-sending");
+  await reply.fill("Bye");
+  dropSend();
+  await expect(reply).toHaveValue("Thanks!\n\nBye");
+  await expect(messages).toHaveCount(2);
+  await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
+  await visitor.unroute(sends);
+  await reply.fill("Thanks!");
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(messages).toHaveCount(3);
 
@@ -6854,11 +6876,10 @@ test("a panel in the customer's page reads none of its tabs ahead until the visi
   const visitor = await context.newPage();
   const reads: string[] = [];
   visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
-  // Home's own links prefetched (their tree and shell) once it's hydrated: the panel is listening for the visitor by then.
-  const hydrated = visitor.waitForRequest((request) => !!request.headers()["next-router-prefetch"]);
   await visitor.goto("/widget?display=inline");
   await expect(visitor.getByText("How can we help?")).toBeVisible();
-  await hydrated;
+  // Next.js adds its announcer in an effect of the page's hydration, as the panel starts listening for the visitor in one.
+  await expect(visitor.locator("next-route-announcer")).toBeAttached();
   // A pointer resting where the panel is laid out or scrolled to (Playwright's rests at the page's corner, the panel's) is
   // told it's over it without moving: not the visitor coming to it.
   await visitor.getByRole("navigation", { name: "Widget" }).dispatchEvent("pointerover");

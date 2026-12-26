@@ -1,7 +1,7 @@
 "use client";
 
 import type { PostVisibility } from "@tuti/db";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";

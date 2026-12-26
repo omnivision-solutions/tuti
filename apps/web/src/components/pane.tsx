@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { ChevronLeftIcon, ChevronRightIcon, PanelLeftIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Children, createContext, isValidElement, type ReactNode, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 
@@ -162,7 +162,7 @@ function MenuButton() {
       type="button"
       aria-label="Open the menu"
       onClick={() => menu.setOpen(true)}
-      className="-ml-1 hidden size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground group-has-data-[slot=section-pane]/panes:grid @min-[48rem]/app:group-has-data-[slot=section-pane]/panes:hidden"
+      className="-ml-1 hidden size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [[data-slot=section-pane]~*_&]:grid @min-[48rem]/app:[[data-slot=section-pane]~*_&]:hidden"
     >
       <PanelLeftIcon aria-hidden className="size-4.5" />
     </button>

@@ -125,7 +125,8 @@ export const getPortalPost = defineOperation({
               parentId: true,
               heldAt: true,
               author: { select: { id: true, name: true, image: true } },
-              _count: { select: { likes: true } },
+              // The post said again: without it, Prisma counts every project's likes first.
+              _count: { select: { likes: { where: { comment: { post: { projectId, number } } } } } },
               likes: { where: { userId: me }, select: { userId: true } },
             },
           },

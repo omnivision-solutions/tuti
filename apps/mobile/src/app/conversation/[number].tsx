@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isLanguage, LANGUAGES } from "@tuti/shared/languages";
 
 import {
+  type Attachment,
   type Conversation,
   delivery,
   type Draft,
@@ -74,9 +75,25 @@ import {
 import { PriorityMark } from "~/components/inbox-row";
 import { getTriage, holdTriage, screenKey, showTriage, standing, subscribeTriage, type Triage, triageChanges, updateConversation } from "~/lib/details";
 import { lookAt } from "~/lib/notifications";
-import { cached, cacheGeneration, conversationKey, isOffline, keep as keepCached, offlineNote, useMinutes } from "~/lib/offline";
+import {
+  cacheGeneration,
+  conversationKey,
+  forgetConversation,
+  forgetProjects,
+  isOffline,
+  isRefused,
+  isSilent,
+  keep as keepCached,
+  keptConversation,
+  offlineNote,
+  useHeldPlace,
+  useMinutes,
+  useStaleRetry,
+  updatedNote,
+} from "~/lib/offline";
 import { forgetChosen, useWide } from "~/lib/layout";
 import { useClient, useSession } from "~/lib/session";
+import { viaTrpc } from "~/lib/trpc";
 import { type Colors, useColors } from "~/lib/theme";
 
 type Kind = "reply" | "note";
@@ -87,6 +104,8 @@ type Row = { message: Message; index: number } | { unsent: Unsent };
 const IOS = Platform.OS === "ios";
 /** Said beside Undo once a draft has taken the place of the notes it was drafted from. */
 const DRAFTED = "Drafted from what you wrote";
+/** How long a kept copy's links to its files surely work: the server signs them for an hour or more (its storage.ts). */
+const LINKS_LAST_MS = 60 * 60_000;
 /** How long "Translating…" shows after Try again, at most, as on the web (message-translation.tsx). */
 const RETRY_SHOWN_MS = 45 * 60_000;
 
@@ -136,10 +155,19 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   const { session } = useSession();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
-  const [conversation, setConversation] = useState<Conversation | null>(null);
+  // As it was last kept, at once, till the server answers.
+  const [kept] = useState(() => keptConversation(session!, number));
+  const [conversation, setConversation] = useState<Conversation | null>(kept?.data ?? null);
+  // While that's what's shown and the server hasn't answered yet: when it was kept. What only the server can say now
+  // (where it stands, whether the AI has it) isn't shown, and nothing is sent.
+  const [copyFrom, setCopyFrom] = useState<number | null>(kept?.at ?? null);
   const [error, setError] = useState<string | null>(null);
   // Shown as it was kept on the phone, with no connection: when it was last loaded.
   const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  // Replies the server has, as it answered them, shown at the end till a fetch brings them: any fetch without one began
+  // before it was saved, so everything in it is older.
+  const [arrived, setArrived] = useState<Message[]>([]);
 
   // What's being written, kept on the phone as it's typed (and by sends and uploads that finish after the screen's gone).
   const draft = useSyncExternalStore(
@@ -161,6 +189,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The newest fetch wins: an older one answering late doesn't put back what it had. Rejects when it can't (the screen's
   // own calls go through `refresh`).
   const asked = useRef(0);
+  // The last fetch shown: one that waited its time out in vain says so though a newer one has started (the stream's polls
+  // start one sooner than that), unless one has been shown since.
+  const landed = useRef(0);
   // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
   const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
   // Until the first fetch shown after Try again (its own or a live refresh started meanwhile): that one decides whether the
@@ -184,7 +215,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         // into the next teammate's drafts if they signed out meanwhile.
         afterFetch(draftKey, loaded, since);
         if (ask === asked.current) {
+          landed.current = ask;
           setConversation(loaded);
+          setCopyFrom(null);
           if (focusDecidedBy.current !== null) {
             const pressed = loaded.messages.find((message) => message.id === focusDecidedBy.current);
             if (!pressed || pressed.teamText != null || pressed.translationError) {
@@ -204,19 +237,34 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         return loaded;
       },
       (e: Error) => {
-        if (ask === asked.current) {
-          if (focusDecidedBy.current !== null) {
-            setRetriedFrom(null);
-            focusDecidedBy.current = null;
-            setRetrying(false);
+        const newest = ask === asked.current;
+        if (newest && focusDecidedBy.current !== null) {
+          setRetriedFrom(null);
+          focusDecidedBy.current = null;
+          setRetrying(false);
+        }
+        if (newest || (isSilent(e) && landed.current < ask)) {
+          // Deleted, or its project isn't theirs any more: no copy of it stays, on the phone or the screen. Which of the
+          // two the server doesn't say, so it's asked for their projects: one gone takes all that's kept of it.
+          if (isRefused(e)) {
+            forgetConversation(session!, number);
+            viaTrpc(client.trpc.account.projects.query({}))
+              .then(({ projects }) => forgetProjects(session!, (slug) => !projects.some((project) => project.slug === slug)))
+              .catch(() => {});
+            if (loadedAt.current === null) {
+              setConversation(null);
+              setCopyFrom(null);
+              setSavedAt(null);
+            }
           }
           // No connection: what's shown stays, or it's as it was last kept, if it was, saying so.
-          const saved = isOffline(e) ? cached<Conversation>(cacheKey, session!.owner) : null;
+          const saved = isOffline(e) ? keptConversation(session!, number) : null;
           if (isOffline(e) && loadedAt.current !== null) {
             setSavedAt(loadedAt.current);
             setError(null);
           } else if (saved) {
             setConversation(saved.data);
+            setCopyFrom(null);
             // Never Hand back from a copy kept offline: whether it's offered is the server's to say now.
             showTriage(draftKey, { ...saved.data, handBack: undefined }, triageSince);
             setSavedAt(saved.at);
@@ -259,6 +307,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       }
     });
   }, [active, session, number, refresh]);
+  // Said to be offline, or a copy whose first fetch failed: sending waits for one that doesn't.
+  useStaleRetry((savedAt !== null || (copyFrom !== null && error !== null)) && active, refresh);
+  const heldPlace = useHeldPlace(copyFrom !== null);
   // Fetched as it comes on screen, the first time and when a screen over it closes (the stream may have said nothing
   // since): what's unread then is read, as it's looked at.
   const project = session?.project;
@@ -393,7 +444,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   const translating = (message: Message) => retried.has(message.id) && !(retried.get(message.id) === null && message.language !== null);
 
   const deliver = async (unsent: Unsent) => {
-    const sent = await sendUnsent(client, draftKey, number, unsent, load);
+    const sent = await sendUnsent(client, draftKey, number, unsent, load, (message) =>
+      setArrived((now) => [...now, message].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))),
+    );
     if (!sent) {
       // An edit kept as its first version had gone out is said by the effect below, with why; a reply that went but
       // wasn't closed says so (its error), never "Not sent".
@@ -417,8 +470,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   };
 
   const text = draft[kind];
-  // Not before it's loaded: a reply says what it answers (`seen`), which closing it depends on.
-  const canSend = !!conversation && !!text.trim() && uploading.length === 0;
+  // Not before it's loaded: a reply says what it answers (`seen`), which closing it depends on. Nor from a copy till the
+  // server has answered: the AI may have it by now.
+  const canSend = !!conversation && copyFrom === null && !!text.trim() && uploading.length === 0;
   const send = (close = false) => {
     if (!canSend) {
       return;
@@ -506,9 +560,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   };
 
   const person = conversation ? personName(conversation.user) : "";
-  const rows: Row[] = conversation
-    ? [...draft.unsent.map((unsent) => ({ unsent })).reverse(), ...conversation.messages.map((message, index) => ({ message, index })).reverse()]
-    : [];
+  const messages = conversation ? [...conversation.messages, ...arrived.filter((message) => !conversation.messages.some((one) => one.id === message.id))] : [];
+  // One that has arrived is in the draft till its send's own fetch is in: its message is shown, never its bubble too.
+  const waiting = draft.unsent.filter((unsent) => !arrived.some((message) => message.requestId === unsent.id));
+  const rows: Row[] = conversation ? [...waiting.map((unsent) => ({ unsent })).reverse(), ...messages.map((message, index) => ({ message, index })).reverse()] : [];
 
   return (
     // In the pane on iOS the Inbox's padding already puts it under the header: counted again, the composer floats above the keyboard.
@@ -545,6 +600,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         </View>
       ) : (
         <FlatList
+          testID="messages"
           inverted
           data={rows}
           // An unsent reply by its first id: given a new one (an edit kept), it's the same bubble, and keeps a reader's place.
@@ -552,6 +608,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.messages}
+          {...heldPlace}
           // Inverted: the footer is the top, the header the bottom.
           ListFooterComponent={
             <View style={styles.subject}>
@@ -566,9 +623,17 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           }
           ListHeaderComponent={
             error ? (
-              <Text style={[styles.meta, styles.stale, { color: colors.error }]} accessibilityLiveRegion="polite">
-                {error}
-              </Text>
+              <View style={styles.failed}>
+                <Text style={[styles.meta, styles.stale, { color: colors.error }]} accessibilityLiveRegion="polite">
+                  {error}
+                </Text>
+                {copyFrom !== null && (
+                  <>
+                    <Text style={[styles.meta, { color: colors.muted }]}>{updatedNote(copyFrom, now)}</Text>
+                    <TextButton colors={colors} label="Try again" onPress={refresh} />
+                  </>
+                )}
+              </View>
             ) : savedAt !== null ? (
               // Kept from when it was last loaded: said quietly, with when.
               <Text style={[styles.meta, styles.stale, { color: colors.muted }]} accessibilityLiveRegion="polite">
@@ -581,6 +646,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
               <UnsentBubble
                 unsent={item.unsent}
                 sending={isSending(item.unsent.id)}
+                held={copyFrom !== null}
                 colors={colors}
                 onRetry={() => void deliver(item.unsent)}
                 onEdit={() => edit(item.unsent)}
@@ -590,9 +656,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
               <Bubble
                 message={item.message}
                 person={person}
-                runs={runsOn(conversation.messages, item.index, person)}
+                runs={runsOn(messages, item.index, person)}
                 colors={colors}
                 translating={translating(item.message)}
+                linksDead={copyFrom !== null && now - copyFrom > LINKS_LAST_MS}
                 // An older server doesn't say: no Try again.
                 onRetry={conversation.canRetryTranslation === true ? () => void retry(item.message.id) : undefined}
                 retrying={retrying}
@@ -813,6 +880,7 @@ function Bubble({
   runs,
   colors,
   translating,
+  linksDead,
   onRetry,
   retrying,
   retriedHere,
@@ -824,6 +892,8 @@ function Bubble({
   colors: Colors;
   /** Queued again by Try again: "Translating…" until the result is in. */
   translating: boolean;
+  /** Its files' links may not work any more (a copy's, till the server answers): no picture is asked for, nor a file opened. */
+  linksDead: boolean;
   /** Try again on a failed translation; none where it can't run. */
   onRetry?: () => void;
   retrying: boolean;
@@ -912,7 +982,7 @@ function Bubble({
             </Text>
           )
         )}
-        <Attachments message={message} colors={colors} tone={tone} />
+        <Attachments message={message} colors={colors} tone={tone} linksDead={linksDead} />
       </View>
       {!runs && (
         <Text style={[styles.meta, styles.by, { color: colors.muted, textAlign: fromTeam ? "right" : "left" }]}>
@@ -925,8 +995,8 @@ function Bubble({
   );
 }
 
-/** A reply or note that hasn't arrived yet: sending, or kept with Retry. */
-function UnsentBubble({ unsent, sending, colors, onRetry, onEdit, onDiscard }: { unsent: Unsent; sending: boolean; colors: Colors; onRetry: () => void; onEdit: () => void; onDiscard: () => void }) {
+/** A reply or note that hasn't arrived yet: sending, or kept with Retry (`held`: not till the server has answered). */
+function UnsentBubble({ unsent, sending, held, colors, onRetry, onEdit, onDiscard }: { unsent: Unsent; sending: boolean; held: boolean; colors: Colors; onRetry: () => void; onEdit: () => void; onDiscard: () => void }) {
   return (
     <View style={[styles.message, { alignItems: "flex-end" }]}>
       <View
@@ -952,7 +1022,7 @@ function UnsentBubble({ unsent, sending, colors, onRetry, onEdit, onDiscard }: {
           {sending ? "Sending…" : unsent.closeOnly ? unsent.error : unsent.error ? `Not sent: ${unsent.error}` : "Not sent"}
         </Text>
         <View style={styles.unsentActions}>
-          <TextButton colors={colors} label="Retry" onPress={onRetry} disabled={sending} />
+          <TextButton colors={colors} label="Retry" onPress={onRetry} disabled={sending || held} />
           <TextButton colors={colors} label="Edit" onPress={onEdit} disabled={sending} />
           <TextButton colors={colors} label="Delete" onPress={onDiscard} disabled={sending} muted />
         </View>
@@ -998,7 +1068,7 @@ function Body({ text, color, language }: { text: string; color: string; language
 }
 
 /** Images shown, other files as rows that open them (their links are signed: no session needed). */
-function Attachments({ message, colors, tone }: { message: Message; colors: Colors; tone: string }) {
+function Attachments({ message, colors, tone, linksDead }: { message: Message; colors: Colors; tone: string; linksDead: boolean }) {
   if (message.attachments.length === 0 && message.attachmentsDropped === 0) {
     return null;
   }
@@ -1006,14 +1076,14 @@ function Attachments({ message, colors, tone }: { message: Message; colors: Colo
     <View style={styles.attachments}>
       {message.attachments.map((attachment) =>
         isImage(attachment) ? (
-          <Pressable key={attachment.id} onPress={() => void openBrowserAsync(attachment.url!)} accessibilityRole="imagebutton" accessibilityLabel={attachment.filename}>
-            <Picture uri={attachment.url!} colors={colors} />
+          <Pressable key={attachment.id} onPress={() => void openBrowserAsync(attachment.url!)} disabled={linksDead} accessibilityRole="imagebutton" accessibilityLabel={attachment.filename}>
+            <Picture attachment={attachment} linksDead={linksDead} colors={colors} />
           </Pressable>
         ) : (
           <Pressable
             key={attachment.id}
             onPress={() => attachment.url && void openBrowserAsync(attachment.url)}
-            disabled={!attachment.url}
+            disabled={!attachment.url || linksDead}
             accessibilityRole="button"
             accessibilityLabel={`${attachment.filename}, ${fileSize(attachment.size)}`}
             style={({ pressed }) => [styles.file, { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}
@@ -1033,13 +1103,17 @@ function Attachments({ message, colors, tone }: { message: Message; colors: Colo
   );
 }
 
-/** An image at its own shape, at most 220 by 280. */
-function Picture({ uri, colors }: { uri: string; colors: Colors }) {
-  const [ratio, setRatio] = useState(4 / 3);
+/**
+ * An image at its own shape, at most 220 by 280: its small copy, where it has one. Its shape is known before it loads,
+ * so nothing moves; else (not read yet, an older server) it takes it as it loads. An empty box while its links are dead.
+ */
+function Picture({ attachment: { url, previewUrl, width, height }, linksDead, colors }: { attachment: Attachment; linksDead: boolean; colors: Colors }) {
+  const [loaded, setLoaded] = useState(4 / 3);
+  const ratio = Math.max(width && height ? width / height : loaded, 220 / 280);
   return (
     <Image
-      source={{ uri }}
-      onLoad={({ nativeEvent: { source } }) => source.width && source.height && setRatio(Math.max(source.width / source.height, 220 / 280))}
+      source={{ uri: linksDead ? undefined : (previewUrl ?? url!) }}
+      onLoad={({ nativeEvent: { source } }) => source.width && source.height && setLoaded(source.width / source.height)}
       style={[styles.image, { aspectRatio: ratio, backgroundColor: colors.secondary }]}
       resizeMode="cover"
     />
@@ -1092,6 +1166,7 @@ const styles = StyleSheet.create({
   subjectText: { fontSize: 17, fontWeight: "600" },
   numbered: { flexDirection: "row", alignItems: "center", gap: 8 },
   stale: { paddingVertical: 6, textAlign: "center" },
+  failed: { alignItems: "center", gap: 6 },
   message: { marginBottom: 10 },
   run: { marginBottom: 3 },
   bubble: { maxWidth: "82%", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, gap: 6 },

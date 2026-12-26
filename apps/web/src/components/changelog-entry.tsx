@@ -5,7 +5,7 @@ import { createTranslator } from "next-intl";
 import { RichText } from "@tuti/content/react";
 import { excerpt as excerptOf, type Doc, type MediaUrls } from "@tuti/content";
 import { ArrowRightIcon, LightbulbIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { ChangelogExcerpt } from "@/components/changelog-excerpt";

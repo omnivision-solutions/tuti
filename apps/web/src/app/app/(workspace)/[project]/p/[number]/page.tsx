@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { mediaStorage } from "@tuti/shared/storage";
 import { CalendarIcon, CircleDotIcon, EyeIcon, LayoutListIcon, TagIcon, UserRoundIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 
@@ -164,8 +164,9 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                 <PostStatusSelect
                   projectSlug={slug}
                   number={post.number}
+                  title={post.title}
                   status={post.status}
-                  completing={{ title: post.title, emails }}
+                  emails={emails}
                   className={QUIET_TRIGGER}
                 />
               </PropertyRow>
