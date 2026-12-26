@@ -1456,6 +1456,26 @@ describe("what was kept, while the server is asked", () => {
     expect(screen.queryByText(/^Offline/)).toBeNull();
   });
 
+  it.each([
+    ["Try again", async () => fireEvent.press(screen.getByRole("button", { name: "Try again" }))],
+    ["by itself after half a minute", async () => act(() => jest.advanceTimersByTimeAsync(30_000))],
+  ])("comes back from a server that failed (%s), the copy's age said meanwhile", async (_, again) => {
+    keep(inboxKey(mockSession, "open"), { rows: [row("Kept")], total: 1 }, cacheGeneration(), mockSession.owner, Date.now() - 5 * 60_000);
+    const loads = hold();
+    await render(<Inbox />);
+    await act(async () => loads[0]!.reject(new ApiError(500, "INTERNAL_SERVER_ERROR", "Something went wrong")));
+    expect(screen.getByText("Kept")).toBeTruthy();
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("Updated 5 minutes ago")).toBeTruthy();
+
+    await again();
+    expect(loads).toHaveLength(2);
+    await act(async () => loads[1]!.resolve(page([row("From the server")])));
+    expect(screen.getByText("From the server")).toBeTruthy();
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.queryByText(/^Updated/)).toBeNull();
+  });
+
   describe("when the server says no", () => {
     const keepAll = () => {
       keepList([row("Kept")]);

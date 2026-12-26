@@ -183,18 +183,18 @@ export const isRefused = (error: unknown) => {
 };
 
 /**
- * Asks again every half minute while what's shown is said to be offline: a read can go unanswered beside a live stream
- * that hasn't noticed, which then never asks.
+ * Asks again every half minute while what's shown is `stale`: said to be offline, or a copy whose first load failed. A
+ * read can go unanswered, or fail, beside a live stream that's fine, which then never asks.
  */
-export function useOfflineRetry(offline: boolean, retry: () => void) {
+export function useStaleRetry(stale: boolean, retry: () => void) {
   const again = useEffectEvent(retry);
   useEffect(() => {
-    if (!offline) {
+    if (!stale) {
       return;
     }
     const timer = setInterval(() => again(), 30_000);
     return () => clearInterval(timer);
-  }, [offline]);
+  }, [stale]);
 }
 
 /**
@@ -238,3 +238,5 @@ export function useMinutes() {
 
 /** The quiet note over what was kept: "Offline · updated 5 minutes ago". */
 export const offlineNote = (at: number, now = Date.now()) => `Offline · updated ${spokenAgeOf(new Date(at).toISOString(), now)}`;
+/** The same beside an error, where the server was reached: "Updated 5 minutes ago". */
+export const updatedNote = (at: number, now = Date.now()) => `Updated ${spokenAgeOf(new Date(at).toISOString(), now)}`;

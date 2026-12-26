@@ -399,6 +399,30 @@ describe("what was kept, while the server is asked", () => {
   });
 
   it.each([
+    ["Try again", async () => fireEvent.press(screen.getByRole("button", { name: "Try again" }))],
+    ["by itself after half a minute", async () => act(() => jest.advanceTimersByTimeAsync(30_000))],
+  ])("comes back from a server that failed (%s), its age said meanwhile, and the reply can be sent then", async (_, again) => {
+    const at = new Date("2026-11-25T10:00:00Z");
+    jest.useFakeTimers({ now: at });
+    keepIt({}, at.getTime() - 5 * 60_000);
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
+    await act(async () => fetches[0]!.reject(new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502).")));
+    expect(screen.getByText(/\(502\)/)).toBeTruthy();
+    expect(screen.getByText("Updated 5 minutes ago")).toBeTruthy();
+    expect(screen.getByText("Hi! The export stops at 500 rows.")).toBeTruthy();
+    expect(canSend()).toBe(false);
+
+    await again();
+    expect(fetches).toHaveLength(2);
+    await act(async () => fetches[1]!.resolve(conversation([message({})])));
+    expect(screen.queryByText(/\(502\)/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(canSend()).toBe(true);
+  });
+
+  it.each([
     ["goes, from the screen and the phone, when it's deleted, but not the project's others", new ApiError(404, "NOT_FOUND", "There's no conversation #12."), ["acme"], false, true],
     ["goes with all that's kept of its project when they're off the team", new ApiError(404, "NOT_FOUND", "No such project, or it isn't yours"), [], false, false],
     ["stays when the server is only down", new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502)."), [], true, true],

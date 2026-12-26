@@ -87,7 +87,8 @@ import {
   offlineNote,
   useHeldPlace,
   useMinutes,
-  useOfflineRetry,
+  useStaleRetry,
+  updatedNote,
 } from "~/lib/offline";
 import { forgetChosen, useWide } from "~/lib/layout";
 import { useClient, useSession } from "~/lib/session";
@@ -301,7 +302,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       }
     });
   }, [active, session, number, refresh]);
-  useOfflineRetry(savedAt !== null && active, refresh);
+  // Said to be offline, or a copy whose first fetch failed: sending waits for one that doesn't.
+  useStaleRetry((savedAt !== null || (copyFrom !== null && error !== null)) && active, refresh);
   const heldPlace = useHeldPlace(copyFrom !== null);
   // Fetched as it comes on screen, the first time and when a screen over it closes (the stream may have said nothing
   // since): what's unread then is read, as it's looked at.
@@ -613,9 +615,17 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           }
           ListHeaderComponent={
             error ? (
-              <Text style={[styles.meta, styles.stale, { color: colors.error }]} accessibilityLiveRegion="polite">
-                {error}
-              </Text>
+              <View style={styles.failed}>
+                <Text style={[styles.meta, styles.stale, { color: colors.error }]} accessibilityLiveRegion="polite">
+                  {error}
+                </Text>
+                {copyFrom !== null && (
+                  <>
+                    <Text style={[styles.meta, { color: colors.muted }]}>{updatedNote(copyFrom, now)}</Text>
+                    <TextButton colors={colors} label="Try again" onPress={refresh} />
+                  </>
+                )}
+              </View>
             ) : savedAt !== null ? (
               // Kept from when it was last loaded: said quietly, with when.
               <Text style={[styles.meta, styles.stale, { color: colors.muted }]} accessibilityLiveRegion="polite">
@@ -1144,6 +1154,7 @@ const styles = StyleSheet.create({
   subjectText: { fontSize: 17, fontWeight: "600" },
   numbered: { flexDirection: "row", alignItems: "center", gap: 8 },
   stale: { paddingVertical: 6, textAlign: "center" },
+  failed: { alignItems: "center", gap: 6 },
   message: { marginBottom: 10 },
   run: { marginBottom: 3 },
   bubble: { maxWidth: "82%", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, gap: 6 },

@@ -30,7 +30,8 @@ import {
   projectsKey,
   useHeldPlace,
   useMinutes,
-  useOfflineRetry,
+  useStaleRetry,
+  updatedNote,
   viewsKey,
 } from "~/lib/offline";
 import { useClient, useSession, useTrpc } from "~/lib/session";
@@ -497,7 +498,9 @@ export default function Inbox() {
     }
   }, [error]);
   const savedAt = list?.waiting ? undefined : list?.savedAt;
-  useOfflineRetry(savedAt !== undefined, () => void loadAll(list?.rows.length));
+  // A copy whose first load failed, though there's a connection: how old it is, beside the error.
+  const failedCopyAt = list?.waiting && error ? list.savedAt : undefined;
+  useStaleRetry(savedAt !== undefined || failedCopyAt !== undefined, () => void loadAll(list?.rows.length));
   const heldPlace = useHeldPlace(!!list?.waiting);
   useEffect(() => {
     if (savedAt !== undefined && Platform.OS === "ios") {
@@ -628,6 +631,19 @@ export default function Inbox() {
   const searching = !!q;
   const noProjects = projects?.length === 0;
 
+  const tryAgain = (
+    // Pull to refresh isn't there for TalkBack or a keyboard.
+    <Pressable
+      // Not `disabled`, which would drop focus while it loads: a press is ignored then.
+      onPress={() => !refreshing && refresh()}
+      accessibilityRole="button"
+      accessibilityState={{ busy: refreshing }}
+      hitSlop={8}
+      style={({ pressed }) => ({ opacity: pressed || refreshing ? 0.6 : 1 })}
+    >
+      <Text style={[styles.retry, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Try again</Text>
+    </Pressable>
+  );
   // The list: the whole window when narrow, the left of it when wide.
   const listView = (
     <FlatList
@@ -695,6 +711,12 @@ export default function Inbox() {
               {error}
             </Text>
           )}
+          {failedCopyAt !== undefined && (
+            <View style={styles.failedCopy}>
+              <Text style={[styles.updated, { color: colors.muted }]}>{updatedNote(failedCopyAt, now)}</Text>
+              {tryAgain}
+            </View>
+          )}
         </>
       }
       ListEmptyComponent={
@@ -711,19 +733,7 @@ export default function Inbox() {
                     : emptyOf(view))}
             </Text>
           )}
-          {error && (
-            // Pull to refresh isn't there for TalkBack or a keyboard.
-            <Pressable
-              // Not `disabled`, which would drop focus while it loads: a press is ignored then.
-              onPress={() => !refreshing && refresh()}
-              accessibilityRole="button"
-              accessibilityState={{ busy: refreshing }}
-              hitSlop={8}
-              style={({ pressed }) => ({ opacity: pressed || refreshing ? 0.6 : 1 })}
-            >
-              <Text style={[styles.retry, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Try again</Text>
-            </Pressable>
-          )}
+          {error && tryAgain}
         </View>
       }
       ListFooterComponent={
@@ -861,6 +871,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, fontWeight: "500" },
   total: { fontSize: 13, paddingHorizontal: 24, paddingTop: 2, paddingBottom: 6 },
   stale: { fontSize: 14, lineHeight: 19, paddingHorizontal: 16, paddingVertical: 8 },
+  failedCopy: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 8 },
+  updated: { fontSize: 13 },
   emptyBox: { alignItems: "center", gap: 12, padding: 32 },
   empty: { fontSize: 15, lineHeight: 21, textAlign: "center" },
   retry: { fontSize: 17, fontWeight: "500" },
