@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cached, cacheGeneration, conversationKey, forgetCached, forgetProjects, inboxKey, keep, keptConversation, keptList, keptViews, MOST_BYTES, MOST_KEPT, projectsKey, startCache, viewsKey } from "./offline";
+import { cached, cacheGeneration, conversationKey, forgetCached, forgetProjects, inboxKey, keep, keptConversation, keptList, keptProjects, keptViews, MOST_BYTES, MOST_KEPT, projectsKey, startCache, viewsKey } from "./offline";
 
 // The phone's store, kept across a relaunch (`vi.resetModules`), and a clear that can fail.
 const disk = vi.hoisted(() => ({ items: new Map<string, string>(), clearFails: false }));
@@ -128,6 +128,12 @@ describe("what's kept to read offline", () => {
     }
     keep(viewsKey(session), { views: [] }, cacheGeneration(), OWNER);
     expect(keptViews(mine)).toBeNull();
+    // Nor that they're on no project, which only the server can say.
+    const projects: [unknown, boolean][] = [[[{ slug: "acme", name: "Acme" }], true], [[{ slug: "acme" }], false], [[], false]];
+    for (const [data, drawn] of projects) {
+      keep(projectsKey(session), data, cacheGeneration(), OWNER);
+      expect([data, keptProjects(mine) !== null]).toEqual([data, drawn]);
+    }
   });
 
   it("reads and writes only for the session that owns it: not another's, nor one from before owners", () => {
