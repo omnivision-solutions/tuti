@@ -24,14 +24,15 @@ const codeOf = (error: unknown) => {
 /**
  * An article's actions (the articles.* operations): publish, its changes' publish and discard, unpublish, delete,
  * screenshots and restore, each through tRPC in the page's order (useInOrder), the page refreshed (or, deleted, the docs
- * opened) before it answers, so a caller awaiting it in its transition refreshes inside it (AGENTS.md).
+ * opened) before it answers, so a caller awaiting it in its transition refreshes inside it (AGENTS.md). `refresh` false:
+ * the caller, saving several in one transition, calls the answer's `refresh` once after the last.
  */
-export function useArticleSaves(projectSlug: string) {
+export function useArticleSaves(projectSlug: string, { refresh = true }: { refresh?: boolean } = {}) {
   const client = useTRPCClient();
   const inOrder = useInOrder();
   const router = useRouter();
   const project = projectSlug;
-  const save = (call: () => Promise<unknown>, then = () => router.refresh()): Promise<ArticleActionResult> =>
+  const save = (call: () => Promise<unknown>, then = refresh ? () => router.refresh() : () => {}): Promise<ArticleActionResult> =>
     inOrder(call).then(
       () => {
         then();
@@ -41,6 +42,7 @@ export function useArticleSaves(projectSlug: string) {
       (error: unknown) => ({ error: errorMessage(error, "Couldn't reach the server"), code: codeOf(error) }),
     );
   return {
+    refresh: () => router.refresh(),
     /** Publish a draft; `edits`: the Autopilot edits reviewed with it (one landing since refuses it); `revision`: the newest version reviewed, null if none existed. */
     publish: (slug: string, edits?: string[], revision?: string | null) => save(() => client.articles.publish.mutate({ project, slug, edits, revision })),
     /** "Publish changes": if they're still those saved at `savedAt` (and `revision`, the newest reviewed). */
