@@ -111,16 +111,16 @@ export const STUCK_MS = 60_000;
 type VerifyAllRun = { state: string; articleId: string; reason: string; createdAt: Date; startedAt: Date | null; finishedAt: Date | null };
 
 /**
- * Whether a running Verify all has stopped moving, read without changing anything (so a check and its recheck agree): its
+ * Whether a running Verify all has stopped moving, read without changing anything (so a check and its recheck agree): every
  * run under way has stopped (its worker went away, as settleStale tells), or none is under way and the latest to end was
- * settled so (nothing went on after it) or ended STUCK_MS ago (or it started that long ago, with none yet). Docs' home
- * asks verify.resume, which settles and moves a stuck one on (latestVerifyAll); Autopilot's decision doesn't wait on it
- * meanwhile.
+ * settled so (nothing went on after it) or ended STUCK_MS ago (or it started that long ago, with none yet). A stuck one is
+ * settled and moved on by the worker within 10 minutes (resumeVerifyAlls), or as Docs' home asks (verify.resume);
+ * Autopilot's decision doesn't wait on it meanwhile.
  */
 export function verifyAllStuck(all: { createdAt: Date; runs: VerifyAllRun[] }): boolean {
-  const running = all.runs.find((run) => run.state === "RUNNING");
-  if (running) {
-    return stopped(running);
+  const running = all.runs.filter((run) => run.state === "RUNNING");
+  if (running.length > 0) {
+    return running.every(stopped);
   }
   const latest = all.runs.toSorted((a, b) => (b.finishedAt?.getTime() ?? 0) - (a.finishedAt?.getTime() ?? 0))[0];
   return latest?.reason === STOPPED || Date.now() - (latest ? (latest.finishedAt?.getTime() ?? 0) : all.createdAt.getTime()) > STUCK_MS;
@@ -139,13 +139,42 @@ export type RepositorySnapshot = {
   read: (path: string) => Promise<string | undefined>;
 };
 
+/**
+ * What's been read of a repository at a commit (which never changes): its paths, and each file's start. Kept a few minutes
+ * past its last use, so a Verify all's articles read the tree once and a file once, not once each: several at once would
+ * use up GitHub's requests (5,000 an hour) otherwise. Only for a reader GitHub has just shown that commit to.
+ */
+type ReadAtCommit = { trees: Map<string, Promise<{ paths: string[]; truncated: boolean }>>; files: Map<string, Promise<string | undefined>>; forget?: NodeJS.Timeout };
+const readAtCommits = new Map<string, ReadAtCommit>();
+const READ_KEPT_MS = 5 * 60_000;
+
+/** What `read` gives, kept in `into` under `key`; not a failure: the next to ask tries again. */
+function keptRead<K, T>(into: Map<K, Promise<T>>, key: K, read: () => Promise<T>): Promise<T> {
+  let reading = into.get(key);
+  if (!reading) {
+    reading = read();
+    into.set(key, reading);
+    reading.catch(() => into.delete(key));
+  }
+  return reading;
+}
+
 /** The repository's default branch at its latest commit. Throws if GitHub can't say. */
 export async function readSnapshot(api: GithubApi, repo: string): Promise<RepositorySnapshot> {
   const { default_branch: branch } = await api.get<{ default_branch: string }>(`/repos/${repo}`);
   const { commit } = await api.get<{ commit: { sha: string } }>(`/repos/${repo}/branches/${branch.split("/").map(encodeURIComponent).join("/")}`);
-  const { tree, truncated } = await api.get<{ tree: { path: string; type: string; size?: number }[]; truncated?: boolean }>(`/repos/${repo}/git/trees/${commit.sha}?recursive=1`);
-  const paths = tree.filter((entry) => entry.type === "blob" && (entry.size ?? 0) <= FILE_BYTES && !leftOut(entry.path)).map((entry) => entry.path);
-  return { repo, commit: commit.sha, paths, truncated: truncated === true, read: (path) => fileStart(api, repo, path, commit.sha) };
+  const at = `${repo}@${commit.sha}`;
+  const kept: ReadAtCommit = readAtCommits.get(at) ?? { trees: new Map(), files: new Map() };
+  readAtCommits.set(at, kept);
+  clearTimeout(kept.forget);
+  kept.forget = setTimeout(() => readAtCommits.delete(at), READ_KEPT_MS).unref();
+  const { paths, truncated } = await keptRead(kept.trees, commit.sha, async () => {
+    const { tree, truncated } = await api.get<{ tree: { path: string; type: string; size?: number }[]; truncated?: boolean }>(`/repos/${repo}/git/trees/${commit.sha}?recursive=1`);
+    return { paths: tree.filter((entry) => entry.type === "blob" && (entry.size ?? 0) <= FILE_BYTES && !leftOut(entry.path)).map((entry) => entry.path), truncated: truncated === true };
+  });
+  // A file's start is all that's sent of it: copied, as a slice would keep the whole file in memory.
+  const start = (text: string | undefined) => text && Buffer.from(text.slice(0, FILE_CAP), "utf16le").toString("utf16le");
+  return { repo, commit: commit.sha, paths, truncated, read: (path) => keptRead(kept.files, path, async () => start(await fileStart(api, repo, path, commit.sha))) };
 }
 
 /** A version's key in a run's `versions`: its title and text (a renamed article is checked again). */
@@ -459,14 +488,17 @@ async function emailOwners(
   await Promise.all(owners.map(({ user }) => sendEmail({ to: user.email, ...email })));
 }
 
+/** A project's articles Verify all checks at once: each is two requests to the model, far fewer than one code change's. */
+const VERIFIED_TOGETHER = 5;
+
 /**
- * Verify all (docs/plan.md, V7): takes up its next article, one at a time, starting its run and queuing its job (whose
- * end calls this again). An article unpublished or deleted since it started, or being verified by hand already, is left
- * out. With credits on and none left, it stops there, saying how far it got; past the last article it's done. Either
- * way owners get one email for the whole run. Under the project's lock, and only while none of its runs is running, so
- * calling it again (a redelivered job, a look at its progress) starts nothing more. With `wait: false` the article's
- * job isn't waited for: with JOBS_DRIVER=inline it runs here, and so does the rest of the chain after it.
- * ponytail: one article at a time; run a few at once if big help centers find it slow.
+ * Verify all (docs/plan.md, V7): takes up its next articles, up to VERIFIED_TOGETHER at once, starting each one's run and
+ * queuing its job (whose end calls this again). An article unpublished or deleted since it started, or being verified by
+ * hand already, is left out. With credits on and none left, no more are taken up, and the last run under way stops it,
+ * saying how far it got; past the last article, the last to end ends it. Either way owners get one email for the whole run.
+ * Under the project's lock, counting its runs under way, so calling it again (a redelivered job, a look at its progress)
+ * starts nothing more. With `wait: false` the articles' jobs aren't waited for: with JOBS_DRIVER=inline they run here, and
+ * so does the rest of the chain after them.
  */
 export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { wait = true } = {}): Promise<void> {
   const found = await prisma.verifyAll.findUnique({ where: { id: verifyAllId }, select: { projectId: true, state: true } });
@@ -485,10 +517,10 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
     }
     // Its run whose job died (past the cutoff, never answering) is settled first, so it never waits on one for good.
     await settleStaleWhere({ verifyAllId }, tx);
-    if ((await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } })) > 0) {
-      return null;
-    }
-    for (let taken = all.taken; taken < all.articleIds.length; taken++) {
+    const running = await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } });
+    const runs: string[] = [];
+    let { taken } = all;
+    for (; taken < all.articleIds.length && running + runs.length < VERIFIED_TOGETHER; taken++) {
       const articleId = all.articleIds[taken]!;
       const article = await tx.article.findFirst({ where: { id: articleId, deletedAt: null, publishedAt: { not: null } }, select: { id: true } });
       if (!article) {
@@ -499,52 +531,65 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
       if ((await tx.articleVerification.count({ where: { articleId, state: "RUNNING" } })) > 0) {
         continue;
       }
+      if (why && running > 0) {
+        // Those under way end first: the last of them stops it here.
+        break;
+      }
       if (why) {
         const checked = await tx.articleVerification.count({ where: { verifyAllId } });
         const reason = `It stopped after checking ${checked} of ${all.articleIds.length} articles: ${why}`;
         await tx.verifyAll.update({ where: { id: verifyAllId }, data: { taken, state: "STOPPED", reason, finishedAt: new Date() } });
-        return { ended: true } as const;
+        return { ended: true, runs };
       }
       const run = await tx.articleVerification.create({
         data: { projectId, articleId, verifyAllId, startedById: all.startedById, revisionId: await newestRevision(articleId, tx) },
         select: { id: true },
       });
-      await tx.verifyAll.update({ where: { id: verifyAllId }, data: { taken: taken + 1 } });
-      return { run: run.id } as const;
+      runs.push(run.id);
     }
-    await tx.verifyAll.update({ where: { id: verifyAllId }, data: { taken: all.articleIds.length, state: "DONE", finishedAt: new Date() } });
-    return { ended: true } as const;
+    const ended = running + runs.length === 0;
+    await tx.verifyAll.update({ where: { id: verifyAllId }, data: { taken, ...(ended && { state: "DONE", finishedAt: new Date() }) } });
+    return { ended, runs };
   });
   const email = () => emailVerifyAll(verifyAllId).catch((error: unknown) => log.warn(`Verify all ${verifyAllId}: emailing its owners failed (${String(error)})`));
-  if (!step?.run) {
-    if (step) {
-      await email();
-    }
-    return;
+  if (step?.ended) {
+    await email();
   }
-  const run = step.run;
-  const started = (async () => {
+  const start = async (run: string) => {
     try {
       await enqueue("verifyAllArticle", { verificationId: run });
     } catch (error) {
       log.warn(`Verify all ${verifyAllId}: couldn't queue the next article (${String(error)})`);
       await prisma.articleVerification.updateMany({ where: { id: run, state: "RUNNING" }, data: { state: "FAILED", reason: "Couldn't start it.", finishedAt: new Date() } });
-      // Only if it's still running: inline, the job's error comes out here after the rest of the chain ran (and ended it).
+      // Not while others are under way (their end takes up the rest), and only if it's still running: inline, the job's
+      // error comes out here after the rest of the chain ran (and ended it).
       const { count } = await prisma.verifyAll.updateMany({
-        where: { id: verifyAllId, state: "RUNNING" },
+        where: { id: verifyAllId, state: "RUNNING", runs: { none: { state: "RUNNING" } } },
         data: { state: "STOPPED", reason: "It couldn't start the next article. Verify all again to go on.", finishedAt: new Date() },
       });
       if (count === 1) {
         await email();
       }
     }
-  })();
+  };
+  const started = Promise.all((step?.runs ?? []).map(start)).then(() => undefined);
   if (wait) {
     await started;
   } else {
     const going = started.catch((error: unknown) => log.warn(`Verify all ${verifyAllId}: ${String(error)}`));
     inBackground.add(going);
     void going.finally(() => inBackground.delete(going));
+  }
+}
+
+/**
+ * Moves on each Verify all that's stuck (verifyAllStuck: its worker went away, a deploy say), so it never waits for someone
+ * to open Docs' home. Run by the worker every 10 minutes, with Code changes' retries.
+ */
+export async function resumeVerifyAlls(log: JobLogger): Promise<void> {
+  const going = await prisma.verifyAll.findMany({ where: { state: "RUNNING" }, select: { id: true, createdAt: true, runs: { select: verifyAllRunSelect } } });
+  for (const { id } of going.filter(verifyAllStuck)) {
+    await continueVerifyAll(id, log, { wait: process.env.JOBS_DRIVER !== "inline" }).catch((error: unknown) => log.warn(`Verify all ${id}: couldn't be moved on (${String(error)})`));
   }
 }
 

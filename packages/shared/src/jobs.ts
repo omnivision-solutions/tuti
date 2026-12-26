@@ -193,7 +193,7 @@ export const jobs = {
     // 5s, 25s, 2m, 10m: rides out GitHub's or the AI provider's hiccups.
     backoff: { factor: 5, maxSeconds: 15 * 60 },
   },
-  /** Queues again the code changes whose analysis the AI provider didn't answer, once their retry is due (`retryAt`). */
+  /** Queues again the code changes whose analysis the AI provider didn't answer, once their retry is due (`retryAt`), and moves on a Verify all whose worker went away. */
   retryCodeChanges: {
     name: "code-change-retries",
     input: z.object({}),
@@ -232,7 +232,7 @@ export const jobs = {
     concurrencyKey: "input.projectId",
   },
   /**
-   * One article of a Verify all (docs/plan.md, V7): verifyArticle, then the next article. A key of its own, so during a
+   * One article of a Verify all (docs/plan.md, V7): verifyArticle, then the next articles. A key of its own, so during a
    * deploy these wait for the new worker: the previous one's verifyArticle would neither go on nor leave the email to the end.
    */
   verifyAllArticle: {

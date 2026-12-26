@@ -310,7 +310,7 @@ export const listVerifications = defineOperation({
 });
 
 /**
- * Verify all (docs/plan.md, V7): Verify on every published article, by hand, one after another (continueVerifyAll),
+ * Verify all (docs/plan.md, V7): Verify on every published article, by hand, a few at a time (continueVerifyAll),
  * each its own run and job, so one failing doesn't stop the rest.
  */
 
@@ -362,13 +362,13 @@ const verifyAllSelect = {
 } satisfies Prisma.VerifyAllSelect;
 
 /**
- * A Verify all's next article is started without waiting for its job where jobs run in-process (JOBS_DRIVER=inline):
- * there the job, and every article after it, would run inside the request that started it or looked at it.
+ * A Verify all's next articles are started without waiting for their jobs where jobs run in-process (JOBS_DRIVER=inline):
+ * there the jobs, and every article after them, would run inside the request that started it or looked at it.
  */
 const inBackground = () => ({ wait: process.env.JOBS_DRIVER !== "inline" });
 
 function verifyAllView(all: Prisma.VerifyAllGetPayload<{ select: typeof verifyAllSelect }>) {
-  const running = all.runs.some((run) => run.state === "RUNNING");
+  const running = all.runs.filter((run) => run.state === "RUNNING").length;
   return {
     id: all.id,
     /** running, done, or stopped (`reason` says why: out of credits, or the next article couldn't start). */
@@ -377,11 +377,11 @@ function verifyAllView(all: Prisma.VerifyAllGetPayload<{ select: typeof verifyAl
     /** The published articles when it started. */
     total: all.articleIds.length,
     /** How many it has checked (done, skipped or failed). */
-    checked: all.runs.filter((run) => run.state !== "RUNNING").length,
+    checked: all.runs.length - running,
     /** How many it left out: unpublished or deleted since it started, or being verified by hand when their turn came. */
     leftOut: all.taken - all.runs.length,
     /** How many are behind it, checked or left out: its progress. */
-    done: all.taken - (running ? 1 : 0),
+    done: all.taken - running,
     /** Articles whose run wrote a fix, and how many of those fixes still wait on their review in Code changes. */
     fixed: all.runs.filter((run) => run.fixes.length > 0).length,
     waiting: all.runs.filter((run) => run.fixes.some((fix) => WAITING_FIX.has(fix.status))).length,
@@ -395,9 +395,9 @@ function verifyAllView(all: Prisma.VerifyAllGetPayload<{ select: typeof verifyAl
 export type VerifyAllView = ReturnType<typeof verifyAllView>;
 
 /**
- * The project's latest Verify all (null: none yet), as stored, and whether it's stuck: running, but its article's run
- * has stopped (its worker went away: settleStale), or it didn't go on after one ended (STUCK_MS). A read (writes
- * nothing): verify.resume moves a stuck one on. Not stuck in the moment between one run ending and its job starting the
+ * The project's latest Verify all (null: none yet), as stored, and whether it's stuck: running, but its articles' runs
+ * have stopped (its worker went away: settleStale), or it didn't go on after one ended (STUCK_MS). A read (writes
+ * nothing): verify.resume moves a stuck one on, as the worker does every 10 minutes. Not stuck in the moment between one run ending and its job starting the
  * next: that's the job's to do.
  */
 export async function readLatestVerifyAll(projectId: string): Promise<{ latest: VerifyAllView | null; stuck: boolean }> {
@@ -450,7 +450,7 @@ export const verifyAll = defineOperation({
   name: "articles.verifyAll",
   title: "Verify every article",
   summary:
-    "Verify every published docs article, one after another, most read first, each its own run, so one failing doesn't stop the rest; one email to the owners at the end for the fixes it wrote. Only people can start it, in the app, after seeing what it costs: API keys and MCP get 403",
+    "Verify every published docs article, a few at a time, most read first, each its own run, so one failing doesn't stop the rest; one email to the owners at the end for the fixes it wrote. Only people can start it, in the app, after seeing what it costs: API keys and MCP get 403",
   method: "POST",
   // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
   internal: true,

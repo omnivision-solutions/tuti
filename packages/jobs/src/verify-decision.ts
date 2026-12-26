@@ -69,8 +69,7 @@ const hasRepository = async (projectId: string, db: Prisma.TransactionClient = p
 
 /**
  * Whether a Verify all going on the project hasn't reached the article yet: it checks it then, so Autopilot doesn't too.
- * Only while it's moving: one that's stuck (verifyAllStuck) moves on only when Docs' home page opens, so Autopilot doesn't
- * wait on it meanwhile.
+ * Only while it's moving: Autopilot doesn't wait on one that's stuck (verifyAllStuck).
  */
 async function comingInVerifyAll(projectId: string, articleId: string, db: Prisma.TransactionClient = prisma) {
   const going = await db.verifyAll.findMany({

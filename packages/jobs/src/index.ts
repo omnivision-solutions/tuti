@@ -18,7 +18,7 @@ export { historySince, inSomePlansHistory, pastConversations, visibleConversatio
 import { checkEmailDomains, workEmailKeySteps } from "./email-domains";
 import { tellEmailPauses } from "./email-pause";
 import { codeChange, retryCodeChanges } from "./code-changes";
-import { verifyArticle } from "./verify";
+import { resumeVerifyAlls, verifyArticle } from "./verify";
 import { screenshotRun } from "./screenshots";
 import { scanSignInServices } from "./sign-in-hosts";
 import { closeAnswered, conversationMessage, pruneInboundEmails, resubmitConversationNotices, sendConversationReplies, wakeConversations } from "./conversations";
@@ -165,7 +165,11 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   githubPullRequest,
   githubRelease,
   codeChange,
-  retryCodeChanges: () => retryCodeChanges(),
+  // And any Verify all whose worker went away: moved on, whatever becomes of the retries.
+  retryCodeChanges: async (_, log) => {
+    await resumeVerifyAlls(log).catch((error: unknown) => log.warn(`Looking for stuck Verify alls failed (${String(error)})`));
+    return retryCodeChanges();
+  },
   verifyArticle,
   verifyAllArticle: verifyArticle,
   screenshotRun,
