@@ -182,6 +182,15 @@ test("Verify reads the default branch's latest commit, finds what's true, out of
   expect((await call(listVerifications, team(), { slug: article.slug })).verifications[0]!.fix).toMatchObject({ status: "approved", decidedBy: "Olive Owner" });
 });
 
+test("the check's request refused for now is asked again: the run is done, and the files picked once", async () => {
+  const article = await published();
+  model.reply(PICK);
+  model.fail(429, 0);
+  model.reply(CHECK);
+  expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ state: "done", counts: { current: 1, outdated: 1, unclear: 2 } });
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id, kind: "chat" } })).toBe(2);
+});
+
 test("no Verify while the project doesn't analyse merged pull requests, nor without a repository, nor on a draft", async () => {
   const article = await published();
   await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } });

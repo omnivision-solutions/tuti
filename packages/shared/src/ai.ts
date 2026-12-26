@@ -204,6 +204,15 @@ export async function complete({
 /** How long to wait where `error`, thrown by complete, is the provider refusing for now (429): milliseconds, null when it didn't say; undefined for any other error. */
 export const providerBusyFor = (error: unknown): number | null | undefined => (error instanceof ProviderDidNotAnswer ? error.busyForMs : undefined);
 
+/**
+ * Whether `error`, thrown by complete, chat, decide or embed, is a request the provider turned away, or a connection lost
+ * before any reply (408, 429, 5xx, none made or one dropped). Not a time limit that passed nor a reply cut off as it came:
+ * the provider was writing, and charges for it. (It may for a connection it dropped too: that one request at most.)
+ */
+export function providerTurnedAway(error: unknown): boolean {
+  return error instanceof ProviderDidNotAnswer && (error.cause === undefined || (error.cause as Error).message === "fetch failed");
+}
+
 /** Whether `error`, thrown by complete, chat, decide or embed, means the AI provider didn't answer (ProviderDidNotAnswer). */
 export function providerDidNotAnswer(error: unknown): boolean {
   return error instanceof ProviderDidNotAnswer;
@@ -413,7 +422,7 @@ export async function decide(
     if (response.status === 404 || (response.status === 400 && /does not exist/i.test(details))) {
       log.error(`The AI provider at ${shownAddress(baseUrl())} can't serve the decision model ${model} (${response.status}: ${details}): set a model it serves in the config file. What asks it fails until then.`);
     }
-    throw requestFailed("Decision request failed", response.status, details);
+    throw requestFailed("Decision request failed", response.status, details, response.headers.get("retry-after"));
   }
   await meter({
     kind: "decision",
