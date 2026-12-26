@@ -20,6 +20,7 @@ import { allowedHostPatterns, appUrl, portalTemplate } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { BASE_HEADER } from "@/lib/portal-base";
 import { READER_COOKIE } from "@/lib/reader-cookie";
+import { passwords } from "./passwords";
 import { hashSecret, portalHandoff } from "./portal-handoff";
 import { supportSignIn } from "./support-sign-in";
 import { readerGuestKey } from "./visitor-session";
@@ -320,6 +321,7 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
+    password: passwords,
     // A password account works once its address is verified (sign-up signs no one in; the emailed link does), so no one
     // signs up with an address that isn't theirs. Not on a server without email, where no link could arrive.
     requireEmailVerification: emailConfigured(),

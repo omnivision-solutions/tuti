@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { auth, signedWayBack } from "../auth/auth";
+import { PASSWORDS_BUSY } from "../auth/passwords";
 import { countEmailedLink } from "../email-link-limits";
 import { portalLanguages } from "../portal-language";
 import { portalOfRequest } from "../request-portal";
@@ -118,6 +119,7 @@ export const completePasswordReset = defineOperation({
   internal: true,
   scope: "write",
   access: "public",
+  errors: [503],
   input: z.object({
     token: z.string().max(512),
     password: z.string().max(1024, "That password is too long."),
@@ -142,6 +144,10 @@ export const completePasswordReset = defineOperation({
       // Too short or long: checked before the token is used, so they can try again.
       if (error.body?.code?.startsWith("PASSWORD_TOO_")) {
         throw new OperationError(400, "invalid_input", error.message, "password");
+      }
+      // Too many passwords at once: also before the token is used.
+      if (error.body?.code === PASSWORDS_BUSY) {
+        throw new OperationError(503, "busy", error.message);
       }
       // Otherwise used up since the check: the same as any other dead link.
       return { location: FAILED_PASSWORD_RESET_PATH };
