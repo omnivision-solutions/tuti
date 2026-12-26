@@ -58,14 +58,14 @@ export function modelRefused(model: string) {
  * One of a run's requests to `model`, once there's room for it (Requests); refused because too much is asked at once (429),
  * asked again after the wait the provider names, or 2 seconds, twice as long each time up to a minute, and up to half as long
  * again, so those refused together don't come back together. The run's other requests, answered and paid for, are kept
- * meanwhile: failing the run would ask, and pay, for them again. Not past `giveUpAt`, nor for a model that refuses
+ * meanwhile: failing the run would ask, and pay, for them again. While it refused one lately (`until`), not past `giveUpAt`; nor for a model that refuses
  * everything (REFUSING_FOR_MS), whose pages would hold up other projects' for nothing: then the run fails, and is tried again
  * later.
  */
 export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Promise<string>): Promise<string> {
   const requests = requestsOf(model);
   const givesUp = (at = Date.now()) =>
-    (requests.cuts > 0 && at > giveUpAt) || (requests.now === 0 && requests.refusingSince !== undefined && Date.now() - requests.refusingSince > REFUSING_FOR_MS);
+    (Date.now() < requests.until && at > giveUpAt) || (requests.now === 0 && requests.refusingSince !== undefined && Date.now() - requests.refusingSince > REFUSING_FOR_MS);
   let refused: unknown;
   for (let tries = 0; ; tries++) {
     const place = Symbol();

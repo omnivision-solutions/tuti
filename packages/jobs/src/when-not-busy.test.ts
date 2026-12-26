@@ -70,6 +70,21 @@ test("refused, a third fewer go out for five minutes, once for those refused tog
   expect(await Promise.all(answers)).toHaveLength(60);
 });
 
+test("a model that refused once and has answered since: one long in line isn't given up on", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const first = whenNotBusy("a", Date.now() + 60_000, ask);
+  asked[0]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  // The one there's room for still under way.
+  const second = whenNotBusy("a", Date.now() + 1_000, ask);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await end(asked, 1);
+  await end(asked, 2);
+  expect(await Promise.all([first, second])).toEqual(["fine", "fine"]);
+});
+
 test("a customer's message refused on the same model makes its pages leave room too, once till they have; on another model, nothing", async () => {
   const { modelRefused, whenNotBusy } = await load();
   const { asked, ask } = provider();
