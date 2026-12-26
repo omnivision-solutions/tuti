@@ -39,7 +39,7 @@ export function RichEditorOnDemand(props: ComponentProps<typeof RichEditor>) {
         <div className="flex w-full flex-col gap-1">
           <div className={cn(!props.bare && "min-h-[2.375rem] w-full rounded-lg border border-input dark:bg-input/30")}>
             <input type="hidden" name={props.name} value={props.initial ? JSON.stringify(props.initial) : ""} />
-            <OnItsWay label={props.label} />
+            <OnItsWay label={props.label} bare={props.bare} />
           </div>
         </div>
       }
@@ -73,7 +73,7 @@ const SHOWN_AFTER_MS = 1000;
  * failed fetches with a way on: a page left open since before a deploy asks for a file that's gone, and only the page read
  * again knows the new one. Not offered while the form holds more than reading it again would keep: it can be sent as it is.
  */
-function OnItsWay({ label }: { label?: string }) {
+function OnItsWay({ label, bare }: { label?: string; bare?: boolean }) {
   const t = useTranslations("widget");
   const failing = useSyncExternalStore(subscribe, () => failures >= SAID_AFTER, () => false);
   const [late, setLate] = useState(false);
@@ -100,10 +100,15 @@ function OnItsWay({ label }: { label?: string }) {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div ref={root} role="status" className={cn("flex min-h-9 items-center gap-1 px-3 text-sm text-muted-foreground", !late && !failing && "sr-only")}>
+    <div
+      ref={root}
+      role="status"
+      // Where the field's own first line will be, in its size: nothing moves as it comes.
+      className={cn("flex items-center gap-1.5 text-[0.875rem] text-muted-foreground", bare ? "min-h-[1.375rem]" : "min-h-9 px-2.5", !late && !failing && "sr-only")}
+    >
       {label}…
       {failing && !more && (
-        <Button type="button" variant="ghost" size="sm" className="text-foreground" onClick={(event) => readAgain(event.currentTarget.form)}>
+        <Button type="button" variant="ghost" size="sm" className="h-[1.375rem] px-1.5 text-foreground" onClick={(event) => readAgain(event.currentTarget.form)}>
           {t("tryAgainButton")}
         </Button>
       )}
