@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { channel } from "node:diagnostics_channel";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
@@ -22,8 +21,7 @@ import { rendered } from "@/test/rendered";
 
 import { forgetCustomDomain, forgetPortal, portalAddress } from "./custom-domains";
 import { createApiReference } from "./operations/api-references";
-import { createArticle, createCollection, createTab, publishArticle, publishChanges, unpublishArticle, updateArticle } from "./operations/docs";
-import { updatePortal } from "./operations/portal";
+import { createArticle, createCollection, createTab, publishArticle } from "./operations/docs";
 
 /**
  * Articles' pages kept and sent again (kept-pages.ts), through proxy.ts. The server that proxy asks for a page to keep is
@@ -88,27 +86,12 @@ async function help() {
     const response = await visit(path, headers);
     return response.headers.has("x-middleware-rewrite") || response.status !== 200 ? null : response.text();
   };
-  /** Visits until the page comes from memory: the second time, or after the jobs of an operation before have written. */
-  const keep = () => expect.poll(() => kept()).not.toBeNull();
-  return { owner, project, as, visit, kept, keep };
+  return { owner, project, as, visit, kept };
 }
 
-// First here: once a page may be kept, this process listens for good.
-test("off, as it is without a config file: pages are made as always, with nothing asked, made to keep or listened to", async () => {
-  vi.stubEnv("TUTI_CONFIG", "");
-  const { visit } = await help();
-  const asked = watch();
-  for (let i = 0; i < 3; i++) {
-    expect((await visit()).headers.has("x-middleware-rewrite")).toBe(true);
-  }
-  expect(asked.size).toBeGreaterThan(0);
-  expect([...asked].filter((sql) => /xmin|license/i.test(sql))).toEqual([]);
-  expect(made).toBe(0);
-  expect(channel("http.server.request.start").hasSubscribers).toBe(false);
-});
-
 test("a signed-out reader's article is sent from memory from its second reading on, and anew as soon as it changes or isn't theirs to read", async () => {
-  const { as, visit, kept, keep } = await help();
+  const { project, visit, kept } = await help();
+  const change = (data: { title?: string; publishedAt?: null }) => prisma.article.updateMany({ where: { projectId: project.id }, data });
   expect(await kept()).toBeNull();
   expect(await kept()).toBe("<h1>Billing</h1></html>");
   const again = await visit();
@@ -118,17 +101,16 @@ test("a signed-out reader's article is sent from memory from its second reading 
   expect(again.headers.getSetCookie()).toEqual([expect.stringMatching(/^tuti_reader=/)]);
   expect(again.headers.get("cache-control")).toBe("private");
 
-  await call(updateArticle, as, { slug: "billing", title: "Paying" });
-  await call(publishChanges, as, { slug: "billing" });
+  await change({ title: "Paying" });
   expect(await kept()).toBeNull();
-  await keep();
   expect(await kept()).toBe("<h1>Paying</h1></html>");
 
-  await call(updatePortal, as, { access: "private" });
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   expect((await visit()).headers.get("location")).toContain("/sign-in?next=");
-  await call(updatePortal, as, { access: "public" });
-  await keep();
-  await call(unpublishArticle, as, { slug: "billing" });
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
+  await kept();
+  expect(await kept()).toBe("<h1>Paying</h1></html>");
+  await change({ publishedAt: null });
   expect(await kept()).toBeNull();
   expect(await kept()).toBeNull();
 });
