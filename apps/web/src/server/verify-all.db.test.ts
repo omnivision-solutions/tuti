@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
+import { continueVerifyAll, grantCredits, handlers, lockProject, verifyAllsSettled } from "@tuti/jobs";
 import { creditsOn, type GithubFake, type ModelFake, type OpenAIFake, startGithubFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -372,6 +372,33 @@ test("nothing queued and nothing under way stops it, saying so", async () => {
   await published("Billing");
   vi.spyOn(handlers, "verifyAllArticle").mockRejectedValue(new Error("The queue went away"));
   expect(await verifiedAll()).toMatchObject({ state: "stopped", checked: 2, failed: 2, reason: "It couldn't start the next article. Verify all again to go on." });
+});
+
+test("an article failing to queue as another's end takes up the next one doesn't stop it", async () => {
+  const [seats, billing] = [await published("Seats"), await published("Billing")];
+  const all = await prisma.verifyAll.create({ data: { projectId: project.id, startedById: owner.id, articleIds: [seats.id, billing.id] } });
+  // Billing left to the other's end.
+  await prisma.article.update({ where: { id: billing.id }, data: { publishedAt: null } });
+  let other = Promise.resolve();
+  vi.spyOn(handlers, "verifyAllArticle").mockImplementation(async () => {
+    await new Promise<void>((locked) => {
+      other = prisma.$transaction(async (tx) => {
+        await lockProject(tx, project.id);
+        await tx.articleVerification.create({ data: { projectId: project.id, articleId: billing.id, verifyAllId: all.id } });
+        locked();
+        // Not saved till Seats' failure waits for the project's lock.
+        for (let waiting = 0; waiting === 0; ) {
+          [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        }
+      });
+    });
+    throw new Error("The queue went away");
+  });
+  await continueVerifyAll(all.id, log);
+  await other;
+  expect((await runs(all.id)).map((run) => [run.article.title, run.state]).sort()).toEqual([["Billing", "RUNNING"], ["Seats", "FAILED"]]);
+  expect(await prisma.verifyAll.findUniqueOrThrow({ where: { id: all.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
+  expect(summaries()).toEqual([]);
 });
 
 test("what it found says how many fixes still wait: one decided since doesn't", async () => {

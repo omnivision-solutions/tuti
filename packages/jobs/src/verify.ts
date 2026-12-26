@@ -562,10 +562,14 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
       log.warn(`Verify all ${verifyAllId}: couldn't queue the next article (${String(error)})`);
       await prisma.articleVerification.updateMany({ where: { id: run, state: "RUNNING" }, data: { state: "FAILED", reason: "Couldn't start it.", finishedAt: new Date() } });
       // Not while others are under way (their end takes up the rest), and only if it's still running: inline, the job's
-      // error comes out here after the rest of the chain ran (and ended it).
-      const { count } = await prisma.verifyAll.updateMany({
-        where: { id: verifyAllId, state: "RUNNING", runs: { none: { state: "RUNNING" } } },
-        data: { state: "STOPPED", reason: "It couldn't start the next article. Verify all again to go on.", finishedAt: new Date() },
+      // error comes out here after the rest of the chain ran (and ended it). Under the project's lock, so another article's
+      // end taking up the next ones meanwhile is seen.
+      const { count } = await prisma.$transaction(async (tx) => {
+        await lockProject(tx, projectId);
+        return tx.verifyAll.updateMany({
+          where: { id: verifyAllId, state: "RUNNING", runs: { none: { state: "RUNNING" } } },
+          data: { state: "STOPPED", reason: "It couldn't start the next article. Verify all again to go on.", finishedAt: new Date() },
+        });
       });
       if (count === 1) {
         await email();
