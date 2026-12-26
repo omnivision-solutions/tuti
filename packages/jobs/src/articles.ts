@@ -201,7 +201,7 @@ export function builtWords(config: string, row: "a" | "t" | "f"): Prisma.Sql {
 }
 
 /** An article's words (`searchWords`, stemmed, and `searchStarts`, as written), stored as storeSearchWords says. */
-const storeArticleWords = (id: string) => prisma.$executeRaw`
+const storeArticleWords = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`
   UPDATE article SET "searchWords" = built.words, "searchStarts" = built.starts
   FROM (
     SELECT a.id, a.title, a.keywords, a.body, ${builtWords("english", "a")} AS words, ${builtWords("simple", "a")} AS starts
@@ -210,7 +210,7 @@ const storeArticleWords = (id: string) => prisma.$executeRaw`
   WHERE article.id = built.id AND (article.title, article.keywords, article.body) IS NOT DISTINCT FROM (built.title, built.keywords, built.body)`;
 
 /** The same for a translation, stemmed in its language (`config`, its searchConfig). */
-const storeTranslationWords = (id: string, language: string, config: string) => prisma.$executeRaw`
+const storeTranslationWords = (tx: Prisma.TransactionClient, id: string, language: string, config: string) => tx.$executeRaw`
   UPDATE article_translation SET "searchWords" = built.words
   FROM (
     SELECT t.id, t.title, t.keywords, t.body, ${builtWords(config, "t")} AS words
@@ -253,11 +253,14 @@ export async function storeSearchWords(_input: JobInput<"storeSearchWords">, log
       break;
     }
     try {
-      const [, count] = await prisma.$transaction([
-        prisma.$queryRaw`SELECT set_config('statement_timeout', ${String(WORDS_ROW_MS)}, true)`,
-        language === null ? storeArticleWords(id) : storeTranslationWords(id, language, searchConfig(language)!),
-      ]);
-      stored += count;
+      stored += await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(WORDS_ROW_MS)}, true)`;
+          return language === null ? storeArticleWords(tx, id) : storeTranslationWords(tx, id, language, searchConfig(language)!);
+        },
+        // Postgres's limit is the one that ends it: Prisma's own (5 seconds unless said) would only undo what's done.
+        { timeout: WORDS_ROW_MS + 5_000 },
+      );
     } catch (error) {
       wordsTries.set(key, tries + 1);
       log.warn(`${id}'s search words weren't stored: ${String(error)}`);
