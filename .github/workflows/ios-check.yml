@@ -22,9 +22,10 @@ jobs:
         id: app
         with:
           path: built
-          key: ios-check-${{ hashFiles('apps/mobile/src/**', 'apps/mobile/package.json', 'apps/mobile/app.config.ts', 'pnpm-lock.yaml', 'patches/**') }}
+          key: ios-check-app
+          restore-keys: ios-check-
       - name: Build the app for the Simulator
-        if: steps.app.outputs.cache-hit != 'true'
+        if: steps.app.outputs.cache-matched-key == ''
         run: |
           set -eo pipefail
           npm i -g pnpm@12.8.1 >/dev/null
@@ -36,10 +37,19 @@ jobs:
           mkdir -p ../../../built && cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app ../../../built/Tuti.app
           ls ../../../built/Tuti.app | head -20
       - uses: actions/cache/save@v5
-        if: steps.app.outputs.cache-hit != 'true'
+        if: steps.app.outputs.cache-matched-key == ''
         with:
           path: built
           key: ${{ steps.app.outputs.cache-primary-key }}
+      - name: The JavaScript of each variant
+        run: |
+          npm i -g pnpm@12.8.1 >/dev/null; pnpm install --frozen-lockfile --filter "@tuti/mobile..." >/dev/null
+          cd apps/mobile
+          for v in main now later later150; do
+            rm -rf src && cp -R ../../ios-check/variants/$v/src src
+            npx expo export:embed --platform ios --dev false --eager --bytecode --entry-file index.ts --bundle-output ../../built/$v.jsbundle --assets-dest "$RUNNER_TEMP/assets" 2>&1 | tail -1
+          done
+          ls -la ../../built ../../built/Tuti.app/main.jsbundle; head -c 8 ../../built/Tuti.app/main.jsbundle | xxd; head -c 8 ../../built/now.jsbundle | xxd
       - name: Walk through it
         run: |
           npm i -g agent-device@0.22.0 >/dev/null
