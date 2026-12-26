@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { appPortalMount } from "@/lib/app-portal";
 import { appUrl, portalUrl } from "@/lib/hosts";
-import { ASSET_PATH, BASE_HEADER, BASE_PATTERN, CUSTOMIZE, PREVIEW, WIDGET_PANEL } from "@/lib/portal-base";
+import { ASSET_PATH, BASE_HEADER, BASE_PATTERN, CUSTOMIZE, PREVIEW, SAME_FOR_EVERYONE, WIDGET_PANEL } from "@/lib/portal-base";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
@@ -425,7 +425,21 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // Customize's preview: its param (on the links it follows) or a framed page; always set here too.
   const customizing = request.nextUrl.searchParams.get(CUSTOMIZE.param) === CUSTOMIZE.value || request.headers.get("sec-fetch-dest") === "iframe";
   forwarded.set(CUSTOMIZE.header, customizing ? CUSTOMIZE.value : "");
+  // The help center and the changelog of a public portal, read signed out: the same page for everyone (not a board or the
+  // roadmap, which show a guest their own posts). Held to it: the page gets no cookie but the language's.
+  const everyones = visitor === "public" && request.method === "GET" && /^\/(help|changelog)(\/|$)/.test(pathname) && !request.nextUrl.search && signedOut(request);
+  if (everyones) {
+    const chosen = request.cookies.get(LANGUAGE_COOKIE);
+    if (chosen) {
+      forwarded.set("cookie", `${LANGUAGE_COOKIE}=${encodeURIComponent(chosen.value)}`);
+    } else {
+      forwarded.delete("cookie");
+    }
+  }
   const response = NextResponse.rewrite(url, { request: { headers: forwarded } });
+  if (everyones) {
+    response.headers.set(SAME_FOR_EVERYONE.header, SAME_FOR_EVERYONE.value);
+  }
   if (visitor === "allowed" || preview) {
     // A private portal's feeds and files are for this reader only, and the team's preview of a language that isn't live for
     // the team only (kept, it would be served to readers in place of the redirect): no shared cache may keep them.
@@ -452,6 +466,10 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }
+
+/** Whether none of Tuti's cookies on a request may say who it's from: only the anonymous reader's id and the language, by name, so a new cookie counts as someone's. */
+const signedOut = (request: NextRequest) =>
+  request.cookies.getAll().every(({ name }) => name === READER_COOKIE || name === LANGUAGE_COOKIE || !/tuti/i.test(name));
 
 /** Where an off product's addresses go (ST37): a path no portal route has, so the [...missing] route answers it. */
 const OFF_PRODUCT_PAGE = "_off";

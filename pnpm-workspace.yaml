@@ -59,3 +59,8 @@ minimumReleaseAgeExclude:
 
 patchedDependencies:
   expo-notifications: patches/expo-notifications.patch
+  # Next's server flushes a streamed page's gzip after each piece with zlib's full flush, which forgets everything sent so
+  # far. A page proxy.ts marks the same for everyone (SAME_FOR_EVERYONE) gets a sync flush (2, Z_SYNC_FLUSH), which keeps
+  # it: 2 to 3 times smaller. Never the others: a size could then hint at private words beside a stranger's. If a new Next
+  # no longer fits the patch, `pnpm install` fails: patch its flush again (apps/web/src/compression.test.ts).
+  next: patches/next.patch
