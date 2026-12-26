@@ -210,6 +210,30 @@ test("a card can't be moved again while its own move saves, dragged or from its 
   await act(async () => root.unmount());
 });
 
+test("a confirmed question stays off till its card is saved, though a card dropped before is moved meanwhile", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8 }, card] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  const answers = heldSaves();
+  let answer!: (counted: object) => void;
+  query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  await move("c1", "In progress");
+  await move("c2", "Completed");
+  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((each) => each.textContent === name);
+  await act(async () => button("Mark completed")!.click());
+  await act(async () => answer({ posts: [{ number: 7, status: "PLANNED", emails: {} }] }));
+  expect(cards("In progress")).toEqual(["c1"]);
+  expect([button("Mark completed")!.getAttribute("aria-disabled"), button("Cancel")!.disabled]).toEqual(["true", true]);
+  await act(async () => answers[0]!());
+  expect(button("Cancel")).toBeUndefined();
+  await act(async () => answers[1]!());
+  await act(async () => root.unmount());
+});
+
 test("a card dropped before who it emails is known isn't dragged again till it is", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const columns = [

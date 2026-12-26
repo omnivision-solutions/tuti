@@ -87,9 +87,8 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   const [over, setOver] = useState<PostStatus | null>(null);
   // The move asked about.
   const [asking, setAsking] = useState<Asked | null>(null);
-  // The one confirmed, its question open till it's saved. Another card's stays: it can be asked about meanwhile.
-  const [confirmed, setConfirmed] = useState<Asked | null>(null);
-  const confirming = asking !== null && asking === confirmed;
+  // Confirmed, its question stays open till it's saved. Another card's move meanwhile leaves it alone.
+  const confirming = asking !== null && busy(asking.card);
   // The last move asked about, kept while its question fades out.
   const [question, setQuestion] = useState<Asked | null>(null);
   // Asks before moving `card` to `status`, which emails its people (statusPrompt's words, as a post's menu asks).
@@ -143,7 +142,6 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   // `byKey`: confirmed with a key in the question. A drag, or a click on its Mark button, leaves the focus alone.
   const move = (card: Card, status: PostStatus, asked: Asked | null = null, byKey = false) => {
     const from = byKey ? presses.current : -1;
-    setConfirmed(asked);
     startTransition(async () => {
       const shown = { card, to: status };
       showMoves((now) => [...now, shown]);
