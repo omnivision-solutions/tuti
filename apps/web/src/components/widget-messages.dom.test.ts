@@ -42,7 +42,7 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 vi.stubEnv("APP_URL", "https://tuti.example");
 vi.stubEnv("PORTAL_URL_TEMPLATE", "https://{project}.tuti.example");
 
-const { WidgetMessages } = await import("./widget-messages");
+let { WidgetMessages } = await import("./widget-messages");
 
 const message = (id: string, body: string, fromTeam = false) => ({
   id, body, fromTeam, name: null, original: null, language: null, ai: false, answer: null, card: null, attachments: [], dropped: 0, createdAt: new Date().toISOString(),
@@ -200,6 +200,32 @@ test("one the server has after all, its answer lost, goes from the box as it's r
   expect(texts()).toEqual([hi.body, "Thanks!", "Bye"]);
   expect(host.querySelector("textarea")!.value).toBe("One more");
   expect(host.querySelector("[role=alert]")).toBeNull();
+});
+
+test("one another page was sending (it's gone, or it's another panel in the tab) may still be on its way: shown as sent, then back in the box if it hasn't come", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { host, show, change, read, texts, press } = await open(hi);
+  await press("Thanks!");
+  await act(async () => send.answers[0]!({}));
+  await press("Bye");
+  // The page again, with only what the tab keeps.
+  await show(false);
+  vi.resetModules();
+  ({ WidgetMessages } = await import("./widget-messages"));
+  await show(true);
+  await read(2, hi, message("m2", "Thanks!"));
+  expect(texts()).toEqual([hi.body, "Thanks!", "Bye"]);
+  expect(host.querySelector("textarea")!.value).toBe("");
+  await act(async () => vi.advanceTimersByTime(10_000));
+  expect(texts()).toEqual([hi.body, "Thanks!"]);
+  expect(host.querySelector("textarea")!.value).toBe("Bye");
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Couldn't send it. Check your connection and try again.");
+  // It had got there after all.
+  await change();
+  await read(3, hi, message("m2", "Thanks!"), message("m3", "Bye"));
+  expect(texts()).toEqual([hi.body, "Thanks!", "Bye"]);
+  expect(host.querySelector("textarea")!.value).toBe("");
 });
 
 test("what couldn't be sent comes back to whoever wrote it, not to another account signed in in the same tab", async () => {

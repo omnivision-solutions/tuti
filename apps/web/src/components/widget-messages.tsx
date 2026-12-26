@@ -827,6 +827,9 @@ function ListSkeleton() {
  */
 type Sent = { id: string; text: string; before: string[]; at: string; state: "sending" | "saved" | "unsent"; savedAt?: number; error?: string };
 
+/** How long one that another page was sending (reloaded since, or another panel in this tab) may still be on its way. */
+const STILL_SENDING_MS = 10_000;
+
 const saysThat = (text: string) => (m: Message) => !m.fromTeam && m.body === text.trim();
 
 /**
@@ -839,7 +842,7 @@ const sentStore = {
   /** A message's key in the list, by its copy's id: the element it was sent as. */
   keys: new Map<string, string>(),
   listeners: new Set<() => void>(),
-  /** The conversation's (`key`), oldest first: as this page has them, at first as the tab does (what another page was sending may not have gone). */
+  /** The conversation's (`key`), oldest first: as this page has them, at first as the tab does. */
   read(key: string): Sent[] {
     let list = sentStore.lists.get(key);
     if (!list) {
@@ -847,7 +850,12 @@ const sentStore = {
       try {
         for (const name of Object.keys(window.sessionStorage).filter((name) => name.startsWith(`${key}:`))) {
           const kept = JSON.parse(window.sessionStorage.getItem(name)!) as Sent;
-          list.push(kept.state === "sending" ? { ...kept, state: "unsent" } : { ...kept, savedAt: 0 });
+          const left = STILL_SENDING_MS - (Date.now() - Date.parse(kept.at));
+          // Another page's: its answer won't be heard here. On its way for now, then unsent, unless its copy is read.
+          if (kept.state === "sending" && left > 0) {
+            setTimeout(() => sentStore.write(key, sentStore.read(key).map((one) => (one.id === kept.id ? { ...one, state: "unsent" } : one))), left);
+          }
+          list.push(kept.state === "sending" ? { ...kept, state: left > 0 ? "sending" : "unsent" } : { ...kept, savedAt: 0 });
         }
       } catch {}
       list.sort((a, b) => a.at.localeCompare(b.at));
