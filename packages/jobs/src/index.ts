@@ -215,7 +215,7 @@ const QUEUED_TOGETHER = 500;
 /**
  * Starts a job for each of `inputs`, as `enqueue` in a loop would: on Hatchet pushed together, inline run one after another.
  * `settled` hears of each by its place, with the error of one that couldn't be queued (or, inline, failed), and the rest go
- * on: a request that fails is every job's in it, as Hatchet takes all of them or none.
+ * on. A request that fails counts as every job's in it.
  */
 export async function enqueueAll<K extends JobKey>(key: K, inputs: JobInput<K>[], settled: (at: number, error?: unknown) => unknown): Promise<void> {
   const job = jobs[key];
