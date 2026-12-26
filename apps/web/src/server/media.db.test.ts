@@ -485,6 +485,22 @@ describe("cleanup", () => {
     expect(await prisma.media.count({ where: { id: { in: [stuck.id, fine.id] } } })).toBe(0);
   });
 
+  test("a storage that can't delete many files at once has them deleted one by one", async () => {
+    const unused = await prisma.media.create({
+      data: { projectId: project.id, uploaderId: ada.id, size: 10, width: 480, createdAt: new Date(Date.now() - 2 * day) },
+    });
+    for (const key of mediaKeys(unused)) {
+      s3.objects.set(key, { body: Buffer.from("x"), contentType: "image/webp" });
+    }
+    s3.noDeleteObjects = true;
+    try {
+      expect(await handlers.cleanupMedia({}, { info: () => {}, warn: () => {} })).toMatchObject({ deleted: 1, failedFiles: 0 });
+    } finally {
+      s3.noDeleteObjects = false;
+    }
+    expect(mediaKeys(unused).filter((key) => s3.objects.has(key))).toEqual([]);
+  });
+
   test("an upload claimed by the cleanup can't be used by a post saved afterwards", async () => {
     const old = await prisma.media.create({
       data: { projectId: project.id, uploaderId: ada.id, size: 10, status: "READY", width: 480, height: 320, createdAt: new Date(Date.now() - 2 * day) },

@@ -11,6 +11,8 @@ export type S3Fake = {
   objects: Map<string, { body: Buffer; contentType: string }>;
   /** Keys whose DELETE answers 500 (and a DeleteObjects lists as an error), to test failures. */
   failDeletes: Set<string>;
+  /** Set: DeleteObjects is refused, as by a storage that doesn't have it. */
+  noDeleteObjects?: boolean;
   /** Keys whose PUT answers 500, to test failures. */
   failPuts: Set<string>;
   /** Runs before a GET is answered (and is waited for), with its Range header: to see it, or to change things between two requests (a race). */
@@ -80,7 +82,7 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
           res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>${!!next}</IsTruncated>${page.map((key) => `<Contents><Key>${xml(key)}</Key></Contents>`).join("")}${next}</ListBucketResult>`);
           return;
         }
-        if (req.method === "POST" && url.searchParams.has("delete")) {
+        if (req.method === "POST" && url.searchParams.has("delete") && !fake.noDeleteObjects) {
           const keys = [...Buffer.concat(chunks).toString().matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => key!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
           if (keys.length > 1000) {
             res.writeHead(400, { "Content-Type": "application/xml" }).end("<Error><Code>MalformedXML</Code></Error>");

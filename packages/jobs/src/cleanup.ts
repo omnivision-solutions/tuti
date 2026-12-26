@@ -1,7 +1,7 @@
 import { mediaKeys } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
 import type { JobInput } from "@tuti/shared";
-import { mediaStorage } from "@tuti/shared/storage";
+import { type MediaStorage, mediaStorage } from "@tuti/shared/storage";
 
 import { forgetDeletedProjectDomains } from "./email-domains";
 import type { JobLogger, JobResult } from "./index";
@@ -11,6 +11,34 @@ export const UNUSED_UPLOAD_HOURS = 24;
 const BATCH = 500;
 /** The window guests' limits count their actions in (apps/web server/guests.ts: GUEST_LIMITS). */
 export const GUEST_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+
+/** Files deleted in one request (S3's DeleteObjects takes a thousand at most). */
+const FILES_A_REQUEST = 1000;
+
+/**
+ * Deletes these files, a thousand a request; a request that fails (some of its files couldn't be deleted, or the storage
+ * has no DeleteObjects) has its files deleted one by one instead, each that can't be logged. How many couldn't be.
+ */
+async function deleteFiles(storage: MediaStorage, keys: string[], log: JobLogger): Promise<number> {
+  let failed = 0;
+  for (let at = 0; at < keys.length; at += FILES_A_REQUEST) {
+    const batch = keys.slice(at, at + FILES_A_REQUEST);
+    try {
+      await storage.deleteMany(batch);
+    } catch (reason) {
+      log.warn(`couldn't delete ${batch.length} files together, so one by one: ${(reason as Error).message}`);
+      for (const key of batch) {
+        try {
+          await storage.delete(key);
+        } catch (error) {
+          failed++;
+          log.warn(`couldn't delete ${key}: ${(error as Error).message}`);
+        }
+      }
+    }
+  }
+  return failed;
+}
 
 /**
  * Deletes uploads that no saved content uses a day after they started (people
@@ -37,17 +65,7 @@ export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLog
     AND "attachedAt" IS NULL
     RETURNING id, width`;
 
-  let failed = 0;
-  for (const media of claimed) {
-    for (const key of mediaKeys(media)) {
-      try {
-        await storage.delete(key);
-      } catch (error) {
-        failed++;
-        log.warn(`couldn't delete ${key}: ${(error as Error).message}`);
-      }
-    }
-  }
+  let failed = await deleteFiles(storage, claimed.flatMap(mediaKeys), log);
   // The team's uploads for replies never sent: the same way, claimed only while still no message has them.
   const unsent = await prisma.$queryRaw<{ key: string }[]>`
     DELETE FROM conversation_attachment
@@ -56,14 +74,7 @@ export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLog
     )
     AND "messageId" IS NULL
     RETURNING key`;
-  for (const { key } of unsent) {
-    try {
-      await storage.delete(key);
-    } catch (error) {
-      failed++;
-      log.warn(`couldn't delete ${key}: ${(error as Error).message}`);
-    }
-  }
+  failed += await deleteFiles(storage, unsent.map(({ key }) => key), log);
   log.info(`deleted ${claimed.length} unused upload(s) and ${unsent.length} unsent attachment(s); ${failed} file(s) couldn't be deleted`);
   return { deleted: claimed.length, unsentAttachments: unsent.length, failedFiles: failed, guestActions };
 }
