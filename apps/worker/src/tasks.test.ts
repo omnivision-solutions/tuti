@@ -1,10 +1,11 @@
 import { EventEmitter } from "node:events";
 
 import { ConcurrencyLimitStrategy } from "@hatchet-dev/typescript-sdk";
+import { type JobKey, jobs } from "@tuti/shared";
 import { configFile } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { stopSignal, taskFn, taskOptions } from "./tasks";
+import { stopSignal, taskFn, taskOptions, WORKER_SLOTS } from "./tasks";
 
 const { changelogEmailed, importStep, translateArticle, translateChangelogEntry } = vi.hoisted(() => ({
   changelogEmailed: vi.fn(async (_input: unknown, _log: unknown, stop: () => boolean) => ({ stopped: stop() })),
@@ -35,15 +36,43 @@ test("a code change's task: the analysis's time limit and a few minutes, a few a
   expect(taskOptions("codeChange")).toMatchObject({ executionTimeout: "25m", concurrency: [{ maxRuns: 1 }, { maxRuns: 2 }] });
 });
 
-test("other jobs keep Hatchet's time limits, and their own key's runs wait their turn, one at a time", () => {
-  expect(taskOptions("postCreated")).toEqual({ name: "post-created", retries: 3 });
+test("other jobs keep Hatchet's time limit, and their own key's runs wait their turn, one at a time", () => {
+  expect(taskOptions("postCreated")).toEqual({ name: "post-created", retries: 3, scheduleTimeout: "24h" });
   // Queued behind the run with the same key: Hatchet's own default strategy would cancel it.
   expect(taskOptions("commentsEmailed")).toEqual({
     name: "comments-emailed",
     retries: 5,
     backoff: { factor: 5, maxSeconds: 3600 },
+    scheduleTimeout: "1h",
     concurrency: { expression: "input.postId", maxRuns: 1, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
   });
+});
+
+test("every job that's queued says how long it may wait for its turn (left out, Hatchet drops it after 5 minutes, without a word)", () => {
+  const queued = (Object.keys(jobs) as JobKey[]).filter((key) => !("cron" in jobs[key]));
+  expect(queued.filter((key) => !("scheduleTimeout" in taskOptions(key)))).toEqual([]);
+  // A webhook's next try has nothing else to bring it back.
+  expect(taskOptions("webhookDelivery")).toMatchObject({ scheduleTimeout: "24h" });
+});
+
+test("the jobs that may run for minutes, all at their caps, leave the worker slots for the rest", () => {
+  type Options = { executionTimeout?: string; concurrency?: { expression: string; maxRuns: number } | { expression: string; maxRuns: number }[] };
+  // A cap on the whole server: a group that's the same for every input ('import-step'), or one of two (translate-message's).
+  const cap = (key: JobKey) => [(taskOptions(key) as Options).concurrency ?? []].flat().filter(({ expression }) => expression.includes("'") && !expression.includes("+")).map(({ maxRuns }) => maxRuns);
+  const long = (Object.keys(jobs) as JobKey[]).filter((key) => (taskOptions(key) as Options).executionTimeout && !("cron" in jobs[key]));
+  // Not capped: indexing an API reference, minutes only for a spec of thousands of operations.
+  expect(long.filter((key) => cap(key).length === 0)).toEqual(["apiReferenceChanged"]);
+  expect(long.flatMap(cap).reduce((sum, runs) => sum + runs, 0)).toBeLessThanOrEqual(WORKER_SLOTS * 0.9);
+});
+
+test("a post's followers are emailed in one run of up to ten minutes, not cut off at Hatchet's 60 seconds with a retry beside it, ten posts at once", () => {
+  for (const key of ["postShipped", "replyEmailed"] as const) {
+    expect(taskOptions(key)).toMatchObject({ executionTimeout: "10m", scheduleTimeout: "1h", concurrency: [{ maxRuns: 10 }] });
+  }
+});
+
+test("uploaded images are processed eight at once: each is in memory decoded", () => {
+  expect(taskOptions("imageUploaded")).toMatchObject({ concurrency: [{ expression: "'image-uploaded'", maxRuns: 8 }] });
 });
 
 test("an import's run may take twenty minutes (ten of pages, and a worst-case last page's read and saves), one at a time per import and ten on the whole server, the rest waiting up to an hour", () => {
@@ -212,7 +241,7 @@ test("API references' words translate in their own job and slot, so a large spec
   // A group of its own, apart from the labels' one slot.
   const groups = (key: "translateReferences" | "translateLabels") => (taskOptions(key) as { concurrency: { expression: string }[] }).concurrency.map(({ expression }) => expression);
   expect(groups("translateReferences")).not.toContain("'translate-labels'");
-  // The server's translate slots together: never more than 6 (of the worker's 20).
+  // The server's translate slots together: never more than 6.
   const slots = (["translateArticle", "translateChangelogEntry", "translateLabels", "translateReferences"] as const).map(
     (key) => (taskOptions(key) as { concurrency: { expression: string; maxRuns: number }[] }).concurrency.find(({ expression }) => expression.startsWith("'"))!.maxRuns,
   );

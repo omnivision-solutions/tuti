@@ -16,6 +16,9 @@ function createPrismaClient(): PrismaClient {
   // need it).
   const client = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    // How long a transaction waits for one of the pool's 10 connections before it fails (P2028): Prisma's 2 seconds, longer
+    // in the worker (its tsup.config.ts), whose jobs outnumber them.
+    transactionOptions: { maxWait: Number(process.env.TUTI_TRANSACTION_WAIT_MS) || 2000 },
   });
   const relations = relationsOf(client);
   const pictures = withPictures(relations);

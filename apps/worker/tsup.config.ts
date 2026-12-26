@@ -16,5 +16,10 @@ export default defineConfig({
   clean: true,
   // Bundle workspace packages (they ship TypeScript source); keep npm deps external.
   noExternal: [/^@tuti\//],
-  env: { TUTI_SCHEMA_MIGRATION: latestMigration },
+  env: {
+    TUTI_SCHEMA_MIGRATION: latestMigration,
+    // Read by @tuti/db: a busy worker's jobs (WORKER_SLOTS) share 10 database connections, so a transaction waits its turn
+    // for one, half of the 60 seconds most jobs have, rather than failing its job after Prisma's 2.
+    TUTI_TRANSACTION_WAIT_MS: "30000",
+  },
 });
