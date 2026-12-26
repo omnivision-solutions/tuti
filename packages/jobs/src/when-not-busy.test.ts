@@ -95,7 +95,7 @@ test("one waiting its turn past its run's time gives up then, though nothing und
   expect(asked).toHaveLength(2);
 });
 
-test("a model that refuses everything holds up only its own pages, and after half a minute they give up at its next refusal, or waiting their turn", async () => {
+test("a model that refuses everything holds up only its own pages, and after 75 seconds they give up at its next refusal, or waiting their turn", async () => {
   const { whenNotBusy, busy } = await load();
   const giveUpAt = () => Date.now() + 5 * 60_000;
   const said = (request: Promise<string>) => request.catch((error: Error) => error.message);
@@ -109,7 +109,7 @@ test("a model that refuses everything holds up only its own pages, and after hal
   asked.forEach(({ answer }) => answer("fine"));
   await Promise.all(others);
   // Well before their own five minutes.
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
   expect(new Set(await Promise.all(early))).toEqual(new Set(["AI request failed (429): too many"]));
   refusing.mockClear();
   const late = [said(whenNotBusy("refuses", giveUpAt(), refusing)), said(whenNotBusy("refuses", giveUpAt(), refusing))];
@@ -123,8 +123,8 @@ test("a model that names a wait isn't taken for one that refuses everything whil
   const { asked, ask } = provider();
   const giveUpAt = Date.now() + 5 * 60_000;
   const answers = [whenNotBusy("a", giveUpAt, ask)];
-  asked[0]!.refuse(busy("60"));
-  await vi.advanceTimersByTimeAsync(40_000);
+  asked[0]!.refuse(busy("100"));
+  await vi.advanceTimersByTimeAsync(80_000);
   answers.push(whenNotBusy("a", giveUpAt, ask));
   asked[1]!.refuse(busy("20"));
   await vi.advanceTimersByTimeAsync(21_000);
@@ -143,12 +143,35 @@ test("a refusal, then another failure: a page refused a while later still waits"
   await vi.advanceTimersByTimeAsync(1_000);
   asked[1]!.refuse(new Error("timed out"));
   expect(await failed).toBe("timed out");
-  await vi.advanceTimersByTimeAsync(40_000);
+  await vi.advanceTimersByTimeAsync(80_000);
   const later = whenNotBusy("a", giveUpAt, ask);
   asked[2]!.refuse(busy("1"));
   await vi.advanceTimersByTimeAsync(1_000);
   asked[3]!.answer("fine");
   expect(await later).toBe("fine");
+});
+
+test.each([
+  { says: "no wait", retryAfter: null, jitter: 0 },
+  { says: "no wait", retryAfter: null, jitter: 0.99 },
+  { says: "10 s each time", retryAfter: "10", jitter: 0 },
+  { says: "10 s each time", retryAfter: "10", jitter: 0.99 },
+])("a model that limits by the minute, refusing everything for just over one ($says; jitter $jitter): every request waits, and is answered once", async ({ retryAfter, jitter }) => {
+  vi.spyOn(Math, "random").mockReturnValue(jitter);
+  const { whenNotBusy, busy } = await load();
+  const start = Date.now();
+  const answered = vi.fn();
+  const pages = Array.from({ length: 12 }, (_, page) =>
+    whenNotBusy("a", start + 5 * 60_000, async () => {
+      if (Date.now() - start < 61_000) throw busy(retryAfter);
+      answered(page);
+      return "fine";
+    }),
+  );
+  const done = Promise.allSettled(pages);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(await done).toEqual(pages.map(() => ({ status: "fulfilled", value: "fine" })));
+  expect(answered).toHaveBeenCalledTimes(12);
 });
 
 test("room that comes past the run's time isn't taken", async () => {
