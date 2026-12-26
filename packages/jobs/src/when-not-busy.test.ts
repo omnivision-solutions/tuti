@@ -12,8 +12,8 @@ afterEach(() => {
 /** The module anew (what it knows of the provider is the process's), and a refusal as the AI client it's loaded with throws it. */
 const load = async () => {
   vi.resetModules();
-  const [{ whenNotBusy }, { requestFailed }] = [await import("./when-not-busy"), await import("@tuti/shared")];
-  return { whenNotBusy, busy: (retryAfter: string | null = null) => requestFailed("AI request failed", 429, "too many", retryAfter) };
+  const [{ modelRefused, whenNotBusy }, { requestFailed }] = [await import("./when-not-busy"), await import("@tuti/shared")];
+  return { modelRefused, whenNotBusy, busy: (retryAfter: string | null = null) => requestFailed("AI request failed", 429, "too many", retryAfter) };
 };
 
 /** Requests as a provider gets them: each answered, or refused, when the test says. */
@@ -22,41 +22,71 @@ function provider() {
   return { asked, ask: () => new Promise<string>((answer, refuse) => asked.push({ answer, refuse })) };
 }
 
-test("a provider that refuses a request for now is left room: a third as many go out as were under way, for five minutes", async () => {
-  const { whenNotBusy, busy } = await load();
+/** Ends `asked[i]` well, and gives those in line time to go. */
+const end = async (asked: { answer: (text: string) => void }[], i: number) => {
+  asked[i]!.answer("fine");
+  await vi.advanceTimersByTimeAsync(1_000);
+};
+
+test("a model's pages begin with four requests, and one more goes each time the last there was room for is answered", async () => {
+  const { whenNotBusy } = await load();
   const { asked, ask } = provider();
-  const giveUpAt = Date.now() + 60 * 60_000;
-  const answers = Array.from({ length: 6 }, () => whenNotBusy("a", giveUpAt, ask));
-  expect(asked).toHaveLength(6);
-  // Two at once from now on, however many wait.
-  asked[0]!.refuse(busy("1"));
-  await vi.advanceTimersByTimeAsync(10_000);
-  answers.push(whenNotBusy("a", giveUpAt, ask));
-  for (const [ended, out] of [[1, 6], [2, 6], [3, 6], [4, 7], [5, 8]] as const) {
-    asked[ended]!.answer("fine");
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(asked).toHaveLength(out);
+  const answers = Array.from({ length: 12 }, () => whenNotBusy("a", Date.now() + 5 * 60_000, ask));
+  expect(asked).toHaveLength(4);
+  const out: number[] = [];
+  // The fourth was the last there was room for, then the sixth: each makes room for two, the fifth for one.
+  for (const i of [3, 4, 5]) {
+    await end(asked, i);
+    out.push(asked.length);
   }
-  // Five minutes on, as many as there are.
-  await vi.advanceTimersByTimeAsync(5 * 60_000);
-  answers.push(...Array.from({ length: 6 }, () => whenNotBusy("a", giveUpAt, ask)));
-  expect(asked).toHaveLength(14);
-  asked.slice(6).forEach(({ answer }) => answer("the rest"));
-  expect(await Promise.all(answers)).toHaveLength(13);
+  expect(out).toEqual([6, 7, 9]);
+  // However long the line, nobody gives up on a model that never refused: the run's time is for one that does.
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  for (let i = 0; i < 12; i++) await end(asked, i);
+  expect(await Promise.all(answers)).toHaveLength(12);
 });
 
-test("requests refused together leave room once, not once each: of six refused, two go out again, not one", async () => {
+test("refused, a third fewer go out for five minutes, once for those refused together; then one more a round, not one for each answered", async () => {
   const { whenNotBusy, busy } = await load();
   const { asked, ask } = provider();
-  const answers = Array.from({ length: 6 }, () => whenNotBusy("a", Date.now() + 60_000, ask));
-  asked.slice().forEach(({ refuse }) => refuse(busy("1")));
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(asked).toHaveLength(6 + 2);
-  for (let i = 6; i < 12; i++) {
-    asked[i]!.answer("fine");
-    await vi.advanceTimersByTimeAsync(1_000);
-  }
-  expect(await Promise.all(answers)).toHaveLength(6);
+  const answers = Array.from({ length: 60 }, () => whenNotBusy("a", Date.now() + 60 * 60_000, ask));
+  const refusedTogether = asked.slice();
+  refusedTogether.forEach(({ refuse }) => refuse(busy("1")));
+  await vi.advanceTimersByTimeAsync(1_000);
+  let ended = 4;
+  /** How many are under way, once `rounds` more have each ended. */
+  const underWay = async (rounds: number) => {
+    for (let i = 0; i < rounds; i++) await end(asked, ended++);
+    return asked.length - ended;
+  };
+  // Two thirds of four, however many ends.
+  expect(asked).toHaveLength(4 + 2);
+  expect(await underWay(8)).toBe(2);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  // Two rounds of two for the third, then three for the fourth.
+  expect(await underWay(2)).toBe(2);
+  expect(await underWay(2)).toBe(3);
+  while (ended < asked.length) await end(asked, ended++);
+  expect(await Promise.all(answers)).toHaveLength(60);
+});
+
+test("a customer's message refused on the same model makes its pages leave room too, once till they have; on another model, nothing", async () => {
+  const { modelRefused, whenNotBusy } = await load();
+  const { asked, ask } = provider();
+  const answers = Array.from({ length: 12 }, () => whenNotBusy("a", Date.now() + 5 * 60_000, ask));
+  modelRefused("b");
+  await end(asked, 3);
+  // Five under way, and room for five: three from now on.
+  expect(asked).toHaveLength(6);
+  modelRefused("a");
+  modelRefused("a");
+  await end(asked, 0);
+  await end(asked, 1);
+  expect(asked).toHaveLength(6);
+  await end(asked, 2);
+  expect(asked).toHaveLength(7);
+  for (let i = 4; i < 12; i++) await end(asked, i);
+  expect(await Promise.all(answers)).toHaveLength(12);
 });
 
 test("asked again after the wait it names, or two seconds and twice as long each time; past the run's time it fails with the refusal; any other failure at once", async () => {
@@ -104,8 +134,8 @@ test("a model that refuses everything holds up only its own pages, and after 75 
   await vi.advanceTimersByTimeAsync(10_000);
   // Another project's model, asked as if nothing were wrong.
   const { asked, ask } = provider();
-  const others = Array.from({ length: 6 }, () => whenNotBusy("fine", giveUpAt(), ask));
-  expect(asked).toHaveLength(6);
+  const others = Array.from({ length: 4 }, () => whenNotBusy("fine", giveUpAt(), ask));
+  expect(asked).toHaveLength(4);
   asked.forEach(({ answer }) => answer("fine"));
   await Promise.all(others);
   // Well before their own five minutes.
