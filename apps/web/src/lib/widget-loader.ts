@@ -35,7 +35,9 @@ import {
  *
  * The launcher's name (its aria-label and tooltip), colour, corner and icon come from
  * /api/widget/latest (set in the app), along with the latest announcement; the button appears once that's read (or
- * after 3 seconds without it), so it doesn't change under the visitor's pointer.
+ * after 3 seconds without it), so it doesn't change under the visitor's pointer. A browser that has shown it here before
+ * draws it at once as it last looked (`tuti:look:<project>`, kept in the customer site's localStorage) and puts right what
+ * has changed since once the answer's in; the dot and the popup always wait for the answer.
  * `data-hide-launcher` (or `TutiSettings.hideLauncher`) leaves it out, for sites with
  * their own button.
  *
@@ -719,6 +721,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   panel.setAttribute("inert", "");
   // The team's launcher colour, once read: it's the same in light and dark.
   var ownColor = false;
+  var HEX = /^#[0-9a-f]{6}$/i;
   // Brand colours from globals.css (the host page has none of our CSS), in the theme's mode.
   function paint() {
     var dark = isDark();
@@ -1055,8 +1058,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   });
 
 
-  // The button, unless the page has its own: once the settings are read, or after 3 seconds
-  // without them (in their place, or styled when they come).
+  // The button, unless the page has its own: as this browser last saw it, or once the settings are read, or after 3
+  // seconds without them (in their place, or styled when they come).
   var shown = false;
   function showLauncher() {
     if (shown || hideLauncher) return;
@@ -1064,47 +1067,74 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     whenBody(function () { document.body.appendChild(button); });
   }
   setTimeout(showLauncher, 3000);
+  // The icon drawn, by name and address: the same one again isn't drawn anew (an image would blink).
+  var drawn = "chat";
+  // All of it each time (what \`launcher\` doesn't say is the default), as it may be put on over the look from last time.
   function setUp(launcher) {
-    if (launcher) {
-      if (typeof launcher.label === "string" && launcher.label) {
-        label = launcher.label;
-        labelLang = typeof launcher.lang === "string" ? launcher.lang : null;
-        button.title = label;
-        button.setAttribute("aria-label", label);
-        // The panels are named after the button that opens them, ones already on the page too.
-        if (frame) named(frame);
-        var mounted = document.querySelectorAll("[data-tuti-inline]");
-        for (var m = 0; m < mounted.length; m++) if (mounted[m].__tutiFrame) named(mounted[m].__tutiFrame);
-      }
-      if (typeof launcher.icon === "string") {
-        var next = newIcon(launcher.icon, launcher.icon === "image" && typeof launcher.iconUrl === "string" ? launcher.iconUrl : null);
-        button.replaceChild(next, icon);
-        icon = next;
-        // An image that doesn't load (deleted, offline): the chat bubble, not an empty button.
-        next.onerror = function () {
-          if (icon !== next) return;
-          icon = newIcon("chat", null);
-          button.replaceChild(icon, next);
-        };
-      }
-      if (typeof launcher.color === "string") {
-        ownColor = true;
-        css(button, { background: launcher.color, color: launcher.textColor });
-      }
-      if (launcher.position === "bottom-left") {
-        css(button, { left: "20px", right: "auto" });
-        onLeft = true;
-        if (sidebar) css(panel, { left: "0", right: "auto", transformOrigin: "bottom left" });
-        else placePanel();
-      }
+    launcher = launcher || {};
+    label = typeof launcher.label === "string" && launcher.label ? launcher.label : "Feedback";
+    labelLang = typeof launcher.lang === "string" ? launcher.lang : null;
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    // The panels are named after the button that opens them, ones already on the page too.
+    if (frame) named(frame);
+    var mounted = document.querySelectorAll("[data-tuti-inline]");
+    for (var m = 0; m < mounted.length; m++) if (mounted[m].__tutiFrame) named(mounted[m].__tutiFrame);
+    var name = typeof launcher.icon === "string" ? launcher.icon : "chat";
+    var image = name === "image" && typeof launcher.iconUrl === "string" ? launcher.iconUrl : null;
+    if (drawn !== (image || name)) {
+      drawn = image || name;
+      var next = newIcon(name, image);
+      button.replaceChild(next, icon);
+      icon = next;
+      // An image that doesn't load (deleted, offline): the chat bubble, not an empty button.
+      next.onerror = function () {
+        if (icon !== next) return;
+        icon = newIcon("chat", null);
+        button.replaceChild(icon, next);
+      };
+    }
+    ownColor = typeof launcher.color === "string";
+    if (ownColor) css(button, { background: launcher.color, color: launcher.textColor });
+    paint();
+    if ((launcher.position === "bottom-left") !== onLeft) {
+      onLeft = !onLeft;
+      css(button, { left: onLeft ? "20px" : "auto", right: onLeft ? "auto" : "20px" });
+      if (sidebar) css(panel, { left: onLeft ? "0" : "auto", right: onLeft ? "auto" : "0" });
+      else placePanel();
     }
     showLauncher();
+  }
+  // What /api/widget/latest says of how the widget looks: the project's colour scheme and languages, and the launcher.
+  function dress(data) {
+    scheme = data && (data.colorScheme === "light" || data.colorScheme === "dark") ? data.colorScheme : null;
+    offered = data && Array.isArray(data.languages) ? data.languages.filter(function (code) { return WORDS.hasOwnProperty(code); }) : [];
+    if (!offered.length) offered = null;
+    relabel();
+    setUp(data && data.launcher);
   }
   // Settles once what this visitor has seen is final: latest loaded, this browser's read, the person's looked up (or not).
   // The languages the card is asked in: the widget's (the portal's page's, there), else the browser's, first that's served.
   var asking = onPortal ? (pageLanguage() ? [pageLanguage()] : []) : wanted();
-  var ready = (window.fetch ? fetch(api + "/api/widget/latest?project=" + encodeURIComponent(slug) + (onPortal ? "&from=portal" : "") +
-    (asking.length ? "&language=" + encodeURIComponent(asking.join(",")) : ""))
+  var latestUrl = api + "/api/widget/latest?project=" + encodeURIComponent(slug) + (onPortal ? "&from=portal" : "") +
+    (asking.length ? "&language=" + encodeURIComponent(asking.join(",")) : "");
+  // How the widget looked as this browser last heard, drawn while that's asked again: only for the very same question (this
+  // project, server and languages). Any script of the site's can write here, as an older release's did: only what a look can
+  // be is taken (hex colours, an image of the server's own), and nothing in it stops the page (storage catches it).
+  var lookKey = "tuti:look:" + slug;
+  var lookDrawn = false;
+  if (window.fetch) storage(function (s) {
+    var look = JSON.parse(s.getItem(lookKey));
+    var last = look && look.url === latestUrl && look.launcher;
+    if (last && (last.color === null || (HEX.test(last.color) && HEX.test(last.textColor))) &&
+      (last.icon !== "image" || String(last.iconUrl).indexOf(api + "/") === 0)) {
+      dress(look);
+      lookDrawn = true;
+    }
+  });
+  var ready = (window.fetch ? fetch(latestUrl)
+    // A project that's gone or renamed is an answer, without a launcher. An outage, a rate limit, a refusal by something in
+    // between (a firewall), no network, or a body that isn't JSON: no answer.
     .then(function (response) { return response.ok ? response.json() : null; })
     .catch(function () { return null; }) : Promise.resolve(null))
     .then(function (data) {
@@ -1121,12 +1151,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       privatePortal = !!(data && data.private === true);
       forGroups = !!(data && data.groups === true);
       hidden = data && Array.isArray(data.hidden) ? data.hidden : [];
-      scheme = data && (data.colorScheme === "light" || data.colorScheme === "dark") ? data.colorScheme : null;
-      offered = data && Array.isArray(data.languages) ? data.languages.filter(function (code) { return WORDS.hasOwnProperty(code); }) : [];
-      if (!offered.length) offered = null;
-      relabel();
-      paint();
-      setUp(data && data.launcher);
+      // Without an answer, a button already drawn stays as it is under the pointer, and what's kept is asked from again.
+      if (data || !lookDrawn) dress(data);
+      if (data) storage(function (s) {
+        if (data.launcher) s.setItem(lookKey, JSON.stringify({ url: latestUrl, launcher: data.launcher, colorScheme: data.colorScheme, languages: data.languages }));
+        else s.removeItem(lookKey);
+      });
       var stored = storage(function (s) { return s.getItem(seenKey); });
       if (stored) remember(stored);
       if (isUnseen() || ((inbox || privatePortal || forGroups) && getToken)) return checkElsewhere();
@@ -1202,7 +1232,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   /** Names an element after the launcher: its label, in its language where that's a translation's. */
   function named(element) {
     element.title = label;
-    if (labelLang) element.setAttribute("lang", labelLang);
+    if (labelLang) element.setAttribute("lang", labelLang); else element.removeAttribute("lang");
   }
   function newFrame(path) {
     var element = document.createElement("iframe");
