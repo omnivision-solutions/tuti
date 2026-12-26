@@ -37,8 +37,8 @@ type WaitingArticle = {
 /** Keep the confirmed versions and review decisions while live updates refresh the rows. */
 export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: string; articles: WaitingArticle[] }) {
   // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  // Each through tRPC in the page's save queue, the page refreshed before it answers (useArticleSaves).
-  const saves = useArticleSaves(projectSlug);
+  // The page is refreshed once, after the last of a batch: this transition holds back what a refresh brings till then.
+  const saves = useArticleSaves(projectSlug, { refresh: false });
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [dialogClosed, setDialogClosed] = useState(true);
@@ -74,6 +74,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
       const { published, failed, unattempted, stopped } = await publishBatch(selection.articles, (article) =>
         article.published ? saves.publishChanges(article.slug, article.savedAt, article.revision) : saves.publish(article.slug, undefined, article.revision),
       );
+      if (published.length > 0) saves.refresh();
       setNeedsReview((previous) => {
         const next = new Map(previous);
         for (const failure of failed) if (failure.code === "edits_required" || failure.code === "changed") next.set(failure.article.slug, failure.code);
@@ -87,7 +88,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
       const notices = [...failed, ...(stopped ? [stopped] : []), ...unattempted];
       const reviewSlug = notices[0]?.article.slug;
       if (notices.length) setExpanded(true);
-      // With the refreshes it published with (in this transition).
+      // With the refresh (in this transition).
       inTransition(() => {
         setCompletion({ reviewSlug, published, index: selection.index });
         setOpen(false);
