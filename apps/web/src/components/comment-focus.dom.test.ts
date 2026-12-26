@@ -15,7 +15,7 @@ vi.mock("@/components/rich-editor", () => ({
   RichEditor: ({ onCreate }: { onCreate: (editor: object, read: object) => void }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as an editor is made.
     useEffect(() => onCreate({ isEmpty: true, commands: { focus: () => {} } }, {}), []);
-    return null;
+    return h("textarea", { role: "textbox" });
   },
 }));
 
@@ -47,4 +47,14 @@ test.each(cases)("%s, saved: the focus goes back to its button, unless they've g
   const elsewhere = box.querySelector<HTMLElement>("#elsewhere")!;
   await save(() => elsewhere.focus());
   expect(document.activeElement).toBe(elsewhere);
+});
+
+test("Reply again while its box is open: the focus goes into the box", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  await act(async () => createRoot(box).render(cases[1]![2]));
+  const reply = box.querySelector<HTMLButtonElement>('[aria-label="Reply to Ada"]')!;
+  await act(async () => reply.click());
+  reply.focus();
+  await act(async () => reply.click());
+  expect(document.activeElement).toBe(box.querySelector("[role=textbox]"));
 });
