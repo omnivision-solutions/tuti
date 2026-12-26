@@ -443,9 +443,9 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
       return count > 0;
     });
   started.settle = settle;
-  const waits = async (why: string) => {
+  const waits = async (why: string, learned: Data = {}) => {
     const tries = row.tries + 1;
-    const failure = { error: why.slice(0, 500), tries, retryAt: new Date(Date.now() + retryDelay(tries)) };
+    const failure = { error: why.slice(0, 500), tries, retryAt: new Date(Date.now() + retryDelay(tries)), ...learned };
     // A version the team writes: only while a section this run was asked for still waits (another run, overlapping, may have
     // done them all meanwhile: a failure then would sit on a version with nothing left to translate).
     await settle(kind.name === "article" && !row.automatic ? (now) => ((now.updateSections as string[]).some((key) => asked.includes(key)) ? failure : null) : failure);
@@ -499,19 +499,26 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
   if (stale) {
     return { skipped: STALE };
   }
+  // Only the sections asked for were sent: what's remembered of the others stays, but only what this run could use (made
+  // under the same setting, not after a Retranslate) and only for the source's text as it is now.
+  const remembered = askedParts ? Object.fromEntries(Object.entries({ ...memory, ...result.memory }).filter(([text]) => current.has(text))) : result.memory;
+  // What passed its checks is remembered where the page waits too, so its next try asks, and pays, only for the rest. Not
+  // where the text published was made under the other setting (one is kept for both), nor on a Retranslate, which reuses nothing.
+  const learned = !fresh && (sameSetting || !row.publishedAt) ? { memory: remembered, productAvailable: setting.productAvailable } : {};
   // A refusal (its terms, a budget) would come again: it waits, with what the provider said, not retried now.
   const refused = result.providerError && providerRefused(result.providerError);
   if (result.providerError && !refused && !lastTry) {
     // Hatchet tries again; the last try keeps the reason, and the page is tried again later on its own.
+    if ("memory" in learned) await settle(learned);
     throw new Error(`The translation provider didn't answer: ${result.providerError}`);
   }
   if (result.providerError) {
-    return waits(refused || TRANSLATION_WAITS.provider);
+    return waits(refused || TRANSLATION_WAITS.provider, learned);
   }
   if (result.problems.length > 0) {
     // Never a page with some sections left in the source language: it waits, the source's version shown meanwhile.
     log.warn(`Translating ${kind.name} ${parentId} into ${language}: ${result.problems.map((p) => p.reason).join("; ").slice(0, 300)}`);
-    return waits(`${TRANSLATION_WAITS.checks}: ${result.problems[0]!.reason}`);
+    return waits(`${TRANSLATION_WAITS.checks}: ${result.problems[0]!.reason}`, learned);
   }
   if (kind.name !== "article") {
     const written = await settle({
@@ -520,7 +527,7 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
       sourceHash: source.hash,
       glossaryHash: glossary.hash,
       productAvailable: setting.productAvailable,
-      memory: result.memory,
+      memory: remembered,
       behind: {},
       error: null,
       tries: 0,
@@ -600,9 +607,7 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
       updateSections: waiting,
       ...(!draftOnly && { publishedAt: now.publishedAt ?? new Date() }),
       productAvailable: setting.productAvailable,
-      // Only the sections asked for were sent: what's remembered of the others stays, but only what this run could use (made
-      // under the same setting, not after a Retranslate) and only for the source's text as it is now.
-      memory: askedParts ? Object.fromEntries(Object.entries({ ...memory, ...result.memory }).filter(([text]) => current.has(text))) : result.memory,
+      memory: remembered,
       error: null,
       tries: 0,
       retryAt: null,
