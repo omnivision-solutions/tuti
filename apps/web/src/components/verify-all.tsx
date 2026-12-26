@@ -186,7 +186,7 @@ export function VerifyAll({
             <DialogHeader>
               <DialogTitle>Verify all {plural(articles, "published article")}?</DialogTitle>
               <DialogDescription>
-                Verify checks each one against your repository&apos;s default branch at its latest commit, one after another, and fixes what&apos;s out of date as edits
+                Verify checks each one against your repository&apos;s default branch at its latest commit, a few at a time, and fixes what&apos;s out of date as edits
                 for you to review. Articles verified at that commit and unchanged since are skipped.
               </DialogDescription>
             </DialogHeader>

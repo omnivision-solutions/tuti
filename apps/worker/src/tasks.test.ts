@@ -98,6 +98,10 @@ test("an import's run may take twenty minutes (ten of pages, and a worst-case la
   expect(taskOptions("apiReferenceChanged")).toMatchObject({ name: "api-reference-changed", executionTimeout: "10m" });
 });
 
+test("a Verify all's article isn't cut off at Hatchet's 60 seconds, ten at once on the whole server, the rest waiting", () => {
+  expect(taskOptions("verifyAllArticle")).toMatchObject({ name: "verify-all-article", retries: 0, executionTimeout: "10m", scheduleTimeout: "24h", concurrency: [{ expression: "'verify-all-article'", maxRuns: 10 }] });
+});
+
 test("a screenshot run may take forty minutes (two tries of the agent and keeping its images), three at once on the whole server, the rest waiting up to an hour", () => {
   expect(taskOptions("screenshotRun")).toMatchObject({ name: "screenshot-run", retries: 0, executionTimeout: "40m", scheduleTimeout: "1h", concurrency: [{ expression: "'screenshot-run'", maxRuns: 3 }] });
 });

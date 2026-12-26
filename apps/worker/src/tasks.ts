@@ -69,6 +69,9 @@ const LINK_CHECK_RUNS = 4;
 /** Knowledge sources read at once on the whole server: each may hold a worker slot for its 20 minutes of pages and its embedding. */
 const KNOWLEDGE_READ_RUNS = 3;
 
+/** Verify alls' articles checked at once on the whole server (a project's are VERIFIED_TOGETHER, in @tuti/jobs, at most). */
+const VERIFY_ALL_RUNS = 10;
+
 /** How long a queued code change may wait for its turn before Hatchet gives up on it (its default is 5 minutes). */
 const CODE_CHANGE_QUEUE = "24h" as const;
 
@@ -219,6 +222,11 @@ export function taskOptions(key: JobKey) {
       executionTimeout: "30m" as const,
       scheduleTimeout: "1h" as const,
       concurrency: [...(own ? [own] : []), { expression: "'read-knowledge-source'", maxRuns: KNOWLEDGE_READ_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
+    // Two requests to the model of up to a minute each, and GitHub's files: past Hatchet's 60 seconds when they're slow.
+    ...(key === "verifyAllArticle" && {
+      executionTimeout: "10m" as const,
+      concurrency: [{ expression: "'verify-all-article'", maxRuns: VERIFY_ALL_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),
