@@ -51,3 +51,11 @@ test("a tree that has the move already is the same after it; one the move can't 
   expect(moved(tree, { kind: "collection", slug: "billing", into: null, tab: "gone" })).toBe(tree);
   for (const into of ["billing", "invoices"]) expect(moved(tree, { kind: "collection", slug: "billing", into })).toBe(tree);
 });
+
+test("a collection that would end up too deep, with the ones in it, is left where it is; one that just fits goes in", () => {
+  const deep = { ...tree, collections: [...tree.collections, collection("vat", { parent: "taxes" }), collection("eu", { parent: "vat" })] };
+  // Billing and what's in it take four levels: in one collection that's five, in two it would be six.
+  expect(under(moved(deep, { kind: "collection", slug: "billing", into: "start" }), "start")).toEqual(["billing"]);
+  const deeper = { ...deep, collections: [...deep.collections, collection("teams", { parent: "start" })] };
+  expect(moved(deeper, { kind: "collection", slug: "billing", into: "teams" })).toBe(deeper);
+});

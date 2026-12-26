@@ -82,10 +82,14 @@ test("cards moved one after another are in their new columns before they're save
   expect([cards("Planned"), cards("In progress")]).toEqual([["c2"], ["c3", "c1", "c4"]]);
   // Asked about (it emails someone) while the first saves: it stays where it is, and its question stays as that lands.
   await move("c2", "Completed");
-  const mark = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent === "Mark completed");
+  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent === name);
+  const mark = () => button("Mark completed");
   expect(cards("Completed")).toEqual([]);
+  // It can be answered, either way, while the first still saves.
+  const off = () => [mark()!.getAttribute("aria-disabled") === "true", button("Cancel")!.disabled];
+  expect(off()).toEqual([false, false]);
   await act(async () => answers[0]!());
-  expect(mark()!.ariaDisabled).not.toBe("true");
+  expect(off()).toEqual([false, false]);
   await act(async () => mark()!.click());
   expect(cards("Completed")).toEqual(["c2"]);
   expect(mutate).toHaveBeenLastCalledWith({ project: "acme", number: 8, status: "completed" });

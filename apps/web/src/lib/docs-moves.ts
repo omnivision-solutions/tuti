@@ -1,5 +1,5 @@
 import type { TreeArticle, TreeCollection, TreeTab } from "@/components/docs-tree";
-import { ancestry } from "@/lib/collection-tree";
+import { ancestry, height, MAX_COLLECTION_DEPTH } from "@/lib/collection-tree";
 
 type Tree = { tabs: TreeTab[]; collections: TreeCollection[]; uncollected: TreeArticle[] };
 /** As the tree sends it (Move in docs-tree.tsx): into collection `into` (null: none, or the top level), there in `tab`, at `position` (last, left out). */
@@ -14,7 +14,7 @@ const placed = <T extends { slug: string }>(rows: T[], row: T, position?: number
 /**
  * The docs' tree as it is once `move` is saved, to show it before it is. From the tree as last read, so what a teammate
  * changed meanwhile stays, and one that has the move already comes out the same. A move that can't be made in it (its row
- * or where it goes is gone, or a collection would be inside itself) leaves it as it is: the server refuses that one.
+ * or where it goes is gone, a collection would be inside itself, or too deep) leaves it as it is: the server refuses that one.
  */
 export function moved(tree: Tree, { kind, slug, into, tab, position }: TreeMove): Tree {
   if (kind === "tab") {
@@ -25,7 +25,7 @@ export function moved(tree: Tree, { kind, slug, into, tab, position }: TreeMove)
   // What it goes into, up to its top-level one.
   const goal = ancestry(collections, into);
   const gone = into === null ? tab !== undefined && !tree.tabs.some((t) => t.slug === tab) : goal.length === 0;
-  if (gone || (kind === "collection" && goal.some((c) => c.id === slug))) {
+  if (gone || (kind === "collection" && (goal.some((c) => c.id === slug) || goal.length + height(collections, slug) > MAX_COLLECTION_DEPTH))) {
     return tree;
   }
   if (kind === "article") {
