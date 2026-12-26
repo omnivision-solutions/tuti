@@ -22,7 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { eachPost } from "@/lib/each-post";
+import { eachPost, SAVES_TOGETHER } from "@/lib/each-post";
 import { cn } from "@/lib/utils";
 import { FADE_AT_MORE } from "@tuti/ui/scrolling-row";
 
@@ -193,7 +193,7 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
     return toolbar();
   }
 
-  // Each in turn, then the list again with none picked. The open one, when it's among them and the change takes it out
+  // A few at a time, then the list again with none picked. The open one, when it's among them and the change takes it out
   // of the view (`leaves`), makes way for the next, as its own Close does. What Not spam left in place or undid (a
   // blocked sender, an address taken off the block list) is said under the toast, as on one conversation.
   const run = (rows: PickedConversation[], change: Change, done: string, leaves = false) =>
@@ -211,6 +211,7 @@ export function InboxBulk({ projectSlug, open, spam, team, children }: { project
           },
           (error: unknown) => ({ error: errorMessage(error) }),
         ),
+        SAVES_TOGETHER,
       );
       const description = notices.size > 0 ? [...notices].join(" ") : undefined;
       if (failed.length === 0) {

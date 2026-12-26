@@ -4,7 +4,7 @@ import type { PostStatus } from "@tuti/db";
 import { cn } from "cn";
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ComponentProps, type TransitionStartFunction, useEffect, useRef, useState, useTransition } from "react";
+import { type ComponentProps, createContext, type ReactNode, type TransitionStartFunction, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { PostStatusBadge, STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
@@ -31,6 +31,24 @@ type Counts = Partial<Record<PostStatus, number>>;
 
 /** posts.moveEmails' answer, by the post's number: the counts, and the status they were counted from. */
 export type MoveEmails = Map<number, { status: PostStatus; emails: Counts }>;
+
+const Saving = createContext<{ saving: number[]; hold: (numbers: number[]) => void }>({ saving: [], hold: () => {} });
+
+/**
+ * Around a page with more than one way to set a post's status (its row's menu, Status in the pane, Set status on the
+ * picked rows): while one saves, the others are off for its posts. Whether to ask first is judged by the status the post
+ * has, and a move sent behind another would go out by the one before, emailing people nobody was asked about.
+ */
+export function StatusSaves({ children }: { children: ReactNode }) {
+  const [saving, add] = useOptimistic<number[]>([]);
+  return <Saving value={{ saving, hold: (numbers) => add((now) => [...now, ...numbers]) }}>{children}</Saving>;
+}
+
+/** `hold`: posts (their numbers) being saved, called in the save's transition, till it's done; `held`: whether one is. */
+export function useStatusSaves() {
+  const { saving, hold } = use(Saving);
+  return { held: (number: number) => saving.includes(number), hold };
+}
 
 /** A post that may be moved, with its status as the page shows it. */
 type Moving = { number: number; status: PostStatus };
@@ -145,10 +163,12 @@ export function useSavePostStatus(projectSlug: string, startTransition: Transiti
  */
 function useStatusChange(projectSlug: string, number: number, title: string, { onSave, onChanged }: { onSave?: () => void; onChanged?: (status: PostStatus) => void } = {}) {
   const [pending, startTransition] = useTransition();
+  const { held, hold } = useStatusSaves();
   const [asking, setAsking] = useState<{ status: PostStatus; prompt: string } | null>(null);
   const save = useSavePostStatus(projectSlug, startTransition);
   const change = (value: PostStatus) =>
     startTransition(async () => {
+      hold([number]);
       onSave?.();
       const result = await save(number, value);
       setAsking(null);
@@ -183,7 +203,7 @@ function useStatusChange(projectSlug: string, number: number, title: string, { o
       </AlertDialogContent>
     </AlertDialog>
   );
-  return { pending, change, ask: (value: PostStatus, prompt: string) => setAsking({ status: value, prompt }), dialog };
+  return { pending: pending || held(number), change, ask: (value: PostStatus, prompt: string) => setAsking({ status: value, prompt }), dialog };
 }
 
 /** Team-only: shows a post's status and changes it. A move that emails people asks first, saying how many (`emails`, read with its page). */

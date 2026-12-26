@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from "react";
 import { expect, test } from "vitest";
 
+import { StatusSaves } from "@/components/post-status-select";
 import { InOrderProvider } from "@/components/trpc";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
@@ -27,6 +28,8 @@ test("Feedback's list (a post open beside it) and its Roadmap keep their saves i
   const list = await FeedbackPage(props({ post: "1" }));
   // The whole page: its rows and the open post's pane.
   expect(isValidElement(list) && list.type).toBe(InOrderProvider);
+  // And off for a post while another of them saves its status (feedback-bulk-saves.dom.test.ts).
+  expect(contains(list, StatusSaves)).toBe(true);
   expect(contains(await RoadmapPage(props({})), InOrderProvider)).toBe(true);
 });
 
