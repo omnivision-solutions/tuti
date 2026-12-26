@@ -1062,7 +1062,7 @@ export async function tellTeam(projectId: string, messageId: string) {
   // Without AI on the server (translation is on by default) there's nothing to queue.
   const translates = translateConversations && aiEnabled();
   // Not read: queued, as the job reads it again.
-  const state = translates ? await translationState(messageId).catch(() => ({ coming: false, settled: false })) : null;
+  const state = translates ? await translationState(messageId).catch(() => ({ conversationId: undefined, coming: false, settled: false })) : null;
   // Left to the translation job, marked so (`noticesDeferredAt`): the notices cron pushes it if that job is lost. Where
   // the mark can't be written, told at once.
   const afterTranslation =
@@ -1087,7 +1087,7 @@ export async function tellTeam(projectId: string, messageId: string) {
     // Translated into the team's language in the background (docs/plan.md L22): the message is already in.
     translates &&
       !state?.settled &&
-      enqueue("translateMessage", { messageId, projectId, ...(afterTranslation && { tellTeam: true }) }).catch(async (error: unknown) => {
+      enqueue("translateMessage", { messageId, projectId, conversationId: state?.conversationId, ...(afterTranslation && { tellTeam: true }) }).catch(async (error: unknown) => {
         // Shown as written, and marked so the team can try again (L22b): never left looking untranslatable.
         log.error("Enqueueing a message's translation failed", { error, messageId });
         await translationFailed(messageId, "Couldn't queue its translation");
@@ -1644,7 +1644,7 @@ export const retryTranslation = defineOperation({
           continue;
         }
         retried++;
-        await enqueue("translateMessage", { messageId: id, projectId }).catch(async (error: unknown) => {
+        await enqueue("translateMessage", { messageId: id, projectId, conversationId: conversation.id }).catch(async (error: unknown) => {
           // Not queued: it shows its Try again again.
           await translationFailed(id, translationError!);
           throw error;

@@ -357,11 +357,11 @@ export async function translationComing(messageId: string) {
 
 /**
  * translationComing, and whether the message is settled already (translated, its language known, or why it failed kept):
- * one translated in its request (translateBeforeSetReply) needs no translate-message job.
+ * one translated in its request (translateBeforeSetReply) needs no translate-message job. And its conversation, for that job.
  */
 export async function translationState(messageId: string) {
-  const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: PENDING_SELECT });
-  return { coming: translationPending(message), settled: message.teamText !== null || message.language !== null || message.translationError !== null };
+  const message = await prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { ...PENDING_SELECT, conversationId: true } });
+  return { conversationId: message.conversationId, coming: translationPending(message), settled: message.teamText !== null || message.language !== null || message.translationError !== null };
 }
 
 /**
