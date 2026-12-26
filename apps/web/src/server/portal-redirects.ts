@@ -32,7 +32,8 @@ async function portalRedirects(slug: string): Promise<Cached> {
       select: {
         id: true,
         portalRedirects: { select: { from: true, to: true } },
-        importedRedirects: { take: 1, select: { id: true } },
+        // In its index's order: with none given Prisma asks for them by id, and Postgres reads every project's.
+        importedRedirects: { orderBy: { from: "asc" }, take: 1, select: { id: true } },
         dataImports: { where: { state: "RUNNING" }, take: 1, select: { id: true } },
       },
     });
