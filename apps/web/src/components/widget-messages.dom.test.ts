@@ -97,7 +97,11 @@ test("a message on its way is there once whichever read brings the server's copy
   const { host, change, read, shown, texts, press } = await open(hi);
   const replyWhere = () => host.querySelector("[data-widget-conversation] > [role=status]")!.textContent;
   expect(replyWhere()).toBe("");
+  // The panel, which scrolls: it follows to the message before anything answers.
+  host.dataset.widgetScroll = "";
+  const scrolled = vi.spyOn(host, "scrollTo");
   await press("ok\n");
+  expect(scrolled).toHaveBeenCalled();
   const [, first] = shown();
   // Where the reply comes, with it.
   expect(replyWhere()).toMatch(/^We'll reply here/);

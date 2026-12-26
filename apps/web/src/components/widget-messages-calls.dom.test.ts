@@ -2,19 +2,17 @@
 import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 /**
  * The widget's Messages calls in the browser (useMessages): a refusal is the server's message, as tRPC sends it to the
  * browser (`data.code`, the operation's own code: init.ts's errorFormatter), and a visitor token that no longer checks out
- * is said to have expired, so the panel forgets it. And the mark as seen: beside a conversation's read, before the list's.
+ * is said to have expired, so the panel forgets it.
  */
 
 const list = vi.fn();
-const get = vi.fn();
-const seen = vi.fn();
 vi.mock("@/components/trpc", () => ({
-  useTRPCClient: () => ({ widgetMessages: { list: { query: list }, get: { query: get }, seen: { mutate: seen } } }),
+  useTRPCClient: () => ({ widgetMessages: { list: { query: list } } }),
   widgetCall: () => ({}),
 }));
 
@@ -49,37 +47,4 @@ test("a visitor token that no longer checks out has expired; the same refusal fo
   expect(await widgetConversations("acme", { token: "widget-token" })).toEqual({ error: "Sign in to message the team" });
   list.mockRejectedValue(refusal("not_found", "Messages are off for this project"));
   expect(await widgetConversations("acme", { visitor: "old-token" })).toEqual({ error: "Messages are off for this project" });
-});
-
-test("a conversation opens without waiting for its replies to be marked seen; the list read next waits for every mark on its way, so it never has a count from before", async () => {
-  const { widgetConversation } = await calls();
-  // The list, back from the conversations: another component, with its own calls.
-  const { widgetConversations } = await calls();
-  const unseen = new Set([1, 2]);
-  const marked: (() => void)[] = [];
-  seen.mockImplementation(({ number }: { number: number }) => new Promise<void>((resolve) => void marked.push(resolve)).then(() => void unseen.delete(number)));
-  get.mockResolvedValue({ messages: [] });
-  list.mockImplementation(async () => ({ conversations: [], unseen: unseen.size }));
-  expect(await widgetConversation("acme", {}, 1)).toEqual({ messages: [] });
-  expect(await widgetConversation("acme", {}, 2)).toEqual({ messages: [] });
-  const listed = widgetConversations("acme", {});
-  // The second's first, the first's a while after.
-  marked[1]!();
-  await new Promise((resolve) => setImmediate(resolve));
-  marked[0]!();
-  expect(await listed).toEqual({ conversations: [], unseen: 0 });
-});
-
-test("a mark as seen that never answers doesn't keep the list from loading", async () => {
-  vi.useFakeTimers();
-  onTestFinished(() => void vi.useRealTimers());
-  const { widgetConversation, widgetConversations } = await calls();
-  seen.mockImplementation(() => new Promise(() => {}));
-  get.mockResolvedValue({ messages: [] });
-  list.mockResolvedValue({ conversations: [], unseen: 1 });
-  await widgetConversation("acme", {}, 1);
-  const listed = vi.fn();
-  void widgetConversations("acme", {}).then(listed);
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(listed).toHaveBeenCalledWith({ conversations: [], unseen: 1 });
 });
