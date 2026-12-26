@@ -347,7 +347,9 @@ describe("what was kept, while the server is asked", () => {
     await render(<ConversationRoute />);
     const place = () => screen.getByTestId("messages").props.maintainVisibleContentPosition;
     expect(place()).toBeUndefined();
-    await fireEvent(screen.getByTestId("messages"), "scrollBeginDrag");
+    const at = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 800 } } });
+    await fireEvent(screen.getByTestId("messages"), "scrollBeginDrag", at(0));
+    await fireEvent(screen.getByTestId("messages"), "scroll", at(100));
     await act(async () => fetches[0]!.resolve(conversation([message({}), message({ id: "m2", body: "It stopped again." })])));
     expect(place()).toBeTruthy();
   });

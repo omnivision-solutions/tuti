@@ -94,13 +94,17 @@ describe("a connection that went quiet", () => {
     expect(await after(10 * READ_LIMIT_MS, quiet, "write")).toBe("waiting");
   });
 
-  it("lets a big answer take longer than that to come, but not for ever, nor when it's cut off halfway", async () => {
-    const body = JSON.stringify({ result: { data: serialize({ projects: [] }) } });
+  it("lets a big answer take as long as it needs while more of it comes, but not once nothing does, nor when it's cut off", async () => {
+    const body = new TextEncoder().encode(JSON.stringify({ result: { data: serialize({ projects: [{ name: "Café" }] }) } }));
     const sends = (rest: (stream: ReadableStreamDefaultController<Uint8Array>) => void): typeof fetch => async () =>
-      new Response(new ReadableStream<Uint8Array>({ start: (stream) => (stream.enqueue(new TextEncoder().encode(body.slice(0, 5))), rest(stream)) }), { headers: json });
-    const slow = sends((stream) => setTimeout(() => (stream.enqueue(new TextEncoder().encode(body.slice(5))), stream.close()), 2 * READ_LIMIT_MS));
-    expect(await after(2 * READ_LIMIT_MS, slow)).toBe("answered");
-    expect(await after(10 * READ_LIMIT_MS, sends(() => {}))).toBe("unreachable");
+      new Response(new ReadableStream<Uint8Array>({ start: (stream) => (stream.enqueue(body.slice(0, 1)), rest(stream)) }), { headers: json });
+    // A byte at a time, each within the limit; all of it takes many times that.
+    const slow = sends((stream) => {
+      let sent = 1;
+      const timer = setInterval(() => (sent < body.length ? stream.enqueue(body.slice(sent, ++sent)) : (clearInterval(timer), stream.close())), READ_LIMIT_MS - 1);
+    });
+    expect(await after(body.length * READ_LIMIT_MS, slow)).toBe("answered");
+    expect(await after(READ_LIMIT_MS, sends(() => {}))).toBe("unreachable");
     expect(await after(1, sends((stream) => stream.error(new TypeError("Network request failed"))))).toBe("unreachable");
   });
 });

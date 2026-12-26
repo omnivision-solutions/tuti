@@ -58,22 +58,38 @@ export const liveRequest = (session: { server: string; token: string; project?: 
 });
 
 /**
- * How long a read waits for the server to start answering, then for the rest of its answer (longer: a big one on a slow
+ * How long a read waits with nothing coming, before its answer starts or between two pieces of it (so a big one on a slow
  * line still comes), before it counts as unreachable: the phone sets no limit of its own, so one on a connection that
  * went quiet would wait for good. Never a write: whether it arrived isn't known (a reply's Retry repeats its `requestId`).
  */
 export const READ_LIMIT_MS = 15_000;
-const BODY_LIMIT_MS = 60_000;
 
-/** `work`, given up on (and `stop` called) once `ms` have passed. */
-const within = <T>(ms: number, work: Promise<T>, stop: () => void) =>
+/** `work`, given up on (and `stop` called) once READ_LIMIT_MS have passed. */
+const inTime = <T>(work: Promise<T>, stop: () => void) =>
   new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       stop();
       reject(new ApiError(408, "unreachable", ""));
-    }, ms);
+    }, READ_LIMIT_MS);
     void work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
+
+/** An answer's text, read as it comes: Expo's fetch, the app's own, answers once the headers are in and streams the rest. */
+async function textOf(response: Response, stop: () => void) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return inTime(response.text(), stop);
+  }
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await inTime(reader.read(), stop);
+    if (done) {
+      return text + decoder.decode();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 /** The router as the session's teammate. A 401 means the session is over (signed out elsewhere, expired): `onUnauthorized` signs out here too. */
 export function createTrpc(session: { server: string; token: string }, onUnauthorized: () => void, fetchFn: typeof fetch = fetch): Trpc {
@@ -94,7 +110,7 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
           try {
             // No cookie jar: a session goes only where the app puts it (the bearer token).
             const asked = fetchFn(url, { ...(init as RequestInit), credentials: "omit", ...(reads && { signal: giveUp.signal }) });
-            response = await (reads ? within(READ_LIMIT_MS, asked, () => giveUp.abort()) : asked);
+            response = await (reads ? inTime(asked, () => giveUp.abort()) : asked);
           } catch (error) {
             throw unreachable(error);
           }
@@ -112,10 +128,10 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
             ok: response.ok,
             status: response.status,
             json: () =>
-              within(BODY_LIMIT_MS, response.json() as Promise<unknown>, () => giveUp.abort()).catch((error: unknown) => {
-                // Cut off halfway: unreachable too, but not an answer that isn't JSON.
-                throw error instanceof SyntaxError ? error : unreachable(error);
-              }),
+              textOf(response, () => giveUp.abort())
+                // Cut off halfway: unreachable too.
+                .catch((error: unknown) => Promise.reject(unreachable(error)))
+                .then((text) => JSON.parse(text) as unknown),
           };
         },
       }),

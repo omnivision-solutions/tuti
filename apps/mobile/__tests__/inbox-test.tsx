@@ -581,9 +581,13 @@ describe("the Inbox", () => {
     expect(screen.queryByText("Couldn't reach tuti.example.com.")).toBeNull();
   });
 
-  it("opens the teammate's first project when none is chosen yet", async () => {
+  it.each([
+    ["none is chosen yet (just signed in)", undefined],
+    ["the one chosen isn't theirs any more", "gone"],
+  ])("opens the teammate's first project when %s", async (_, chosen) => {
+    mockSetProject.mockClear();
     serve({ "/conversations?view=open": page([]) });
-    mockSession.project = "gone";
+    mockSession.project = chosen as string;
     try {
       await render(<Inbox />);
       await act(() => jest.advanceTimersByTimeAsync(0));
@@ -1374,15 +1378,26 @@ describe("what was kept, while the server is asked", () => {
     expect(list()).toBe(shown);
   });
 
-  it("keeps what's on screen in place as the server's list comes in above it, only once it's been scrolled", async () => {
+  it("keeps what's on screen in place as the server's list comes in above it, only while it's scrolled away from its start", async () => {
     const kept = [row("Kept")];
     keepList(kept);
     const loads = hold();
     await render(<Inbox />);
     const place = () => list().props.maintainVisibleContentPosition;
-    // At its start: what's new shows at the top. (Scrolled, the first row counts from 1, after the list's header.)
+    // iOS starts the list under its header, below 0.
+    const at = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 800 } } });
+    const scroll = (y: number) => fireEvent(list(), "scroll", at(y));
+    // At its start, never touched or back at it (a pull to refresh): what's new shows at the top.
     expect(place()).toBeUndefined();
-    await fireEvent(list(), "scrollBeginDrag");
+    await fireEvent(list(), "scrollBeginDrag", at(-150));
+    await scroll(-200);
+    expect(place()).toBeUndefined();
+    await scroll(0);
+    expect(place()).toBeTruthy();
+    await scroll(-150);
+    expect(place()).toBeUndefined();
+    // Scrolled: from the first row, 1 after the list's header.
+    await scroll(0);
     expect(place()).toEqual({ minIndexForVisible: 1 });
     await act(async () => loads[0]!.resolve(page([row("Newer"), ...kept])));
     expect(place()).toEqual({ minIndexForVisible: 1 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
 import type { Conversation } from "./conversation";
 import { type InboxView, type Row, spokenAgeOf } from "./inbox";
@@ -128,16 +129,23 @@ export const keptConversation = (session: Session, number: number) =>
   );
 
 /** What's kept of projects that aren't the teammate's any more (`gone`, by slug) goes: the server refused one, or doesn't list it. */
-export const forgetProjects = (session: Session, gone: (project: string) => boolean) => forgetKept(session, gone);
+export const forgetProjects = (session: Session, gone: (project: string) => boolean) =>
+  forgetKept(session, gone, !!session.project && gone(session.project));
 
 /** What's kept of one conversation (it, and its Activity) goes: the server refused it. */
 export const forgetConversation = (session: Session, number: number) =>
-  forgetKept(session, (project, what, which) => project === session.project && (what === "conversation" || what === "activity") && which === String(number));
+  forgetKept(session, (project, what, which) => project === session.project && (what === "conversation" || what === "activity") && which === String(number), true);
 
-/** Deletes what's kept by its key's parts (the project, what it is, which one). A load on its way then keeps nothing. */
-function forgetKept(session: Session, gone: (project: string, what: string, which: string | undefined) => boolean) {
+/**
+ * Deletes what's kept by its key's parts (the project, what it is, which one). A load on its way then keeps nothing,
+ * though nothing was kept yet when it's what the app shows that was `refused`.
+ */
+function forgetKept(session: Session, gone: (project: string, what: string, which: string | undefined) => boolean, refused: boolean) {
   if (!owns(session.owner)) {
     return;
+  }
+  if (refused) {
+    generation++;
   }
   try {
     const kv = store();
@@ -190,12 +198,14 @@ export function useOfflineRetry(offline: boolean, retry: () => void) {
 }
 
 /**
- * Props for a list showing a `copy` till the server's answer takes its place: once a finger has moved it, what's on
- * screen stays where it is as rows come in above. Not touched, it's at its start, where what's new should show. Off
- * again just after the answer, once the phone has drawn it.
+ * Props for a list showing a `copy` till the server's answer takes its place: scrolled away from its start, what's on
+ * screen stays where it is as rows come in above. At its start (never touched, pulled to refresh, or scrolled back to
+ * it), what's new should show there. Off again just after the answer, once the phone has drawn it.
  */
 export function useHeldPlace(copy: boolean) {
   const [held, setHeld] = useState(false);
+  // Where it starts: under iOS's header, not at 0.
+  const start = useRef<number | null>(null);
   useEffect(() => {
     if (!held || copy) {
       return;
@@ -203,7 +213,12 @@ export function useHeldPlace(copy: boolean) {
     const timer = setTimeout(() => setHeld(false), 500);
     return () => clearTimeout(timer);
   }, [held, copy]);
-  return { onScrollBeginDrag: () => copy && setHeld(true), maintainVisibleContentPosition: held ? { minIndexForVisible: 0 } : undefined };
+  return {
+    onScrollBeginDrag: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => void (start.current ??= nativeEvent.contentOffset.y),
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => copy && start.current !== null && setHeld(nativeEvent.contentOffset.y - start.current > 20),
+    // The first row: the list counts its header itself.
+    maintainVisibleContentPosition: held ? { minIndexForVisible: 0 } : undefined,
+  };
 }
 
 /** The time now, moved on every minute: the Inbox's ages and the offline note move on while nothing else changes. */

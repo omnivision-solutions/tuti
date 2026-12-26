@@ -132,7 +132,7 @@ export default function Inbox() {
     setCopy({ for: key, list: q ? null : copyOf(keptList(session, view), key), views: keptViews(session)?.data ?? null });
   }
   const list = loaded?.for === key ? loaded : copy?.for === key ? copy.list : null;
-  const views = counts?.for === project ? counts!.views : copy?.for === key ? copy.views : null;
+  const views = counts !== null && counts.for === project ? counts.views : copy?.for === key ? copy.views : null;
   // Not the teammate's project any more: nothing of it stays on the screen.
   const leaveProject = useCallback(() => {
     setList(null);

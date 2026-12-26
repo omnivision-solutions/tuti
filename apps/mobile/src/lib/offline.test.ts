@@ -99,6 +99,19 @@ describe("what's kept to read offline", () => {
     expect(cached(projectsKey(session), OWNER)).not.toBeNull();
   });
 
+  it("keeps nothing of a load on its way when the project shown was refused, though nothing of it was kept; another load goes on", () => {
+    const mine = { ...session, owner: OWNER };
+    let started = cacheGeneration();
+    forgetProjects(mine, (project) => project === "acme");
+    keep(conversationKey(session, 12), {}, started, OWNER);
+    expect(cached(conversationKey(session, 12), OWNER)).toBeNull();
+    // The projects' own answer, with nothing gone.
+    started = cacheGeneration();
+    forgetProjects(mine, () => false);
+    keep(conversationKey(session, 12), {}, started, OWNER);
+    expect(cached(conversationKey(session, 12), OWNER)).not.toBeNull();
+  });
+
   it("gives a screen no copy it couldn't draw, kept by another version of the app", () => {
     const mine = { ...session, owner: OWNER };
     const row = { number: 1, user: { name: "Maya" }, lastMessageAt: "2026-11-25T09:00:00.000Z" };
