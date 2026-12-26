@@ -9,6 +9,7 @@ import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { dropCopy as dropChangelogCopy, SENT_CHANGELOG_EMAIL } from "./changelog-bulk";
 export { CHANGELOG_RUN, changelogEmailed, changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, sendChangelogTestEmail, subscriberCount, subscribersLeft } from "./changelog-email";
+import { previewAttachments } from "./attachment-previews";
 import { cleanupMedia, releaseMedia, sweepDeletedProjects } from "./cleanup";
 export { GUEST_LIMIT_WINDOW_MS } from "./cleanup";
 import { pruneDocsSearches } from "./docs-searches";
@@ -149,6 +150,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   articleChanged,
   apiReferenceChanged,
   imageUploaded,
+  previewAttachments,
   cleanupMedia,
   sweepDeletedProjects,
   buildExport,

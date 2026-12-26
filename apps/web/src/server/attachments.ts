@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { attachmentName } from "@tuti/content/media";
+import { attachmentName, attachmentPreviewKey } from "@tuti/content/media";
 import { type Prisma, prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
@@ -60,14 +60,20 @@ export async function storeAttachments(projectId: string, files: IncomingFile[])
   return { stored, dropped: 0, discard };
 }
 
-/** Links to read each attachment: images shown, everything else saved under its name. */
-export async function attachmentLinks<T extends { id: string; key: string; filename: string; contentType: string }>(attachments: T[]) {
+/** What the pages that show a message's attachments read of each. */
+export const attachmentSelect = { id: true, key: true, filename: true, contentType: true, size: true, preview: true, width: true, height: true } as const;
+
+/**
+ * Links to read each attachment: images shown, everything else saved under its name. `previewUrl`: an image's small copy,
+ * once it has one (@tuti/jobs attachment-previews.ts), signed for as long as the image itself.
+ */
+export async function attachmentLinks<T extends { id: string; key: string; filename: string; contentType: string; preview?: boolean | null }>(attachments: T[]) {
   const storage = mediaStorage();
   return Promise.all(
-    attachments.map(async ({ key, ...attachment }) => {
+    attachments.map(async ({ key, preview, ...attachment }) => {
       const image = IMAGE_TYPES.has(attachment.contentType);
       const url = storage ? await storage.signedUrl(key, undefined, image ? undefined : attachment.filename) : null;
-      return { ...attachment, image, url };
+      return { ...attachment, image, url, previewUrl: storage && image && preview ? await storage.signedUrl(attachmentPreviewKey(key)) : null };
     }),
   );
 }
