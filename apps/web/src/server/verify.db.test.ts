@@ -587,6 +587,11 @@ test("GitHub failing to send a file Verify picked: the run says GitHub didn't le
   // (Its check is never asked.)
   expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ state: "failed", reason: "GitHub didn't let Tuti read the repository." });
   expect(model.requests).toHaveLength(1);
+  // What's read at a commit is kept a while, never a failure: the next Verify at the same commit reads the file.
+  github.repository(repo, { commit: "c0ffee1234567", files: FILES });
+  model.reply(PICK);
+  model.reply(CHECK);
+  expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ state: "done", counts: { outdated: 1 } });
 });
 
 test("a queued run reaching a worker on a server without AI fails, saying AI isn't set up there", async () => {
