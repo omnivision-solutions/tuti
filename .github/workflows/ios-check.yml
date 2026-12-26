@@ -45,7 +45,7 @@ jobs:
         run: |
           npm i -g pnpm@12.8.1 >/dev/null; pnpm install --frozen-lockfile --filter "@tuti/mobile..." >/dev/null
           cd apps/mobile
-          for v in main now later later150; do
+          for v in now; do
             rm -rf src && cp -R ../../ios-check/variants/$v/src src
             npx expo export:embed --platform ios --dev false --eager --bytecode --entry-file index.ts --bundle-output ../../built/$v.jsbundle --assets-dest "$RUNNER_TEMP/assets" 2>&1 | tail -1
           done
