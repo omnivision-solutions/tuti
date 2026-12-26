@@ -29,6 +29,13 @@ export const previewUrl = ({ portal }: { portal: string }, path: string) => `${p
  */
 export const CUSTOMIZE = { param: "customize", value: "1", header: "x-tuti-customize" } as const;
 
+/**
+ * A portal page that is the same for everyone: proxy.ts says so on its response, and gives the page no cookie to read
+ * anyone by. Next's server then compresses the page as a whole (patches/next.patch reads this header, by name); any other
+ * response's pieces are each compressed on their own, so its size says nothing about words in one that are in another.
+ */
+export const SAME_FOR_EVERYONE = { header: "x-tuti-same-for-everyone", value: "1" } as const;
+
 /** Where Customize's preview puts the token that reads the portal as the team member looking (server/auth/preview-session.ts). */
 export const PREVIEW_TOKEN_PARAM = "preview-token";
 /** How long a preview token, and the cookie the portal keeps it in, lasts. */
