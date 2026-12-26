@@ -5,6 +5,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
 import type { Conversation } from "./conversation";
 import { type InboxView, type Row, spokenAgeOf } from "./inbox";
+import type { Outputs } from "./trpc";
 
 /**
  * What was last loaded, kept on the phone: shown at once while the server is asked, and read with no connection. The
@@ -122,6 +123,9 @@ export const keptList = (session: Session, view: string) =>
   drawable(cached<KeptList>(inboxKey(session, view), session.owner), ({ rows }) =>
     rows.every((row) => typeof row.number === "number" && !!row.user && typeof row.lastMessageAt === "string" && (!row.assignee || typeof row.assignee.name === "string")),
   );
+/** None for an empty one: only the server can say they're on no project. */
+export const keptProjects = (session: Session) =>
+  drawable(cached<Outputs["account"]["projects"]["projects"]>(projectsKey(session), session.owner), (projects) => projects.length > 0 && projects.every((project) => typeof project.slug === "string" && typeof project.name === "string"));
 export const keptViews = (session: Session) => drawable(cached<InboxView[]>(viewsKey(session), session.owner), (views) => views.every((view) => typeof view.view === "string"));
 export const keptConversation = (session: Session, number: number) =>
   drawable(cached<Conversation>(conversationKey(session, number), session.owner), ({ user, messages }) =>

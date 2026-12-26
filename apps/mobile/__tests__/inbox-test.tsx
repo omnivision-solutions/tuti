@@ -1358,11 +1358,13 @@ describe("what was kept, while the server is asked", () => {
     // As many as are kept: only as many as the server's first answer has are shown.
     keepList(Array.from({ length: 60 }, (_, i) => row(`Kept ${i + 1}`)));
     keep(viewsKey(mockSession), VIEWS, cacheGeneration(), mockSession.owner);
+    keep(projectsKey(mockSession), PROJECTS, cacheGeneration(), mockSession.owner);
     const loads = hold();
-    mockApi.mockImplementation(((held) => (path: string, init?: unknown) => (path === "/inbox/views" ? new Promise(() => {}) : held(path, init)))(mockApi.getMockImplementation()!));
+    mockApi.mockImplementation(((held) => (path: string, init?: unknown) => (["/inbox/views", "/projects"].includes(path) ? new Promise(() => {}) : held(path, init)))(mockApi.getMockImplementation()!));
     await render(<Inbox />);
 
     expect(screen.getByText("Kept 1")).toBeTruthy();
+    expect(screen.getByTestId("switcher-label")).toHaveTextContent("Acme");
     expect(screen.getByRole("tab", { name: "Needs reply, 4" })).toBeTruthy();
     expect(list().props.data).toHaveLength(25);
     expect(screen.queryByText(/^Offline/)).toBeNull();

@@ -15,7 +15,6 @@ import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
 import { type LiveUpdate, openLive } from "~/lib/live";
 import {
   type Cached,
-  cached,
   cacheGeneration,
   forgetProjects,
   inboxKey,
@@ -25,6 +24,7 @@ import {
   keep as remember,
   type KeptList,
   keptList,
+  keptProjects,
   keptViews,
   offlineNote,
   projectsKey,
@@ -86,7 +86,8 @@ export default function Inbox() {
   const { session, setProject, signOut } = useSession();
   const project = session?.project;
 
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  // As they were kept, at once, till the server's are in.
+  const [projects, setProjects] = useState<Project[] | null>(() => (session ? (keptProjects(session)?.data ?? null) : null));
   const projectsShown = useRef(false);
   useEffect(() => {
     projectsShown.current = !!projects;
@@ -183,7 +184,7 @@ export default function Inbox() {
         (e: Error) => {
           // No connection: the projects last loaded, for the switcher. Nothing said when the switcher has them already,
           // or the list shows what was kept (its note says it's offline).
-          const saved = isOffline(e) ? cached<Project[]>(projectsKey(session!), session!.owner) : null;
+          const saved = isOffline(e) ? keptProjects(session!) : null;
           if (saved) {
             setProjects((now) => now ?? saved.data);
           } else if (!(isOffline(e) && (projectsShown.current || shown.current?.savedAt !== undefined))) {
