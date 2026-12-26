@@ -389,10 +389,10 @@ type Handed = { handedOver: HandoverReason | null; changed: { priority?: boolean
 /**
  * `onlyFromAi`: only while the AI has it. `skipWorkflows`: no list (Straight to a person). `onlyIfLatest`: nothing (null)
  * where a newer message from the user has come since `messageId`, whose own turn hands over or answers all of it (the
- * AI's turn). `note`: for the team, where it goes to them (the AI's summary).
+ * AI's turn).
  */
 /** `fromAi`: the AI hands over a new conversation it would have answered (one it never had), so it tells them as its own. */
-type HandOverOptions = { onlyFromAi?: boolean; skipWorkflows?: boolean; onlyIfLatest?: boolean; note?: string | null; fromAi?: boolean };
+type HandOverOptions = { onlyFromAi?: boolean; skipWorkflows?: boolean; onlyIfLatest?: boolean; fromAi?: boolean };
 
 /**
  * "About to go to a person" (docs/plan.md, Inbox automation, W11): the conversation would go to the team for `reason`, for
@@ -413,7 +413,7 @@ export async function handOver(
   conversationId: string,
   messageId: string,
   reason: HandoverReason,
-  { onlyFromAi = false, skipWorkflows = false, onlyIfLatest = false, note = null, fromAi = false }: HandOverOptions = {},
+  { onlyFromAi = false, skipWorkflows = false, onlyIfLatest = false, fromAi = false }: HandOverOptions = {},
 ): Promise<Handed | null> {
   // Asked before the transaction: a translation is a request to the model.
   const translations = skipWorkflows ? undefined : await setReplyTranslations(projectId, conversationId, messageId, onlyFromAi);
@@ -539,14 +539,6 @@ export async function handOver(
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
           said = true;
         }
-      }
-      if (note && !held.keep) {
-        // For the team, after everything in it, as "Ask a person"'s summary is.
-        const [{ last }] = await tx.$queryRaw<[{ last: Date | null }]>`
-          SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
-        const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
-        const { channel } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true } });
-        await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body: `Summary: ${note}`, note: true, createdAt: at } });
       }
       const handledBy = held.keep ? "AI" : "TEAM";
       if (handledBy !== conversation.handledBy || held.priority !== conversation.priority) {
