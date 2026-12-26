@@ -2155,6 +2155,9 @@ model ConversationMessage {
   /// The AI's cards a project offered lately, counted as questions against the hourly limits on every one (askLimit).
   @@index([projectId, createdAt], where: raw("\"aiCard\" IS NOT NULL"), map: "conversation_message_ai_card_idx")
   @@index([noticesDeferredAt], where: raw("\"noticesDeferredAt\" IS NOT NULL AND \"pushedAt\" IS NULL"), map: "conversation_message_unpushed_idx")
+  /// The replies that may still have to be emailed, looked for every minute (packages/jobs sendConversationReplies). Its
+  /// query asks for the same, written the same way: any other wording reads every message instead.
+  @@index([createdAt], where: raw("(\"author\" = 'TEAM' OR (\"author\" = 'AI' AND \"requestId\" IS NOT NULL AND \"aiCard\" IS NULL)) AND NOT \"note\" AND num_nonnulls(\"seenAt\", \"importId\", \"emailStatus\") = 0"), map: "conversation_message_unsent_idx")
   @@map("conversation_message")
 }
 
