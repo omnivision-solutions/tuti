@@ -49,6 +49,7 @@ import { postShipped, resubmitShippedEmails } from "./shipped";
 import { slackStatusPosted } from "./slack-status";
 export { queueSlackStatus } from "./slack-status";
 import { resubmitWebhookDeliveries, webhookDelivery } from "./webhooks";
+export { webhookDelivery };
 
 export { UNUSED_UPLOAD_HOURS } from "./cleanup";
 export { COMMENT_BATCH_MINUTES } from "./comment-email";

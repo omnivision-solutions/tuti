@@ -1,4 +1,4 @@
-import { Prisma, prisma } from "@tuti/db";
+import { Prisma, prisma, TRANSACTION_WAIT_MS } from "@tuti/db";
 import { emailConfigured, emailLimitEmail, sendEmail } from "@tuti/email";
 import { config, creditsEnabled, creditsPerEmail, emailsSpendCredits, freeCredits, lowCreditsAt, effectivePlan, emailsPerMonth, listedPlans, log, monthlyEmailLimit, planDisplay, type PlanKey, plansEnabled, trialEmailAllowance, trialTerms, upgradeFor } from "@tuti/shared";
 
@@ -167,7 +167,7 @@ async function grantLicenseMonth(projectId: string, license: NonNullable<ReturnT
  * burst of its emails (a changelog's rows, replies and comment emails at once) queues behind the lock, longer than
  * Prisma's defaults (2 s for a connection, 5 s in all) allow.
  */
-const CHARGE_WAIT = { maxWait: 10_000, timeout: 30_000 };
+const CHARGE_WAIT = { maxWait: Math.max(10_000, TRANSACTION_WAIT_MS), timeout: 30_000 };
 
 /** A charge's transaction rolled back: the email waits (`held`, `limit`: the month's limit, whose team is told), its row was lost, or the license's month is due first (`grant`). */
 class Undone extends Error {
