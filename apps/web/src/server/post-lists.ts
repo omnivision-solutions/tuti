@@ -68,6 +68,16 @@ const voterIdentities = (projectId: string) => Prisma.sql`
     -- The team votes as the team, not as one of the project's users (as readerOf).
     AND NOT EXISTS (SELECT 1 FROM team_member t WHERE t."projectId" = ${projectId} AND t."userId" = v."userId")`;
 
+/**
+ * The accounts whose votes are a reader group's: who voterIdentities finds in it, from the group's people to their
+ * accounts. The other way, from every vote to its voter, Postgres compares each vote with each of the group's people.
+ */
+const groupVoters = (projectId: string, group: GroupRule) => Prisma.sql`
+  WITH person AS MATERIALIZED (SELECT s."userId", s.email FROM sso_identity s WHERE s."projectId" = ${projectId} AND ${inGroupSql(group, Prisma.sql`s`)})
+  SELECT "userId" FROM person
+  UNION SELECT u.id FROM person JOIN "user" u ON u."emailVerified" AND lower(u.email) = person.email
+  EXCEPT SELECT "userId" FROM team_member WHERE "projectId" = ${projectId}`;
+
 /** A post with a pending suggestion that it duplicates a post still listed. */
 const possibleDuplicate = Prisma.sql`EXISTS (SELECT 1 FROM duplicate_suggestion d JOIN post o ON o.id = d."originalId"
   WHERE d."postId" = p.id AND d.status = 'PENDING' AND o."duplicateOfId" IS NULL)`;
@@ -83,7 +93,7 @@ function teamPostFilter(projectId: string, { board, q, duplicatesOnly, group, ta
     ${tags?.length ? Prisma.sql`AND EXISTS (SELECT 1 FROM post_tagging t WHERE t."postId" = p.id AND t."tagId" IN (${Prisma.join(tags)}))` : Prisma.empty}
     ${
       group
-        ? Prisma.sql`AND EXISTS (SELECT 1 FROM vote v ${voterIdentities(projectId)} WHERE v."postId" = p.id AND ${inGroupSql(group, Prisma.sql`s`)})`
+        ? Prisma.sql`AND p.id IN (SELECT v."postId" FROM vote v WHERE v."projectId" = ${projectId} AND v."userId" IN (${groupVoters(projectId, group)}))`
         : Prisma.empty
     }`;
 }
