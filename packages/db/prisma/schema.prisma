@@ -2024,6 +2024,8 @@ model InboundEmail {
   @@index([projectId, createdAt])
   /// A signed-out visitor's thread: where this address's earlier proven replies went (inbound.ts).
   @@index([projectId, sender, createdAt])
+  /// The few not read yet: how much is waiting, the server's and a project's, summed as each email comes in (inbound.ts).
+  @@index([projectId, size], where: raw("\"raw\" IS NOT NULL"))
   @@map("inbound_email")
 }
 
@@ -2139,6 +2141,8 @@ model ConversationMessage {
 
   @@unique([conversationId, author, authorId, requestId], where: raw("\"requestId\" IS NOT NULL"))
   @@index([conversationId, createdAt])
+  /// Whose messages: deleting a user (a guest at sign-in, a project's guests with it) looks for theirs, one user at a time.
+  @@index([authorId], where: raw("\"authorId\" IS NOT NULL"))
   /// The Inbox's search (conversations.list's `q`): one index of a project's messages by the trigrams of their
   /// text (pg_trgm, with btree_gin for the project), so `contains` reads only the project's messages that may
   /// have it. Searches of one or two characters have no trigram, and read the project's through the index on `projectId`.
@@ -2258,6 +2262,8 @@ model Comment {
   @@index([votersEmailDueAt])
   @@index([authorEmailDueAt])
   @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
+  /// The few held for approval, a project's oldest first: Home (server/home.ts).
+  @@index([projectId, heldAt], where: raw("\"heldAt\" IS NOT NULL"))
   @@map("comment")
 }
 

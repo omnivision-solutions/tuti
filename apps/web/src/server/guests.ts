@@ -123,7 +123,8 @@ async function handOverGuest(from: string, userId: string) {
         // comments takes them (votes.set, comments.create, a merge: the post, then the author's row by its foreign key).
         const locked = (
           await tx.$queryRaw<{ id: string }[]>`
-            SELECT id FROM post WHERE "authorId" = ${from} OR id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
+            SELECT id FROM post WHERE id IN (SELECT id FROM post WHERE "authorId" = ${from} UNION SELECT "postId" FROM vote WHERE "userId" = ${from})
+            ORDER BY id FOR NO KEY UPDATE`
         ).map((post) => post.id);
         if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM "user" WHERE id = ${from} FOR UPDATE`).length === 0) {
           return true;
