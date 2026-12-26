@@ -34,7 +34,7 @@ test("a provider that refuses a request for now is left room: a third as many go
   answers.push(whenNotBusy(giveUpAt, ask));
   for (const [ended, out] of [[1, 6], [2, 6], [3, 6], [4, 7], [5, 8]] as const) {
     asked[ended]!.answer("fine");
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(asked).toHaveLength(out);
   }
   // Five minutes on, as many as there are.
@@ -54,7 +54,7 @@ test("requests refused together leave room once, not once each: of six refused, 
   expect(asked).toHaveLength(6 + 2);
   for (let i = 6; i < 12; i++) {
     asked[i]!.answer("fine");
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1_000);
   }
   expect(await Promise.all(answers)).toHaveLength(6);
 });
@@ -79,4 +79,18 @@ test("asked again after the wait it names, or two seconds and twice as long each
   const refused = whenNotBusy(Date.now() + 60_000, ask).catch((error: Error) => error.message);
   asked[3]!.refuse(new Error("The product's language setting changed"));
   expect(await refused).toBe("The product's language setting changed");
+});
+
+test("one waiting its turn past its run's time gives up then, though nothing under way has ended", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 60_000;
+  void whenNotBusy(giveUpAt, ask);
+  const refused = whenNotBusy(giveUpAt, ask).catch((error: Error) => error.message);
+  asked[1]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(0);
+  const late = whenNotBusy(giveUpAt, ask).catch((error: Error) => error.message);
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await Promise.all([refused, late])).toEqual(["AI request failed (429): too many", "The provider takes no more requests for now"]);
+  expect(asked).toHaveLength(2);
 });

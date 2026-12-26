@@ -2,14 +2,16 @@ import { providerBusyFor } from "@tuti/shared";
 
 /** How long pages' translations leave a provider room after a refusal, before they ask for as much as they like again. */
 const ROOM_FOR_MS = 5 * 60_000;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * The pages' requests under way in this process, and the most there may be until `until`: a third of what there was when the
  * provider last refused one, so what people wait for on the same model (a customer's message, an answer) isn't refused for
  * them (at half, a third of those still were). `cuts`: how many so far, so requests refused together make one. `line`: those
- * waiting for one to end.
+ * waiting their turn, first come first out.
  * ponytail: one for every model and project; one per model if projects' models come to differ much.
  */
-const requests = { now: 0, most: 0, until: 0, cuts: 0, line: [] as (() => void)[] };
+const requests = { now: 0, most: 0, until: 0, cuts: 0, line: [] as symbol[] };
 
 /**
  * One of a run's requests, once there's room for it (`requests`); refused because too much is asked at once (429), asked again
@@ -20,12 +22,17 @@ const requests = { now: 0, most: 0, until: 0, cuts: 0, line: [] as (() => void)[
 export async function whenNotBusy(giveUpAt: number, ask: () => Promise<string>): Promise<string> {
   let refused: unknown;
   for (let tries = 0; ; tries++) {
-    while (requests.now >= requests.most && Date.now() < requests.until) {
-      await new Promise<void>((resolve) => requests.line.push(resolve));
-      if (Date.now() > giveUpAt) {
-        requests.line.shift()?.();
-        throw refused ?? new Error("The provider takes no more requests for now");
+    const place = Symbol();
+    requests.line.push(place);
+    try {
+      while (Date.now() < requests.until && (requests.now >= requests.most || requests.line[0] !== place)) {
+        if (Date.now() > giveUpAt) {
+          throw refused ?? new Error("The provider takes no more requests for now");
+        }
+        await wait(250);
       }
+    } finally {
+      requests.line.splice(requests.line.indexOf(place), 1);
     }
     requests.now++;
     const { cuts } = requests;
@@ -44,12 +51,11 @@ export async function whenNotBusy(giveUpAt: number, ask: () => Promise<string>):
       requests.until = Date.now() + ROOM_FOR_MS;
     } finally {
       requests.now--;
-      requests.line.shift()?.();
     }
-    const wait = Math.max(providerBusyFor(refused) ?? Math.min(2_000 * 2 ** tries, 60_000), 250 * 2 ** tries) * (1 + Math.random() / 2);
-    if (Date.now() + wait > giveUpAt) {
+    const ms = Math.max(providerBusyFor(refused) ?? Math.min(2_000 * 2 ** tries, 60_000), 250 * 2 ** tries) * (1 + Math.random() / 2);
+    if (Date.now() + ms > giveUpAt) {
       throw refused;
     }
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    await wait(ms);
   }
 }
