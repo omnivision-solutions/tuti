@@ -60,6 +60,16 @@ const KEPT_IN: Record<Done, View[]> = { closed: ["closed", "spam"], snoozed: ["c
 /** Close or Snooze being saved, then the one it opened being on its way: till that's on the page (or somewhere they went instead is). */
 let moving = Promise.resolve();
 let landed = () => {};
+/** At most this long: a save or a page that never answers mustn't stop the live refresh, in the whole project. */
+const HOLD_MS = 5_000;
+/** Holds refreshes (refreshOnceStill) till `landed`, or HOLD_MS; one held before it is let go. */
+function hold() {
+  landed();
+  moving = new Promise((resolve) => {
+    landed = resolve;
+    setTimeout(resolve, HOLD_MS);
+  });
+}
 let refreshing = false;
 /**
  * The page refreshed once the Inbox isn't moving on, however many ask meanwhile: a refresh asked for before would hold the
@@ -119,8 +129,9 @@ export function actOn(number: number, done = false) {
 export function opensNext(number: number, done: Done) {
   const from = rows.includes(number) ? rows : known.order;
   const at = picks;
-  let answered!: () => void;
-  moving = new Promise((resolve) => (answered = resolve));
+  hold();
+  // Or the page they open themselves meanwhile, as it comes (the effect that calls `landed`).
+  const answered = landed;
   return (saved: boolean) => {
     const opens = saved && picks === at && from.includes(number) && !!moveOn?.(number, from, done);
     answered();
@@ -262,9 +273,7 @@ export function ListKeys({
       heading = new URL(link?.href ?? none, window.location.origin).pathname;
       // Moved on: nothing else of this action's does.
       picks++;
-      // One before it still on its way (Close, then Snooze) isn't coming.
-      landed();
-      moving = new Promise((resolve) => (landed = resolve));
+      hold();
       router.replace(link?.href ?? none, { scroll: false });
       return true;
     };

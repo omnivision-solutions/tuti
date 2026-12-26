@@ -123,7 +123,7 @@ function inbox() {
     page: (numbers: number[], open: number, closed = false) =>
       act(async () =>
         root.render(
-          h("div", null, h(LiveRefresh, { projectSlug: "acme" }), list(numbers, 0, { view: closed ? "closed" : "open", open }), h(CloseButton, { projectSlug: "acme", number: open, closed }), h(SnoozeMenu, { projectSlug: "acme", number: open, snoozedUntil: null })),
+          h("div", null, h(LiveRefresh, { projectSlug: "acme" }), list(numbers, 0, { view: closed ? "closed" : "open", open }), h(CloseButton, { key: `close ${open}`, projectSlug: "acme", number: open, closed }), h(SnoozeMenu, { key: `snooze ${open}`, projectSlug: "acme", number: open, snoozedUntil: null })),
         ),
       ),
     changed: async () => {
@@ -163,12 +163,42 @@ test("with the live stream blocked, the refresh every 10 seconds waits for the n
   const { page, blocked, press } = inbox();
   await page([1, 2, 3], 1);
   blocked();
+  await act(async () => vi.advanceTimersByTime(9_000));
   await press("Close");
-  await act(async () => vi.advanceTimersByTime(10_000));
+  await act(async () => vi.advanceTimersByTime(2_000));
   await act(async () => save.answer({}));
-  await act(async () => vi.advanceTimersByTime(10_000));
   expect(router.refresh).not.toHaveBeenCalled();
   await page([2, 3], 2);
+  expect(router.refresh).toHaveBeenCalledOnce();
+});
+
+test("a Close whose save hangs doesn't stop the live refresh: not once they've opened another themselves, nor for more than 5 seconds", async () => {
+  const { page, changed, press } = inbox();
+  await page([1, 2, 3], 1);
+  await press("Close");
+  const { answer } = save;
+  await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", cancelable: true })));
+  await page([1, 2, 3], 2);
+  await changed();
+  expect(router.refresh).toHaveBeenCalledOnce();
+  // Another, and they stay.
+  await press("Close");
+  await changed();
+  expect(router.refresh).toHaveBeenCalledOnce();
+  await act(async () => vi.advanceTimersByTime(4_000));
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+  // React keeps every transition waiting for them, the next test's too.
+  await act(async () => [answer, save.answer].forEach((answer) => answer({})));
+});
+
+test("a next one that never comes doesn't stop the live refresh either", async () => {
+  const { page, changed, press } = inbox();
+  await page([1, 2, 3], 1);
+  await press("Close");
+  await act(async () => save.answer({}));
+  await changed();
+  expect(router.refresh).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTime(4_000));
   expect(router.refresh).toHaveBeenCalledOnce();
 });
 
