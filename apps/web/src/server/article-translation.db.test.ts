@@ -282,7 +282,8 @@ test("a provider refusing a request for now (429) is waited out within the run: 
   await publish();
   expect(await translation()).toMatchObject({ error: null, tries: 0 });
   expect((await translation()).body).toContain("[de] Second half");
-  expect(model.requests.map(({ user }) => (user.includes("First part") ? "first" : "second"))).toEqual(["first", "second", "second", "second"]);
+  // Sent side by side, in either order.
+  expect(model.requests.map(({ user }) => (user.includes("First part") ? "first" : "second")).sort()).toEqual(["first", "second", "second", "second"]);
 });
 
 test("on its last try, any other error marks the page as waiting, to be tried again in a day", async () => {
