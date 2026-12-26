@@ -28,6 +28,8 @@ export const CHECK_STALE_MS = 60 * 60 * 1000;
 export const BROKEN_AFTER = 2;
 /** Hosts a run asks at once, each one request at a time (requests()): 4 runs at most on the server (the worker's LINK_CHECK_RUNS). */
 const HOSTS_AT_ONCE = 20;
+/** Names a run looks up at once: Node does two at a time for the whole process, webhooks' too, so more would only hold those up. */
+const NAMES_AT_ONCE = 2;
 const MAX_REDIRECTS = 3;
 const USER_AGENT = "Tuti-Link-Check/1 (+https://tuti.so)";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -328,15 +330,31 @@ type Send = (at: URL, method: "HEAD" | "GET") => Promise<Response>;
 
 /**
  * How a run sends its requests: one at a time to a host, another host's page redirected there included, and each name
- * looked up before its request's time limit starts. Node looks up two names at a time for the whole process, so among
- * many hosts a few slow names would use up the others' time, and have them counted as broken. Neither wait goes on past
- * `deadline` (TimeUp).
+ * looked up (NAMES_AT_ONCE) before its request's time limit starts: else, among many hosts, a few slow names would use up
+ * the others' time, and have them counted as broken. Neither wait goes on past `deadline` (TimeUp).
  */
 function requests(deadline: number): Send {
-  const timeUp = new Promise<never>((_, reject) => {
-    AbortSignal.timeout(Math.max(0, deadline - linkCheck.now())).addEventListener("abort", () => reject(new TimeUp()));
-  });
+  const over = AbortSignal.timeout(Math.max(0, deadline - linkCheck.now()));
+  const timeUp = new Promise<never>((_, reject) => over.addEventListener("abort", () => reject(new TimeUp())));
   timeUp.catch(() => {});
+  let looking = 0;
+  const waiting: (() => void)[] = [];
+  const lookUp = async (name: string) => {
+    while (looking === NAMES_AT_ONCE) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    looking++;
+    try {
+      over.throwIfAborted();
+      return await new Promise<LookupAddress[]>((resolve, reject) => {
+        const ask = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true" ? lookup : publicOnlyLookup;
+        ask(name, { all: true }, (error, addresses) => (error ? reject(error) : resolve(addresses as LookupAddress[])));
+      });
+    } finally {
+      looking--;
+      waiting.shift()?.();
+    }
+  };
   const names = new Map<string, Promise<LookupAddress[]>>();
   // The addresses connected to are the ones checked here (publicOnlyLookup).
   const lookedUp = (name: string) => {
@@ -344,14 +362,11 @@ function requests(deadline: number): Send {
     if (known) {
       return known;
     }
-    const looking = new Promise<LookupAddress[]>((resolve, reject) => {
-      const lookUp = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true" ? lookup : publicOnlyLookup;
-      lookUp(name, { all: true }, (error, addresses) => (error ? reject(error) : resolve(addresses as LookupAddress[])));
-    });
-    names.set(name, looking);
+    const found = lookUp(name);
+    names.set(name, found);
     // A failed lookup is the one page's: the host's next page looks again.
-    looking.catch(() => names.delete(name));
-    return looking;
+    found.catch(() => names.delete(name));
+    return found;
   };
   const dispatcher = new Agent({
     connect: {

@@ -25,7 +25,7 @@ vi.mock("node:dns", async (importOriginal) => {
       host === "internal.acme.test"
         ? callback(null, [{ address: "10.0.0.5", family: 4 }])
         : /^host[a-z0-9]+\.test$/.test(host)
-          ? void lookupAnswered(host).then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
+          ? void lookupAnswered().then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
           : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
   };
 });
@@ -50,8 +50,15 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
   };
 });
 
-/** When a host name's lookup answers. */
-let lookupAnswered: (host: string) => Promise<unknown> = () => Promise.resolve();
+/** How long a host name's lookup takes; the lookups under way now, and the most at once. */
+let lookupMs = 0;
+let lookups = 0;
+let mostLookups = 0;
+const lookupAnswered = async () => {
+  mostLookups = Math.max(mostLookups, ++lookups);
+  await new Promise((resolve) => (lookupMs ? setTimeout(resolve, lookupMs) : setImmediate(resolve)));
+  lookups--;
+};
 /** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
 type Answer = { status: number; location?: string } | "hold";
 let routes: Record<string, Answer | { HEAD: Answer; GET: Answer }> = {};
@@ -106,7 +113,7 @@ beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
   [routes, events, held, mostHeld, releaseAt, released, onHeld] = [{}, [], [], 0, Infinity, false, () => {}];
-  lookupAnswered = () => Promise.resolve();
+  [lookupMs, lookups, mostLookups] = [0, 0, 0];
   owner = await signUp("Owner");
   project = await createProject(owner);
 });
@@ -157,18 +164,22 @@ test("at most 20 hosts are asked at once", async () => {
   expect(mostHeld).toBe(20);
   expect(events.slice(0, 20).sort()).toEqual(hosts.slice(0, 20).map((host) => `HEAD ${host}/held`));
   expect(events[20]).toBe("HEAD host21.test/held");
+  // Names two at a time, as many as Node looks up for the whole process: twenty would hold up a webhook's.
+  expect(mostLookups).toBe(2);
 });
 
 test("a host other sites' pages redirect to is asked one request at a time too", async () => {
   const moved = { status: 301, location: at("/held", "hostz.test") };
   routes = { "/moved": moved, "/held": "hold" };
-  // Each is held long enough for the others to come beside it, were they let.
+  // Each is held till every site's redirect has been answered, and long enough for the others to come beside it, were they let.
   onHeld = () => {
     const response = held.at(-1)!;
-    setTimeout(() => {
+    const answer = () => {
       held = held.filter((other) => other !== response);
       response.writeHead(200).end();
-    }, 50);
+    };
+    const wait = () => void (events.filter((event) => event.endsWith("/moved")).length < 3 ? setImmediate(wait) : setTimeout(answer, 50));
+    wait();
   };
   await article("guide", [at("/moved"), at("/moved", "hostb.test"), at("/moved", "hostc.test"), at("/held", "hostz.test")]);
   await check();
@@ -178,13 +189,12 @@ test("a host other sites' pages redirect to is asked one request at a time too",
 
 test("a name slow to look up doesn't use up its pages' time to answer", async () => {
   routes = { "/a": { status: 200 } };
-  linkCheck.timeoutMs = 500;
-  lookupAnswered = () => new Promise((resolve) => setTimeout(resolve, 1_000));
+  linkCheck.timeoutMs = 1_000;
+  lookupMs = 1_500;
   await article("guide", [at("/a")]);
   await check();
-  await check();
-  expect(await listed()).toEqual([]);
-  expect(events).toEqual(["HEAD hosta.test/a", "HEAD hosta.test/a"]);
+  expect(events).toEqual(["HEAD hosta.test/a"]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
 });
 
 test("“Check now” returns while the check goes on (inline), saying a check is running", async () => {
