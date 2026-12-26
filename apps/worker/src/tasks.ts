@@ -47,6 +47,8 @@ const TRANSLATE_RUNS = { translateArticle: 2, translateChangelogEntry: 2, transl
 const NOTICE_RUNS = 4;
 /** Customers' messages translated at once on the whole server (most take seconds; a long one minutes). */
 const MESSAGE_TRANSLATION_RUNS = 6;
+/** Of those, one project's at once: half, so a burst of one's messages leaves room for the others'. */
+const PROJECT_MESSAGE_TRANSLATION_RUNS = 3;
 /** The AI's replies translated for the team at once on the whole server: short, and only for the team to read. */
 const AI_REPLY_TRANSLATION_RUNS = 2;
 /**
@@ -181,7 +183,11 @@ export function taskOptions(key: JobKey) {
       executionTimeout: "15m" as const,
       scheduleTimeout: "24h" as const,
       concurrency: [
+        // Hatchet takes the limits in order, and a run keeps its place in one while it waits at the next: the conversation's
+        // first (concurrencyKey), so its waiting messages hold none of the project's places, nor a project's the server's.
         ...(own ? [own] : []),
+        // The AI's replies are groups of their own here: one at a time a project already.
+        { expression: "has(input.projectId) && !(has(input.ai) && input.ai) ? input.projectId : input.messageId", maxRuns: PROJECT_MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
         { expression: "has(input.ai) && input.ai ? 'translate-message:ai' : 'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
         // A customer's message is a group of its own here: no limit beyond the one above.
         { expression: "has(input.ai) && input.ai ? 'translate-message:ai' : input.messageId", maxRuns: AI_REPLY_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
