@@ -1454,13 +1454,20 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.\n\nThanks for your patience.");
   await owner.unroute("**/*");
 
-  // Two, the second sent before the first is saved: both arrive once, in order.
+  // Two, the second sent before the first is saved: it waits for it, and both arrive once, in order.
+  let asked = 0;
+  owner.on("request", (request) => {
+    if (callsTrpc(request, "conversations.reply")) asked++;
+  });
   const letGo = await holdActions(owner);
+  const first = trpcRequest(owner, "conversations.reply");
   await reply.fill("Reports, then Export.");
   await reply.press("ControlOrMeta+Enter");
+  await first;
   await reply.fill("Then pick PDF.");
   await reply.press("ControlOrMeta+Enter");
   await expect(messages).toHaveCount(3);
+  expect(asked).toBe(1);
   await letGo();
   // Both saved, the page's own copies in.
   await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeVisible();
@@ -1468,6 +1475,7 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(messages).toHaveCount(3);
   await expect(messages.nth(1)).toContainText("Reports, then Export.");
   await expect(messages.nth(2)).toContainText("Then pick PDF.");
+  expect(asked).toBe(2);
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {
