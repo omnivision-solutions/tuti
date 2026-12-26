@@ -51,17 +51,21 @@ test("a visitor token that no longer checks out has expired; the same refusal fo
   expect(await widgetConversations("acme", { visitor: "old-token" })).toEqual({ error: "Messages are off for this project" });
 });
 
-test("a conversation opens without waiting for its replies to be marked seen; the list read next does wait, so it never has the count from before", async () => {
+test("a conversation opens without waiting for its replies to be marked seen; the list read next waits for every mark on its way, so it never has a count from before", async () => {
   const { widgetConversation } = await calls();
-  // The list, back from the conversation: another component, with its own calls.
+  // The list, back from the conversations: another component, with its own calls.
   const { widgetConversations } = await calls();
-  let unseen = 1;
-  let marked!: () => void;
-  seen.mockReturnValue(new Promise<void>((resolve) => (marked = resolve)).then(() => void (unseen = 0)));
+  const unseen = new Set([1, 2]);
+  const marked: (() => void)[] = [];
+  seen.mockImplementation(({ number }: { number: number }) => new Promise<void>((resolve) => void marked.push(resolve)).then(() => void unseen.delete(number)));
   get.mockResolvedValue({ messages: [] });
-  list.mockImplementation(async () => ({ conversations: [], unseen }));
+  list.mockImplementation(async () => ({ conversations: [], unseen: unseen.size }));
   expect(await widgetConversation("acme", {}, 1)).toEqual({ messages: [] });
+  expect(await widgetConversation("acme", {}, 2)).toEqual({ messages: [] });
   const listed = widgetConversations("acme", {});
-  marked();
+  // The second's first, the first's a while after.
+  marked[1]!();
+  await new Promise((resolve) => setImmediate(resolve));
+  marked[0]!();
   expect(await listed).toEqual({ conversations: [], unseen: 0 });
 });
