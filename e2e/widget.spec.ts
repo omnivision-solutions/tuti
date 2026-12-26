@@ -5115,6 +5115,27 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(reply).toBeFocused();
   await expect(reply).toHaveValue("Thanks!");
   releaseSignOut();
+  // Sent, it shows at once and the box is empty for the next, before the server has answered. The connection drops: it
+  // leaves the conversation and is back in the box, above what they typed since, saying so aloud.
+  const sends = "**/api/trpc/widgetMessages.send**";
+  let dropSend!: () => void;
+  const dropped = new Promise<void>((resolve) => (dropSend = resolve));
+  await visitor.route(sends, async (route) => {
+    await dropped;
+    await route.abort();
+  });
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(messages).toHaveCount(3);
+  await expect(messages.last()).toContainText("Thanks!");
+  await expect(reply).toHaveValue("");
+  await checkpoint(visitor, "widget-message-sending");
+  await reply.fill("Bye");
+  dropSend();
+  await expect(reply).toHaveValue("Thanks!\n\nBye");
+  await expect(messages).toHaveCount(2);
+  await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
+  await visitor.unroute(sends);
+  await reply.fill("Thanks!");
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(messages).toHaveCount(3);
 
