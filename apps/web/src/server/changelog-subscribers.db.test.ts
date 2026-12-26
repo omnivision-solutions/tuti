@@ -2,7 +2,7 @@ import { billingFile, configFile, startWebhookReceiver } from "@tuti/testkit";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -813,6 +813,25 @@ describe("publishing with Email subscribers", () => {
     await call(publishChangelogEntry, team(), { number: entry.number, emailSubscribers: true });
     const emailed = (addresses: Record<string, string>) => Object.fromEntries(Object.entries(addresses).map(([name, email]) => [name, entryEmailsTo(email).length]));
     expect(emailed({ ...out, ...kept })).toEqual({ ...Object.fromEntries(Object.keys(out).map((name) => [name, 0])), nobody: 1, optedOutElsewhere: 1, ssoElsewhere: 1 });
+  });
+
+  test("a batch of subscribers is read without comparing each with everyone opted out, nor with everyone emailed so far", async () => {
+    await confirmed();
+    // The job's own query, as it sends it.
+    const queryRaw = vi.spyOn(prisma, "$queryRaw");
+    await publishEntry("Dark mode");
+    const [strings, ...values] = queryRaw.mock.calls.find(([query]) => "raw" in query && query.join("").includes('s."token"') && query.join("").includes("ORDER BY"))! as [TemplateStringsArray, ...unknown[]];
+    queryRaw.mockRestore();
+    const [, rows] = await prisma.$transaction([
+      // On a handful of rows Postgres would compare them all whatever the query: told not to, unless it has no other way.
+      prisma.$executeRaw`SET LOCAL enable_nestloop = off`,
+      prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN ${Prisma.sql(strings, ...values)}`,
+    ]);
+    const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+    expect(plan).toContain("email_opt_out");
+    expect(plan).not.toContain("Nested Loop Anti Join");
+    // Those emailed are looked up, never joined: how many there are is only known to Postgres long after they're sent.
+    expect(plan).toMatch(/SubPlan .* IS FALSE/);
   });
 
   test("a big list (past what one query's parameters could hold as addresses): counted, opt-outs and all, in the database", async () => {
