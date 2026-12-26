@@ -118,6 +118,22 @@ test("a model that refuses everything holds up only its own pages, and after hal
   expect(refusing).toHaveBeenCalledTimes(1);
 });
 
+test("a model that names a wait isn't taken for one that refuses everything while that lasts: another page refused meanwhile waits too", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 5 * 60_000;
+  const answers = [whenNotBusy("a", giveUpAt, ask)];
+  asked[0]!.refuse(busy("60"));
+  await vi.advanceTimersByTimeAsync(40_000);
+  answers.push(whenNotBusy("a", giveUpAt, ask));
+  asked[1]!.refuse(busy("20"));
+  await vi.advanceTimersByTimeAsync(21_000);
+  asked[2]!.answer("fine");
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[3]!.answer("fine");
+  expect(await Promise.all(answers)).toEqual(["fine", "fine"]);
+});
+
 test("room that comes past the run's time isn't taken", async () => {
   const { whenNotBusy, busy } = await load();
   const { asked, ask } = provider();

@@ -11,7 +11,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * One model's requests for pages under way in this process, and the most there may be until `until`: a third of what there
  * was when it last refused one, so what people wait for on the same model (a customer's message, an answer) isn't refused
  * for them (at half, a third of those still were). `cuts`: how many so far, so requests refused together make one. `line`:
- * those waiting their turn, first come first out. `refusingSince`: its first refusal since it last answered.
+ * those waiting their turn, first come first out. `refusingSince`: its first refusal since it last answered, or
+ * the end of the wait it named then.
  */
 type Requests = { now: number; most: number; until: number; cuts: number; line: symbol[]; refusingSince?: number };
 /** By model, as the provider's limits are: a project whose own model refuses never holds up the others'. */
@@ -72,7 +73,7 @@ export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Pr
         requests.cuts++;
       }
       requests.until = Date.now() + ROOM_FOR_MS;
-      requests.refusingSince ??= Date.now();
+      requests.refusingSince ??= Date.now() + (busyFor ?? 0);
     } finally {
       requests.now--;
     }
