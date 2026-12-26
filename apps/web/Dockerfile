@@ -15,12 +15,14 @@ WORKDIR /app
 COPY . .
 RUN pnpm dlx turbo@2.11.6 prune @tuti/web --docker
 
-FROM base AS builder
+# Dependencies in a stage of their own: they change less often than the code, and the final image takes them from here.
+FROM base AS deps
 WORKDIR /app
-# Dependencies first: they change less often than the code.
 COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=tuti-pnpm-store,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir=/pnpm-store
+
+FROM deps AS builder
 COPY --from=pruner /app/out/full/ .
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -44,7 +46,11 @@ RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 tuti
 # CLI (for migrations at start) lives in packages/db.
 # ponytail: ships dev dependencies too; Next's standalone output plus the Prisma CLI
 # alone would shrink the image, when its size starts to matter.
-COPY --from=builder --chown=tuti:nodejs /app ./
+# What changes least comes first, so a deploy sends only the layers after it. Turborepo's cache stays behind.
+COPY --from=deps --chown=tuti:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=tuti:nodejs /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
+COPY --from=builder --chown=tuti:nodejs /app/packages ./packages
+COPY --from=builder --chown=tuti:nodejs /app/apps ./apps
 USER tuti
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
