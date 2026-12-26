@@ -44,8 +44,6 @@ type Listed = Extract<Awaited<ReturnType<MessagesCalls["widgetConversations"]>>,
 type Opened = Extract<Awaited<ReturnType<MessagesCalls["widgetConversation"]>>, { messages: unknown }>;
 type Message = Opened["messages"][number];
 type Visitor = { token: string; email: string };
-/** Messages that couldn't be sent once their conversation was left, by its number: back in its box, with why, as it opens again. */
-type Unsent = Map<number, { text: string; error: string }>;
 
 /** Tells the page how many of the team's messages they haven't seen (the launcher's dot, Tuti.unseen). */
 const tellPage = (count: number) => window.parent.postMessage({ type: WIDGET_UNSEEN_MESSAGES, count }, "*");
@@ -295,7 +293,8 @@ export function WidgetMessages({
       // Someone else here: their own Messages, from their list. The same person signed in again (a view asking the
       // page for its token, as this one does as it opens) has a new token but keeps what's open here.
       <Messages
-        key={auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal")}
+        key={person}
+        person={person!}
         ref={messages}
         projectSlug={projectSlug}
         auth={auth}
@@ -330,6 +329,7 @@ export function WidgetMessages({
 function Messages({
   ref,
   projectSlug,
+  person,
   auth,
   projectName,
   visitorEmail,
@@ -342,6 +342,8 @@ function Messages({
   /** Back from the open conversation to the list (its header's, which WidgetMessages shows). */
   ref: Ref<{ back: () => void }>;
   projectSlug: string;
+  /** Whose Messages these are (its key). */
+  person: string;
   auth: WidgetAuth;
   projectName: string;
   visitorEmail: string | null;
@@ -371,7 +373,6 @@ function Messages({
   }
   useImperativeHandle(ref, () => ({ back: () => setView({ kind: "list" }) }), []);
   const live = useLive(projectSlug, auth);
-  const [unsent] = useState<Unsent>(() => new Map());
   useHere(projectSlug, auth);
   if (view.kind === "new") {
     return (
@@ -389,7 +390,7 @@ function Messages({
     );
   }
   if (view.kind === "conversation") {
-    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} unsent={unsent} />;
+    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} person={person} />;
   }
   return (
     <ConversationList
@@ -814,6 +815,29 @@ function ListSkeleton() {
   );
 }
 
+/**
+ * Messages that looked sent and couldn't be, each with why, by whose conversation it's in: its box takes one back, open now
+ * or opened again later (gone Back, or to another tab, meanwhile). In memory only: it's what they wrote.
+ */
+const unsentStore = {
+  messages: new Map<string, { text: string; error: string }>(),
+  listeners: new Set<() => void>(),
+  keep(key: string, { text, error }: { text: string; error: string }) {
+    const before = unsentStore.messages.get(key);
+    unsentStore.messages.set(key, { text: before ? `${before.text}\n\n${text}` : text, error });
+    unsentStore.listeners.forEach((listener) => listener());
+  },
+  take(key: string) {
+    const message = unsentStore.messages.get(key);
+    unsentStore.messages.delete(key);
+    return message;
+  },
+  subscribe(listener: () => void) {
+    unsentStore.listeners.add(listener);
+    return () => void unsentStore.listeners.delete(listener);
+  },
+};
+
 /** A message of theirs shown as it's sent, and the ids of the ones there before it: the server's copy of it isn't one of those. */
 type Sent = { message: Message; before: string[] };
 
@@ -864,7 +888,7 @@ function Composer({
   label,
   askEmail,
   autoFocus = false,
-  kept,
+  unsent,
   show,
   send,
   upload,
@@ -874,8 +898,8 @@ function Composer({
   askEmail?: string;
   /** The focus on the message as it opens (a new message's own screen). */
   autoFocus?: boolean;
-  /** What the box starts with, and why it wasn't sent. */
-  kept?: { text: string; error: string };
+  /** Where a message `show` showed is kept if it can't be sent (unsentStore's key), for this box to take back. */
+  unsent?: string;
   show?: (text: string) => () => void;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
@@ -885,7 +909,7 @@ function Composer({
   // No attaching before the first message: what it says, in the panel's language.
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
-  const [text, setText] = useState(kept?.text ?? "");
+  const [text, setText] = useState("");
   const emailId = useId();
   const errorId = useId();
   // Their email asked for, once they've pressed Send on a message.
@@ -893,11 +917,27 @@ function Composer({
   const [address, setAddress] = useState(askEmail ?? "");
   // Back from the email step with an error (the message too long, say): the focus in the box again.
   const [returned, setReturned] = useState(false);
-  const [error, setError] = useState(kept?.error);
+  const [error, setError] = useState<string>();
   // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
   const [pending, setPending] = useState(false);
   // The box empty because its message was just sent: Send pressed twice has nothing more to send.
   const emptied = useRef(false);
+  // In the commit that shows or removes the box: one going doesn't take a message it can't show.
+  useLayoutEffect(() => {
+    if (!unsent) {
+      return;
+    }
+    const take = () => {
+      const message = unsentStore.take(unsent);
+      if (message) {
+        setText((now) => (now.trim() ? `${message.text}\n\n${now}` : message.text));
+        setError(message.error);
+        emptied.current = false;
+      }
+    };
+    take();
+    return unsentStore.subscribe(take);
+  }, [unsent]);
   const submit = async () => {
     setPending(true);
     // Cleared first, so the same error again is a new alert, read aloud again.
@@ -925,8 +965,7 @@ function Composer({
     if (takeBack) {
       if (result.error) {
         takeBack();
-        setText((now) => (now.trim() ? `${sent}\n\n${now}` : sent));
-        emptied.current = false;
+        unsentStore.keep(unsent!, { text: sent, error: result.error });
       }
     } else if (!result.error) {
       // Only what was sent: anything typed meanwhile stays.
@@ -1116,13 +1155,13 @@ function Conversation({
   auth,
   live,
   number,
-  unsent,
+  person,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
   live: Live;
   number: number;
-  unsent: Unsent;
+  person: string;
 }) {
   const { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
@@ -1136,9 +1175,6 @@ function Conversation({
     tellConversation({ open: true });
     return () => tellConversation({ open: false });
   }, []);
-  const [kept] = useState(() => unsent.get(number));
-  useEffect(() => void unsent.delete(number), [unsent, number]);
-  const mounted = useMounted();
   // What they've sent since it opened here: shown at once, then as the server's copy.
   const [sent, setSent] = useState<Sent[]>([]);
   // An answer (a refusal too) shows though a load started after it (a live update's) is on its way, unless that one's already has.
@@ -1263,7 +1299,7 @@ function Conversation({
             <Composer
               label={t("reply")}
               placeholder={t("writeReply")}
-              kept={kept}
+              unsent={`${projectSlug}:${person}:${number}`}
               show={(text) => {
                 const shownNow = sentNow(text, opened.messages);
                 setSent((now) => [...now, shownNow]);
@@ -1271,13 +1307,8 @@ function Conversation({
               }}
               upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
               send={async (text, _email, attachments) => {
-                const result = await widgetSendMessage(projectSlug, auth, number, text, attachments).catch(() => ({ error: t("couldntSend") }));
-                if ("error" in result) {
-                  // Left meanwhile (Back): it looked sent, so it's kept for when they're here again.
-                  if (!mounted.current) {
-                    unsent.set(number, { text, error: result.error });
-                  }
-                } else {
+                const result = await widgetSendMessage(projectSlug, auth, number, text, attachments);
+                if (!("error" in result)) {
                   // One with files shows, and its box empties, with the server's copy; else Send is ready for the next now.
                   const reloaded = reload();
                   await (attachments.length > 0 && reloaded);
