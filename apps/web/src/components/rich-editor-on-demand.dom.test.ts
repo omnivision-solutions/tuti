@@ -46,7 +46,7 @@ test("while the editor's script can't be fetched a box says which field is comin
           h("div", { key: "post", id: "post" }, h(NewPostForm, { projectSlug: "acme", boardSlug: "ideas", mediaUrls: null, boxed: true })),
           h("div", { key: "comment", id: "comment" }, h(CommentForm, { postId: "p", action: commented, signedIn: true, docked: true })),
           h("form", { key: "edit", id: "edit", onSubmit: saved }, h("button", { type: "submit" }), h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your comment", initial: formatted })),
-          h("form", { key: "plain", id: "plain" }, h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your reply", initial: fromDatabase })),
+          h("form", { key: "plain", id: "plain" }, h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your reply", initial: fromDatabase, onCreate: (box) => box.commands.focus("end") })),
         ],
       }),
     ),
@@ -64,6 +64,8 @@ test("while the editor's script can't be fetched a box says which field is comin
   expect(part("post").status!.classList).not.toContain("sr-only");
   await later(4999);
   expect(page.querySelector("textarea")).toBeNull();
+  const focused: (string | null)[] = [];
+  page.addEventListener("focusin", (event) => focused.push((event.target as Element).getAttribute("role")));
   await later(1);
   const tries = fetched.mock.calls.length;
 
@@ -86,6 +88,10 @@ test("while the editor's script can't be fetched a box says which field is comin
   expect(JSON.parse(String(commented.mock.calls[0]![1].get("content")))).toEqual(doc("Yes please"));
 
   const plain = () => JSON.parse(String(new FormData(page.querySelector<HTMLFormElement>("#plain")!).get("content")));
+  // An edit's focus as its box comes: the formatted one's on its note, then the plain one's in its box, after what's there.
+  expect(focused).toEqual(["alert", "textbox"]);
+  expect(document.activeElement).toBe(part("plain").box);
+  expect(part("plain").box!.selectionStart).toBe("Thanks!\nWorks now.".length);
   expect([part("plain").box!.value, plain()]).toEqual(["Thanks!\nWorks now.", doc("Thanks!", "Works now.")]);
   await type("plain", "Thanks, all.");
   expect(plain()).toEqual(doc("Thanks, all."));

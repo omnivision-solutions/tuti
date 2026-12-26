@@ -90,6 +90,8 @@ function NotHere({ name, initial }: Pick<Props, "name" | "initial">) {
   const t = useTranslations("editor");
   const note = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
+    // Edit, which they pressed, went as this came.
+    if (document.activeElement === document.body) note.current?.focus();
     const form = note.current?.closest("form");
     const hold = (event: SubmitEvent) => {
       event.preventDefault();
@@ -123,7 +125,8 @@ function PlainBox(props: Props) {
     getJSON: () => paragraphs(now),
     commands: {
       setContent: (doc) => (setText((now = lines(doc))), true),
-      focus: () => (area.current?.focus(), true),
+      // At its end, the only place asked for.
+      focus: () => (area.current?.focus(), area.current?.setSelectionRange(now.length, now.length), true),
     },
   });
   useEffect(() => {
