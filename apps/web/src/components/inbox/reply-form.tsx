@@ -2,7 +2,6 @@
 
 import { ChevronDownIcon, FileTextIcon, SparklesIcon, LockKeyholeIcon, ArrowRightIcon, LanguagesIcon, MailIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
-import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,7 +11,8 @@ import { AttachButton, type Upload, UploadList, useUploads } from "@/components/
 import { actOn, pageAhead, refreshAfterAction } from "@/components/inbox/list-keys";
 import { InsertArticleDialog, type InsertableArticle } from "@/components/inbox/insert-article";
 import { MessageText } from "@/components/inbox/message-text";
-import { useShowSending } from "@/components/inbox/sending-messages";
+import { arrived, inTurn, isGoing, type Kind, type Sent, takeOut, useDrafts } from "@/components/inbox/reply-drafts";
+import { useSending } from "@/components/inbox/sending-messages";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
@@ -27,15 +27,6 @@ import { previewAfter, previewToShow, type ReplyPreview, wantsPreview, withoutAd
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { TRPCClientError } from "@trpc/client";
 
-type Kind = "reply" | "note";
-
-/**
- * What's sent, one after another: each waits for the one before (`last`), so they arrive in the order written. `unsaved`:
- * those already shown in the conversation, out of the box, and not saved yet. One `failed`: none after it goes.
- */
-type Line = { last: Promise<unknown>; unsaved: { kind: Kind; text: string }[]; failed: boolean };
-const newLine = (): Line => ({ last: Promise.resolve(), unsaved: [], failed: false });
-
 /** Reply and Internal note: tabs underlined across the top of the box. */
 const TAB =
   "-mb-px inline-flex items-center gap-1.25 rounded-none border-b-2 border-transparent px-0.5 py-2 text-xs leading-5 data-active:border-primary data-active:bg-transparent data-active:font-semibold data-active:shadow-none dark:data-active:bg-transparent";
@@ -47,11 +38,11 @@ const PREVIEW_AFTER_MS = 800;
 const PAUSED = "This project is out of credits";
 
 /**
- * What's written in each conversation's reply and note, the files attached that had uploaded (and the names of those
+ * With what's written in each conversation (reply-drafts.ts): the files attached that had uploaded (and the names of those
  * still uploading, which aren't kept), and what the team had seen as the reply was started: kept in the tab as another
  * conversation opens beside the list. By who's signed in: someone signing in after them in the same tab doesn't get them.
  */
-const kept = new Map<string, { drafts: Record<Kind, string>; files: Upload[]; unfinished: string[]; seen?: string }>();
+const kept = new Map<string, { files: Upload[]; unfinished: string[]; seen?: string }>();
 
 /**
  * The team's reply box, or a note only the team sees (never sent); ⌘/Ctrl+Enter sends. Each keeps its
@@ -102,7 +93,7 @@ export function ReplyForm({
   // The tab they're on now, for a draft that finishes after they've moved.
   const current = useRef<Kind>("reply");
   const key = `${userId}/${projectSlug}/${number}`;
-  const [drafts, setDrafts] = useState<Record<Kind, string>>(() => kept.get(key)?.drafts ?? { reply: "", note: "" });
+  const [drafts, setDrafts] = useDrafts(key);
   // A kept draft's files, but those attached too long ago to send (the server has deleted them, or is about to), and
   // those that hadn't finished uploading: named instead, to be attached again.
   const [restored] = useState(() => {
@@ -133,8 +124,7 @@ export function ReplyForm({
   // Saving with what's sent still in the box (`pending`), or shown in the conversation already (`sending`).
   const [pending, startTransition] = useTransition();
   const [sending, startSending] = useTransition();
-  const showSending = useShowSending();
-  const line = useRef<Line>(newLine());
+  const { saved, show } = useSending();
   const [drafting, startDrafting] = useTransition();
   const [notice, setNotice] = useState(restored.notice);
   // The other tab, once what was sent from it couldn't be and is back there: said till they go to it.
@@ -222,32 +212,40 @@ export function ReplyForm({
   // A reply kept from before another conversation opened holds what was seen as it was started.
   const [replySeen, setReplySeen] = useState(() => {
     const draft = kept.get(key);
-    return draft && (draft.drafts.reply || draft.files.length > 0 || draft.unfinished.length > 0) ? draft.seen : seen;
+    return draft && (drafts.reply || draft.files.length > 0 || draft.unfinished.length > 0) ? draft.seen : seen;
   });
   if (!drafts.reply && files.uploads.every((upload) => upload.error) && replySeen !== seen) {
     setReplySeen(seen);
   }
   useEffect(() => {
     kept.set(key, {
-      drafts,
       files: files.uploads.filter((upload) => upload.id),
       unfinished: files.uploads.filter((upload) => !upload.id && !upload.error).map((upload) => upload.name),
       seen: replySeen,
     });
-  }, [key, drafts, files.uploads, replySeen]);
+  }, [key, files.uploads, replySeen]);
+  // Saved after all (its answer was lost, or the page was reloaded meanwhile): the page has it, so the box needn't.
+  useLayoutEffect(
+    () =>
+      arrived(key, saved, () => {
+        setError(undefined);
+        setBackIn(undefined);
+      }),
+    [key, saved],
+  );
   // Closing the tab on a message shown but not saved yet: the browser asks first.
   useEffect(() => {
     if (!sending) {
       return;
     }
     const ask = (event: BeforeUnloadEvent) => {
-      if (line.current.unsaved.length > 0) {
+      if (isGoing(key)) {
         event.preventDefault();
       }
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [sending]);
+  }, [sending, key]);
 
   // A reply drafted from the docs, into the reply box, to edit and send. What's written in the reply is the team's notes on what
   // it should say: the draft takes its place (⌘Z brings them back), unless they've typed since, when it goes below.
@@ -323,13 +321,14 @@ export function ReplyForm({
    * not translated, which the composer answers with a new preview (their language changed) or "Send in English", in the
    * language the conversation has now (the page may have been loaded before the project translated).
    */
-  const reply = async ({ text, note, attached, close, translation }: { text: string; note: boolean; attached: string[]; close: boolean; translation?: { text: string; language: string } | "untranslated" }) => {
+  const reply = async ({ text, id, note, attached, close, translation }: { text: string; id?: string; note: boolean; attached: string[]; close: boolean; translation?: { text: string; language: string } | "untranslated" }) => {
     try {
       const sent = await trpc.conversations.reply.mutate({
         project: projectSlug,
         number,
         body: text,
         note,
+        ...(id && { requestId: id }),
         ...(attached.length > 0 && { attachments: attached }),
         ...(close && { close: true }),
         ...(replySeen && { seen: replySeen }),
@@ -359,61 +358,30 @@ export function ReplyForm({
     const translation =
       kind === "note" ? undefined : untranslated ? ("untranslated" as const) : shownPreview && "text" in shownPreview ? { text: shownPreview.text, language: shownPreview.language } : undefined;
     const attached = files.ids;
-    const message = { kind, text };
-    const queue = line.current;
-    // In the conversation at once, and out of the box: a reply or note as it's written. With files, translated (both look
-    // different once sent) or closing it (the next one opens), it stays in the box till it's saved.
-    const shows = !!text.trim() && !close && attached.length === 0 && (note || !translated);
-    if (shows) {
-      queue.unsaved.push(message);
-      setDrafts((current) => ({ ...current, [kind]: "" }));
-      setError(undefined);
-    }
-    (shows ? startSending : startTransition)(async () => {
-      const unshow = shows ? showSending({ text, note }) : () => {};
+    const deliver = async (sent?: Sent) => {
+      const unshow = sent ? show(sent) : () => {};
       // Closed with it, it's done with: out of the view, the next one opens. Only answered (waiting on them now), it stays
       // open, the reply there to read, though it's left the view (Needs reply), as Featurebase and Intercom do.
       const moved = close && !note ? actOn(number, true) : () => {};
-      const saving = queue.last.then(async () => {
-        if (queue.failed) {
-          return null;
-        }
-        const result = await reply({ text, note, attached, close: close && !note, translation });
-        queue.failed = !!result.error;
-        return result;
-      });
-      queue.last = saving;
-      const result = await saving;
-      if (shows && (!result || result.error)) {
+      const answer = await inTurn(key, () => reply({ text: sent?.text ?? text, id: sent?.id, note, attached, close: close && !note, translation }), sent);
+      if (sent && (!answer || answer.result.error)) {
         // Now, not as this ends: that can wait for another's refresh.
         startSending(unshow);
       }
-      if (!result) {
+      if (!answer) {
         // The one before it failed, and put this one back in the box too.
         return;
       }
-      if (result.error) {
-        line.current = newLine();
-      }
-      if (result.error && shows) {
-        // Back in the box, those waiting behind it too, before anything written since. At once (flushSync): a key pressed
-        // before the box shows it would save the box as it was, without it.
-        flushSync(() => {
-          setDrafts((current) =>
-            queue.unsaved.reduceRight((drafts, { kind, text }) => ({ ...drafts, [kind]: drafts[kind] ? `${text.trimEnd()}\n\n${drafts[kind]}` : text }), current),
-          );
-          setReplySeen(replySeen);
-        });
+      const { result, back } = answer;
+      if (back.length > 0) {
+        setReplySeen(replySeen);
         if (!pageAhead().endsWith(`/${projectSlug}/inbox/${number}`)) {
           // They've opened something else, which shows once this ends.
           toast.error(`Not sent: it's back in #${number}'s ${note ? "Internal note" : "Reply"} tab`);
         }
-      } else if (shows) {
-        queue.unsaved.shift();
       }
       // Which tabs have something back: the one they're on says why it wasn't sent, and of the other that it's there,
       // without moving what they're writing to it.
-      const back = shows && result.error ? queue.unsaved.map((message) => message.kind) : [];
       if (back.some((kind) => kind !== current.current)) {
         setBackIn(current.current === "note" ? "Reply" : "Internal note");
       }
@@ -442,7 +410,7 @@ export function ReplyForm({
         // isn't taken for its answer (Send and close moves on at its own). Another conversation opened meanwhile waits for
         // this transition (React finishes them together), so it's still this page.
         refreshAfterAction(router);
-        if (!shows) {
+        if (!sent) {
           // Only what was sent: anything added meanwhile stays. (Still here: a row opened meanwhile waits for the reply.)
           setDrafts((current) => ({ ...current, [kind]: current[kind] === text ? "" : current[kind] }));
           files.sent(attached);
@@ -458,7 +426,15 @@ export function ReplyForm({
         }
         moved();
       }
-    });
+    };
+    // In the conversation at once, and out of the box: a reply or note as it's written. With files, translated (both look
+    // different once sent) or closing it (the next one opens), it stays in the box till it's saved.
+    if (text.trim() && !close && attached.length === 0 && (note || !translated)) {
+      setError(undefined);
+      takeOut(key, kind).forEach((sent) => startSending(() => deliver(sent)));
+    } else {
+      startTransition(() => deliver());
+    }
   };
 
   return (

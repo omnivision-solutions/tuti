@@ -3,49 +3,44 @@
 import { createContext, type ReactNode, useContext, useOptimistic } from "react";
 
 import { type InboxMessage, MessageItem, runsOn } from "@/components/inbox/message-item";
+import type { Sent } from "@/components/inbox/reply-drafts";
 import { ScrollToEnd } from "@/components/scroll-to-end";
 import { conversationDayKey } from "@/lib/format";
 
-/** One of the teammate's own messages on the page. */
-type Mine = { id: string; body: string };
-/** A reply or a note on its way. `before`: the teammate's own on the page as it was sent; `ahead`: how many of the same words were still on their way then. */
-type Sending = { id: string; text: string; note: boolean; at: Date; before: Mine[]; ahead: number };
-type Shown = { mine: Mine[]; sending: Sending[] };
+/** A reply or a note on its way. */
+type Sending = Sent & { at: Date };
+type Shown = { saved: string[]; sending: Sending[] };
 /** A message to show, or the id of one to take away (it failed). */
 type Change = Sending | string;
 
-const SendingContext = createContext<Shown & { show: (change: Change) => void }>({ mine: [], sending: [], show: () => {} });
+const SendingContext = createContext<Shown & { change: (change: Change) => void }>({ saved: [], sending: [], change: () => {} });
 
 /**
- * Around a conversation's messages and its reply box: what the box sends shows among the messages at once (useShowSending),
- * till the save it's shown in ends, its refresh with it: React then drops it in the same render that brings the page's own
- * copy. `mine`: the teammate's own latest messages on the page. A refresh asked for before the save, and answered after it,
- * already has the message (one of theirs that wasn't there as it was sent, with its text, past those sent `ahead` of it): it
- * isn't shown twice.
+ * Around a conversation's messages and its reply box: what the box sends shows among the messages at once (useSending), till
+ * the save it's shown in ends, its refresh with it: React then drops it in the same render that brings the page's own copy.
+ * `saved`: the ids (`requestId`) of those the page has already, which a refresh asked for before the save, and answered after
+ * it, can bring first: they aren't shown twice.
  */
-export function SendingReplies({ mine, children }: { mine: Mine[]; children: ReactNode }) {
-  const [shown, show] = useOptimistic<Shown, Change>({ mine, sending: [] }, (current, change) =>
+export function SendingReplies({ saved, children }: { saved: string[]; children: ReactNode }) {
+  const [shown, change] = useOptimistic<Shown, Change>({ saved, sending: [] }, (current, change) =>
     typeof change === "string"
       ? { ...current, sending: current.sending.filter((message) => message.id !== change) }
-      : current.mine.filter(({ id, body }) => body === change.text && !change.before.some((message) => message.id === id)).length > change.ahead
+      : current.saved.includes(change.id)
         ? current
         : { ...current, sending: [...current.sending, change] },
   );
-  return <SendingContext.Provider value={{ ...shown, show }}>{children}</SendingContext.Provider>;
+  return <SendingContext.Provider value={{ ...shown, change }}>{children}</SendingContext.Provider>;
 }
 
-/** How many were shown as sent, for an id of their own (crypto.randomUUID needs https, which a self-hosted server may not have). */
-let shownSoFar = 0;
-
-/** Shows a message as sent, till the transition it's called in ends, or what it returns is called (in one too). */
-export function useShowSending() {
-  const { mine, sending, show } = useContext(SendingContext);
-  return ({ text, note }: { text: string; note: boolean }) => {
-    const id = `sending-${++shownSoFar}`;
-    // Trimmed, as the server saves it.
-    const body = text.trim();
-    show({ id, text: body, note, at: new Date(), before: mine, ahead: sending.filter((message) => message.text === body).length });
-    return () => show(id);
+/** `show`s a message as sent, till the transition it's called in ends, or what it returns is called (in one too); `saved`: see SendingReplies. */
+export function useSending() {
+  const { saved, change } = useContext(SendingContext);
+  return {
+    saved,
+    show: (sent: Sent) => {
+      change({ ...sent, at: new Date() });
+      return () => change(sent.id);
+    },
   };
 }
 
@@ -65,15 +60,16 @@ export function SendingMessages({
 }) {
   const { sending } = useContext(SendingContext);
   const messages = sending.map(
-    ({ id, text, note, at }): InboxMessage => ({
+    ({ id, kind, text, at }): InboxMessage => ({
       id,
+      requestId: id,
       author: "TEAM",
       authorId: me.id,
       name: me.name,
-      status: note ? null : (wait?.status ?? null),
-      via: note || !wait ? null : "email",
+      status: kind === "note" ? null : (wait?.status ?? null),
+      via: kind === "note" || !wait ? null : "email",
       body: text,
-      note,
+      note: kind === "note",
       original: null,
       imported: null,
       attachments: [],
@@ -96,6 +92,7 @@ export function SendingMessages({
         runs={runsOn(message, messages[i + 1])}
         joins={!!before && runsOn(before, message) && day(before) === day(message)}
         wait={wait}
+        sending
         canRetry={false}
         projectSlug={projectSlug}
         number={number}

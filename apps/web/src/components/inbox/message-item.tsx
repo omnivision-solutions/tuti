@@ -13,6 +13,8 @@ export type InboxMessage = {
   id: string;
   author: "USER" | "TEAM" | "AI" | "TUTI";
   authorId: string | null;
+  /** The viewer's own, as it was sent (conversations.reply's `requestId`). */
+  requestId: string | null;
   name: string;
   status: string | null;
   via: "widget" | "email" | null;
@@ -60,6 +62,7 @@ export function MessageItem({
   runs,
   last = false,
   joins = false,
+  sending = false,
   wait,
   canRetry,
   projectSlug,
@@ -73,6 +76,8 @@ export function MessageItem({
   /** The page's last: it folds as one being sent goes on from it (`joins`), which only the browser knows. */
   last?: boolean;
   joins?: boolean;
+  /** On its way: said where the time goes. */
+  sending?: boolean;
   wait: { status: string; why: string } | null;
   canRetry: boolean;
   projectSlug: string;
@@ -82,6 +87,7 @@ export function MessageItem({
   const { name, status } = message;
   // How it came or reached them, in words for screen readers (the icon is hidden from them).
   const via = message.via === "widget" ? " in the widget" : message.via === "email" ? " by email" : "";
+  const when = sending ? "Sending…" : timeAgo(message.createdAt);
   const folds = last && fromTeam;
   return (
     <li data-message={message.id} data-run={joins || undefined}>
@@ -152,7 +158,7 @@ export function MessageItem({
               <span className="min-w-0">
                 {/* Who is the avatar's and the icon's to tell; the name is for screen readers. */}
                 {!message.note && <span className="sr-only">{name}{via} · </span>}
-                {timeAgo(message.createdAt)}
+                {when}
               </span>
             </span>
             {/* Held: the short status shows whole, and the full reason is its tooltip and what screen readers hear. */}
@@ -168,7 +174,7 @@ export function MessageItem({
           </p>
           {runs && (
             <p className="sr-only">
-              {name}{via} · {timeAgo(message.createdAt)} {wait && status === wait.status ? wait.why : status}
+              {name}{via} · {when} {wait && status === wait.status ? wait.why : status}
             </p>
           )}
         </div>

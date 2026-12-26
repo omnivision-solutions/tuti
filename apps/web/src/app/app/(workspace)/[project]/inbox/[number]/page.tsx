@@ -181,10 +181,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
             />
           )}
           <div id="conversation" className="inbox-conversation-body relative min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-            <SendingReplies
-              // The latest few: enough to tell those just sent.
-              mine={conversation.messages.filter((message) => message.author === "TEAM" && message.authorId === me).slice(-5).map(({ id, body }) => ({ id, body }))}
-            >
+            <SendingReplies saved={conversation.messages.flatMap((message) => message.requestId ?? [])}>
             <div className="inbox-messages-and-composer flex min-h-full flex-col gap-2.5 px-6 pt-3 @max-[52.5rem]/inbox:px-3 @min-[77rem]/app:group-data-[details=hidden]/thread:px-9">
               <EarlierMessages
                 href={inboxHref(slug, view, conversation.number, pages, messagePages + 1, q)}

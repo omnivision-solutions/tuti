@@ -6,11 +6,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 // conversations.reply, each call held till the test answers it: which one goes when, and what's typed as it fails, are races in the browser.
-const calls = vi.hoisted(() => [] as { body: string; note: boolean; answer: () => void; fail: () => void }[]);
+const calls = vi.hoisted(() => [] as { body: string; note: boolean; requestId: string; answer: () => void; fail: () => void }[]);
 vi.mock("@/components/trpc", () => ({
   useTRPCClient: () => ({
     conversations: {
-      reply: { mutate: ({ body, note }: { body: string; note: boolean }) => new Promise((resolve, reject) => calls.push({ body, note, answer: () => resolve({}), fail: () => reject(new Error("offline")) })) },
+      reply: { mutate: ({ body, note, requestId }: { body: string; note: boolean; requestId: string }) => new Promise((resolve, reject) => calls.push({ body, note, requestId, answer: () => resolve({}), fail: () => reject(new Error("offline")) })) },
     },
   }),
   errorMessage: (_: unknown, otherwise: string) => otherwise,
@@ -19,8 +19,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-const { ReplyForm } = await import("./reply-form");
-const { SendingMessages, SendingReplies } = await import("./sending-messages");
+let { ReplyForm } = await import("./reply-form");
+let { SendingMessages, SendingReplies } = await import("./sending-messages");
+/** The page's memory gone, its storage kept. */
+const reload = async () => {
+  await act(async () => root.unmount());
+  vi.resetModules();
+  ({ ReplyForm } = await import("./reply-form"));
+  ({ SendingMessages, SendingReplies } = await import("./sending-messages"));
+};
 
 let number = 0;
 let root: Root;
@@ -35,15 +42,15 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-/** A conversation with nothing of theirs in it yet, and its reply box. */
+/** A conversation with none of theirs in it yet (`page`: with these, by their ids), and its reply box. */
 async function conversation() {
   const box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  await act(async () =>
+  const page = (saved: string[]) => act(async () =>
     root.render(
       h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(SendingReplies, {
-        mine: [],
+        saved,
         children: [
           h("ol", { key: "messages" }, h(SendingMessages, { me: { id: "u1", name: "Olive" }, wait: null, projectSlug: "acme", number })),
           h(ReplyForm, { key: "form", projectSlug: "acme", number, userId: "u1", filesLastFor: 60_000 }),
@@ -51,6 +58,7 @@ async function conversation() {
       })),
     ),
   );
+  await page([]);
   const field = () => box.querySelector("textarea")!;
   const button = (name: string) => [...box.querySelectorAll<HTMLElement>("button, [role=tab]")].find((button) => button.textContent.trim() === name)!;
   /** What a key does: the browser's text in the box, with it, is what React is told. */
@@ -59,6 +67,7 @@ async function conversation() {
     field().dispatchEvent(new Event("input", { bubbles: true }));
   };
   return {
+    page,
     field,
     type,
     send: async (text: string, name = "Send") => {
@@ -91,9 +100,14 @@ test("one that can't be sent is back in the box with those waiting behind it, no
   expect(field().value).toBe("Reports, then Export.\n\nThen pick PDF.\n\nThanks for");
   expect(alerts()).toEqual(["Couldn't reach Tuti. Try again."]);
   expect(calls).toHaveLength(1);
-  // Sent again: as one, and the ones after it go as before.
+  // Sent again: each as it was first sent, by its id, so one saved after all (only its answer lost) isn't sent twice.
   await send(" waiting.");
-  expect(calls[1]!.body).toBe("Reports, then Export.\n\nThen pick PDF.\n\nThanks for waiting.");
+  expect(shown()).toEqual(["Reports, then Export.", "Then pick PDF.", "Thanks for waiting."]);
+  expect(calls[1]).toMatchObject({ body: "Reports, then Export.", requestId: calls[0]!.requestId });
+  await act(async () => calls[1]!.answer());
+  await act(async () => calls[2]!.answer());
+  expect(calls.slice(2).map((call) => call.body)).toEqual(["Then pick PDF.", "Thanks for waiting."]);
+  expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
 });
 
 test("a key pressed the moment a reply comes back loses none of it", async () => {
@@ -149,4 +163,50 @@ test.each([
   window.history.replaceState(null, "", address());
   await act(async () => calls[0]!.fail());
   expect(toast.error.mock.calls).toEqual(said ? [[`Not sent: it's back in #${number}'s Reply tab`]] : []);
+});
+
+test("one back in the box, changed there, is a new message", async () => {
+  const { field, type, send } = await conversation();
+  await send("Reports");
+  await act(async () => calls[0]!.fail());
+  await act(async () => type(", then Export."));
+  await send("");
+  expect(calls[1]!.body).toBe("Reports, then Export.");
+  expect(calls[1]!.requestId).not.toBe(calls[0]!.requestId);
+  expect(field().value).toBe("");
+});
+
+test("one whose answer was lost, once the page has it, isn't left in the box: what's written since is", async () => {
+  const { page, field, type, send, alerts } = await conversation();
+  await send("On its way.");
+  await act(async () => type("As a PDF too."));
+  await act(async () => calls[0]!.fail());
+  expect(field().value).toBe("On its way.\n\nAs a PDF too.");
+  await page([calls[0]!.requestId]);
+  expect(field().value).toBe("As a PDF too.");
+  expect(alerts()).toEqual([]);
+});
+
+test("Back pressed while one's sending, which then fails: it's in the box when they return", async () => {
+  const { send } = await conversation();
+  await send("On its way.");
+  await act(async () => root.unmount());
+  await act(async () => calls[0]!.fail());
+  const { field } = await conversation();
+  expect(field().value).toBe("On its way.");
+});
+
+test("the page reloaded while two are sending: both back in the box, and sent again under their ids; saved, they're not found again", async () => {
+  const { send } = await conversation();
+  await send("Reports, then Export.");
+  await send("Then pick PDF.");
+  await reload();
+  const { field, send: again } = await conversation();
+  expect(field().value).toBe("Reports, then Export.\n\nThen pick PDF.");
+  await again("");
+  expect(calls[1]).toMatchObject({ body: "Reports, then Export.", requestId: calls[0]!.requestId });
+  await act(async () => calls[1]!.answer());
+  await act(async () => calls[2]!.answer());
+  await reload();
+  expect((await conversation()).field().value).toBe("");
 });
