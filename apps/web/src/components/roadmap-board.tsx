@@ -45,11 +45,15 @@ type Card = {
 
 type Column = { status: PostStatus; posts: Card[] };
 
+/** A card with a move of its own under way: to `to`'s column, or (null) still where it was. `saved`: only the page is awaited. */
+type Move = { card: Card; to: PostStatus | null; saved?: boolean };
+
 /** The columns with `card` in `to`'s, where the page then has it: Completed's latest first, the others' most voted for, then newest. */
-const withMove = (columns: Column[], move: { card: Card; to: PostStatus }) => {
+const withMove = (columns: Column[], move: Move) => {
   const { to } = move;
-  // As the page has it now (a teammate may have changed it since the move).
-  const card = columns.flatMap(({ posts }) => posts).find((post) => post.id === move.card.id) ?? move.card;
+  // As the page has it now (a teammate may have changed it since the move, or taken it off the board).
+  const card = columns.flatMap(({ posts }) => posts).find((post) => post.id === move.card.id);
+  if (!to || !card) return columns;
   return columns.map(({ status, posts }) => {
     const others = posts.filter((post) => post.id !== card.id);
     if (status !== to) return { status, posts: others };
@@ -73,8 +77,12 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   const save = useSavePostStatus(projectSlug, startTransition);
   // The moves under way, each shown at once, till the page as saved is in. One refused is taken out: its card is back
   // where it was, whatever else is still being saved.
-  const [moves, showMoves] = useOptimistic<{ card: Card; to: PostStatus }[]>([]);
+  const [moves, showMoves] = useOptimistic<Move[]>([]);
   const columns = moves.reduce(withMove, saved);
+  // Not moved again till then: who the next move emails is read from the status saved, and it would go out unasked.
+  const busy = (card: Card) => moves.some((move) => move.card.id === card.id && !move.saved);
+  /** In the move's transition: held till that's done. */
+  const hold = (card: Card) => showMoves((now) => [...now, { card, to: null }]);
   const [dragging, setDragging] = useState<Card | null>(null);
   const [over, setOver] = useState<PostStatus | null>(null);
   // The move asked about.
@@ -151,6 +159,7 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
           router.refresh();
         });
       } else {
+        startTransition(() => showMoves((now) => now.map((each) => (each === shown ? { ...each, saved: true } : each))));
         toast.success(`${card.title}: ${STATUS_LABELS[status]}`);
         setMoved({ id: card.id, status, presses: from });
         // On a phone the column it went to is the one shown, so it (and the focus) can follow it.
@@ -179,8 +188,9 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
     if (emails instanceof Map) {
       return decide(emails);
     }
-    // Dropped before it's there: the board busy till it is. When it can't be read, the card stays where it was.
+    // Dropped before it's there: the board busy till it is, and the card held. When it can't be read, the card stays where it was.
     startTransition(async () => {
+      hold(card);
       await emails.then(decide, (error: unknown) => void toast.error(errorMessage(error)));
     });
   };
@@ -239,8 +249,10 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
                   data-card={card.id}
                   onKeyDownCapture={picked(card.id, true)}
                   onPointerDownCapture={picked(card.id, false)}
-                  draggable
+                  draggable={!busy(card)}
                   onDragStart={(event) => {
+                    // By its title too: a link can be dragged on its own.
+                    if (busy(card)) return event.preventDefault();
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", card.id);
                     setDragging(card);
@@ -274,6 +286,8 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
                         status={card.status}
                         // The column says the status.
                         badge={false}
+                        busy={busy(card)}
+                        onSave={() => hold(card)}
                         // From the menu (the keyboard's and a phone's way) a move that emails asks first too.
                         onAsk={(status, prompt) => ask(card, status, prompt)}
                         onChanged={(status) => {

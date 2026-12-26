@@ -160,3 +160,70 @@ test("a card dropped before who it emails is known waits, then asks; when that c
   expect(mutate).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
+
+test("a card can't be moved again while its own move saves, dragged or from its menu (who that emails is read from the old status); others can, and it can once that's saved", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8 }] },
+    { status: "IN_PROGRESS" as const, posts: [{ ...card, status: "IN_PROGRESS" as const }] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  const answers = heldSaves();
+  // What the server has: c1's status moves only as its save is answered. Forward from Open or Planned, it emails someone.
+  let status = "IN_PROGRESS";
+  query.mockImplementation(async ({ numbers }: { numbers: number[] }) => ({ posts: numbers.map((number) => ({ number, status: number === 7 ? status : "PLANNED", emails: number === 7 ? { PLANNED: 1, IN_PROGRESS: 1 } : {} })) }));
+  const menu = () => document.querySelector<HTMLElement>('[data-card="c1"] [aria-label^="Status:"]')!;
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const question = () => document.querySelector('[role="alertdialog"]')?.textContent;
+
+  // Dragged back, then forward again before that's saved: neither way does anything, but its menu can have the focus.
+  await move("c1", "Planned");
+  await move("c1", "In progress");
+  await act(async () => menu().click());
+  expect([cards("Planned"), items().length, mutate.mock.calls.length]).toEqual([["c2", "c1"], 0, 1]);
+  menu().focus();
+  expect(document.activeElement).toBe(menu());
+  await move("c2", "In progress");
+  expect(cards("In progress")).toEqual(["c2"]);
+  // Saved, the other's still on its way: it's moved from where it is now, so it asks.
+  status = "PLANNED";
+  await act(async () => answers[0]!());
+  await move("c1", "In progress");
+  expect(question()).toContain("This emails up to 1 person who asked for it that it's in progress.");
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')].find((button) => button.textContent === "Cancel")!.click());
+  await act(async () => answers[1]!());
+
+  // Moved from its menu, it isn't dragged meanwhile either.
+  status = "IN_PROGRESS";
+  await act(async () => menu().click());
+  await act(async () => items().find((item) => item.textContent === "Open")!.click());
+  expect(mutate).toHaveBeenLastCalledWith({ project: "acme", number: 7, status: "open" });
+  await move("c1", "Planned");
+  expect(mutate).toHaveBeenCalledTimes(3);
+  expect(cards("In progress")).toContain("c1");
+  status = "OPEN";
+  await act(async () => answers[2]!());
+  expect(question()).toBeUndefined();
+  await move("c1", "Planned");
+  expect(question()).toContain("This emails up to 1 person who asked for it that it's planned.");
+  await act(async () => root.unmount());
+});
+
+test("a card dropped before who it emails is known isn't dragged again till it is", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [{ ...card, status: "COMPLETED" as const }] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  heldSaves();
+  let answer!: (counted: object) => void;
+  query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await move("c1", "Planned");
+  await move("c1", "In progress");
+  await act(async () => answer({ posts: [{ number: 7, status: "COMPLETED", emails: {} }] }));
+  expect(mutate.mock.calls).toEqual([[{ project: "acme", number: 7, status: "planned" }]]);
+  await act(async () => root.unmount());
+});

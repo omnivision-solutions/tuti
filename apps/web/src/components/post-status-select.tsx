@@ -142,12 +142,13 @@ export function useSavePostStatus(projectSlug: string, startTransition: Transiti
  * A post's status change: `change` saves it; `ask` asks first with statusPrompt's words, in `dialog`, till it's
  * confirmed or cancelled.
  */
-function useStatusChange(projectSlug: string, number: number, title: string, onChanged?: (status: PostStatus) => void) {
+function useStatusChange(projectSlug: string, number: number, title: string, { onSave, onChanged }: { onSave?: () => void; onChanged?: (status: PostStatus) => void } = {}) {
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState<{ status: PostStatus; prompt: string } | null>(null);
   const save = useSavePostStatus(projectSlug, startTransition);
   const change = (value: PostStatus) =>
     startTransition(async () => {
+      onSave?.();
       const result = await save(number, value);
       setAsking(null);
       if (result.error) {
@@ -242,8 +243,8 @@ export function PostStatusSelect({
 
 /**
  * Team-only, for lists: the status as its badge, which opens a menu to change it. A move that emails people asks first
- * (how many is read as the menu opens: useStatusMenu), here or through `onAsk` for the list to ask; `onChanged` hears
- * each change saved.
+ * (how many is read as the menu opens: useStatusMenu), here or through `onAsk` for the list to ask; `onSave` hears each
+ * change as it's sent (in its transition), `onChanged` once it's saved. Off while `busy`: the post is being moved elsewhere.
  * With `badge={false}`, where the list already says the status (a roadmap column), a small button opens the menu instead.
  */
 export function PostStatusMenu({
@@ -252,8 +253,10 @@ export function PostStatusMenu({
   title,
   status,
   onAsk,
+  onSave,
   onChanged,
   badge = true,
+  busy = false,
 }: {
   projectSlug: string;
   /** The post's number. */
@@ -262,10 +265,13 @@ export function PostStatusMenu({
   status: PostStatus;
   /** Asks in place of this, with the question's words (statusPrompt). */
   onAsk?: (status: PostStatus, prompt: string) => void;
+  onSave?: () => void;
   onChanged?: (status: PostStatus) => void;
   badge?: boolean;
+  busy?: boolean;
 }) {
-  const { pending, change, ask, dialog } = useStatusChange(projectSlug, number, title, onChanged);
+  const { pending: saving, change, ask, dialog } = useStatusChange(projectSlug, number, title, { onSave, onChanged });
+  const pending = saving || busy;
   const { menu, held, pick } = useStatusMenu(projectSlug, [{ number, status }], (value, emails) => {
     // From the status it has now, whatever the page still shows.
     const post = emails.get(number);
