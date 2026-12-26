@@ -5,7 +5,7 @@ import { type JobInput, plansEnabled } from "@tuti/shared";
 
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
 import { portalPostUrl } from "./events";
-import { enqueue, type JobLogger, type JobResult } from "./index";
+import { enqueueAll, type JobLogger, type JobResult } from "./index";
 import { lastingMediaUrls } from "./lasting-media";
 import { portalAddress, type PortalAddress } from "./portal-address";
 import { EMAILED_AS_SQL, emailedAs, postAudience, readerEmailLanguage, visibilityChanged } from "./post-audience";
@@ -281,14 +281,9 @@ export async function resubmitReplyEmails(_input: JobInput<"resubmitReplyEmails"
     take: 500,
   });
   let queued = 0;
-  for (const comment of due) {
-    try {
-      await enqueue("replyEmailed", { commentId: comment.id });
-      queued++;
-    } catch (error) {
-      log.warn(`couldn't queue reply emails for comment ${comment.id} again: ${(error as Error).message}`);
-    }
-  }
+  await enqueueAll("replyEmailed", due.map(({ id }) => ({ commentId: id })), (at, error) =>
+    error ? log.warn(`couldn't queue reply emails for comment ${due[at]!.id} again: ${(error as Error).message}`) : queued++,
+  );
   if (due.length > 0) {
     log.info(`queued reply emails again for ${queued} of ${due.length} replies`);
   }

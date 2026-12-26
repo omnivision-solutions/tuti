@@ -208,3 +208,33 @@ export async function enqueue<K extends JobKey>(key: K, input: JobInput<K>): Pro
   await getHatchet().runNoWait(job.name, parsed);
   return undefined;
 }
+
+/** Jobs queued in one request (Hatchet takes at most 1,000). */
+const QUEUED_TOGETHER = 500;
+
+/**
+ * Starts a job for each of `inputs`, as `enqueue` in a loop would: on Hatchet pushed together, inline run one after another.
+ * `settled` hears of each by its place, with the error of one that couldn't be queued (or, inline, failed), and the rest go
+ * on. A request that fails counts as every job's in it.
+ */
+export async function enqueueAll<K extends JobKey>(key: K, inputs: JobInput<K>[], settled: (at: number, error?: unknown) => unknown): Promise<void> {
+  const job = jobs[key];
+  // One alone is pushed as any single job.
+  const together = process.env.JOBS_DRIVER === "inline" || inputs.length === 1 ? 1 : QUEUED_TOGETHER;
+  for (let from = 0; from < inputs.length; from += together) {
+    const some = inputs.slice(from, from + together);
+    let failed: unknown;
+    try {
+      if (together === 1) {
+        await enqueue(key, some[0]!);
+      } else {
+        await getHatchet().admin.runWorkflows(some.map((input) => ({ workflowName: job.name, input: job.input.parse(input) as JobInput<K> })));
+      }
+    } catch (error) {
+      failed = error;
+    }
+    for (const at of some.keys()) {
+      await settled(from + at, failed);
+    }
+  }
+}
