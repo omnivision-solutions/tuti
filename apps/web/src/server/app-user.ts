@@ -15,12 +15,15 @@ export async function appUserOf(projectId: string, userId: string) {
   if (!account?.emailVerified || account.deletedAt || account.ssoIdentity) {
     return null;
   }
-  return prisma.ssoIdentity.findFirst({
-    // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf matches it.
-    where: { projectId, email: sameAddress(account.email) },
+  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), as groupsOf
+  // matches it.
+  const address = account.email.toLowerCase();
+  const identities = await prisma.ssoIdentity.findMany({
+    where: { projectId, email: sameAddress(address) },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { userId: true, externalId: true, email: true, properties: true, createdAt: true, updatedAt: true },
   });
+  return identities.find((identity) => identity.email?.toLowerCase() === address) ?? null;
 }
 
 /**

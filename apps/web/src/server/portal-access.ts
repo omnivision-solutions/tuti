@@ -87,9 +87,13 @@ export const readerOf = cache(async (projectId: string, userId: string | null | 
   }
   // SSO accounts' own addresses are placeholders, never verified. Emails are kept lowercase, but an
   // instance from before that (still running while a deploy overlaps it) may write one that isn't.
-  const byEmail = account?.emailVerified ? [{ email: sameAddress(account.email) }] : [];
-  const users = await prisma.ssoIdentity.findMany({ where: { projectId, OR: [{ userId }, ...byEmail] }, select: { properties: true } });
-  const readers = users.map((user) => storedProperties(user.properties));
+  const address = account?.emailVerified ? account.email.toLowerCase() : null;
+  const users = await prisma.ssoIdentity.findMany({
+    where: { projectId, OR: [{ userId }, ...(address ? [{ email: sameAddress(address) }] : [])] },
+    select: { userId: true, email: true, properties: true },
+  });
+  // Checked here too, as groupsOf does: this lets people read what others can't, so it never rests on how a query compares.
+  const readers = users.filter((user) => user.userId === userId || user.email?.toLowerCase() === address).map((user) => storedProperties(user.properties));
   return {
     signedIn: true,
     groups: groups.filter((group) => readers.some((properties) => inGroup(storedRule(group), properties))).map((group) => group.key),

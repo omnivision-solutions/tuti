@@ -17,8 +17,13 @@ export async function groupsOf(tx: Prisma.TransactionClient, projectId: string, 
     address = account?.emailVerified && !account.deletedAt ? account.email : null;
   }
   // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts).
-  const or = [...(userId ? [{ userId }] : []), ...(address ? [{ email: sameAddress(address) }] : [])];
-  const identities = or.length ? await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { properties: true } }) : [];
+  const lower = address?.toLowerCase();
+  const or = [...(userId ? [{ userId }] : []), ...(lower ? [{ email: sameAddress(lower) }] : [])];
+  const identities = or.length
+    ? (await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { userId: true, email: true, properties: true } })).filter(
+        (identity) => identity.userId === userId || identity.email?.toLowerCase() === lower,
+      )
+    : [];
   const properties = identities.map((identity) => storedProperties(identity.properties));
   const groups = await tx.readerGroup.findMany({ where: { projectId }, select: { key: true, name: true, conditions: true, match: true } });
   return new Map(groups.map((group) => [group.key, { name: group.name, in: properties.some((stored) => inGroup(storedRule(group), stored)) }]));

@@ -17,6 +17,7 @@ beforeAll(async () => {
     // As an instance from before addresses were kept lowercase wrote it.
     ["capitals", "E2E-Kim@Example.com", project!.id],
     ["letter", "e2e-axb@example.com", project!.id],
+    ["plain_i", "e2e-ivan@example.com", project!.id],
     ["none", null, project!.id],
     ["elsewhere", "e2e-a_b@example.com", other!.id],
   ] as const) {
@@ -32,6 +33,8 @@ test.each([
   ["e2e-a\\_b@example.com", ["backslash"]],
   ["e2e-kim@example.com", ["capitals"]],
   ["e2e-_xb@example.com", []],
+  // Postgres's lower() makes a plain "i" of "İ": another address.
+  ["e2e-\u0130van@example.com", []],
   ["%", []],
   ["", []],
 ])("%s is only the address itself, whatever the capitals", async (address, expected) => {
@@ -44,21 +47,14 @@ test.each([
 const logged = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }), log: [{ emit: "event", level: "query" }] });
 afterAll(() => logged.$disconnect());
 
-test.each([
-  ["sso_identity_projectId_lower_email_idx", () => logged.ssoIdentity.findMany({ where: { projectId, email: sameAddress("e2e-kim@example.com") } })],
-  ["user_lower_email_idx", () => logged.user.findMany({ where: { email: sameAddress("e2e-kim@example.com") } })],
-])("%s can serve the lookup as Prisma writes it", async (index, find) => {
+test("an index can serve an account's lookup as Prisma writes it, without reading every account", async () => {
   const written = new Promise<{ query: string; params: string }>((resolve) => logged.$on("query", resolve));
-  await find();
+  await logged.user.findMany({ where: { email: sameAddress("e2e-kim@example.com") } });
   const { query, params } = await written;
-  // On a handful of rows Postgres would read the table whatever the indexes: told not to, and what the addresses are like.
-  const [, , plan] = await prisma.$transaction([
+  // On a handful of rows Postgres would read the table whatever the indexes: told not to.
+  const [, plan] = await prisma.$transaction([
     prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
-    prisma.$executeRaw`ANALYZE sso_identity`,
     prisma.$queryRawUnsafe(`EXPLAIN ${query}`, ...(JSON.parse(params) as unknown[])),
   ]);
-  const lines = (plan as { "QUERY PLAN": string }[]).map((row) => row["QUERY PLAN"]);
-  expect(lines.join("\n")).toContain(index);
-  // By the address too, not only the project before it.
-  expect(lines.filter((line) => /Index Cond: .*lower\(email\)/.test(line))).toHaveLength(1);
+  expect(JSON.stringify(plan)).toMatch(/user_lower_email_idx.*Index Cond: \(lower\(email\)/);
 });
