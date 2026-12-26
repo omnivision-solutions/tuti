@@ -9,6 +9,7 @@ import { pickSnooze } from "~/app/inbox/snooze";
 import { InboxRow } from "~/components/inbox-row";
 import { offerNotifications } from "~/components/notifications";
 import { onRead } from "~/lib/conversation";
+import { shows } from "~/lib/probe";
 import { type Change, snoozeTime, updateConversation } from "~/lib/details";
 import { appendPage, firstRows, type InboxView, latestOnly, listInput, PAGE_SIZE, type Row, rowInput, type ViewName, withRow } from "~/lib/inbox";
 import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
@@ -644,6 +645,7 @@ export default function Inbox() {
       <Text style={[styles.retry, { color: colors.primary, textDecorationLine: colors.actionLine }]}>Try again</Text>
     </Pressable>
   );
+  useEffect(() => shows("inbox", { rows: rows.length, first: rows[0]?.number, note: savedAt !== undefined, copy: !!list?.waiting, counts: views?.map((v) => v.count).join(), spinner: !error && !noProjects && !list, error }));
   // The list: the whole window when narrow, the left of it when wide.
   const listView = (
     <FlatList

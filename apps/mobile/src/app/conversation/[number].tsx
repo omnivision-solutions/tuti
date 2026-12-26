@@ -90,6 +90,7 @@ import {
   useStaleRetry,
   updatedNote,
 } from "~/lib/offline";
+import { node as probe, shows } from "~/lib/probe";
 import { forgetChosen, useWide } from "~/lib/layout";
 import { useClient, useSession } from "~/lib/session";
 import { viaTrpc } from "~/lib/trpc";
@@ -564,6 +565,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   const waiting = draft.unsent.filter((unsent) => !arrived.some((message) => message.requestId === unsent.id));
   const rows: Row[] = conversation ? [...waiting.map((unsent) => ({ unsent })).reverse(), ...messages.map((message, index) => ({ message, index })).reverse()] : [];
 
+  useEffect(() => shows("conversation", { rows: conversation?.messages.length ?? 0, total: rows.length, sending: rows.filter((r) => "unsent" in r).length, last: conversation?.messages.at(-1)?.body.slice(0, 20), note: savedAt !== null, copy: copyFrom !== null, triage: triage?.status, canSend, error }));
   return (
     // In the pane on iOS the Inbox's padding already puts it under the header: counted again, the composer floats above the keyboard.
     <KeyboardAvoidingView
@@ -921,7 +923,7 @@ function Bubble({
     }
   }, [translatingShown, retriedHere, onFocusedTranslating]);
   return (
-    <View style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
+    <View ref={(n) => { probe("msg", message.id.slice(0, 6), n); }} style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
       <View
         style={[
           styles.bubble,

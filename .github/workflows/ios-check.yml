@@ -1,0 +1,50 @@
+name: iOS check (temporary)
+# A throwaway look at the phone app in an iOS Simulator, with made-up data. Never merged.
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: ios-check
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      APP_ID: so.tuti.kept
+      EXPO_NO_TELEMETRY: "1"
+      AGENT_DEVICE_NO_UPDATE_NOTIFIER: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        id: app
+        with:
+          path: built
+          key: ios-check-${{ hashFiles('apps/mobile/src/**', 'apps/mobile/package.json', 'apps/mobile/app.config.ts', 'pnpm-lock.yaml', 'patches/**') }}
+      - name: Build the app for the Simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          npm i -g pnpm@12.8.1 >/dev/null
+          pnpm install --frozen-lockfile --filter "@tuti/mobile..." >/dev/null
+          cd apps/mobile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install 2>&1 | tail -5
+          xcodebuild -workspace Tuti.xcworkspace -scheme Tuti -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || { grep -E "error:|fatal|FAILED" "$RUNNER_TEMP/xcodebuild.log" | head -40; tail -40 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          mkdir -p ../../../built && cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app ../../../built/Tuti.app
+          ls ../../../built/Tuti.app | head -20
+      - name: Walk through it
+        run: |
+          npm i -g agent-device@0.22.0 >/dev/null
+          UDID=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const k=Object.keys(d).filter(x=>x.includes("iOS")).sort().at(-1);const p=d[k].find(x=>x.name==="iPhone 17");console.error(k,p.name);console.log(p.udid)')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b | tail -1
+          mkdir -p out; LOG=out/server.log node ios-check/server.mjs & sleep 2
+          ONLY="$(cat ios-check/only.txt 2>/dev/null || true)" node ios-check/check.mjs "$UDID" built/Tuti.app
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ios-check
+          path: out
+          retention-days: 3

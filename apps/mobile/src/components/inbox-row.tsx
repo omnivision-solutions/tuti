@@ -5,6 +5,7 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 
 import { ageOf, initialsOf, lineOf, personOf, type Row, searchAgeOf, searchStatusOf, spokenAgeOf } from "~/lib/inbox";
 import { type Colors } from "~/lib/theme";
+import { drew, node as probe } from "~/lib/probe";
 
 // A person's face colour (the theme's `faces`): the same one each time.
 const faceOf = (name: string, faces: string[]) => faces[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % faces.length]!;
@@ -86,12 +87,13 @@ export const InboxRow = memo(function InboxRow({ row, colors, q, now, onPress, o
 });
 
 function RowBody({ row, colors, q, now, onPress, actions, selected, onNode }: Omit<Props, "onSnooze" | "onClose" | "held"> & { actions: { name: string; label: string; run: (row: Row) => void }[] }) {
+  drew();
   const person = personOf(row);
   const line = lineOf(row);
   const weight = row.unread ? "700" : "400";
   return (
     <Pressable
-      ref={(node) => onNode?.(row.number, node)}
+      ref={(node) => { onNode?.(row.number, node); probe("row", row.number, node); }}
       onPress={() => onPress(row)}
       accessibilityRole="button"
       accessibilityState={{ selected }}

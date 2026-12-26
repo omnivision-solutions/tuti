@@ -90,7 +90,7 @@ export default function SignIn() {
       setError("Enter your server's address, like tuti.example.com.");
       return null;
     }
-    if (!reachable(address, __DEV__)) {
+    if (!reachable(address, true)) {
       setError("Use your server's https address: the app signs in over https only.");
       return null;
     }
