@@ -59,3 +59,8 @@ minimumReleaseAgeExclude:
 
 patchedDependencies:
   expo-notifications: patches/expo-notifications.patch
+  # Next's server flushes a streamed page's gzip after each piece with zlib's full flush, which forgets everything sent
+  # so far: a click's page came 3 to 4 times larger. A sync flush (2, Z_SYNC_FLUSH) sends each piece just as soon and
+  # keeps it. If a new Next no longer fits the patch, `pnpm install` fails: patch its flush again, or drop this once
+  # Next does it itself (apps/web/src/compression.test.ts tells).
+  next: patches/next.patch
