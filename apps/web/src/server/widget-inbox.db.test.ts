@@ -567,3 +567,17 @@ test("Messages on a private portal are its readers' only: a visitor and someone 
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   expect(await widgetConversations(project.slug, visitor)).toMatchObject(privatePortal);
 });
+
+test("each of someone's conversations has its own count of unseen replies, none said as 0, and they add up to the launcher's; nobody else's count", async () => {
+  const { project, team, auth } = await setup();
+  const someoneElse = { token: widgetToken(project.id, await upsertProjectUser(project.id, "user-43", { name: "Kim" })) };
+  for (const [who, subject, replies] of [[auth, "Two replies", 2], [auth, "None yet", 0], [auth, "One reply", 1], [someoneElse, "Kim's", 3]] as const) {
+    const { number } = (await widgetStartConversation(project.slug, who, subject)) as { number: number };
+    for (let n = 0; n < replies; n++) {
+      await call(replyToConversation, team, { number, body: `Reply ${n}` });
+    }
+  }
+  const { conversations, unseen } = (await widgetConversations(project.slug, auth)) as { conversations: { subject: string; unseen: number }[]; unseen: number };
+  expect(Object.fromEntries(conversations.map((c) => [c.subject, c.unseen]))).toEqual({ "Two replies": 2, "None yet": 0, "One reply": 1 });
+  expect(unseen).toBe(3);
+});

@@ -273,8 +273,9 @@ export const getTeamPost = defineOperation({
         duplicateOf: { select: { number: true, title: true } },
         duplicates: { orderBy: { createdAt: "asc" }, select: { number: true, title: true } },
         links: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, repo: true, number: true, tag: true, url: true, title: true, codeChangeId: true } },
-        // The latest linked, and how many there are (not those past the plan's history).
-        _count: { select: { conversations: { where: { conversation: linked } } } },
+        // The latest linked, and how many there are (not those past the plan's history). The post said again in each count:
+        // without it, Prisma counts every project's rows first.
+        _count: { select: { conversations: { where: { conversation: linked, post: { projectId, number: input.number } } } } },
         conversations: {
           where: { conversation: linked },
           orderBy: { createdAt: "desc" },
@@ -305,7 +306,7 @@ export const getTeamPost = defineOperation({
             parentId: true,
             heldAt: true,
             author: { select: { id: true, name: true, image: true } },
-            _count: { select: { likes: true } },
+            _count: { select: { likes: { where: { comment: { post: { projectId, number: input.number } } } } } },
             likes: { where: { userId: userId ?? "" }, select: { userId: true } },
           },
         },

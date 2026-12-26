@@ -195,3 +195,26 @@ test("inbox.list's messages is on only where the support inbox is on and Message
   expect(await messages(["messages"])).toBe(false);
   expect(await messages([])).toBe(true);
 });
+
+// The counts beside its messages and Activity are of this conversation: all of them, past the page shown, and never
+// another's, in this project or one whose conversation has the same number.
+test("inbox.conversation counts all its own messages and events, and none is 0", async () => {
+  const owner = await signUp("Olive Owner");
+  const [project, other] = [await createProject(owner), await createProject(owner)];
+  const conversation = async (projectId: string, number: number, messages: number, events: number) => {
+    const { id } = await prisma.conversation.create({ data: { projectId, number, subject: `Conversation ${number}`, email: "e2e-sam@example.com", origin: "API" } });
+    await prisma.conversationMessage.createMany({ data: Array.from({ length: messages }, (_, n) => ({ projectId, conversationId: id, author: "USER" as const, channel: "API" as const, body: `Message ${n}` })) });
+    await prisma.conversationEvent.createMany({ data: Array.from({ length: events }, () => ({ conversationId: id, kind: "closed", actor: "tuti" })) });
+  };
+  await conversation(project.id, 1, 120, 2);
+  await conversation(project.id, 2, 1, 0);
+  await conversation(other.id, 1, 3, 4);
+  const caller = await callerAs(owner);
+  const counts = async (slug: string, number: number) => {
+    const { conversation: read } = await caller.inbox.conversation({ project: slug, number });
+    return [read!.messageCount, read!.activityCount];
+  };
+  expect(await counts(project.slug, 1)).toEqual([120, 2]);
+  expect(await counts(project.slug, 2)).toEqual([1, 0]);
+  expect(await counts(other.slug, 1)).toEqual([3, 4]);
+});

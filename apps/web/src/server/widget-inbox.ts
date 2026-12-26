@@ -67,7 +67,7 @@ export async function widgetConversations(who: Person): Promise<{
   }[];
   unseen: number;
 }> {
-  const [rows, unseen] = await Promise.all([
+  const [rows, unseenBy] = await Promise.all([
     prisma.conversation.findMany({
       where: { projectId: who.projectId, ...who.where },
       orderBy: { lastMessageAt: "desc" },
@@ -79,15 +79,16 @@ export async function widgetConversations(who: Person): Promise<{
         status: true,
         handledBy: true,
         lastMessageAt: true,
-        _count: { select: { messages: { where: unseenReplies } } },
       },
     }),
-    prisma.conversationMessage.count({ where: { ...unseenReplies, conversation: { projectId: who.projectId, ...who.where } } }),
+    // By conversation, from theirs alone: as the rows' _count, Prisma groups every project's messages first.
+    prisma.conversationMessage.groupBy({ by: ["conversationId"], where: { ...unseenReplies, conversation: { projectId: who.projectId, ...who.where } }, _count: true }),
   ]);
+  const unseen = new Map(unseenBy.map((row) => [row.conversationId, row._count]));
   const ids = rows.map((row) => row.id);
   const [latest, repliers] = await Promise.all([latestMessages(ids), latestRepliers(ids)]);
   return {
-    conversations: rows.map(({ id, status, handledBy, _count, ...row }) => {
+    conversations: rows.map(({ id, status, handledBy, ...row }) => {
       const message = latest.get(id);
       return {
         ...row,
@@ -96,11 +97,11 @@ export async function widgetConversations(who: Person): Promise<{
         yours: message?.author === "USER",
         // The AI's answer counts while the AI has it; once handed over, they wait for the team (as for "Ask a person"'s copy).
         replied: message?.author === "TEAM" || (message?.author === "AI" && handledBy === "AI"),
-        unseen: _count.messages,
+        unseen: unseen.get(id) ?? 0,
         by: repliers.get(id) ?? null,
       };
     }),
-    unseen,
+    unseen: unseenBy.reduce((sum, row) => sum + row._count, 0),
   };
 }
 

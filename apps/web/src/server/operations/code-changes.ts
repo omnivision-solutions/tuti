@@ -215,7 +215,8 @@ const articleSelect = {
   revisions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { id: true } },
 } satisfies Prisma.ArticleSelect;
 
-const changeSelect = {
+/** The project said again in the count: without it, Prisma counts every project's updates first. */
+const changeSelect = (projectId: string) => ({
   id: true,
   repo: true,
   number: true,
@@ -228,10 +229,10 @@ const changeSelect = {
   retryAt: true,
   summary: true,
   settings: true,
-  _count: { select: { actions: { where: { ...inReview, status: { in: ["PENDING", "STALE"] } } } } },
-} satisfies Prisma.CodeChangeSelect;
+  _count: { select: { actions: { where: { ...inReview, status: { in: ["PENDING", "STALE"] }, codeChange: { projectId } } } } },
+}) satisfies Prisma.CodeChangeSelect;
 
-type ChangeRow = Prisma.CodeChangeGetPayload<{ select: typeof changeSelect }>;
+type ChangeRow = Prisma.CodeChangeGetPayload<{ select: ReturnType<typeof changeSelect> }>;
 
 /**
  * Reasons saved on paused rows that read differently now: paused for the plan while Autopilot was Pro and up (before
@@ -282,7 +283,7 @@ export type CodeChangeView = ReturnType<typeof changeView> & {
 export async function codeChangeList(projectId: string, { waiting = false, paused = false, toReview = false } = {}): Promise<CodeChangeView[]> {
   // `take`: null for all of them.
   const latest = (where: Prisma.CodeChangeWhereInput, take: number | null = 100) =>
-    prisma.codeChange.findMany({ where: { projectId, ...where }, orderBy: { mergedAt: "desc" }, take: take ?? undefined, select: changeSelect });
+    prisma.codeChange.findMany({ where: { projectId, ...where }, orderBy: { mergedAt: "desc" }, take: take ?? undefined, select: changeSelect(projectId) });
   const changes = toReview
     ? await Promise.all([
         latest({ actions: { some: { ...inReview, status: { in: ["PENDING", "STALE"] } } } }, null),
@@ -620,7 +621,7 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
 export async function codeChangeDetail(projectId: string, id: string) {
   const change = await prisma.codeChange.findFirst({
     where: { id, projectId },
-    select: { ...changeSelect, why: true, actions: { orderBy: actionOrder, select: actionSelect } },
+    select: { ...changeSelect(projectId), why: true, actions: { orderBy: actionOrder, select: actionSelect } },
   });
   if (!change) {
     return null;
@@ -1610,7 +1611,7 @@ export const analyseCodeChange = defineOperation({
       data: { state: "ANALYSING", reason: "", retryAt: null, retries: 0 },
     });
     if (count === 0) {
-      return changeView(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id }, select: changeSelect }));
+      return changeView(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id }, select: changeSelect(projectId) }));
     }
     try {
       // Past the gate for nothing to do ("Analyse anyway"), and for a run that was to go past it (the team's pick, failed
@@ -1633,7 +1634,7 @@ export const analyseCodeChange = defineOperation({
       }
       throw new OperationError(503, "unavailable", "Couldn't analyse it. Try again in a moment.");
     }
-    const after = await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id }, select: changeSelect });
+    const after = await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id }, select: changeSelect(projectId) });
     return changeView(after);
   },
 });
