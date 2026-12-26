@@ -1246,7 +1246,8 @@ export async function startConversation(
     });
     await notifyInbox(tx, { projectId, conversationId: conversation.id, number: conversation.number, userId: start.userId, visitorHash: start.visitorHash ?? null, email: conversation.email });
     return { conversation, message: first };
-  });
+    // Many at once wait for a connection longer than Prisma's 2 s allows, rather than lose what someone wrote.
+  }, { maxWait: 10_000 });
 }
 
 /**
