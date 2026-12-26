@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import { refreshOnceStill } from "@/components/inbox/list-keys";
+
 /** How often the page refreshes where a live stream can't stay open. */
 const POLL_MS = 10_000;
 
@@ -27,7 +29,7 @@ export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
     clearTimeout(soon.current);
     soon.current = setTimeout(() => {
       arrived.current = null;
-      router.refresh();
+      void refreshOnceStill(router);
     }, 200);
   });
   const refreshIfShown = useEffectEvent(() => {
@@ -53,7 +55,7 @@ export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
       refreshIfShown();
     });
     source.addEventListener("error", () => {
-      polling ??= setInterval(() => router.refresh(), POLL_MS);
+      polling ??= setInterval(() => void refreshOnceStill(router), POLL_MS);
     });
     return () => {
       source.close();

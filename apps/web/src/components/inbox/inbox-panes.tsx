@@ -216,6 +216,8 @@ export async function InboxPanes({
             )}
             <ListKeys
               place={`${slug}:${q ? `search:${q}` : view}`}
+              view={q ? null : view}
+              more={total > conversations.length}
               open={open}
               none={inboxHref(slug, view, null, pages, 1, q)}
               refreshed={Number((await cookies()).get(INBOX_REFRESH_COOKIE)?.value) || 0}
