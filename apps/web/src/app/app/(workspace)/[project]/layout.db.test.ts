@@ -3,6 +3,9 @@ import { aiPaused } from "@tuti/jobs";
 import { configFile } from "@tuti/testkit";
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { GET as openStream } from "@/app/api/live/route";
+import { LiveRefresh } from "@/components/inbox/live-refresh";
+import { heardUntil, listening, notifyInboxNow } from "@/server/live";
 import { actAs, addMember, callerAs, createProject, signUp } from "@/test/helpers";
 
 import ProjectLayout, { generateMetadata } from "./layout";
@@ -42,4 +45,30 @@ test("opening a project gives it no credits: a project not given its free ones y
   await aiPaused(project.id);
   await prisma.creditGrant.updateMany({ where: { projectId: project.id }, data: { remaining: 0 } });
   expect(await paused()).toMatch(/ are paused$/);
+});
+
+test("a change heard as the page renders, before it's read, isn't taken for one the page has: its stream says it may have missed it, and with none, that it's current", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  await listening();
+  /** What the page's stream says as it opens, the page rendered with `during` happening before its first read. */
+  const opening = async (during: () => Promise<void>) => {
+    let read!: (params: { project: string }) => void;
+    const rendering = ProjectLayout({ children: "page", params: new Promise((resolve) => (read = resolve)) } as never);
+    await during();
+    read({ project: project.slug });
+    const live = [(await rendering).props.children].flat().find((child) => child?.type === LiveRefresh);
+    const client = new AbortController();
+    onTestFinished(() => client.abort());
+    const response = await openStream(new Request(`http://localhost/api/live?project=${project.slug}&heard=${live.props.heard}`, { signal: client.signal }));
+    return new TextDecoder().decode((await response.body!.getReader().read()).value);
+  };
+  expect(await opening(async () => {})).toContain('data: {"current":true}');
+  const changed = async () => {
+    const before = heardUntil();
+    await notifyInboxNow({ projectId: project.id, conversationId: "any", userId: null, visitorHash: null });
+    await vi.waitFor(() => expect(heardUntil()).not.toBe(before));
+  };
+  expect(await opening(changed)).toContain("event: ready\ndata: {}");
 });

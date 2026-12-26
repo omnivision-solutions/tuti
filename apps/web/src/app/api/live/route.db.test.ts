@@ -6,7 +6,7 @@ import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { createApiKey } from "@/test/developers";
 import { widgetToken } from "@/server/auth/widget-session";
-import { KEEPALIVE_MS, listening } from "@/server/live";
+import { heardUntil, KEEPALIVE_MS, listening, notifyInboxNow } from "@/server/live";
 import { createConversation, getConversation, replyToConversation, updateConversation } from "@/server/operations/conversations";
 import type { WidgetAuth } from "@/server/widget-person";
 import { call } from "@/test/call";
@@ -156,6 +156,52 @@ test("the web app's cookie stream names the conversation too, and still answers 
 
   actAs(null);
   expect((await open({ query: `?project=${project.slug}`, slug: null })).status).toBe(404);
+});
+
+test("a page's first stream hears that nothing changed since the page was read, and only when the server knows it: not after a change, a dropped listener, too many changes to keep, or on another server", async () => {
+  actAs(owner);
+  const elsewhere = await createProject(owner);
+  /** A stream opened by a page read at `heard`, and how its `ready` says the page is. */
+  const opened = async (heard: string | undefined, slug = project.slug) => {
+    const stream = await open({ query: `?project=${slug}${heard ? `&heard=${heard}` : ""}`, slug: null });
+    const said = await stream.next();
+    return { ...stream, current: said === ready ? false : said === ready.replace("{}", '{"current":true}') ? true : said };
+  };
+  const change = (projectId: string) => notifyInboxNow({ projectId, conversationId: "any", number: 7, userId: null, visitorHash: null });
+
+  const read = heardUntil();
+  const quiet = await opened(read);
+  expect(quiet.current).toBe(true);
+  // One from another server, and a page from before pages said (or the listener wasn't listening as it was read).
+  expect((await opened("0b0e1d0c-7c57-4ea4-8f0c-6a1a2f6f7c11")).current).toBe(false);
+  expect((await opened(undefined)).current).toBe(false);
+
+  // Another project's change isn't the page's; its own is, for a page read before it, not one read after.
+  const other = await opened(undefined, elsewhere.slug);
+  await change(elsewhere.id);
+  expect(await other.next()).toBe(changed(7));
+  expect((await opened(read)).current).toBe(true);
+  await change(project.id);
+  expect(await quiet.next()).toBe(changed(7));
+  expect((await opened(read)).current).toBe(false);
+  const later = heardUntil();
+  expect((await opened(later)).current).toBe(true);
+
+  // More changes than it keeps, none of them the page's: it can't tell any more.
+  await prisma.$executeRaw`SELECT pg_notify('tuti_inbox', json_build_object('projectId', ${elsewhere.id}::text, 'conversationId', i)::text) FROM generate_series(1, 1000) i`;
+  await change(project.id);
+  expect(await quiet.next()).toBe(changed(7));
+  expect((await opened(later)).current).toBe(false);
+
+  // The listener's connection drops: unknown while it's gone, and once it's back for a page read before.
+  const before = heardUntil();
+  expect((await opened(before)).current).toBe(true);
+  await prisma.$queryRaw`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query = 'LISTEN "tuti_inbox"'`;
+  await vi.waitFor(() => expect(heardUntil()).toBeUndefined());
+  expect((await opened(before)).current).toBe(false);
+  expect(await quiet.next()).toBe("event: change\ndata: {}");
+  expect((await opened(before)).current).toBe(false);
+  expect((await opened(heardUntil())).current).toBe(true);
 });
 
 test("someone opening the widget's Messages tells the team which conversations show them online, all of theirs in this project and nobody else's", async () => {

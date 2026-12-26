@@ -8,7 +8,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
-import { createProject, holdActions, isSave, signUp } from "./helpers";
+import { createProject, holdActions, isSave, openRefreshing, signUp } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer } from "./model";
 
 /** When the project's tuning was last changed, as stored. */
@@ -258,8 +258,8 @@ test("an owner resets Advanced tuning's values one by one and all at once; a sav
   await expect(save).toBeFocused();
 
   // Changed elsewhere while the page is open (another owner, the API): a Save of another field leaves it as stored, and
-  // the form then shows it. The page hears of the change while that save runs (the live stream refreshes the page as it
-  // opens): the form keeps what's being saved, locked, until the save's own refresh starts it again.
+  // the form then shows it. The page hears of the change while that save runs (the live stream, held, refreshes the page as
+  // it opens): the form keeps what's being saved, locked, until the save's own refresh starts it again.
   const gate = () => {
     let open!: () => void;
     const opened = new Promise<void>((resolve) => (open = resolve));
@@ -268,7 +268,7 @@ test("an owner resets Advanced tuning's values one by one and all at once; a sav
   const streamOpens = gate();
   await owner.route("**/api/live?*", async (route) => {
     await streamOpens.opened;
-    await route.fallback();
+    await openRefreshing(route);
   });
   // The page's refreshes: the stream's, rendered with the change, lands once the save is clicked, and shows while the save
   // is still held; the save's waits. (Once the save's refresh is asked for, the stream's shows only with it: the router
@@ -363,12 +363,12 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
     const opened = new Promise<void>((resolve) => (open = resolve));
     return { open, opened };
   };
-  // The live stream refreshes the page as it opens: that refresh is rendered with the other owner's change before the
+  // The live stream, held, refreshes the page as it opens: that refresh is rendered with the other owner's change before the
   // save is clicked, and lands while the save is held; the save then fails.
   const [streamOpens, streamRendered, streamLands, saveFails] = [gate(), gate(), gate(), gate()];
   await owner.route("**/api/live?*", async (route) => {
     await streamOpens.opened;
-    await route.fallback();
+    await openRefreshing(route);
   });
   const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/code-changes/tuning`) && url.searchParams.has("_rsc");
   const holdRefresh = async (route: Route) => {

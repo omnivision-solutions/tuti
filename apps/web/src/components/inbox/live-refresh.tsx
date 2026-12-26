@@ -1,10 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
 /** How often the page refreshes where a live stream can't stay open. */
 const POLL_MS = 10_000;
+
+const neverChanges = () => () => {};
 
 /** Whether a page shows that people came online: a conversation of theirs ("Online"), or the Users list ("Last seen"). */
 const showsArrival = (path: string, online: Set<number>) => path.endsWith("/users") || online.has(Number(/\/inbox\/(\d+)$/.exec(path)?.[1]));
@@ -12,12 +14,17 @@ const showsArrival = (path: string, online: Set<number>) => path.endsWith("/user
 /**
  * Keeps the project's pages current with its support inbox (/api/live): a change refreshes the page's
  * server components (lists, counts, the conversation), and so does the stream opening or reopening,
- * since changes from the page's render (or the drop) until then were missed. Someone coming online
+ * since changes from the page's render (or the drop) until then were missed. Not when a page just loaded
+ * from the server opens its first stream and the server knows it missed none (`heard`, where the server's
+ * listener was before the page was read: server/live.ts). Someone coming online
  * (`online`: their conversations' numbers) refreshes only a page that shows it. Where the stream keeps
  * failing, it refreshes every 10 seconds instead.
  */
-export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
+export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard?: string }) {
   const router = useRouter();
+  // Only the page the server sent as HTML: on a layout the router brings (from its cache, Back), the page may be older than `heard`.
+  const hydrating = useSyncExternalStore(neverChanges, () => false, () => true);
+  const loaded = useRef(hydrating ? heard : undefined);
   const path = usePathname();
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Who came online since the last refresh, by their conversations: a page opened after (Back shows it as it was) may show it.
@@ -38,11 +45,18 @@ export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
   useEffect(() => refreshIfShown(), [path]);
   useEffect(() => {
     let polling: ReturnType<typeof setInterval> | undefined;
-    const source = new EventSource(`/api/live?project=${encodeURIComponent(projectSlug)}`);
-    source.addEventListener("ready", () => {
+    // For the first stream's first opening alone: one opened again refreshes, whatever it says.
+    let since = loaded.current;
+    loaded.current = undefined;
+    const source = new EventSource(`/api/live?project=${encodeURIComponent(projectSlug)}${since ? `&heard=${since}` : ""}`);
+    source.addEventListener("ready", (event) => {
       clearInterval(polling);
       polling = undefined;
-      refresh();
+      const { current } = JSON.parse(event.data) as { current?: boolean };
+      if (!since || !current) {
+        refresh();
+      }
+      since = undefined;
     });
     source.addEventListener("change", (event) => {
       const { online } = JSON.parse(event.data) as { online?: number[] };
@@ -53,6 +67,7 @@ export function LiveRefresh({ projectSlug }: { projectSlug: string }) {
       refreshIfShown();
     });
     source.addEventListener("error", () => {
+      since = undefined;
       polling ??= setInterval(() => router.refresh(), POLL_MS);
     });
     return () => {

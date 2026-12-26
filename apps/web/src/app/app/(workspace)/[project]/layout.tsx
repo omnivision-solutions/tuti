@@ -10,6 +10,7 @@ import { pageTitle, templateText } from "@/lib/page-title";
 import { settingsGroups } from "@/lib/settings-pages";
 import { isAdminRole } from "@/lib/roles";
 import { projectShell } from "@/lib/product-sections";
+import { heardBefore } from "@/server/trpc/server";
 
 /** ⌘K's pages and actions that are a product's: they go while it's off (docs/plan.md, ST39). */
 const PRODUCT_OF: Partial<Record<CommandItem["section"], Product>> = {
@@ -30,6 +31,7 @@ export async function generateMetadata({ params }: LayoutProps<"/app/[project]">
 
 /** Project pages are for the project's team only (the shell comes from /app); out of credits, or on a free trial, every page says so. */
 export default async function ProjectLayout({ children, params }: LayoutProps<"/app/[project]">) {
+  const heard = heardBefore();
   const { project } = await params;
   // Off the team: not found (signed out: the sign-in page).
   const shell = await projectShell(project);
@@ -80,7 +82,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
       <CommandMenu projectSlug={project} items={commands} />
       {trial && <TrialNotice projectSlug={project} trial={{ endsAt: new Date(trial.endsAt), ended: trial.ended }} admin={admin} />}
       {paused && <AiPaused projectSlug={project} stops={paused} admin={admin} />}
-      <LiveRefresh projectSlug={project} />
+      <LiveRefresh projectSlug={project} heard={heard} />
       {children}
     </>
   );

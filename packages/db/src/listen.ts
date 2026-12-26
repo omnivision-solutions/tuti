@@ -4,11 +4,12 @@ import pg from "pg";
  * Listens on a Postgres NOTIFY channel with its own connection (Prisma's pool can't hold one open).
  * `onListening` runs each time the connection starts listening, the first time too: notifications
  * before then (since the caller last read, or during a drop) were lost, so listeners should catch up.
- * It mustn't throw: the caller keeps its own errors. Returns a function that stops listening.
+ * `onDrop` runs as the connection is seen to drop. Neither may throw: the caller keeps its own errors.
+ * Returns a function that stops listening.
  */
 export function listen(
   channel: string,
-  { onPayload, onListening }: { onPayload: (payload: string) => void; onListening: () => void },
+  { onPayload, onListening, onDrop }: { onPayload: (payload: string) => void; onListening: () => void; onDrop?: () => void },
 ): () => Promise<void> {
   let client: pg.Client | null = null;
   let stopped = false;
@@ -25,6 +26,7 @@ export function listen(
         return;
       }
       client = null;
+      onDrop?.();
       next.end().catch(() => {});
       setTimeout(() => void connect(), 1000).unref?.();
     };

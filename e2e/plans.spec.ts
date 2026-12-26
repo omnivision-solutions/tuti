@@ -11,7 +11,7 @@ import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { query } from "./db";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
-import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, openRefreshing, signUp, trpcRequest } from "./helpers";
 
 // On Tuti's cloud, which sells plans.
 test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered by tuti\" with the add-on, and cancels the plan in Stripe's portal", async ({ browser }, testInfo) => {
@@ -21,12 +21,12 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  // The page's live stream (which refreshes the page once it opens) held until the plans are open, below.
+  // The page's live stream (which refreshes the page once it opens: openRefreshing) held until the plans are open, below.
   let openStream!: () => void;
   const streamHeld = new Promise<void>((resolve) => (openStream = resolve));
   await owner.route("**/api/live?*", async (route) => {
     await streamHeld;
-    await route.fallback();
+    await openRefreshing(route);
   });
   await owner.goto(`/app/${slug}/settings/billing`);
   // The plan is one row: its name, what it gives, and Upgrade, the page's one primary button. The plans wait behind it.
