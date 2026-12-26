@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, tokenFill, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -828,7 +828,25 @@ test("the views, the list and the open conversation side by side, each scrolling
   expect((await owner.getByRole("complementary", { name: "Conversation details", exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual((await conversation.boundingBox())!.y);
   // A conversation near the bottom of the list (the oldest but #1) opens beside it, the list where it was.
   const listAt = await scrollTop(list);
-  await list.getByRole("link", { name: /Question number 2 / }).click();
+  // What's pressed last looks open at once, and only it, while its page is still on its way; to the ear, #1 is still the open one.
+  const release = await holdNavigations(owner, /[?&]_rsc=/);
+  const rows = list.getByRole("listitem");
+  const [first, second] = [rows.filter({ hasText: "Can't export to CSV" }), rows.filter({ hasText: /Question number 2(?!\d)/ })];
+  const part = (name: RegExp) => owner.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name });
+  const [open, closed] = [await tokenFill(owner, "--secondary"), "rgba(0, 0, 0, 0)"];
+  await second.getByRole("link", { name: /Question number 2 / }).click();
+  await expect(second).toHaveCSS("background-color", open);
+  await expect(first).toHaveCSS("background-color", closed);
+  await expect(first.locator('[aria-current="page"]')).toHaveCount(1);
+  await part(/^Feedback/).click();
+  await expect(part(/^Feedback/)).toHaveCSS("font-weight", "600");
+  await expect(part(/^Inbox/)).toHaveCSS("font-weight", "400");
+  await expect(first).toHaveCSS("background-color", open);
+  await expect(second).toHaveCSS("background-color", closed);
+  await second.getByRole("link", { name: /Question number 2 / }).click();
+  await expect(part(/^Inbox/)).toHaveCSS("font-weight", "600");
+  await expect(part(/^Feedback/)).toHaveCSS("font-weight", "400");
+  await release();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/2$`));
   await expect(list.getByRole("link", { name: /Question number 2 / })).toHaveAttribute("aria-current", "page");
   expect(await scrollTop(list)).toBe(listAt);
