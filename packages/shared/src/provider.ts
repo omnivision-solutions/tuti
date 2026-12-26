@@ -111,7 +111,8 @@ export function requestFailed(what: string, status: number, details: string, ret
   if (status === 408 || status === 429 || status >= 500) {
     const seconds = Number(retryAfter || NaN);
     // (Its other form is a date.)
-    const busyForMs = seconds >= 0 ? seconds * 1000 : Math.max(Date.parse(retryAfter ?? "") - Date.now(), 0) || null;
+    const until = Date.parse(retryAfter ?? "");
+    const busyForMs = seconds >= 0 ? seconds * 1000 : until ? Math.max(until - Date.now(), 0) : null;
     return Object.assign(new ProviderDidNotAnswer(message), status === 429 && { busyForMs });
   }
   return new Error(message);

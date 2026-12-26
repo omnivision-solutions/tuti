@@ -66,6 +66,8 @@ test("the provider didn't answer: a time limit, no connection, a rate limit, an 
   expect(providerBusyFor(await asked())).toBe(3_000);
   model.fail(429, new Date(Date.now() + 3_600_000).toUTCString());
   expect(providerBusyFor(await asked())).toBeGreaterThan(3_000_000);
+  model.fail(429, new Date(Date.now() - 60_000).toUTCString());
+  expect(providerBusyFor(await asked())).toBe(0);
   model.fail(429);
   expect(providerBusyFor(await asked())).toBeNull();
   model.fail(503, 3);

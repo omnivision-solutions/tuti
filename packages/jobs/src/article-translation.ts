@@ -464,7 +464,7 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
   // The setting is checked before each request too, so a job it made stale stops early instead of paying for the rest.
   let stale = false;
   const giveUpAt = Date.now() + BUSY_FOR_MS;
-  const ask = (system: string, user: string) => whenNotBusy(giveUpAt, async () => {
+  const ask = (system: string, user: string) => whenNotBusy(ai.model, giveUpAt, async () => {
     const now = await prisma.projectLanguage.findUnique({ where: { projectId_code: { projectId: published.projectId, code: language } }, select: { productVersion: true } });
     if (now?.productVersion !== version) {
       stale = true;
