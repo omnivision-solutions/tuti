@@ -25,7 +25,7 @@ vi.mock("node:dns", async (importOriginal) => {
       host === "internal.acme.test"
         ? callback(null, [{ address: "10.0.0.5", family: 4 }])
         : /^host[a-z0-9]+\.test$/.test(host)
-          ? callback(null, [{ address: "127.0.0.1", family: 4 }])
+          ? void lookupAnswered(host).then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
           : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
   };
 });
@@ -50,6 +50,8 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
   };
 });
 
+/** When a host name's lookup answers. */
+let lookupAnswered: (host: string) => Promise<unknown> = () => Promise.resolve();
 /** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
 type Answer = { status: number; location?: string } | "hold";
 let routes: Record<string, Answer | { HEAD: Answer; GET: Answer }> = {};
@@ -104,6 +106,7 @@ beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
   [routes, events, held, mostHeld, releaseAt, released, onHeld] = [{}, [], [], 0, Infinity, false, () => {}];
+  lookupAnswered = () => Promise.resolve();
   owner = await signUp("Owner");
   project = await createProject(owner);
 });
@@ -137,22 +140,51 @@ test("a host's pages are asked for one after another, a pace apart; another host
   expect(events).toContain("HEAD hostb.test/c");
 });
 
-test("at most 4 hosts are asked at once", async () => {
-  // Held till four are: then answered, and the fifth host's turn comes.
+test("at most 20 hosts are asked at once", async () => {
+  // Held till twenty are: then answered, and the last host's turn comes.
   routes = { "/held": "hold" };
-  releaseAt = 4;
-  // Each page's start reads the clock (its time limit) before it's asked, and the run once before them: when four are held,
-  // how many the check has started (a fifth host started at once would have read it too).
+  releaseAt = 20;
+  // Each page's start reads the clock (its time limit) before it's asked, and the run twice before them: when twenty are held,
+  // how many the check has started (one more host started at once would have read it too).
   let reads = 0;
-  let startedWhenFourHeld = 0;
+  let startedWhenHeld = 0;
   linkCheck.now = () => (reads++, Date.now());
-  onHeld = () => void (held.length === 4 && (startedWhenFourHeld = reads - 1));
-  await article("guide", [1, 2, 3, 4, 5].map((n) => at("/held", `host${n}.test`)));
+  onHeld = () => void (held.length === 20 && (startedWhenHeld = reads - 2));
+  const hosts = Array.from({ length: 21 }, (_, i) => `host${String(i + 1).padStart(2, "0")}.test`);
+  await article("guide", hosts.map((host) => at("/held", host)));
   await check();
-  expect(startedWhenFourHeld).toBe(4);
-  expect(mostHeld).toBe(4);
-  expect(events.slice(0, 4).sort()).toEqual([1, 2, 3, 4].map((n) => `HEAD host${n}.test/held`));
-  expect(events[4]).toBe("HEAD host5.test/held");
+  expect(startedWhenHeld).toBe(20);
+  expect(mostHeld).toBe(20);
+  expect(events.slice(0, 20).sort()).toEqual(hosts.slice(0, 20).map((host) => `HEAD ${host}/held`));
+  expect(events[20]).toBe("HEAD host21.test/held");
+});
+
+test("a host other sites' pages redirect to is asked one request at a time too", async () => {
+  const moved = { status: 301, location: at("/held", "hostz.test") };
+  routes = { "/moved": moved, "/held": "hold" };
+  // Each is held long enough for the others to come beside it, were they let.
+  onHeld = () => {
+    const response = held.at(-1)!;
+    setTimeout(() => {
+      held = held.filter((other) => other !== response);
+      response.writeHead(200).end();
+    }, 50);
+  };
+  await article("guide", [at("/moved"), at("/moved", "hostb.test"), at("/moved", "hostc.test"), at("/held", "hostz.test")]);
+  await check();
+  expect(events.filter((event) => event === "HEAD hostz.test/held")).toHaveLength(4);
+  expect(mostHeld).toBe(1);
+});
+
+test("a name slow to look up doesn't use up its pages' time to answer", async () => {
+  routes = { "/a": { status: 200 } };
+  linkCheck.timeoutMs = 500;
+  lookupAnswered = () => new Promise((resolve) => setTimeout(resolve, 1_000));
+  await article("guide", [at("/a")]);
+  await check();
+  await check();
+  expect(await listed()).toEqual([]);
+  expect(events).toEqual(["HEAD hosta.test/a", "HEAD hosta.test/a"]);
 });
 
 test("“Check now” returns while the check goes on (inline), saying a check is running", async () => {
