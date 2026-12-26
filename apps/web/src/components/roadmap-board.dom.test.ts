@@ -62,8 +62,12 @@ async function move(id: string, to: string) {
   await act(async () => document.querySelector(`section[aria-label="${to}"]`)!.dispatchEvent(drag("drop")));
 }
 const cards = (column: string) => [...document.querySelectorAll<HTMLElement>(`section[aria-label="${column}"] [data-card]`)].map((each) => each.dataset.card);
-/** Each save's answer, when the test gives it: saved, or refused with an error. */
-function heldSaves() {
+/**
+ * Each save's answer, when the test gives it: saved, or refused with an error. Who a move emails (`emails`, by post number;
+ * else nobody) is read as the drag starts, and there by the drop.
+ */
+function heldSaves(emails: Record<number, object> = {}) {
+  query.mockImplementation(async ({ numbers }: { numbers: number[] }) => ({ posts: numbers.map((number) => ({ number, status: "PLANNED", emails: emails[number] ?? {} })) }));
   const answers: ((error?: Error) => void)[] = [];
   mutate.mockImplementation(() => new Promise((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve({})))));
   return answers;
@@ -71,14 +75,14 @@ function heldSaves() {
 
 test("cards moved one after another are in their new columns before they're saved, in the order the page then has; a question about one stays while another saves; confirmed with a key and refused, the focus goes back with it", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
-  const ada = { ...card, id: "c2", number: 8, title: "Night theme", votes: 5, emails: { COMPLETED: 1 } };
+  const ada = { ...card, id: "c2", number: 8, title: "Night theme", votes: 5 };
   const columns = [
     { status: "PLANNED" as const, posts: [ada, card] },
     { status: "IN_PROGRESS" as const, posts: [{ ...card, id: "c3", number: 9, status: "IN_PROGRESS" as const, votes: 3 }, { ...card, id: "c4", number: 2, status: "IN_PROGRESS" as const }] },
     { status: "COMPLETED" as const, posts: [] },
   ];
   await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
-  const answers = heldSaves();
+  const answers = heldSaves({ 8: { COMPLETED: 1 } });
   // One vote, and newer than the other with one: between the two there.
   await move("c1", "In progress");
   expect([cards("Planned"), cards("In progress")]).toEqual([["c2"], ["c3", "c1", "c4"]]);
