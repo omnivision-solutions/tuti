@@ -72,23 +72,27 @@ test("a picture is shown by a small copy once the job has made it, the same way 
   // A phone's: kept on its side, with a note to turn it.
   const turned = await noise(800, 600).jpeg().withMetadata({ orientation: 6 }).toBuffer();
   const clear = await noise(1000, 400, 4).png().toBuffer();
-  const { inbox, widget } = await sent({ "photo.jpg": ["image/jpeg", turned], "clear.png": ["image/png", clear] });
+  // Taller than a WebP can be.
+  const tall = await noise(10, 17_000).png().toBuffer();
+  const { inbox, widget } = await sent({ "photo.jpg": ["image/jpeg", turned], "clear.png": ["image/png", clear], "tall.png": ["image/png", tall] });
   // Until then: as it was sent, its size not known.
-  expect(await inbox()).toMatchObject([{ image: true, previewUrl: null, width: null, height: null }, { previewUrl: null }]);
+  expect(await inbox()).toMatchObject([{ image: true, previewUrl: null, width: null, height: null }, { previewUrl: null }, { previewUrl: null }]);
 
   await run();
   const shown = await inbox();
   expect(shown).toMatchObject([
     { image: true, width: 600, height: 800 },
     { image: true, width: 1000, height: 400 },
+    { image: true, width: 10, height: 17_000 },
   ]);
   expect(await widget()).toEqual(shown);
   const read = async (url: string | null) => Buffer.from(await (await fetch(url!)).arrayBuffer());
   const small = await Promise.all(shown.map((a) => read(a.previewUrl).then((body) => sharp(body).metadata())));
-  // Twice what the page shows at most: 192 pixels high.
+  // Twice what's shown at most: 192 pixels high on the page, a tall one 220 wide in the phone app.
   expect(small).toMatchObject([
-    { format: "webp", width: 288, height: 384 },
+    { format: "webp", width: 440, height: 587 },
     { format: "webp", width: 960, height: 384, hasAlpha: true },
+    { format: "webp", height: 4096 },
   ]);
   expect(small[0]!.orientation).toBeUndefined();
   expect(await read(shown[0]!.url)).toEqual(turned);

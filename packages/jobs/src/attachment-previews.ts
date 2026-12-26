@@ -14,9 +14,11 @@ const RUN_MS = 30_000;
 const PICTURE_SECONDS = 10;
 /**
  * The most a conversation shows a picture at (12rem high, in a message 30rem wide at most: components/inbox/message-attachments.tsx),
- * twice over for a 2x screen.
+ * twice over for a 2x screen. A tall one is higher, to be as wide as the phone app shows every picture (220 points,
+ * twice over: apps/mobile's conversation screen), up to `maxHeight`: a WebP can't be taller than 16,383, and a phone
+ * opens the whole copy to show the middle of it.
  */
-const PREVIEW = { width: 960, height: 384 };
+const PREVIEW = { width: 960, height: 384, minWidth: 440, maxHeight: 4096 };
 /** A file this small is shown as it is; and so is one whose small copy wouldn't be half of it. */
 const SMALL_BYTES = 50 * 1024;
 /** How long after a picture came a storage that fails is asked again about it: the run stops there, so the others wait too. */
@@ -119,9 +121,10 @@ async function readPicture(body: Uint8Array, id: string, log: JobLogger): Promis
     if (body.byteLength <= SMALL_BYTES || format === "gif" || pages > 1 || (format === "png" && isAnimatedPng(body))) {
       return { ...size, small: null };
     }
+    const width = Math.max(PREVIEW.minWidth, Math.min(PREVIEW.width, Math.round((PREVIEW.height * size.width) / size.height)));
     const small = await image
       .rotate()
-      .resize({ ...PREVIEW, fit: "inside", withoutEnlargement: true })
+      .resize({ width, height: PREVIEW.maxHeight, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82 })
       .timeout({ seconds: PICTURE_SECONDS })
       .toBuffer();
