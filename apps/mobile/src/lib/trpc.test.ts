@@ -1,8 +1,8 @@
 import superjson, { serialize } from "superjson";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./api";
-import { createTrpc, viaTrpc } from "./trpc";
+import { createTrpc, READ_LIMIT_MS, viaTrpc } from "./trpc";
 
 /** A tRPC answer, as /api/trpc sends it (superjson). */
 const answer = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -63,5 +63,48 @@ describe("the tRPC client", () => {
     expect(read.seen).toBeInstanceOf(Map);
     expect(read.seen.get("acme")).toBeInstanceOf(Date);
     expect(read.at).toBe("2026-11-25T10:00:00.000Z");
+  });
+});
+
+describe("a connection that went quiet", () => {
+  afterEach(() => void vi.useRealTimers());
+  const json = { "content-type": "application/json" };
+  /** What a call says once `ms` have passed: its error's code, "answered", or "waiting". */
+  async function after(ms: number, fetch: typeof globalThis.fetch, call: "read" | "write" = "read") {
+    vi.useFakeTimers();
+    const trpc = createTrpc({ server: "https://tuti.example.com", token: "token-1" }, () => {}, fetch);
+    let said = "waiting";
+    void viaTrpc<unknown>(call === "read" ? trpc.account.projects.query({}) : trpc.conversations.update.mutate({ project: "acme", number: 12, status: "closed" })).then(
+      () => (said = "answered"),
+      (error: ApiError) => (said = error.code),
+    );
+    await vi.advanceTimersByTimeAsync(ms);
+    return said;
+  }
+
+  it("counts as unreachable for a read, whose request is given up; a write waits, as whether it arrived isn't known", async () => {
+    let signal: AbortSignal | null | undefined;
+    const quiet: typeof fetch = (_, init) => {
+      signal = init?.signal;
+      return new Promise(() => {});
+    };
+    expect(await after(READ_LIMIT_MS - 1, quiet)).toBe("waiting");
+    expect(await after(READ_LIMIT_MS, quiet)).toBe("unreachable");
+    expect(signal!.aborted).toBe(true);
+    expect(await after(10 * READ_LIMIT_MS, quiet, "write")).toBe("waiting");
+  });
+
+  it("lets a big answer take as long as it needs while more of it comes, but not once nothing does, nor when it's cut off", async () => {
+    const body = new TextEncoder().encode(JSON.stringify({ result: { data: serialize({ projects: [{ name: "Café" }] }) } }));
+    const sends = (rest: (stream: ReadableStreamDefaultController<Uint8Array>) => void): typeof fetch => async () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (stream) => (stream.enqueue(body.slice(0, 1)), rest(stream)) }), { headers: json });
+    // A byte at a time, each within the limit; all of it takes many times that.
+    const slow = sends((stream) => {
+      let sent = 1;
+      const timer = setInterval(() => (sent < body.length ? stream.enqueue(body.slice(sent, ++sent)) : (clearInterval(timer), stream.close())), READ_LIMIT_MS - 1);
+    });
+    expect(await after(body.length * READ_LIMIT_MS, slow)).toBe("answered");
+    expect(await after(READ_LIMIT_MS, sends(() => {}))).toBe("unreachable");
+    expect(await after(1, sends((stream) => stream.error(new TypeError("Network request failed"))))).toBe("unreachable");
   });
 });

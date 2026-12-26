@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, ActionSheetIOS, Alert, AppState, BackHandler } from "react-native";
 
 import Inbox from "~/app/index";
+import { ApiError } from "~/lib/api";
 import { type Conversation, markRead } from "~/lib/conversation";
 import type { InboxView, Page, Row } from "~/lib/inbox";
 import { forgetChosen } from "~/lib/layout";
-import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
+import { cached, cacheGeneration, conversationKey, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
 
 import { restTrpc } from "./fake-trpc";
 
@@ -580,9 +581,13 @@ describe("the Inbox", () => {
     expect(screen.queryByText("Couldn't reach tuti.example.com.")).toBeNull();
   });
 
-  it("opens the teammate's first project when none is chosen yet", async () => {
+  it.each([
+    ["none is chosen yet (just signed in)", undefined],
+    ["the one chosen isn't theirs any more", "gone"],
+  ])("opens the teammate's first project when %s", async (_, chosen) => {
+    mockSetProject.mockClear();
     serve({ "/conversations?view=open": page([]) });
-    mockSession.project = "gone";
+    mockSession.project = chosen as string;
     try {
       await render(<Inbox />);
       await act(() => jest.advanceTimersByTimeAsync(0));
@@ -1333,6 +1338,198 @@ describe("reading offline", () => {
     await render(<Inbox />);
     expect(await screen.findByText(/Couldn't reach/)).toBeTruthy();
     expect(screen.queryByText("Another account's customer")).toBeNull();
+  });
+});
+
+describe("what was kept, while the server is asked", () => {
+  beforeEach(() => void startCache(mockSession.owner));
+  const keepList = (rows: Row[], view = "open", project = "acme") => keep(inboxKey({ ...mockSession, project }, view), { rows, total: rows.length }, cacheGeneration(), mockSession.owner);
+  /** The view's list answers when the test says, each load on its own. */
+  function hold() {
+    const loads: { resolve: (page: Page) => void; reject: (error: Error) => void }[] = [];
+    serve({});
+    const served = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path, init) => (path.startsWith("/conversations?view=open&limit") ? new Promise((resolve, reject) => loads.push({ resolve, reject })) : served(path, init)));
+    return loads;
+  }
+  const list = () => screen.getByTestId("inbox-list");
+
+  it("shows a view's list at once, not said to be offline, with no page after it, till the server's takes its place", async () => {
+    // As many as are kept: only as many as the server's first answer has are shown.
+    keepList(Array.from({ length: 60 }, (_, i) => row(`Kept ${i + 1}`)));
+    keep(viewsKey(mockSession), VIEWS, cacheGeneration(), mockSession.owner);
+    keep(projectsKey(mockSession), PROJECTS, cacheGeneration(), mockSession.owner);
+    const loads = hold();
+    mockApi.mockImplementation(((held) => (path: string, init?: unknown) => (["/inbox/views", "/projects"].includes(path) ? new Promise(() => {}) : held(path, init)))(mockApi.getMockImplementation()!));
+    await render(<Inbox />);
+
+    expect(screen.getByText("Kept 1")).toBeTruthy();
+    expect(screen.getByTestId("switcher-label")).toHaveTextContent("Acme");
+    expect(screen.getByRole("tab", { name: "Needs reply, 4" })).toBeTruthy();
+    expect(list().props.data).toHaveLength(25);
+    expect(screen.queryByText(/^Offline/)).toBeNull();
+    const asked = mockApi.mock.calls.length;
+    await fireEvent(list(), "endReached");
+    expect(mockApi.mock.calls.length).toBe(asked);
+
+    const shown = list();
+    await act(async () => loads[0]!.resolve(page([row("From the server")])));
+    expect(screen.getByText("From the server")).toBeTruthy();
+    expect(screen.queryByText("Kept 1")).toBeNull();
+    // The same list, so it's where it was scrolled to.
+    expect(list()).toBe(shown);
+  });
+
+  it("keeps what's on screen in place as the server's list comes in above it, only while it's scrolled away from its start", async () => {
+    const kept = [row("Kept")];
+    keepList(kept);
+    const loads = hold();
+    await render(<Inbox />);
+    const place = () => list().props.maintainVisibleContentPosition;
+    // iOS starts the list under its header, below 0.
+    const at = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 800 } } });
+    const scroll = (y: number) => fireEvent(list(), "scroll", at(y));
+    // At its start, never touched or back at it (a pull to refresh): what's new shows at the top.
+    expect(place()).toBeUndefined();
+    await fireEvent(list(), "scrollBeginDrag", at(-150));
+    await scroll(-200);
+    expect(place()).toBeUndefined();
+    await scroll(0);
+    expect(place()).toBeTruthy();
+    await scroll(-150);
+    expect(place()).toBeUndefined();
+    // Scrolled: from the first row, 1 after the list's header.
+    await scroll(0);
+    expect(place()).toEqual({ minIndexForVisible: 1 });
+    await act(async () => loads[0]!.resolve(page([row("Newer"), ...kept])));
+    expect(place()).toEqual({ minIndexForVisible: 1 });
+    // Live changes then move the list as they always have.
+    await act(() => jest.advanceTimersByTimeAsync(500));
+    expect(place()).toBeUndefined();
+
+    // Another view's copy, the phone turned since: it starts elsewhere.
+    keepList(kept, "mine");
+    await fireEvent.press(screen.getByRole("tab", { name: "Mine, 2" }));
+    await fireEvent(list(), "scrollBeginDrag", at(-40));
+    await scroll(-30);
+    expect(place()).toBeUndefined();
+  });
+
+  it("closes and snoozes nothing from a copy, which may have changed since, till the server has answered", async () => {
+    keepList([row("Kept")]);
+    const loads = hold();
+    await render(<Inbox />);
+    const actions = () => screen.getByRole("button", { name: /Kept/ }).props.accessibilityActions.map(({ label }: { label: string }) => label);
+    // Behind the row, for a swipe.
+    const swiped = () => screen.queryByText("Close", { includeHiddenElements: true }) !== null;
+    expect([actions(), swiped()]).toEqual([[], false]);
+    await act(async () => loads[0]!.resolve(page([row("Kept")])));
+    expect([actions(), swiped()]).toEqual([["Snooze", "Close"], true]);
+  });
+
+  it("never says a view is empty from what was kept: only the server can", async () => {
+    keepList([]);
+    const loads = hold();
+    await render(<Inbox />);
+    expect(screen.queryByText(/up to date/)).toBeNull();
+    expect(screen.getByLabelText("Loading")).toBeTruthy();
+    await act(async () => loads[0]!.resolve(page([])));
+    expect(screen.getByText(/up to date/)).toBeTruthy();
+  });
+
+  it("says it's offline once a load has waited in vain, though a newer one has started, and asks again till one answers", async () => {
+    keepList([row("Kept")]);
+    const loads = hold();
+    await render(<Inbox />);
+    // The stream is down: its poll starts another load before the first gives up.
+    await act(async () => mockLive!({ kind: "all" }));
+    await act(() => jest.advanceTimersByTimeAsync(200));
+    expect(loads).toHaveLength(2);
+    const silent = new ApiError(408, "unreachable", "Couldn't reach tuti.example.com. Check the address and your connection.");
+    await act(async () => loads[0]!.reject(silent));
+    expect(screen.getByText(/^Offline · updated/)).toBeTruthy();
+    expect(screen.getByText("Kept")).toBeTruthy();
+
+    await act(async () => loads[1]!.reject(silent));
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(loads).toHaveLength(3);
+    await act(async () => loads[2]!.resolve(page([row("From the server")])));
+    expect(screen.getByText("From the server")).toBeTruthy();
+    expect(screen.queryByText(/^Offline/)).toBeNull();
+  });
+
+  it.each([
+    ["Try again", async () => fireEvent.press(screen.getByRole("button", { name: "Try again" }))],
+    ["by itself after half a minute", async () => act(() => jest.advanceTimersByTimeAsync(30_000))],
+  ])("comes back from a server that failed (%s), the copy's age said meanwhile", async (_, again) => {
+    keep(inboxKey(mockSession, "open"), { rows: [row("Kept")], total: 1 }, cacheGeneration(), mockSession.owner, Date.now() - 5 * 60_000);
+    const loads = hold();
+    await render(<Inbox />);
+    await act(async () => loads[0]!.reject(new ApiError(500, "INTERNAL_SERVER_ERROR", "Something went wrong")));
+    expect(screen.getByText("Kept")).toBeTruthy();
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("Updated 5 minutes ago")).toBeTruthy();
+
+    await again();
+    expect(loads).toHaveLength(2);
+    await act(async () => loads[1]!.resolve(page([row("From the server")])));
+    expect(screen.getByText("From the server")).toBeTruthy();
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.queryByText(/^Updated/)).toBeNull();
+  });
+
+  describe("when the server says no", () => {
+    const keepAll = () => {
+      keepList([row("Kept")]);
+      keep(viewsKey(mockSession), VIEWS, cacheGeneration(), mockSession.owner);
+      keep(conversationKey(mockSession, 12), { subject: "Kept" }, cacheGeneration(), mockSession.owner);
+      keepList([row("Kite's own")], "open", "kite");
+    };
+    const isKept = (key: string) => cached(key, mockSession.owner) !== null;
+
+    it.each([
+      ["off the team", new ApiError(403, "FORBIDDEN", "Not yours"), false],
+      ["the project deleted", new ApiError(404, "NOT_FOUND", "No such project, or it isn't yours"), false],
+      ["the session in doubt", new ApiError(401, "UNAUTHORIZED", "Sign in again"), true],
+      ["the server down behind its proxy", new ApiError(404, "not_tuti", "tuti.example.com didn't answer like a Tuti server (404)."), true],
+      ["the server failing", new ApiError(500, "INTERNAL_SERVER_ERROR", "Something went wrong"), true],
+    ])("%s", async (_, error, stays) => {
+      keepAll();
+      const loads = hold();
+      await render(<Inbox />);
+      expect(screen.getByText("Kept")).toBeTruthy();
+      await act(async () => loads[0]!.reject(error));
+      expect(screen.getByText(error.message)).toBeTruthy();
+      expect(screen.queryByText("Kept") !== null).toBe(stays);
+      expect([inboxKey(mockSession, "open"), viewsKey(mockSession), conversationKey(mockSession, 12)].map(isKept)).toEqual([stays, stays, stays]);
+      expect(isKept(inboxKey({ ...mockSession, project: "kite" }, "open"))).toBe(true);
+    });
+
+    it("its projects don't have it any more: nothing kept of it stays, on the screen or the phone", async () => {
+      keepAll();
+      hold();
+      const held = mockApi.getMockImplementation()!;
+      mockApi.mockImplementation((path, init) => (path === "/projects" ? Promise.resolve({ projects: [] }) : held(path, init)));
+      await render(<Inbox />);
+      await act(async () => {});
+      expect(screen.queryByText("Kept")).toBeNull();
+      expect(screen.getByText(/You're not on a project yet/)).toBeTruthy();
+      expect(isKept(inboxKey(mockSession, "open"))).toBe(false);
+    });
+  });
+
+  it("shows nothing of the account before to the next one that signs in", async () => {
+    keepList([row("Another account's customer")]);
+    startCache("owner-2");
+    hold();
+    mockSessions.set("acme", { ...mockSession, owner: "owner-2" });
+    try {
+      await render(<Inbox />);
+      expect(screen.queryByText("Another account's customer")).toBeNull();
+      expect(screen.getByLabelText("Loading")).toBeTruthy();
+    } finally {
+      mockSessions.delete("acme");
+    }
   });
 });
 
