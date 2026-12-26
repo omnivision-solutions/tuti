@@ -23,6 +23,8 @@ let opening = false;
 let rows: number[] = [];
 /** Navigations the team member started (a link, J or K, Back): one after an action started is theirs, not its move. */
 let picks = 0;
+/** Changes once they've gone somewhere themselves: what they did here before is no longer in front of them. */
+export const goneTo = () => picks;
 /**
  * The open conversation acted on, the list as it was as the action started, `picks` then, and its refresh's time
  * (refreshAfterAction): the list's render of that refresh checks.

@@ -1,0 +1,99 @@
+"use client";
+
+import { createContext, type ReactNode, useContext, useOptimistic } from "react";
+
+import { type InboxMessage, MessageItem, runsOn } from "@/components/inbox/message-item";
+import { ScrollToEnd } from "@/components/scroll-to-end";
+
+/** A reply or a note on its way. `nth`: which of the teammate's own messages in the conversation it will be. */
+type Sending = { id: string; text: string; note: boolean; at: Date; nth: number };
+type Shown = { mine: number; sending: Sending[] };
+/** A message to show, or the id of one to take away (it failed). */
+type Change = Sending | string;
+
+const SendingContext = createContext<Shown & { show: (change: Change) => void }>({ mine: 0, sending: [], show: () => {} });
+
+/**
+ * Around a conversation's messages and its reply box: what the box sends shows among the messages at once (useShowSending),
+ * till the save it's shown in ends, its refresh with it: React then drops it in the same render that brings the page's own
+ * copy. `mine`: how many of the page's messages are the teammate's own. A refresh asked for before the save, and answered
+ * after it, already has the message: `nth` says so, and it isn't shown twice.
+ */
+export function SendingReplies({ mine, children }: { mine: number; children: ReactNode }) {
+  const [shown, show] = useOptimistic<Shown, Change>({ mine, sending: [] }, (current, change) =>
+    typeof change === "string"
+      ? { ...current, sending: current.sending.filter((message) => message.id !== change) }
+      : change.nth <= current.mine
+        ? current
+        : { ...current, sending: [...current.sending, change] },
+  );
+  return <SendingContext.Provider value={{ ...shown, show }}>{children}</SendingContext.Provider>;
+}
+
+/** Shows a message as sent, till the transition it's called in ends, or what it returns is called (in one too). */
+export function useShowSending() {
+  const { mine, sending, show } = useContext(SendingContext);
+  return (message: { text: string; note: boolean }) => {
+    const id = crypto.randomUUID();
+    show({ ...message, id, at: new Date(), nth: mine + sending.length + 1 });
+    return () => show(id);
+  };
+}
+
+/** The messages on their way, after the page's own (`last`, its last), as they'll look on it. */
+export function SendingMessages({
+  me,
+  last,
+  wait,
+  projectSlug,
+  number,
+}: {
+  me: { id: string; name: string };
+  last?: InboxMessage;
+  wait: { status: string; why: string } | null;
+  projectSlug: string;
+  number: number;
+}) {
+  const { sending } = useContext(SendingContext);
+  const messages = sending.map(
+    ({ id, text, note, at }): InboxMessage => ({
+      id,
+      author: "TEAM",
+      authorId: me.id,
+      name: me.name,
+      status: note ? null : (wait?.status ?? null),
+      via: note || !wait ? null : "email",
+      body: text.trim(),
+      note,
+      original: null,
+      imported: null,
+      attachments: [],
+      attachmentsDropped: 0,
+      teamText: null,
+      language: null,
+      translationError: null,
+      createdAt: at,
+    }),
+  );
+  return messages.map((message, i) => {
+    const before = messages[i - 1] ?? last;
+    return (
+      <MessageItem
+        key={message.id}
+        message={message}
+        previous={before?.createdAt}
+        runs={runsOn(message, messages[i + 1])}
+        joins={runsOn(before, message)}
+        wait={wait}
+        canRetry={false}
+        projectSlug={projectSlug}
+        number={number}
+      />
+    );
+  });
+}
+
+/** Opens at the newest message, and follows new ones (`count`, the page's), those on their way too. */
+export function SendingScroll({ count }: { count: number }) {
+  return <ScrollToEnd count={count + useContext(SendingContext).sending.length} within="conversation" />;
+}
