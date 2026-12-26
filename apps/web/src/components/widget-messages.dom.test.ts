@@ -23,7 +23,12 @@ const client = {
     send: { mutate: send.call },
     seen: { mutate: async () => ({}) },
     here: { mutate: async () => ({}) },
-    list: { query: async () => ({ conversations: [], unseen: 0 }) },
+    list: {
+      query: async () => ({
+        conversations: [{ number: 1, subject: "Exports", yours: true, replied: false, closed: false, lastMessageAt: new Date().toISOString(), unseen: 0, by: null }],
+        unseen: 0,
+      }),
+    },
   },
 };
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -46,10 +51,13 @@ const opened = (...messages: ReturnType<typeof message>[]) => ({
   subject: "Exports", awaitingReply: true, emailedTo: null, replyMs: null, backAt: null, withAi: false, answering: false, askPerson: false, teamLanguage: "en", messages,
 });
 
-test("a message on its way is there once whichever read brings the server's copy, the same element; the same words again are another message, and an older read never takes one away", async () => {
+/** Conversation 1 open, its first read answered with `messages`. */
+async function open(...messages: ReturnType<typeof message>[]) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   vi.stubGlobal("fetch", async () => new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) })));
+  get.answers.length = send.answers.length = 0;
+  vi.clearAllMocks();
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   onTestFinished(async () => {
@@ -76,10 +84,20 @@ test("a message on its way is there once whichever read brings the server's copy
       h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(WidgetMessages, { projectSlug: "acme", projectName: "Acme", portalSignedIn: true, conversation: 1 })),
     ),
   );
-  const hi = message("m1", "Hi! How can we help?", true);
-  await read(0, hi);
+  await read(0, ...messages);
+  return { host, change, read, shown, texts, press };
+}
+
+const hi = message("m1", "Hi! How can we help?", true);
+
+test("a message on its way is there once whichever read brings the server's copy, the same element; the same words again are another message, and an older read never takes one away", async () => {
+  const { host, change, read, shown, texts, press } = await open(hi);
+  const replyWhere = () => host.querySelector("[data-widget-conversation] > [role=status]")!.textContent;
+  expect(replyWhere()).toBe("");
   await press("ok\n");
   const [, first] = shown();
+  // Where the reply comes, with it.
+  expect(replyWhere()).toMatch(/^We'll reply here/);
   expect(texts()).toEqual([hi.body, "ok"]);
 
   // The live stream tells of it before the send has answered: that read has the server's copy.
@@ -102,4 +120,17 @@ test("a message on its way is there once whichever read brings the server's copy
   await read(3, hi, ok, again, reply);
   await read(2, hi, ok);
   expect(texts()).toEqual([hi.body, "ok", "ok", "Great!"]);
+});
+
+test("a message that couldn't be sent once they'd gone Back is in the box, with why, as they open the conversation again", async () => {
+  const { host, read, texts, press } = await open(hi);
+  const click = (name: string) => act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
+  await press("Thanks!");
+  await click("Messages");
+  await act(async () => send.answers[0]!(Promise.reject(new Error("Offline"))));
+  await click("Exports");
+  await read(1, hi);
+  expect(texts()).toEqual([hi.body]);
+  expect(host.querySelector("textarea")!.value).toBe("Thanks!");
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Couldn't send it. Check your connection and try again.");
 });

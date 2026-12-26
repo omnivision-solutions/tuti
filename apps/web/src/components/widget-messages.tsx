@@ -44,6 +44,8 @@ type Listed = Extract<Awaited<ReturnType<MessagesCalls["widgetConversations"]>>,
 type Opened = Extract<Awaited<ReturnType<MessagesCalls["widgetConversation"]>>, { messages: unknown }>;
 type Message = Opened["messages"][number];
 type Visitor = { token: string; email: string };
+/** Messages that couldn't be sent once their conversation was left, by its number: back in its box, with why, as it opens again. */
+type Unsent = Map<number, { text: string; error: string }>;
 
 /** Tells the page how many of the team's messages they haven't seen (the launcher's dot, Tuti.unseen). */
 const tellPage = (count: number) => window.parent.postMessage({ type: WIDGET_UNSEEN_MESSAGES, count }, "*");
@@ -369,6 +371,7 @@ function Messages({
   }
   useImperativeHandle(ref, () => ({ back: () => setView({ kind: "list" }) }), []);
   const live = useLive(projectSlug, auth);
+  const [unsent] = useState<Unsent>(() => new Map());
   useHere(projectSlug, auth);
   if (view.kind === "new") {
     return (
@@ -386,7 +389,7 @@ function Messages({
     );
   }
   if (view.kind === "conversation") {
-    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} />;
+    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} unsent={unsent} />;
   }
   return (
     <ConversationList
@@ -861,6 +864,7 @@ function Composer({
   label,
   askEmail,
   autoFocus = false,
+  kept,
   show,
   send,
   upload,
@@ -870,6 +874,8 @@ function Composer({
   askEmail?: string;
   /** The focus on the message as it opens (a new message's own screen). */
   autoFocus?: boolean;
+  /** What the box starts with, and why it wasn't sent. */
+  kept?: { text: string; error: string };
   show?: (text: string) => () => void;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
@@ -879,7 +885,7 @@ function Composer({
   // No attaching before the first message: what it says, in the panel's language.
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(kept?.text ?? "");
   const emailId = useId();
   const errorId = useId();
   // Their email asked for, once they've pressed Send on a message.
@@ -887,7 +893,7 @@ function Composer({
   const [address, setAddress] = useState(askEmail ?? "");
   // Back from the email step with an error (the message too long, say): the focus in the box again.
   const [returned, setReturned] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState(kept?.error);
   // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
   const [pending, setPending] = useState(false);
   // The box empty because its message was just sent: Send pressed twice has nothing more to send.
@@ -1110,11 +1116,13 @@ function Conversation({
   auth,
   live,
   number,
+  unsent,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
   live: Live;
   number: number;
+  unsent: Unsent;
 }) {
   const { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
@@ -1128,6 +1136,9 @@ function Conversation({
     tellConversation({ open: true });
     return () => tellConversation({ open: false });
   }, []);
+  const [kept] = useState(() => unsent.get(number));
+  useEffect(() => void unsent.delete(number), [unsent, number]);
+  const mounted = useMounted();
   // What they've sent since it opened here: shown at once, then as the server's copy.
   const [sent, setSent] = useState<Sent[]>([]);
   // An answer (a refusal too) shows though a load started after it (a live update's) is on its way, unless that one's already has.
@@ -1252,6 +1263,7 @@ function Conversation({
             <Composer
               label={t("reply")}
               placeholder={t("writeReply")}
+              kept={kept}
               show={(text) => {
                 const shownNow = sentNow(text, opened.messages);
                 setSent((now) => [...now, shownNow]);
@@ -1259,8 +1271,13 @@ function Conversation({
               }}
               upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
               send={async (text, _email, attachments) => {
-                const result = await widgetSendMessage(projectSlug, auth, number, text, attachments);
-                if (!("error" in result)) {
+                const result = await widgetSendMessage(projectSlug, auth, number, text, attachments).catch(() => ({ error: t("couldntSend") }));
+                if ("error" in result) {
+                  // Left meanwhile (Back): it looked sent, so it's kept for when they're here again.
+                  if (!mounted.current) {
+                    unsent.set(number, { text, error: result.error });
+                  }
+                } else {
                   // One with files shows, and its box empties, with the server's copy; else Send is ready for the next now.
                   const reloaded = reload();
                   await (attachments.length > 0 && reloaded);

@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useTRPCClient, widgetCall } from "@/components/trpc";
 import type { WidgetAuth } from "@/server/widget-person";
 
-/** The latest mark as seen, till it's answered: a list read meanwhile, from whichever view, waits for it, so its unseen count is never the one from before. */
+/** The marks as seen on their way: a list read meanwhile, from whichever view, waits for them, so its unseen count is never the one from before. */
 let marking: Promise<unknown> = Promise.resolve();
 
 /**
@@ -40,7 +40,8 @@ export function useMessages() {
       widgetConversation: (project: string, auth: WidgetAuth, number: number, markSeen = true) => {
         if (markSeen) {
           // Not one of theirs, or Messages off: the read says so.
-          marking = client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {});
+          const before = marking;
+          marking = client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {}).then(() => before);
         }
         return client.widgetMessages.get.query({ project, number }, as(auth)).catch(refused);
       },
