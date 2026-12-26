@@ -770,8 +770,8 @@ test("the views, the list and the open conversation side by side, each scrolling
   for (let i = 2; i <= 20; i++) {
     await api("/conversations", { email: `e2e-asker-${i}@example.com`, body: `Question number ${i}` });
   }
-  // One far down with a badge, so a line taller than the others.
-  await api("/conversations/7", { priority: true }, "PATCH");
+  // One in the middle, out of the pictures below, with a badge: a line taller than the others.
+  await api("/conversations/10", { priority: true }, "PATCH");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.goto(`/app/${slug}/inbox`);
   const views = owner.getByRole("navigation", { name: "Inbox", exact: true });
