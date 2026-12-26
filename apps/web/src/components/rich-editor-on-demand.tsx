@@ -18,15 +18,15 @@ const Editor = dynamic(() => import("@/components/rich-editor").catch(again).the
 
 /**
  * RichEditor for the posts' and comments' forms, its script (a quarter of the widget panel's) fetched once a form shows it
- * rather than with every page that has one to open. Till then its box as RichEditor has it before its editor is made: empty,
- * its field sending what it started with.
+ * rather than with every page that has one to open. Till then its box, empty and one line tall (as the widget's docked one is
+ * till it's written in), its field sending what it started with.
  */
 export function RichEditorOnDemand(props: ComponentProps<typeof RichEditor>) {
   return (
     <Suspense
       fallback={
         <div className="flex w-full flex-col gap-1">
-          <div className={cn(!props.bare && "w-full rounded-lg border border-input dark:bg-input/30")}>
+          <div className={cn(!props.bare && "min-h-[2.375rem] w-full rounded-lg border border-input dark:bg-input/30")}>
             <input type="hidden" name={props.name} value={props.initial ? JSON.stringify(props.initial) : ""} />
           </div>
         </div>
