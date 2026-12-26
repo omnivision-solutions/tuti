@@ -670,7 +670,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 60,
-              "description": "How long one pull request's analysis may take, in minutes; past it the analysis fails and is tried again (a whole number from 1 to 60)"
+              "description": "How long one pull request's analysis may take, in minutes; past it the analysis fails, for the team to analyse again (a whole number from 1 to 60)"
             },
             "callTimeoutSeconds": {
               "default": 120,

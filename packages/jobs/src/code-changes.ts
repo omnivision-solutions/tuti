@@ -354,16 +354,23 @@ async function analysePullRequest(
   } catch (error) {
     // Retried (Hatchet): still analysing while tries are left, saying where it stopped; failed after the last (inline at once).
     let reason = deadline.aborted ? `The analysis took over ${limits.timeoutMinutes} minutes.` : failure;
-    // Failed because the provider didn't answer: tried again by itself later, a few times (the analysis's own time
-    // limit isn't: a slow analysis would only take as long again, and be paid for again).
+    // Its own time limit isn't tried again, now (Hatchet) or later: it would only take as long again, and be paid for again.
+    // It's failed at once, for the team to analyse again.
+    const over = lastTry || deadline.aborted;
+    // Failed because the provider didn't answer: tried again by itself later, a few times.
     const unanswered = lastTry && failure === NO_ANSWER && !deadline.aborted && providerDidNotAnswer(error);
     const retryAt = unanswered ? await nextRetry(change.id) : null;
     if (unanswered && !retryAt) {
       reason = `${NO_ANSWER} ${GAVE_UP}`;
     }
-    await prisma.codeChange.update({ where: { id: change.id }, data: { state: lastTry ? "FAILED" : "ANALYSING", reason, retryAt, retryPastGate: input.pastGate } });
+    await prisma.codeChange.update({ where: { id: change.id }, data: { state: over ? "FAILED" : "ANALYSING", reason, retryAt, retryPastGate: input.pastGate } });
     // Its title isn't release notes: it leaves the draft's text (staying in the entry) until an analysis writes its line.
     await dropFailedLine(change.projectId, change.url);
+    if (over && !lastTry) {
+      // Thrown, Hatchet would try it again.
+      log.warn(`Code change ${change.id}: ${reason}`);
+      return { failed: reason };
+    }
     throw error;
   }
 }

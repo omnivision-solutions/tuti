@@ -253,7 +253,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.tools.articles` | `8` | Search articles: how many it finds when the model doesn't say (a whole number from 1 to 50) |
 | `autopilot.tools.maxArticles` | `20` | Search articles: how many it finds at most (a whole number from 1 to 50) |
 | `autopilot.tools.embedMs` | `30000` | Search articles: how long one embeddings request may take, in milliseconds (a whole number from 1000 to 300000) |
-| `autopilot.limits.timeoutMinutes` | `10` | How long one pull request's analysis may take, in minutes; past it the analysis fails and is tried again (a whole number from 1 to 60) |
+| `autopilot.limits.timeoutMinutes` | `10` | How long one pull request's analysis may take, in minutes; past it the analysis fails, for the team to analyse again (a whole number from 1 to 60) |
 | `autopilot.limits.callTimeoutSeconds` | `120` | How long one request to the docs agent's models may take, in seconds (a whole number from 10 to 900) |
 | `autopilot.limits.concurrentAnalyses` | `4` | How many pull requests the worker analyses at once, on the whole server (retries included); the rest wait their turn. Each holds a worker slot for up to the analysis's time limit, and its repository in memory (a whole number from 1 to 20) |
 | `autopilot.limits.archiveBytes` | `50000000` | The repository's text the docs agent may read, in bytes; over it, it works from the diff (and the analysis says so) (a whole number from 1000000 to 1000000000) |
