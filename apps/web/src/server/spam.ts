@@ -172,6 +172,14 @@ async function trusted(db: Db, { projectId, address, userId, proven }: Arrival):
 }
 
 /**
+ * One conversation by email at a time per sender, until the transaction that starts it ends: each counts those before it
+ * (flood). Taken before the project's row where a transaction takes both, as starting a conversation does (its insert's
+ * foreign key locks the row), so the two can't deadlock.
+ */
+export const lockSender = (db: Db, projectId: string, sender: string) =>
+  db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flood:${projectId}:${sender}`}, 0))`;
+
+/**
  * Check 4: too many new conversations by email from one address in an hour. Counted from the emails that started them,
  * so never one a signed-out visitor typed the address in, nor mail that failed DMARC (filed by check 3 already) or named
  * a second From: nobody can use up a real sender's count with any of them. Mail naming a second From is counted with
@@ -181,8 +189,7 @@ async function flood(db: Db, { projectId, email }: Arrival): Promise<Answer | nu
   if (!email?.sender) {
     return null;
   }
-  // One at a time per sender, until the transaction that starts it ends: each counts those before it.
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flood:${projectId}:${email.sender}`}, 0))`;
+  await lockSender(db, projectId, email.sender);
   const hourAgo = new Date(Date.now() - 60 * 60_000);
   // The email that started a conversation was stored before it; one that joined it later (a reply) came after.
   const [{ started }] = await db.$queryRaw<[{ started: number }]>`
