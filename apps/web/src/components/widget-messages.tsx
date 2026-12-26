@@ -1154,6 +1154,7 @@ function Conversation({
     [widgetConversation, widgetConversations, projectSlug, auth, number, shown, order],
   );
   const reload = usePolling(load, live, auth);
+  const messages = opened && withSent(opened.messages, sent);
   // The newest message in view as it opens, as messages come (theirs as it's sent, and again with what the server says
   // under it: where the reply comes) and as their images load (the panel scrolls, not the customer's page).
   const list = useRef<HTMLOListElement>(null);
@@ -1176,7 +1177,7 @@ function Conversation({
   return (
     <div data-widget-conversation className="flex flex-1 flex-col gap-3">
       {error && <p lang="en" className="text-sm text-destructive">{error}</p>}
-      {opened && (
+      {opened && messages && (
         <>
           {/* A subject someone wrote, in full; one made from the first message (shown in full below it) at most two lines. */}
           <h2 className={cn("font-medium break-words", opened.messages[0] && subjectFrom(opened.messages[0].body) === opened.subject && "line-clamp-2")}>
@@ -1184,7 +1185,7 @@ function Conversation({
           </h2>
           {/* New messages are read out as they come (the AI's answer, the team's reply). */}
           <ol ref={list} className="flex flex-col gap-2" aria-label={t("messages")} aria-live="polite" aria-relevant="additions">
-            {withSent(opened.messages, sent).map((m) => (
+            {messages.map((m) => (
               <li key={m.key} className={cn("flex", !m.fromTeam && "justify-end")}>
                 <div className={cn("max-w-[85%] rounded-xl border px-3 py-2", !m.fromTeam && "bg-muted")}>
                   <p className="text-xs text-muted-foreground">
@@ -1241,7 +1242,7 @@ function Conversation({
       <p ref={status} tabIndex={-1} role="status" className="text-center text-xs break-words text-muted-foreground outline-none">
         {opened?.answering
           ? t("answering")
-          : opened?.awaitingReply && !opened.withAi && opened.messages.findLast((m) => !m.ai)?.fromTeam === false
+          : opened?.awaitingReply && !opened.withAi && messages?.findLast((m) => !m.ai)?.fromTeam === false
             ? replyWhere(opened.emailedTo, opened.replyMs, opened.backAt === null ? null : new Date(opened.backAt), new Date(), language, t)
             : ""}
       </p>
