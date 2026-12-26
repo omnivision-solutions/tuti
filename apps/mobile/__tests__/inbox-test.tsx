@@ -244,7 +244,8 @@ describe("the Inbox", () => {
     await screen.findByText("Invite link expired");
     expect(mockLive).not.toBeNull();
 
-    // A new message moves it up, and it's unread now.
+    // A new message moves it up, and it's unread now. Its age is right between two ticks of the ages' clock, a minute apart.
+    await act(() => jest.advanceTimersByTimeAsync(50_000));
     const served = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path) =>
       path === rowPath("open", changed.number) ? Promise.resolve(page([{ ...changed, unread: true, lastMessageAt: new Date().toISOString() }])) : served(path),
@@ -253,7 +254,7 @@ describe("the Inbox", () => {
     await act(() => jest.advanceTimersByTimeAsync(200));
 
     const rows = screen.getAllByRole("button", { name: /\(#\d+\)/ });
-    expect(rows[0]).toHaveAccessibleName(/^Unread, Maya Chen, Northwind: Invite link expired/);
+    expect(rows[0]).toHaveAccessibleName(/^Unread, Maya Chen, Northwind: Invite link expired .* latest message 1 minute ago$/);
     expect(mockApi.mock.calls.filter(([path]) => path === "/inbox/views").length).toBe(2);
   });
 

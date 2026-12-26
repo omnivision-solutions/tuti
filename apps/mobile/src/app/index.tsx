@@ -390,13 +390,12 @@ export default function Inbox() {
             const moved = rows.length - now.rows.length;
             return { ...now, rows, next: now.next && String(Number(now.next) + moved), moved: now.moved + moved };
           });
-          setNow(Date.now());
         }
       } catch {
         // The next change, or the stream's next opening, fetches it again.
       }
     },
-    [trpc, project, view, loads, rowLoads, setNow],
+    [trpc, project, view, loads, rowLoads],
   );
 
   // A swipe's change: the row is hidden at once. When the server answers, either way, the list shown then is loaded again
