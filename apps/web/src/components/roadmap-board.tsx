@@ -304,6 +304,8 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
                         // From the menu (the keyboard's and a phone's way) a move that emails asks first too.
                         onAsk={(status, prompt) => ask(card, status, prompt)}
                         onChanged={(status) => {
+                          // A drag of it before, still laid over the page: to where it is now.
+                          startTransition(() => showMoves((now) => now.map((each) => (each.to && each.card.id === card.id ? { ...each, to: status } : each))));
                           setMoved({ id: card.id, status, presses: pickedAt.current.get(card.id) ?? -1 });
                           // Off the roadmap (Open, Closed…): the column shown stays.
                           if (columns.some((column) => column.status === status)) setShown(status);

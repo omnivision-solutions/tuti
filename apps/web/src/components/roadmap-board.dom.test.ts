@@ -210,6 +210,27 @@ test("a card can't be moved again while its own move saves, dragged or from its 
   await act(async () => root.unmount());
 });
 
+test("a card dragged, then moved from its menu, is where the menu put it, though another card still saves", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8 }, card] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  const answers = heldSaves();
+  await move("c1", "In progress");
+  await move("c2", "In progress");
+  await act(async () => answers[0]!());
+  await act(async () => document.querySelector<HTMLElement>('[data-card="c1"] [aria-label^="Status:"]')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent === "Planned")!.click());
+  expect(mutate).toHaveBeenLastCalledWith({ project: "acme", number: 7, status: "planned" });
+  await act(async () => answers[2]!());
+  expect([cards("Planned"), cards("In progress")]).toEqual([["c1"], ["c2"]]);
+  await act(async () => answers[1]!());
+  await act(async () => root.unmount());
+});
+
 test("while who a dropped card emails is on its way, nothing else is moved: not that card, nor another, whose question it could take the place of", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const columns = [
