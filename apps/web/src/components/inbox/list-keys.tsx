@@ -241,6 +241,13 @@ export function ListKeys({
     heading = null;
   }, [place, open]);
 
+  // A list that's just come (another page): an action that finished as the last one went (the team moved on
+  // meanwhile, some way `picks` doesn't count) isn't this one's to act on. Not the same list with no `more` to load now:
+  // that's what the action's own refresh can bring.
+  useEffect(() => {
+    acted = null;
+  }, [open, none]);
+
   useEffect(() => {
     const go = (number: number, from: number[], done?: Done) => {
       const leaves = !!done && !!view && !KEPT_IN[done].includes(view);
@@ -261,9 +268,6 @@ export function ListKeys({
       router.replace(link?.href ?? none, { scroll: false });
       return true;
     };
-    // A list that's just come (another page): an action that finished as the last one went (the team moved on
-    // meanwhile, some way `picks` doesn't count) isn't this one's to act on.
-    acted = null;
     moveOn = go;
     return () => {
       if (moveOn === go) {

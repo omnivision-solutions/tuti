@@ -92,6 +92,17 @@ test.each([
   expect(router.replace.mock.calls.map(([href]) => new URL(href, "http://a").pathname + new URL(href, "http://a").search)).toEqual(opens ? [opens] : []);
 });
 
+test("the last one shown closed, with one more to load: the refresh that brings that one, and so has no more to load, opens it", async () => {
+  await act(async () => root.render(list([1, 2, 3], 0, { view: "open", open: 3, more: true })));
+  const moved = actOn(3, true);
+  expect(opensNext(3, "closed")(true)).toBe(false);
+  refreshAfterAction(router);
+  moved();
+  const refreshed = Number(document.cookie.match(new RegExp(`${INBOX_REFRESH_COOKIE}=(\\d+)`))![1]);
+  await act(async () => root.render(list([1, 2, 4], refreshed, { view: "open", open: 3 })));
+  expect(router.replace.mock.calls.map(([href]) => new URL(href, "http://a").pathname)).toEqual(["/app/acme/inbox/4"]);
+});
+
 test("Close as they press J: J's move is the only one", async () => {
   await act(async () => root.render(list([1, 2, 3], 0, { view: "open" })));
   const next = opensNext(1, "closed");
