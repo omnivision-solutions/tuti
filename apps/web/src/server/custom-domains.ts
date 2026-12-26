@@ -59,8 +59,8 @@ const MAX_CACHED = 5_000;
 /**
  * On globalThis, not the module: Next.js bundles the proxy apart from the routes that change domains and sites (tRPC's),
  * each with its own copy of this module, so a change forgets the proxy's copy too on the server that made it (others
- * catch up within CACHE_MS). `forgets` counts forgetCustomDomain calls: a lookup that started before one doesn't keep
- * what it read.
+ * catch up within CACHE_MS). `forgets` counts forgetCustomDomain calls, `forgotten` forgetPortal's by portal and hostname:
+ * a lookup that started before one that's about it doesn't keep what it read.
  */
 const shared = ((
   globalThis as {
@@ -69,9 +69,12 @@ const shared = ((
       addresses: Map<string, { address: PortalAddress; until: number }>;
       mounts: Map<string, { mount: { origin: string; path: string } | null; until: number }>;
       forgets: number;
+      forgotten: Map<string, number>;
     };
   }
-).tutiCustomDomains ??= { cache: new Map(), addresses: new Map(), mounts: new Map(), forgets: 0 });
+).tutiCustomDomains ??= { cache: new Map(), addresses: new Map(), mounts: new Map(), forgets: 0, forgotten: new Map() });
+/** Changes each time what's kept about `key` (a portal's slug, or a hostname) is forgotten. */
+const forgetsOf = (key: string) => `${shared.forgets} ${shared.forgotten.get(key) ?? 0}`;
 const cache = shared.cache;
 
 async function customDomainSlug(hostname: string): Promise<string | null> {
@@ -79,7 +82,7 @@ async function customDomainSlug(hostname: string): Promise<string | null> {
   if (cached && cached.until > Date.now()) {
     return cached.slug;
   }
-  const started = shared.forgets;
+  const started = forgetsOf(hostname);
   const domain = await prisma.customDomain.findFirst({
     // Live ones only, on a plan with custom domains: the same ones links go to (see liveDomain, portalAddress).
     where: { hostname, ...liveDomain, project: projectWith("customDomain") },
@@ -89,7 +92,7 @@ async function customDomainSlug(hostname: string): Promise<string | null> {
     cache.clear();
   }
   const slug = domain?.project.slug ?? null;
-  if (shared.forgets === started) {
+  if (forgetsOf(hostname) === started) {
     cache.set(hostname, { slug, until: Date.now() + CACHE_MS });
   }
   return slug;
@@ -106,9 +109,9 @@ export async function portalAddress(projectSlug: string): Promise<PortalAddress>
   if (cached && cached.until > Date.now()) {
     return cached.address;
   }
-  const started = shared.forgets;
+  const started = forgetsOf(projectSlug);
   const address = await lookUpPortalAddress(projectSlug);
-  if (shared.forgets === started) {
+  if (forgetsOf(projectSlug) === started) {
     if (addresses.size >= MAX_CACHED) {
       addresses.clear();
     }
@@ -125,14 +128,14 @@ export async function siteMount(projectSlug: string): Promise<{ origin: string; 
   if (cached && cached.until > Date.now()) {
     return cached.mount;
   }
-  const started = shared.forgets;
+  const started = forgetsOf(projectSlug);
   // On a plan with it, like portalAddress.
   const row = await prisma.siteMount.findFirst({
     where: { project: { slug: projectSlug, ...projectWith("sitePath") }, verifiedAt: { not: null } },
     select: { origin: true, path: true },
   });
   const mount = row && BASE_PATTERN.test(row.path) ? row : null;
-  if (shared.forgets === started) {
+  if (forgetsOf(projectSlug) === started) {
     if (mounts.size >= MAX_CACHED) {
       mounts.clear();
     }
@@ -153,8 +156,11 @@ export function forgetCustomDomain(hostname: string) {
 
 /** Forgets where `slug`'s portal is and which one `host` is, alone: read again for a page made to keep (kept-pages.ts). */
 export function forgetPortal(slug: string, host: string) {
-  shared.forgets++;
-  cache.delete(hostnameOf(host));
+  const hostname = hostnameOf(host);
+  for (const key of [slug, hostname]) {
+    shared.forgotten.set(key, (shared.forgotten.get(key) ?? 0) + 1);
+  }
+  cache.delete(hostname);
   addresses.delete(slug);
   mounts.delete(slug);
 }

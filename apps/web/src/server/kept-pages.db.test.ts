@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
@@ -7,7 +8,7 @@ import { prisma } from "@tuti/db";
 import { configFile } from "@tuti/testkit";
 import { NextRequest } from "next/server";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import DocsTabs from "@/app/portal/[project]/(site)/@docsTabs/help/[slug]/page";
 import ArticlePage, { generateMetadata as articleMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
@@ -19,7 +20,7 @@ import { createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helper
 import { request } from "@/test/next-headers";
 import { rendered } from "@/test/rendered";
 
-import { forgetCustomDomain } from "./custom-domains";
+import { forgetCustomDomain, forgetPortal, portalAddress } from "./custom-domains";
 import { createApiReference } from "./operations/api-references";
 import { createArticle, createCollection, createTab, publishArticle, publishChanges, unpublishArticle, updateArticle } from "./operations/docs";
 import { updatePortal } from "./operations/portal";
@@ -29,6 +30,8 @@ import { updatePortal } from "./operations/portal";
  * this file's: it runs the same proxy, and in place of Next.js's page answers `page`. As a browser gets one: e2e/kept-pages.spec.ts.
  */
 let server: http.Server;
+/** Off by default. */
+const on = configFile({ portal: { keptPagesMb: 64 } });
 let made = 0;
 type Answer = { status?: number; headers?: Record<string, string>; html: string; unmarked?: boolean };
 const plain = async (): Promise<Answer> => ({ html: `<h1>${(await prisma.article.findFirst({ where: { slug: "billing" }, orderBy: { createdAt: "desc" } }))?.title}</h1></html>` });
@@ -52,8 +55,22 @@ afterAll(() => void server.close());
 beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("PORT", String((server.address() as AddressInfo).port));
+  vi.stubEnv("TUTI_CONFIG", on);
   page = plain;
 });
+
+/** The SQL statements sent from here to the test's end, as they're sent. */
+function watch() {
+  const statements = new Set<string>();
+  const query = pg.Client.prototype.query as (...args: unknown[]) => unknown;
+  const watched = vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+    const [asked] = args as [string | { text: string }];
+    statements.add(typeof asked === "string" ? asked : asked.text);
+    return query.apply(this, args);
+  } as never);
+  onTestFinished(() => watched.mockRestore());
+  return statements;
+}
 
 /** A public portal with Billing, a published article. */
 async function help() {
@@ -75,6 +92,20 @@ async function help() {
   const keep = () => expect.poll(() => kept()).not.toBeNull();
   return { owner, project, as, visit, kept, keep };
 }
+
+// First here: once a page may be kept, this process listens for good.
+test("off, as it is without a config file: pages are made as always, with nothing asked, made to keep or listened to", async () => {
+  vi.stubEnv("TUTI_CONFIG", "");
+  const { visit } = await help();
+  const asked = watch();
+  for (let i = 0; i < 3; i++) {
+    expect((await visit()).headers.has("x-middleware-rewrite")).toBe(true);
+  }
+  expect(asked.size).toBeGreaterThan(0);
+  expect([...asked].filter((sql) => /xmin|license/i.test(sql))).toEqual([]);
+  expect(made).toBe(0);
+  expect(channel("http.server.request.start").hasSubscribers).toBe(false);
+});
 
 test("a signed-out reader's article is sent from memory from its second reading on, and anew as soon as it changes or isn't theirs to read", async () => {
   const { as, visit, kept, keep } = await help();
@@ -182,7 +213,7 @@ test("when the database can't say whether a page changed, or the page can't be m
 });
 
 test("what this server remembers for some seconds, from before a change made elsewhere, isn't in a page it keeps", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.com" } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ portal: { keptPagesMb: 64 }, customDomains: { target: "customers.example.com" } }));
   const { project, kept, visit } = await help();
   await kept();
   expect(await kept()).not.toBeNull();
@@ -197,6 +228,19 @@ test("what this server remembers for some seconds, from before a change made els
   // Made to keep, it's asked for anew: it's at the domain now.
   expect(await kept()).toBeNull();
   expect((await visit()).headers.get("location")).toContain("help.acme.example");
+});
+
+test("a page made to keep makes only its own portal's addresses be looked up again, not another's on its way", async () => {
+  const [one, other] = [await help(), await help()];
+  forgetCustomDomain("");
+  const lookups = [portalAddress(one.project.slug), portalAddress(other.project.slug)];
+  forgetPortal(one.project.slug, "");
+  await Promise.all(lookups);
+  const asked = watch();
+  await portalAddress(other.project.slug);
+  expect(asked.size).toBe(0);
+  await portalAddress(one.project.slug);
+  expect(asked.size).toBeGreaterThan(0);
 });
 
 test("a trial that ends, with nothing written, ends its pages too", async () => {
@@ -219,7 +263,7 @@ test("a slug that's a tab's too is the tab's page where the article isn't this r
   expect(await kept()).toBeNull();
 });
 
-test("pages take no more memory than the config file gives them, the least recently read going first; 0 keeps none", async () => {
+test("pages take no more memory than the config file gives them, the least recently read going first", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ portal: { keptPagesMb: 1 } }));
   const { project, kept } = await help();
   // About 200 KB each once compressed: five fit in 1 MB, a sixth doesn't.
@@ -236,9 +280,6 @@ test("pages take no more memory than the config file gives them, the least recen
   expect(made).toBe(before);
   // Gone, so read as for the first time.
   expect(await kept("/help/one")).toBeNull();
-
-  vi.stubEnv("TUTI_CONFIG", configFile({ portal: { keptPagesMb: 0 } }));
-  expect(await kept("/help/six")).toBeNull();
 });
 
 /** SQL giving a project's column another value, by its type. */
@@ -253,19 +294,13 @@ const OTHER: Record<string, (column: string, name: string) => string> = {
 };
 
 test("everything an article's page reads changes its version: a table or a project's setting a page starts to read must be in the check (CHECK)", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.com" } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ portal: { keptPagesMb: 64 }, customDomains: { target: "customers.example.com" } }));
   // The only project here, so every row below is its.
   await prisma.project.deleteMany();
   const { owner, as, project, visit } = await help();
   await fill(project.id, owner.id, as);
   // The statements the page sends, as it's rendered for someone signed out.
-  const statements = new Set<string>();
-  const query = pg.Client.prototype.query as (...args: unknown[]) => unknown;
-  const watched = vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: unknown[]) {
-    const [asked] = args as [string | { text: string }];
-    statements.add(typeof asked === "string" ? asked : asked.text);
-    return query.apply(this, args);
-  } as never);
+  const statements = watch();
   // Client components are tried too (rendered), and React says they're no server's.
   const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
   onPortalHost(project.slug);
@@ -287,7 +322,6 @@ test("everything an article's page reads changes its version: a table or a proje
   await visit();
   const check = [...statements].find((sql) => sql.includes("xmin"))!;
   const version = async () => JSON.stringify(await prisma.$queryRawUnsafe(check, project.slug, "billing"));
-  watched.mockRestore();
   quiet.mockRestore();
 
   // The tables read, and the project's columns, under whatever name a statement gives the table.

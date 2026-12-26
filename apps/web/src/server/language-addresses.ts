@@ -20,8 +20,8 @@ const MAX_CACHED = 5_000;
  * On globalThis, not the module: Next.js bundles the proxy apart from the routes that change languages, each with its own
  * copy of this module, so a change forgets the proxy's copy too on the server that made it (others catch up within CACHE_MS).
  */
-const shared = ((globalThis as { tutiPortalLanguages?: { cache: Map<string, { languages: PortalLanguages | null; until: number }>; forgets: number } })
-  .tutiPortalLanguages ??= { cache: new Map(), forgets: 0 });
+const shared = ((globalThis as { tutiPortalLanguages?: { cache: Map<string, { languages: PortalLanguages | null; until: number }>; forgets: Map<string, number> } })
+  .tutiPortalLanguages ??= { cache: new Map(), forgets: new Map() });
 const languagesCache = shared.cache;
 
 /** `slug`'s portal's languages as saved, read once per request: for pages (proxy.ts keeps them a few seconds: portalLanguages). */
@@ -47,9 +47,9 @@ export async function portalLanguages(slug: string): Promise<PortalLanguages | n
   if (cached && cached.until > Date.now()) {
     return cached.languages;
   }
-  const started = shared.forgets;
+  const started = shared.forgets.get(slug);
   const languages = await pageLanguages(slug);
-  if (shared.forgets === started) {
+  if (shared.forgets.get(slug) === started) {
     if (languagesCache.size >= MAX_CACHED) {
       languagesCache.clear();
     }
@@ -60,7 +60,7 @@ export async function portalLanguages(slug: string): Promise<PortalLanguages | n
 
 /** After a portal's languages change: on this server, the proxy's copy too (see `shared`). */
 export function forgetLanguages(slug: string) {
-  shared.forgets++;
+  shared.forgets.set(slug, (shared.forgets.get(slug) ?? 0) + 1);
   languagesCache.delete(slug);
 }
 

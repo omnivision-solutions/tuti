@@ -72,7 +72,8 @@ export const serverEnv = {
   OPENAI_BASE_URL: "",
   // The journeys' config file, whatever a local .env points at (or still sets: a variable the file replaced stops
   // start-up). No analytics in it: journeys never send page views to PostHog.
-  TUTI_CONFIG: configFile(e2eConfig),
+  // It keeps articles' pages (kept-pages.spec.ts); the cloud's and the trial's servers have that off, as it is by default.
+  TUTI_CONFIG: configFile({ ...e2eConfig, portal: { keptPagesMb: 64 } }),
   ...Object.fromEntries(Object.keys(CONFIG_REPLACED).map((name) => [name, ""])),
   // A self-hosted server: no plans (the cloud's server sells them, below), so every feature is on.
   BILLING_CONFIG: "",

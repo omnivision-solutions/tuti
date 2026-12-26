@@ -101,7 +101,6 @@ function mayGetKept({ method, headers, nextUrl }: NextRequest, slug: string, seg
   const host = /^[a-z0-9.-]+(?::(\d+))?$/.exec(headers.get("host") ?? "");
   return (
     process.env.NODE_ENV === "production" &&
-    config().portal.keptPagesMb > 0 &&
     method === "GET" &&
     // Not the router's requests, which want something else at the same address: Next.js keeps its own headers from the proxy.
     headers.get("sec-fetch-dest") === "document" &&
@@ -123,11 +122,16 @@ function mayGetKept({ method, headers, nextUrl }: NextRequest, slug: string, seg
  * a crawler reading each page once costs nothing; the second makes it to keep, once however many ask meanwhile.
  */
 export async function keptPage(request: NextRequest, slug: string, path: string): Promise<{ body: Buffer<ArrayBuffer>; headers: Record<string, string> } | null> {
+  // Off unless the config file turns it on: nothing asked, looked up or listened to.
+  if (config().portal.keptPagesMb === 0) {
+    return null;
+  }
   const segment = path.slice("/help/".length);
   const article = decodeURIComponent(segment);
   if (!mayGetKept(request, slug, segment, article)) {
     return null;
   }
+  listen();
   let late: NodeJS.Timeout | undefined;
   try {
     const version = await Promise.race([versionOf(slug, article), new Promise<null>((resolve) => (late = setTimeout(resolve, CHECK_MS, null)))]);
@@ -161,7 +165,14 @@ export async function keptPage(request: NextRequest, slug: string, path: string)
 
 /** Each request's own Node response, while it's answered. */
 const responses = new AsyncLocalStorage<http.ServerResponse>();
-subscribe("http.server.request.start", (message) => responses.enterWith((message as { response: http.ServerResponse }).response));
+let listening = false;
+/** From the first page that may be kept on, so nothing is listened to while it's off. A request already under way then isn't known (compressedAsIs). */
+function listen() {
+  if (!listening) {
+    listening = true;
+    subscribe("http.server.request.start", (message) => responses.enterWith((message as { response: http.ServerResponse }).response));
+  }
+}
 
 /**
  * Marks the request's response as gzip, so a kept page goes out as it's kept. Next.js takes that header off what a proxy
