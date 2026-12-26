@@ -14,7 +14,7 @@ import { storeAttachments } from "./attachments";
 import { emailText, PARSER_OPTIONS } from "./email-text";
 import { inboxPath } from "./inbox-path";
 import { productsOff } from "./operations/products";
-import { senderCounts, spamVerdict } from "./spam";
+import { lockSender, senderCounts, spamVerdict } from "./spam";
 
 /**
  * Receiving email in the support inbox (docs/plan.md, Support inbox, "Receiving email"): each project
@@ -346,6 +346,8 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
     }
     const userId = await userWithAddress(projectId, sender);
     const answer = await prisma.$transaction(async (tx) => {
+      // The sender's first: the spam filter takes it below, and one of their emails starting a conversation holds it already.
+      await lockSender(tx, projectId, sender);
       await lockProject(tx, projectId);
       const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
       const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: dayAgo } };
