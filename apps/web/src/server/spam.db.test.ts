@@ -629,6 +629,15 @@ test("the flood limit files what's past it from one address in an hour, allowed 
   expect((await filed()).at(-1)).toBe("flood");
 });
 
+test("emails from one address arriving at once don't get past the flood limit together", { timeout: 60_000 }, async () => {
+  const { mail, filed } = await setup();
+  for (let i = 1; i < NEW_BY_EMAIL_PER_HOUR; i++) {
+    await mail("e2e-kim@example.com");
+  }
+  await Promise.all(Array.from({ length: 4 }, () => mail("e2e-kim@example.com")));
+  expect((await filed()).slice(NEW_BY_EMAIL_PER_HOUR - 1).sort()).toEqual(["flood", "flood", "flood", "inbox"]);
+});
+
 test("the flood limit is by the hour: conversations started longer ago don't count", { timeout: 60_000 }, async () => {
   const { projectId, mail, filed } = await setup();
   for (let i = 0; i < NEW_BY_EMAIL_PER_HOUR; i++) {

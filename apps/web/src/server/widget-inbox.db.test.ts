@@ -236,7 +236,7 @@ test("new conversations are limited per day and per typed address, and messages 
   await prisma.conversation.createMany({
     data: Array.from({ length: 18 }, (_, i) => ({ projectId: project.id, number: 101 + i, subject: "Old", origin: "WIDGET" as const, userId })),
   });
-  // Started at once, one goes through and the others are refused (counted again under the project's lock).
+  // Started at once, one goes through and the others are refused (counted again under a lock of theirs).
   const atOnce = await Promise.all(["One", "Two", "Three"].map((text) => widgetStartConversation(project.slug, auth, text)));
   expect(atOnce.filter((r) => "number" in r)).toHaveLength(1);
   expect(atOnce.filter((r) => "error" in r)).toEqual([{ error: expect.stringContaining("Try again tomorrow") }, { error: expect.stringContaining("Try again tomorrow") }]);

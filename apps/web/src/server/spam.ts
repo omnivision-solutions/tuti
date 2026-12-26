@@ -181,6 +181,8 @@ async function flood(db: Db, { projectId, email }: Arrival): Promise<Answer | nu
   if (!email?.sender) {
     return null;
   }
+  // One at a time per sender, until the transaction that starts it ends: each counts those before it.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flood:${projectId}:${email.sender}`}, 0))`;
   const hourAgo = new Date(Date.now() - 60 * 60_000);
   // The email that started a conversation was stored before it; one that joined it later (a reply) came after.
   const [{ started }] = await db.$queryRaw<[{ started: number }]>`

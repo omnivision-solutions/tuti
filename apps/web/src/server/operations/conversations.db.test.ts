@@ -21,6 +21,7 @@ import {
   listConversations,
   markConversationRead,
   replyToConversation,
+  startConversation,
   unlinkConversationPost,
   updateConversation,
 } from "./conversations";
@@ -62,6 +63,31 @@ test("conversations started at the same time get distinct numbers, counted per p
     (await prisma.conversation.findMany({ where: { projectId }, orderBy: { number: "asc" } })).map((c) => c.number);
   expect(await numbers(context.projectId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(await numbers(other.context.projectId)).toEqual([1]);
+});
+
+test("a conversation still being started holds up no other in the project, which gets the next number", async () => {
+  const { context } = await setup();
+  const { projectId } = context;
+  // Its attachments, say, being written with it: its transaction stays open until the second has started.
+  let writing!: () => void;
+  let finish!: () => void;
+  const written = new Promise<void>((resolve) => (writing = resolve));
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const first = startConversation(projectId, {
+    userId: null,
+    email: "e2e-first@example.com",
+    body: "First",
+    origin: "EMAIL",
+    channel: "EMAIL",
+    alongside: () => {
+      writing();
+      return finished;
+    },
+  });
+  await written;
+  const second = call(createConversation, context, { email: "e2e-second@example.com", body: "Second" }).finally(finish);
+  expect((await second).number).toBe(2);
+  expect((await first).conversation.number).toBe(1);
 });
 
 test("a new conversation is open and waiting on the team, with the user's first message", async () => {
