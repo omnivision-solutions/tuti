@@ -650,6 +650,7 @@ export default function Inbox() {
           onPress={open}
           selected={wide && item.number === chosen}
           onNode={onRowNode}
+          held={!!list?.waiting}
           // Not for one that's closed; nor snoozed in Spam, as the details sheet. Nor one the AI has: a snooze leaves it
           // in With AI, so its row would only come back, as if the swipe had failed.
           onClose={item.status === "closed" ? undefined : close}

@@ -1391,6 +1391,18 @@ describe("what was kept, while the server is asked", () => {
     expect(place()).toBeUndefined();
   });
 
+  it("closes and snoozes nothing from a copy, which may have changed since, till the server has answered", async () => {
+    keepList([row("Kept")]);
+    const loads = hold();
+    await render(<Inbox />);
+    const actions = () => screen.getByRole("button", { name: /Kept/ }).props.accessibilityActions.map(({ label }: { label: string }) => label);
+    // Behind the row, for a swipe.
+    const swiped = () => screen.queryByText("Close", { includeHiddenElements: true }) !== null;
+    expect([actions(), swiped()]).toEqual([[], false]);
+    await act(async () => loads[0]!.resolve(page([row("Kept")])));
+    expect([actions(), swiped()]).toEqual([["Snooze", "Close"], true]);
+  });
+
   it("never says a view is empty from what was kept: only the server can", async () => {
     keepList([]);
     const loads = hold();

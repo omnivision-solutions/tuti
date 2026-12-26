@@ -299,7 +299,10 @@ describe("what was kept, while the server is asked", () => {
     forgetDrafts();
     startCache(mockSession.owner);
   });
-  afterEach(() => void (app.currentState = currentState));
+  afterEach(() => {
+    app.currentState = currentState;
+    jest.useRealTimers();
+  });
   const keepIt = (fields: Partial<Conversation> = {}, at?: number) => keep(conversationKey(mockSession, 12), { ...conversation([message({})]), ...fields }, cacheGeneration(), mockSession.owner, at);
   /** The conversation answers when the test says, each fetch on its own; anything else at once. */
   function hold() {
@@ -399,6 +402,7 @@ describe("what was kept, while the server is asked", () => {
     ["no picture whose link may have stopped working, till the server gives a new one", 61 * 60_000, undefined],
     ["a picture whose link still works", 59 * 60_000, "https://files.example.com/old"],
   ])("draws %s", async (_, age, uri) => {
+    jest.useFakeTimers({ now: new Date("2026-11-25T10:00:00Z") });
     const picture = (url: string) => [message({ attachments: [{ id: "a1", filename: "screen.png", contentType: "image/png", size: 1000, url }] })];
     keepIt({ messages: picture("https://files.example.com/old") }, Date.now() - age);
     const fetches = hold();
