@@ -1,123 +1,129 @@
 "use client";
 
+import type { Doc } from "@tuti/content";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
-import { type ComponentProps, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, type ComponentType, Suspense, useEffect, useRef, useState } from "react";
 
 import type { RichEditor } from "@/components/rich-editor";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+/** What a form asks of its box, whichever it is: the editor (Tiptap's), or the plain one in its place (PlainBox). */
+type Box = { isEmpty: boolean; getJSON(): object; commands: { setContent(doc: Doc, options?: { emitUpdate?: boolean }): boolean; focus(at?: "end"): boolean } };
+/** How it reads a document: whether there's nothing in it, and whether this box can show it. */
+type Read = { isEmptyDoc(doc: Doc): boolean; readable(doc: Doc): boolean };
+type Props = Omit<ComponentProps<typeof RichEditor>, "onCreate" | "onChange"> & { onCreate?: (box: Box, read: Read) => void; onChange?: (box: Box, read: Read) => void };
 
 /** Fetches the editor's script, for a screen someone is likely to write on next. */
 export const loadEditor = () => import("@/components/rich-editor");
 
+const TRIES = 3;
 const RETRY_MS = 2000;
-/** The fetches that failed so far, once a form has shown its box: after a few, the box says so. */
-let failures = 0;
-const SAID_AFTER = 3;
-const boxes = new Set<() => void>();
-const subscribe = (box: () => void) => (boxes.add(box), () => void boxes.delete(box));
-/** After a fetch that failed (a dropped connection): again till it's there, less and less often (half a minute at most). React would keep a failure for good, and take the page down with it. */
-const again = (): ReturnType<typeof loadEditor> => {
-  failures++;
-  boxes.forEach((box) => box());
-  return new Promise<void>((resolve) => setTimeout(resolve, RETRY_MS * 2 ** Math.min(failures - 1, 4))).then(loadEditor).catch(again);
+/**
+ * After a fetch that failed (a dropped connection; a page left open since before a deploy, whose file is gone): again, then
+ * the plain box for as long as the page is open, so nothing is swapped under what's typed. Never a failure: React would keep
+ * it for good, and take the page down with it.
+ */
+const again = async (failed = 1): Promise<ComponentType<Props>> => {
+  if (failed === TRIES) {
+    return PlainBox;
+  }
+  await new Promise((resolve) => setTimeout(resolve, RETRY_MS * failed));
+  return loadEditor().then((module) => module.RichEditor, () => again(failed + 1));
 };
 
 // Its own import(), written here, is how a page that shows a form has the script preloaded with its HTML.
-const Editor = dynamic(() => import("@/components/rich-editor").catch(again).then((module) => module.RichEditor));
+const Editor = dynamic<Props>(() => import("@/components/rich-editor").then((module) => module.RichEditor, () => again()));
 
 /**
  * RichEditor for the posts' and comments' forms, its script (a quarter of the widget panel's) fetched once a form shows it
- * rather than with every page that has one to open. Till then its box, empty and one line tall (as the widget's docked one is
- * till it's written in), its field sending what it started with.
+ * rather than with every page that has one to open.
  */
-export function RichEditorOnDemand(props: ComponentProps<typeof RichEditor>) {
+export function RichEditorOnDemand(props: Props) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex w-full flex-col gap-1">
-          <div className={cn(!props.bare && "min-h-[2.375rem] w-full rounded-lg border border-input dark:bg-input/30")}>
-            <input type="hidden" name={props.name} value={props.initial ? JSON.stringify(props.initial) : ""} />
-            <OnItsWay label={props.label} bare={props.bare} />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<OnItsWay {...props} />}>
       <Editor {...props} />
     </Suspense>
   );
 }
 
-/** The page read again; a post's title typed meanwhile in its address, which its form starts with (as after signing in). */
-function readAgain(form: HTMLFormElement | null) {
-  const title = form && new FormData(form).get("title");
-  if (title) {
-    const url = new URL(window.location.href);
-    url.searchParams.set("title", String(title));
-    window.history.replaceState(null, "", url);
-  }
-  window.location.reload();
-}
-
-/** Whether the form holds more than a title: something typed (a guest's name), or a screenshot, added or being marked up. */
-const holdsMore = (form: HTMLFormElement) =>
-  form.querySelector("canvas, [data-remove]") !== null ||
-  [...form.querySelectorAll<HTMLInputElement>("input:not([type=hidden], [type=radio], [type=checkbox], [type=file])")].some(({ name, value }) => name !== "title" && value !== "");
-
+const BOX = "w-full rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30";
 /** A script that comes sooner than this comes unremarked. */
 const SHOWN_AFTER_MS = 1000;
 
 /**
- * The field to come, by its name ("Comment…"): for screen readers from the start, for everyone once it takes long. After a few
- * failed fetches with a way on: a page left open since before a deploy asks for a file that's gone, and only the page read
- * again knows the new one.
+ * The field to come, by its name ("Comment…"): for screen readers from the start, for everyone once it takes long. One line
+ * tall (as the widget's docked one is till it's written in), sending what it started with.
  */
-function OnItsWay({ label, bare }: { label?: string; bare?: boolean }) {
-  const t = useTranslations("widget");
-  const failing = useSyncExternalStore(subscribe, () => failures >= SAID_AFTER, () => false);
+function OnItsWay({ name, label, initial, bare }: Props) {
   const [late, setLate] = useState(false);
-  // Try again pressed on a form with more in it than reading the page again keeps: the browser asks first, in its own words.
-  // Listening from when the button's there, as Chromium asks only for a press that came after; for that press alone.
-  const ask = useRef(false);
-  useEffect(() => {
-    if (!failing) {
-      return;
-    }
-    const leaving = (event: BeforeUnloadEvent) => {
-      if (ask.current) {
-        ask.current = false;
-        event.preventDefault();
-      }
-    };
-    window.addEventListener("beforeunload", leaving);
-    return () => window.removeEventListener("beforeunload", leaving);
-  }, [failing]);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), SHOWN_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div
-      role="status"
-      // Where the field's own first line will be, in its size: nothing moves as it comes.
-      className={cn("flex items-center gap-1.5 text-[0.875rem] text-muted-foreground", bare ? "min-h-[1.375rem]" : "min-h-9 px-2.5", !late && !failing && "sr-only")}
-    >
-      {label}…
-      {failing && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-[1.375rem] px-1.5 text-foreground"
-          onClick={({ currentTarget: { form } }) => {
-            ask.current = !!form && holdsMore(form);
-            readAgain(form);
-          }}
-        >
-          {t("tryAgainButton")}
-        </Button>
-      )}
+    <div className={cn("w-full", !bare && BOX)}>
+      <input type="hidden" name={name} value={initial ? JSON.stringify(initial) : ""} />
+      {/* Where the field's own first line will be, in its size: nothing moves as it comes. */}
+      <div role="status" className={cn("flex items-center text-[0.875rem] text-muted-foreground", bare ? "min-h-[1.375rem]" : "min-h-9 px-2.5", !late && "sr-only")}>
+        {label}…
+      </div>
+    </div>
+  );
+}
+
+/** Each line a paragraph, as the server takes a document; and back. */
+const paragraphs = (text: string): Doc => ({ type: "doc", content: text.split("\n").filter((line) => line.trim()).map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })) });
+const lines = (doc: Doc) => (doc.content ?? []).map((paragraph) => paragraph.content?.[0]?.text ?? "").join("\n");
+const PLAIN: Read = {
+  isEmptyDoc: (doc) => !doc.content?.length,
+  // Its text alone, with nothing lost.
+  readable: (doc) => JSON.stringify(paragraphs(lines(doc))) === JSON.stringify(doc),
+};
+
+/** A plain text box where the editor couldn't be had, its lines sent as paragraphs. A text being edited (`initial`) would lose its formatting: that stays as it was sent. */
+function PlainBox(props: Props) {
+  const { name, label, placeholder, bare, textClassName, readOnly, invalid, describedBy, hintId, initial, onCreate, onChange } = props;
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+  const box = (now: string): Box => ({
+    get isEmpty() {
+      return !now.trim();
+    },
+    getJSON: () => paragraphs(now),
+    commands: {
+      setContent: (doc) => (setText((now = lines(doc))), true),
+      focus: () => (area.current?.focus(), true),
+    },
+  });
+  useEffect(() => {
+    if (!initial) {
+      onCreate?.(box(""), PLAIN);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as an editor is made.
+  }, []);
+  if (initial) {
+    return <OnItsWay {...props} />;
+  }
+  return (
+    <div className={cn("w-full", !bare && BOX, !bare && invalid && "border-destructive ring-3 ring-destructive/20")}>
+      <input type="hidden" name={name} value={text.trim() ? JSON.stringify(paragraphs(text)) : ""} />
+      <textarea
+        ref={area}
+        // The role said, for the form's own rules for its box (the docked one's height and room for the arrow).
+        role="textbox"
+        rows={1}
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={[invalid && describedBy, hintId].filter(Boolean).join(" ") || undefined}
+        placeholder={placeholder}
+        readOnly={readOnly}
+        value={text}
+        onChange={({ target: { value } }) => {
+          setText(value);
+          onChange?.(box(value), PLAIN);
+        }}
+        className={cn("block w-full resize-none bg-transparent outline-none placeholder:text-muted-foreground [field-sizing:content]", bare ? cn("min-h-32", textClassName) : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base")}
+      />
     </div>
   );
 }

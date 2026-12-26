@@ -170,7 +170,7 @@ const pageListeners = new Set<() => void>();
 export const forgetPageTries = () => pageTries.clear();
 
 /** What a form's `onCreate` and `onChange` read a document with, from here: the form's own script doesn't have the formats. */
-const READ = { isEmptyDoc, readableBy };
+const readWith = (editor: Editor) => ({ isEmptyDoc, readable: (doc: Doc) => readableBy(editor.schema, doc) });
 
 export function RichEditor({
   profile,
@@ -223,9 +223,9 @@ export function RichEditor({
   /** The addresses of media added here (uploads, made images), as each is added: before it's in the text. */
   onMediaUrls?: (urls: MediaUrls) => void;
   /** Called on every change to the document. */
-  onChange?: (editor: Editor, read: typeof READ) => void;
+  onChange?: (editor: Editor, read: ReturnType<typeof readWith>) => void;
   /** Called once the editor is made (in the browser, after the page is ready). */
-  onCreate?: (editor: Editor, read: typeof READ) => void;
+  onCreate?: (editor: Editor, read: ReturnType<typeof readWith>) => void;
   /**
    * Called as the editor is made: whether it can read its text. If not, it shows what it can, read-only, and its form
    * doesn't submit.
@@ -584,7 +584,7 @@ export function RichEditor({
       if (outerRef) {
         outerRef.current = editor;
       }
-      onCreate?.(editor, READ);
+      onCreate?.(editor, readWith(editor));
     },
     onTransaction: ({ transaction }) => {
       if (editedPos.current >= 0) {
@@ -602,7 +602,7 @@ export function RichEditor({
       // adds after a text ending in a list, on the editor's first transaction (an entry of pull requests' lines would
       // read as edited before anyone typed).
       if (transaction.docChanged) {
-        onChange?.(editor, READ);
+        onChange?.(editor, readWith(editor));
       }
     },
   });

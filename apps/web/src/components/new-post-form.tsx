@@ -390,7 +390,7 @@ export function NewPostForm({
                     ? (event) => {
                         if (event.target === event.currentTarget) {
                           event.preventDefault();
-                          event.currentTarget.querySelector<HTMLElement>("[contenteditable]")?.focus();
+                          event.currentTarget.querySelector<HTMLElement>("[contenteditable], textarea")?.focus();
                         }
                       }
                     : undefined
