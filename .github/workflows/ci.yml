@@ -162,12 +162,49 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
 
+  # The web app, built once for the ten journey runners and the Production build check, with the
+  # settings its Dockerfile builds with (auth config reads them when pages are collected; the
+  # journeys start the app with their own). The typecheck job checks its types.
+  build-web:
+    name: Web app build
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_MAJOR }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build --filter=@tuti/web
+        env:
+          TYPES_CHECKED_ELSEWHERE: "true"
+          APP_URL: https://tuti.example
+          PORTAL_URL_TEMPLATE: https://{project}.tuti.example
+          BETTER_AUTH_SECRET: ci-build-secret-at-least-32-characters-long
+      # As one archive: an artifact would drop the links in .next/node_modules, and take minutes over its many files.
+      - run: tar --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" --exclude=.next/cache .next
+        working-directory: apps/web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-build
+          path: ${{ runner.temp }}/web-build.tar.zst
+          compression-level: 0
+          # As long as someone may re-run a failed shard, which takes the build from here.
+          retention-days: 7
+          if-no-files-found: error
+
   # The journeys split ten ways by journey (fullyParallel), each on its own runner with its own
-  # build and database: one runner is CPU-bound well before its tests run out. Building once for
-  # all of them would make every shard wait for that build, and download it: no faster.
+  # database: one runner is CPU-bound well before its tests run out. They wait about a minute longer
+  # for the shared build than each would for its own, and leave out nine builds.
   e2e-shard:
     name: E2E tests (${{ matrix.shard }}/10)
-    needs: changes
+    needs: [changes, build-web]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     # Room for a slow apt mirror: installing Chromium's system packages has taken over 10 minutes on its own.
@@ -189,14 +226,14 @@ jobs:
       # Without --with-deps: the runner already has Chromium's libraries (apt would only add fonts),
       # and apt's mirrors going down then can't fail every shard.
       - run: pnpm exec playwright install chromium
-      # Placeholders only: the tests start the app with their own settings and database.
-      - run: pnpm test:e2e --shard=${{ matrix.shard }}/10
-        env:
-          # The typecheck job checks the app's types: a third of the build here (apps/web/next.config.ts).
-          TYPES_CHECKED_ELSEWHERE: "true"
-          APP_URL: https://tuti.example
-          PORTAL_URL_TEMPLATE: https://{project}.tuti.example
-          BETTER_AUTH_SECRET: ci-build-secret-at-least-32-characters-long
+      - run: pnpm db:generate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-build
+          path: ${{ runner.temp }}
+      - run: tar --zstd -xf "$RUNNER_TEMP/web-build.tar.zst" -C apps/web
+      # Not `pnpm test:e2e`, which builds the app first.
+      - run: pnpm exec playwright test --shard=${{ matrix.shard }}/10
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -284,11 +321,15 @@ jobs:
 
   build:
     name: Production build
-    needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    needs: [changes, build-web]
+    # Also when the web app's build failed or was cancelled, to fail with it: a skipped required check counts as passed.
+    if: ${{ always() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.build-web.result }}
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
@@ -298,14 +339,7 @@ jobs:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Each app with the settings its Dockerfile builds with, so a pull request that skips the
-      # Docker images still proves them: only the web app gets these placeholders (auth config
-      # reads them when pages are collected).
-      - run: pnpm build --filter=@tuti/web
-        env:
-          APP_URL: https://tuti.example
-          PORTAL_URL_TEMPLATE: https://{project}.tuti.example
-          BETTER_AUTH_SECRET: ci-build-secret-at-least-32-characters-long
+      # The other apps. The web app's build, with the settings its Dockerfile uses, is the job above.
       - run: pnpm build --filter=!@tuti/web
 
   # Workflow security: injection, risky triggers, unpinned actions, and (online) actions with
