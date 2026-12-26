@@ -42,9 +42,12 @@ test("a tab goes among the tabs", () => {
   expect(moved(tree, { kind: "tab", slug: "api", into: null, position: 0 }).tabs.map((t) => t.slug)).toEqual(["api", "guides"]);
 });
 
-test("a tree that has the move already is the same after it, and one whose row a teammate deleted is left as it is", () => {
+test("a tree that has the move already is the same after it; one the move can't be made in (a row or its goal deleted by a teammate, a collection inside itself) is left as it is", () => {
   const move = { kind: "article", slug: "invite", into: "billing", position: 0 } as const;
   const once = moved(tree, move);
   expect(moved(once, move)).toEqual(once);
   for (const kind of ["article", "collection", "tab"] as const) expect(moved(tree, { kind, slug: "gone", into: null })).toBe(tree);
+  for (const [kind, slug] of [["article", "invite"], ["collection", "taxes"]] as const) expect(moved(tree, { kind, slug, into: "gone" })).toBe(tree);
+  expect(moved(tree, { kind: "collection", slug: "billing", into: null, tab: "gone" })).toBe(tree);
+  for (const into of ["billing", "invoices"]) expect(moved(tree, { kind: "collection", slug: "billing", into })).toBe(tree);
 });

@@ -54,6 +54,19 @@ test("a move refused by the server says why and refreshes the page in the move (
   await act(async () => root.unmount());
 });
 
+/** Drags card `id` onto column `to`. */
+async function move(id: string, to: string) {
+  await act(async () => document.querySelector(`[data-card="${id}"]`)!.dispatchEvent(drag("dragstart")));
+  await act(async () => document.querySelector(`section[aria-label="${to}"]`)!.dispatchEvent(drag("drop")));
+}
+const cards = (column: string) => [...document.querySelectorAll<HTMLElement>(`section[aria-label="${column}"] [data-card]`)].map((each) => each.dataset.card);
+/** Each save's answer, when the test gives it: saved, or refused with an error. */
+function heldSaves() {
+  const answers: ((error?: Error) => void)[] = [];
+  mutate.mockImplementation(() => new Promise((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve({})))));
+  return answers;
+}
+
 test("cards moved one after another are in their new columns before they're saved, in the order the page then has; a question about one stays while another saves; confirmed with a key and refused, the focus goes back with it", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const ada = { ...card, id: "c2", number: 8, title: "Night theme", votes: 5, emails: { COMPLETED: 1 } };
@@ -63,13 +76,7 @@ test("cards moved one after another are in their new columns before they're save
     { status: "COMPLETED" as const, posts: [] },
   ];
   await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
-  const answers: ((error?: Error) => void)[] = [];
-  mutate.mockImplementation(() => new Promise((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve({})))));
-  const move = async (id: string, to: string) => {
-    await act(async () => document.querySelector(`[data-card="${id}"]`)!.dispatchEvent(drag("dragstart")));
-    await act(async () => document.querySelector(`section[aria-label="${to}"]`)!.dispatchEvent(drag("drop")));
-  };
-  const cards = (column: string) => [...document.querySelectorAll<HTMLElement>(`section[aria-label="${column}"] [data-card]`)].map((each) => each.dataset.card);
+  const answers = heldSaves();
   // One vote, and newer than the other with one: between the two there.
   await move("c1", "In progress");
   expect([cards("Planned"), cards("In progress")]).toEqual([["c2"], ["c3", "c1", "c4"]]);
@@ -85,5 +92,35 @@ test("cards moved one after another are in their new columns before they're save
   await act(async () => answers[1]!(new TRPCClientError("offline")));
   expect(cards("Planned")).toEqual(["c2", "c1"]);
   expect(document.activeElement).toBe(document.querySelector('[data-card="c2"] [aria-label="Status: Planned"]'));
+  await act(async () => root.unmount());
+});
+
+test("a card refused while the next one saves goes back alone; the next one stays, as the page has it meanwhile", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const render = (title: string) =>
+    act(async () =>
+      root.render(
+        h(RoadmapBoard, {
+          projectSlug: "acme",
+          completedDays: 90,
+          columns: [
+            { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8, title }, card] },
+            { status: "IN_PROGRESS" as const, posts: [] },
+            { status: "COMPLETED" as const, posts: [] },
+          ],
+        }),
+      ),
+    );
+  await render("Night theme");
+  const answers = heldSaves();
+  await move("c1", "In progress");
+  await move("c2", "In progress");
+  expect(cards("In progress")).toEqual(["c2", "c1"]);
+  await act(async () => answers[0]!(new TRPCClientError("offline")));
+  expect([cards("Planned"), cards("In progress")]).toEqual([["c1"], ["c2"]]);
+  // Renamed by a teammate as it saves.
+  await render("Dark theme");
+  expect(document.querySelector('section[aria-label="In progress"] [data-card="c2"]')!.textContent).toContain("Dark theme");
+  await act(async () => answers[1]!());
   await act(async () => root.unmount());
 });

@@ -47,13 +47,17 @@ type Card = {
 type Column = { status: PostStatus; posts: Card[] };
 
 /** The columns with `card` in `to`'s, where the page then has it: Completed's latest first, the others' most voted for, then newest. */
-const withMove = (columns: Column[], { card, to }: { card: Card; to: PostStatus }) =>
-  columns.map(({ status, posts }) => {
+const withMove = (columns: Column[], move: { card: Card; to: PostStatus }) => {
+  const { to } = move;
+  // As the page has it now (a teammate may have changed it since the move).
+  const card = columns.flatMap(({ posts }) => posts).find((post) => post.id === move.card.id) ?? move.card;
+  return columns.map(({ status, posts }) => {
     const others = posts.filter((post) => post.id !== card.id);
     if (status !== to) return { status, posts: others };
     const next = to === "COMPLETED" ? 0 : others.findIndex((post) => post.votes < card.votes || (post.votes === card.votes && post.number < card.number));
     return { status, posts: others.toSpliced(next < 0 ? others.length : next, 0, { ...card, status: to }) };
   });
+};
 
 /** A move asked about first: its card, the status it goes to and what the question says (statusPrompt). */
 type Asked = { card: Card; status: PostStatus; prompt: string };
@@ -95,7 +99,8 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   const [shown, setShown] = useState<PostStatus>(columns[0]?.status ?? "PLANNED");
   // A card moved, and the pointer presses so far as it was moved if the move began with a key on one of its controls
   // (its status menu, or its question; -1 for a drag or a pointer's pick or confirm: the focus stays).
-  const [moved, setMoved] = useState<{ id: string; status: PostStatus; presses: number } | null>(null);
+  // `status`: the column it's awaited in; none after a refusal, whichever it's back in.
+  const [moved, setMoved] = useState<{ id: string; status?: PostStatus; presses: number } | null>(null);
   const focused = useRef<typeof moved>(null);
   const board = useRef<HTMLDivElement>(null);
   // Pointer presses anywhere (a click, a tap, a drag's start): one since a move started means the person went elsewhere.
@@ -122,7 +127,7 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   // if the move began with a key on its control and the focus is still there: gone with it (to the page), or in its
   // closing question. Anywhere else (pressed elsewhere, tabbed on, another card's question open), it stays.
   useEffect(() => {
-    if (moved && moved !== focused.current && saved.some(({ status, posts }) => status === moved.status && posts.some((post) => post.id === moved.id))) {
+    if (moved && moved !== focused.current && saved.some(({ status, posts }) => (!moved.status || status === moved.status) && posts.some((post) => post.id === moved.id))) {
       focused.current = moved;
       const at = document.activeElement;
       if (moved.presses === presses.current && asking === null && (!at || at === document.body || at.closest('[role="alertdialog"]'))) {
@@ -146,7 +151,7 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
         // own updates aren't, unless started again), and the focus with it.
         startTransition(() => {
           showMoves((now) => now.filter((each) => each !== shown));
-          setMoved({ id: card.id, status: card.status, presses: from });
+          setMoved({ id: card.id, presses: from });
           router.refresh();
         });
       } else {

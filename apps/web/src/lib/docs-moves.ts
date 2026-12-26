@@ -13,12 +13,20 @@ const placed = <T extends { slug: string }>(rows: T[], row: T, position?: number
 
 /**
  * The docs' tree as it is once `move` is saved, to show it before it is. From the tree as last read, so what a teammate
- * changed meanwhile stays, and one that has the move already comes out the same; a row that's gone is left out.
+ * changed meanwhile stays, and one that has the move already comes out the same. A move that can't be made in it (its row
+ * or where it goes is gone, or a collection would be inside itself) leaves it as it is: the server refuses that one.
  */
 export function moved(tree: Tree, { kind, slug, into, tab, position }: TreeMove): Tree {
   if (kind === "tab") {
     const row = tree.tabs.find((t) => t.slug === slug);
     return row ? { ...tree, tabs: placed(tree.tabs, row, position) } : tree;
+  }
+  const collections = tree.collections.map((c) => ({ id: c.slug, parentId: c.parent, tab: c.tab }));
+  // What it goes into, up to its top-level one.
+  const goal = ancestry(collections, into);
+  const gone = into === null ? tab !== undefined && !tree.tabs.some((t) => t.slug === tab) : goal.length === 0;
+  if (gone || (kind === "collection" && goal.some((c) => c.id === slug))) {
+    return tree;
   }
   if (kind === "article") {
     const row = [...tree.collections.flatMap((c) => c.articles), ...tree.uncollected].find((a) => a.slug === slug);
@@ -33,7 +41,7 @@ export function moved(tree: Tree, { kind, slug, into, tab, position }: TreeMove)
     return tree;
   }
   // At the top level without a tab: the one it's in, or was in through the collection it leaves.
-  const top = ancestry(tree.collections.map((c) => ({ id: c.slug, parentId: c.parent, tab: c.tab })), slug).at(-1)!;
+  const top = ancestry(collections, slug).at(-1)!;
   const at = { parent: into, tab: into === null ? (tab ?? top.tab) : null };
   const others = tree.collections.filter((c) => c.slug !== slug);
   const siblings = others.filter((c) => c.parent === at.parent && (at.parent !== null || c.tab === at.tab));
