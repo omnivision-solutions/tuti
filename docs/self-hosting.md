@@ -47,7 +47,7 @@ Requirements:
   all three.
   After a major PostgreSQL upgrade, run `UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL;`
   and `UPDATE article_translation SET "searchWords" = NULL;` (its word stemming may have changed): the
-  help center's search works meanwhile, and its words are stored again within the hour.
+  help center's search works meanwhile, and its words are stored again within minutes.
 - Background jobs: a [Hatchet](https://hatchet.run) server (Hatchet Cloud or self-hosted,
   configured only through `HATCHET_CLIENT_*` env vars), or none with `JOBS_DRIVER=inline`
   (jobs run inside the web app; fine for small installs). Inline jobs run once, with no

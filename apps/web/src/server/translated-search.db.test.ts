@@ -1,6 +1,6 @@
 import { segmentsOf } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { embedPublishedArticles, embedTranslation, fillSearchWords, handlers, languageTranslationsDone, lostAfterMs, retryDelay, translateArticle, translationSource } from "@tuti/jobs";
+import { embedPublishedArticles, embedTranslation, handlers, languageTranslationsDone, lostAfterMs, retryDelay, translateArticle, translationSource } from "@tuti/jobs";
 import { articleChunkText } from "@tuti/shared";
 import { SEARCH_CONFIGS } from "@tuti/shared/languages";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
@@ -103,52 +103,63 @@ const found = async (word: string, typed: string, german: string) =>
     await search("de", german),
   ].map((results) => results.length);
 
-test("an article and its translation are found before their words are stored, and after; the hourly job stores them, once", async () => {
-  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." }, ja: { title: "請求", body: "請求書" } });
+const storeWords = (logger: { info(): void; warn(message: string): void } = log) => handlers.storeSearchWords({}, logger);
+
+test("an article and its translation are found before their words are stored, and after; the job stores them once", async () => {
   // The job is every project's: other tests' first.
-  await fillSearchWords(log);
-  // As the migration leaves those already there.
-  await prisma.$executeRaw`UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL WHERE "projectId" = ${project.id}`;
-  await prisma.$executeRaw`UPDATE article_translation SET "searchWords" = NULL WHERE "projectId" = ${project.id}`;
+  await storeWords();
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." }, ja: { title: "請求", body: "請求書" } });
   const before = await stored();
+  expect(before).toMatchObject({ words: null, starts: null, german: null });
   expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
 
-  expect(await handlers.purgeArticles({}, log)).toMatchObject({ worded: 2 });
+  expect(await storeWords()).toEqual({ missing: 2, stored: 2 });
   expect(await stored()).toEqual({ ...before, words: expect.stringContaining("'invoic'"), starts: expect.stringContaining("'invoices'"), german: expect.stringContaining("'rechnung'") });
   expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
-  // Nothing left: the Japanese one, never stored, isn't tried again.
-  expect(await fillSearchWords(log)).toBe(0);
+  // Nothing left: the Japanese one never has any.
+  expect(await storeWords()).toEqual({ missing: 0, stored: 0 });
 });
 
-test("publishing stores an article's words, and embedding its version its own; a changed text is found by its new words only", async () => {
-  // With embeddings off too, as on a server without AI.
-  vi.stubEnv("OPENAI_API_KEY", "");
+test("a changed text is found by its new words only, whoever writes it", async () => {
   await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
-  const { id } = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id } });
-  await embedTranslation(id, log);
-  expect(await stored()).toMatchObject({ words: expect.any(String), starts: expect.any(String), german: expect.any(String) });
-  // Any writer, the previous release too: no job follows these.
+  await storeWords();
   await prisma.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } });
   await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
   expect(await found("downloads", "sett", "Rechnung")).toEqual([0, 0, 0]);
   expect(await found("receipt", "bill", "Quittung")).toEqual([1, 1, 1]);
 });
 
+test("a text Postgres can't store the words of is tried 3 times, never in the others' way, and again once it changes", async () => {
+  await storeWords();
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  // More different words than a tsvector holds (1 MB): far past an article's limit, the simplest thing Postgres refuses.
+  const body = Array.from({ length: 90_000 }, (_, i) => `word${i}`).join(" ");
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body } });
+  const warnings: string[] = [];
+  const runs = [];
+  for (let run = 0; run < 4; run++) {
+    runs.push(await storeWords({ ...log, warn: (message: string) => void warnings.push(message) }));
+  }
+  expect(runs).toEqual([{ missing: 2, stored: 1 }, { missing: 1, stored: 0 }, { missing: 1, stored: 0 }, { missing: 1, stored: 0 }]);
+  expect(warnings).toHaveLength(3);
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body: "Short again." } });
+  expect(await storeWords()).toEqual({ missing: 1, stored: 1 });
+});
+
 test.each(["article", "translation"] as const)("words built from a text that changes meanwhile aren't stored (%s)", async (which) => {
   await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
-  await prisma.$executeRaw`UPDATE article SET "searchWords" = NULL, "searchStarts" = NULL WHERE "projectId" = ${project.id}`;
-  let filling: Promise<number> | undefined;
+  let storing: ReturnType<typeof storeWords> | undefined;
   await prisma.$transaction(async (tx) => {
     await (which === "article"
       ? tx.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } })
       : tx.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } }));
-    // The fill has built the old text's words, and waits for this save.
-    filling = fillSearchWords(log);
+    // The job has built the old text's words, and waits for this save.
+    storing = storeWords();
     await expect
       .poll(async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n)
       .toBe(1);
   });
-  await filling;
+  await storing;
   expect(which === "article" ? (await stored()).words : (await stored()).german).toBeNull();
   expect(await found(which === "article" ? "receipt" : "download", which === "article" ? "bill" : "sett", which === "article" ? "Rechnung" : "Quittung")).toEqual([1, 1, 1]);
 });

@@ -83,7 +83,7 @@ const likeText = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 async function wordMatches(projectId: string, language: string, query: string, limit: number, found: Prisma.Sql): Promise<DocsSearchResult[]> {
   const config = searchConfig(language);
   if (config) {
-    // The words are stored (storeTranslationWords), or built here for one whose aren't yet, as the source's search does. The passage, read from the whole text, only for those returned.
+    // The words are stored (@tuti/jobs storeSearchWords), or built here for one whose aren't yet, as the source's search does. The passage, read from the whole text, only for those returned.
     const wordsOf = (row: "t" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", ${builtWords(config, row)})`;
     const rows = await prisma.$queryRaw<{ slug: string; title: string; passage: string; description: string; inText: boolean }[]>`
       SELECT f.slug, f.title, f.description, ts_filter(${wordsOf("f")}, '{d}') @@ f.q AS "inText",

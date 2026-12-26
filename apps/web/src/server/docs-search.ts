@@ -556,7 +556,7 @@ async function wordMatches(projectId: string, query: string, limit: number, read
   // The passage is a piece of the text; "…" marks where it was cut. Its title and keywords match too
   // (keywords: words readers use that the text doesn't); when the text doesn't, the team's description stands in for it.
   // Whole words (stemmed: "invites" finds "invite"), or the start of each word as typed, unstemmed (`prefixQuery`), both
-  // stored on the article (storeArticleWords). The passage, read from the whole text, only for the articles returned.
+  // stored on the article (@tuti/jobs storeSearchWords). The passage, read from the whole text, only for the articles returned.
   // One whose words aren't stored yet (its text just changed) has them built here.
   const wordsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", ${builtWords("english", row)})`;
   const startsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchStarts", ${builtWords("simple", row)})`;
