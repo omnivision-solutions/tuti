@@ -33,6 +33,7 @@ let number = 0;
 let root: Root;
 beforeEach(() => {
   calls.length = 0;
+  localStorage.clear();
   toast.error.mockClear();
   // Drafts are kept by conversation.
   number++;
@@ -209,4 +210,20 @@ test("the page reloaded while two are sending: both back in the box, and sent ag
   await act(async () => calls[2]!.answer());
   await reload();
   expect((await conversation()).field().value).toBe("");
+});
+
+test("what's kept in the browser of one sent goes as they sign out, and after a week", async () => {
+  const kept = () => Object.keys(localStorage).filter((name) => name.startsWith("tuti-unsaved:"));
+  const { send } = await conversation();
+  await send("On its way.");
+  expect(kept()).toHaveLength(1);
+  (await import("./reply-drafts")).forgetAll();
+  expect(kept()).toEqual([]);
+  await send("Another.");
+  vi.useFakeTimers({ now: Date.now() + 8 * 24 * 60 * 60_000, toFake: ["Date"] });
+  number++;
+  await reload();
+  await conversation();
+  expect(kept()).toEqual([]);
+  vi.useRealTimers();
 });

@@ -28,7 +28,10 @@ const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const NONE: Drafts = { reply: "", note: "" };
 
-const stored = (key: string, id = "") => `tuti-unsaved:${key}:${id}`;
+const STORED = "tuti-unsaved:";
+const stored = (key: string, id = "") => `${STORED}${key}:${id}`;
+/** One nobody came back for goes: it can hold a customer's details. */
+const KEPT_MS = 7 * 24 * 60 * 60_000;
 /** Storage off, or full: kept only while the page is open. */
 const store = (change: (storage: Storage) => void) => {
   try {
@@ -47,8 +50,14 @@ function entry(key: string): Entry {
   const found: (Sent & { at: number })[] = [];
   store((storage) => {
     for (const name of Object.keys(storage)) {
-      if (name.startsWith(stored(key))) {
-        found.push(JSON.parse(storage.getItem(name)!) as Sent & { at: number });
+      if (!name.startsWith(STORED)) {
+        continue;
+      }
+      const sent = JSON.parse(storage.getItem(name)!) as Sent & { at: number };
+      if (Date.now() - sent.at > KEPT_MS) {
+        storage.removeItem(name);
+      } else if (name.startsWith(stored(key))) {
+        found.push(sent);
       }
     }
   });
@@ -58,6 +67,9 @@ function entry(key: string): Entry {
   entries.set(key, fresh);
   return fresh;
 }
+
+/** Signed out: nothing they wrote stays in the browser. */
+export const forgetAll = () => store((storage) => Object.keys(storage).forEach((name) => name.startsWith(STORED) && storage.removeItem(name)));
 
 /** Known to be saved, or no longer theirs to send as it was: it needn't be found again. */
 const forget = (key: string, gone: Sent[]) => store((storage) => gone.forEach(({ id }) => storage.removeItem(stored(key, id))));
