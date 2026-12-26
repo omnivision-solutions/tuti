@@ -270,3 +270,36 @@ test("a card dropped before who it emails is known isn't moved once the board ha
   await act(async () => answer({ posts: [{ number: 7, status: "PLANNED", emails: { IN_PROGRESS: 0 } }] }));
   expect(mutate).not.toHaveBeenCalled();
 });
+
+test("a card dragged over the columns draws no card again: it's marked, and the column it's over, till the drag ends without a drop (Escape)", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  // Counts the cards drawn, each reading its title.
+  let drawn = 0;
+  const counted = { ...card, get title() { return drawn++, "Dark mode"; } };
+  const columns = [
+    { status: "PLANNED" as const, posts: [counted] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  heldSaves();
+  const send = (selector: string, type: string) => act(async () => document.querySelector(selector)!.dispatchEvent(drag(type)));
+  const column = (name: string) => `section[aria-label="${name}"]`;
+  const marked = () => [...document.querySelectorAll("[data-dragged], [data-over]")].map((each) => each.getAttribute("aria-label") ?? each.getAttribute("data-card"));
+  expect(drawn).toBeGreaterThan(0);
+  drawn = 0;
+  await send('[data-card="c1"]', "dragstart");
+  await send(column("Planned"), "dragover");
+  const from = marked();
+  await send(column("Planned"), "dragleave");
+  await send(column("In progress"), "dragover");
+  const to = marked();
+  await send('[data-card="c1"]', "dragend");
+  expect(drawn).toBe(0);
+  expect([from, to, marked()]).toEqual([["Planned", "c1"], ["c1", "In progress"], []]);
+  // Over: something else dragged in isn't taken for it.
+  await send(column("In progress"), "dragover");
+  await send(column("In progress"), "drop");
+  expect([marked(), mutate.mock.calls]).toEqual([[], []]);
+  await act(async () => root.unmount());
+});
