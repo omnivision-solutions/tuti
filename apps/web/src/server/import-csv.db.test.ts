@@ -262,6 +262,24 @@ test("people and comments come a page at a time, each page its own run: resumed 
   expect((await read.comments!("2")).next).toBeNull();
 });
 
+test("the same upload imported again with its columns mapped otherwise is read by the new mapping", async () => {
+  const mediaId = await upload("Title,Summary,Details\nDark mode,Night owls,On phones too\n");
+  await startCsv({ posts: { mediaId, fields: ["title", "details", null] } });
+  await startCsv({ posts: { mediaId, fields: [null, "title", "details"] } });
+  expect(await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, body: true } })).toEqual([
+    { title: "Dark mode", body: "Night owls" },
+    { title: "Night owls", body: "On phones too" },
+  ]);
+});
+
+test("comments uploaded before the posts they name are here come on them when that upload is imported again", async () => {
+  const comments = { mediaId: await upload("Post,Comment\nDark mode,Yes please\n"), fields: ["post", "text"] };
+  expect((await startCsv({ comments })).counts.comments).toEqual({ imported: 0, leftOut: { "on posts left out": 1 } });
+  await startCsv({ posts: { mediaId: await upload("Title\nDark mode\n"), fields: ["title"] } });
+  await startCsv({ comments });
+  expect(await commentsOn()).toEqual([{ title: "Dark mode", voteCount: 1, comments: [{ body: "Yes please" }] }]);
+});
+
 test("a file that can't be read any more fails the import for good, saying why", async () => {
   const mediaId = await upload("Email\ne2e-ann@example.com\n");
   // Replaced since the start checked it (as only storage could): its rows no longer fit its header.
