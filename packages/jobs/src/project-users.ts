@@ -4,7 +4,7 @@ import { Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, type PropertyValue, storedProperties } from "@tuti/shared/user-properties";
 
-import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany, textCompanyName } from "./companies";
+import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompanies, textCompanyName } from "./companies";
 import { withLockRetries } from "./lock-retries";
 
 /**
@@ -85,6 +85,9 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
   const userIds = new Map<string, string>();
   const created: Prisma.SsoIdentityCreateManyInput[] = [];
   const accounts: Prisma.UserCreateManyInput[] = [];
+  // Those here before, written together below: what changes of their User, and of their identity.
+  const people: Parameters<typeof updatePeople>[1] = [];
+  const identities: Parameters<typeof updateIdentities>[1] = [];
   // Whose companies change, set once their users exist.
   const companies: { user: UserDetails; text: PropertyValue | undefined }[] = [];
   // In one order too, so two syncs adding the same new users can't deadlock on their inserts.
@@ -103,19 +106,21 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
     }
     if (row) {
       userIds.set(user.externalId, row.userId);
-      if (user.name !== undefined || user.image !== undefined) {
-        await tx.user.update({ where: { id: row.userId }, data: { name: user.name, image: user.image } });
-      }
       // A new address, and still no name given: one made up from the old address is made up from the new one
       // (never taken for a name they gave, as the widget's greeting would: widget-home.ts portalReaderHome).
       // In any case (an SSO token's address keeps its own: server/auth/sso.ts). A name their app gave that is just
       // the old address's first part can't be told from one made up, and follows too, as the greeting reads it.
-      if (user.name === undefined && email !== undefined && email !== row.email) {
-        // lower() = lower(), not Prisma's insensitive equals: that's ILIKE, where an address's "_" or "%" matches anything.
-        await tx.$executeRaw`UPDATE "user" SET name = ${madeUpName(email)} WHERE id = ${row.userId} AND lower(name) = lower(${madeUpName(row.email)})`;
+      const follows = user.name === undefined && email !== undefined && email !== row.email;
+      if (user.name !== undefined || user.image !== undefined || follows) {
+        people.push({ id: row.userId, name: user.name, image: user.image, ...(follows && { oldMadeUp: madeUpName(row.email), madeUp: madeUpName(email) }) });
       }
       if (email !== undefined || user.properties !== undefined) {
-        await tx.ssoIdentity.update({ where: { id: row.id }, data: { email, properties, legacyGroups } });
+        identities.push({
+          id: row.id,
+          email: email === undefined ? row.email : email,
+          properties: JSON.stringify(properties),
+          legacyGroups: legacyGroups ? JSON.stringify(legacyGroups) : null,
+        });
       }
       continue;
     }
@@ -129,18 +134,63 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
     });
     created.push({ projectId, externalId: user.externalId, userId, email: email ?? null, properties, legacyGroups });
   }
+  await updatePeople(tx, people);
+  await updateIdentities(tx, identities);
   await tx.user.createMany({ data: accounts });
   await tx.ssoIdentity.createMany({ data: created });
   // The text ones all first, in one order (companiesNamed), so two syncs making the same new ones can't deadlock.
   const texts = companies.filter(({ user }) => !user.companies).map(({ text }) => textCompanyName(text));
   const named = await companiesNamed(tx, projectId, texts.filter((name) => name !== null));
-  for (const { user, text } of companies) {
-    const userId = userIds.get(user.externalId)!;
-    await (user.companies
-      ? setCompaniesOf(tx, projectId, userId, user.companies.source, user.companies.companies)
-      : setTextCompany(tx, projectId, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
+  await setTextCompanies(
+    tx,
+    projectId,
+    companies
+      .filter(({ user }) => !user.companies)
+      .map(({ user, text }) => ({ userId: userIds.get(user.externalId)!, companyId: named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null })),
+  );
+  for (const { user } of companies) {
+    if (user.companies) {
+      await setCompaniesOf(tx, projectId, userIds.get(user.externalId)!, user.companies.source, user.companies.companies);
+    }
   }
   return { userIds, created: created.length };
+}
+
+/**
+ * Sets these Users' names and pictures (each what's given), or the name made up from their new address where theirs is the
+ * one made up from the old. In one statement, however many: a call with 1,000 people waits for one answer, not 1,000.
+ */
+async function updatePeople(tx: Prisma.TransactionClient, people: { id: string; name?: string; image?: string | null; oldMadeUp?: string; madeUp?: string }[]) {
+  if (people.length === 0) {
+    return;
+  }
+  // lower() = lower(), not ILIKE, where an address's "_" or "%" matches anything.
+  await tx.$executeRaw`
+    UPDATE "user" u SET
+      name = COALESCE(w.name, CASE WHEN lower(u.name) = lower(w."oldMadeUp") THEN w."madeUp" END, u.name),
+      image = CASE WHEN w."setsImage" THEN w.image ELSE u.image END,
+      "updatedAt" = CASE WHEN w.name IS NOT NULL OR w."setsImage" THEN ${new Date()}::timestamp ELSE u."updatedAt" END
+    FROM unnest(
+      ${people.map((one) => one.id)}::text[], ${people.map((one) => one.name ?? null)}::text[], ${people.map((one) => one.image !== undefined)}::boolean[],
+      ${people.map((one) => one.image ?? null)}::text[], ${people.map((one) => one.oldMadeUp ?? null)}::text[], ${people.map((one) => one.madeUp ?? null)}::text[]
+    ) AS w(id, name, "setsImage", image, "oldMadeUp", "madeUp")
+    WHERE u.id = w.id AND (w.name IS NOT NULL OR w."setsImage" OR lower(u.name) = lower(w."oldMadeUp"))`;
+}
+
+/** Sets these identities' addresses, properties and (given) legacy groups, both as JSON, in one statement (as updatePeople). */
+async function updateIdentities(tx: Prisma.TransactionClient, identities: { id: string; email: string | null; properties: string; legacyGroups: string | null }[]) {
+  if (identities.length === 0) {
+    return;
+  }
+  await tx.$executeRaw`
+    UPDATE sso_identity s SET
+      email = w.email, attributes = w.properties::jsonb, "updatedAt" = ${new Date()}::timestamp,
+      groups = CASE WHEN w.groups IS NULL THEN s.groups ELSE ARRAY(SELECT jsonb_array_elements_text(w.groups::jsonb)) END
+    FROM unnest(
+      ${identities.map((one) => one.id)}::text[], ${identities.map((one) => one.email)}::text[],
+      ${identities.map((one) => one.properties)}::text[], ${identities.map((one) => one.legacyGroups)}::text[]
+    ) AS w(id, email, properties, groups)
+    WHERE s.id = w.id`;
 }
 
 /** The User for someone from a project's app (see syncUsers), created on first sight. Used by SSO sign-ins and by API calls made on someone's behalf. */

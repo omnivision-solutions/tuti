@@ -68,6 +68,38 @@ test("a later sync changes only what it gives: properties named are set, null on
   expect(await get("user-1")).toMatchObject({ name: "Ada Lovelace", email: null, avatar: null, properties: { plan: "pro", seats: 3, features: ["audit"] } });
 });
 
+test("one sync changing something different of each user leaves each with only their own change", async () => {
+  await sync([
+    { id: "named", name: "Ada", email: "e2e-ada@example.com", avatar: "https://example.com/ada.png", properties: { plan: "free", company: "Acme" } },
+    { id: "made-up", email: "e2e-old@example.com", properties: { groups: ["beta"], company: "Acme" } },
+    { id: "pictured", name: "Cy", avatar: "https://example.com/cy.png", properties: { company: "Globex" } },
+    { id: "kept", name: "Dee", email: "e2e-dee@example.com", properties: { plan: "pro", company: "Acme" } },
+  ]);
+  // Text an array or a list of values could take for its own punctuation, or for nothing at all.
+  const odd = { text: 'a, "b" {c} \\ NULL', null: "NULL", empty: "", list: ['"', "{}", "NULL", ""] };
+  expect(
+    await sync([
+      { id: "pictured", avatar: null, properties: { company: null } },
+      { id: "new", name: "NULL", properties: { company: "globex" } },
+      { id: "made-up", email: "e2e-new@example.com", properties: { groups: null, company: "Initech" } },
+      { id: "named", name: 'Ada "L", {x}', email: null, properties: odd },
+      { id: "kept", properties: {} },
+    ]),
+  ).toEqual({ created: 1, updated: 4, changelogSkipped: [] });
+  expect(await get("named")).toMatchObject({ name: 'Ada "L", {x}', email: null, avatar: "https://example.com/ada.png", properties: { plan: "free", company: "Acme", ...odd } });
+  // Their name, made up from their address, follows it.
+  expect(await get("made-up")).toMatchObject({ name: "e2e-new", email: "e2e-new@example.com", properties: { company: "Initech" } });
+  expect((await get("made-up")).properties).not.toHaveProperty("groups");
+  expect(await get("pictured")).toMatchObject({ name: "Cy", avatar: null, properties: {} });
+  expect(await get("kept")).toMatchObject({ name: "Dee", email: "e2e-dee@example.com", properties: { plan: "pro", company: "Acme" } });
+  expect(await get("new")).toMatchObject({ name: "NULL", properties: { company: "globex" } });
+  const members = await prisma.companyMember.findMany({
+    where: { company: { projectId: project.id } },
+    select: { company: { select: { name: true } }, user: { select: { ssoIdentity: { select: { externalId: true } } } } },
+  });
+  expect(members.map((member) => `${member.user.ssoIdentity!.externalId} at ${member.company.name}`).sort()).toEqual(["kept at Acme", "made-up at Initech", "named at Acme", "new at Globex"]);
+});
+
 test("all or nothing: a user past 50 properties, a bad value or the same id twice refuses the whole sync", async () => {
   const fortyNine = Object.fromEntries(Array.from({ length: 49 }, (_, i) => [`p${i}`, i]));
   await sync([
