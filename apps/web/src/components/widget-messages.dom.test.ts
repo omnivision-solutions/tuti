@@ -51,8 +51,11 @@ const opened = (...messages: ReturnType<typeof message>[]) => ({
   subject: "Exports", awaitingReply: true, emailedTo: null, replyMs: null, backAt: null, withAi: false, answering: false, askPerson: false, teamLanguage: "en", messages,
 });
 
-/** Conversation 1 open, its first read answered with `messages`. */
+let readers = 0;
+
+/** Conversation 1 open, its first read answered with `messages`, for someone signed in on the portal (another in each test). */
 async function open(...messages: ReturnType<typeof message>[]) {
+  let reader: string | null = `reader-${++readers}`;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   vi.stubGlobal("fetch", async () => new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) })));
@@ -69,28 +72,30 @@ async function open(...messages: ReturnType<typeof message>[]) {
   const read = (index: number, ...messages: ReturnType<typeof message>[]) => act(async () => get.answers[index]!(opened(...messages)));
   const shown = () => [...host.querySelectorAll("ol[aria-live] > li")];
   const texts = () => shown().map((li) => li.querySelector("[class*=whitespace-pre-wrap]")!.textContent);
+  const type = (text: string) =>
+    act(async () => {
+      const box = host.querySelector("textarea")!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
   /** Types `text` and presses Send, which does nothing while it's off (the message before it still on its way). */
   const press = async (text?: string) => {
-    const box = host.querySelector("textarea")!;
     if (text !== undefined) {
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-        box.dispatchEvent(new Event("input", { bubbles: true }));
-      });
+      await type(text);
     }
-    await act(async () => box.form!.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>("form button[type=submit]")!.click());
   };
   const click = (name: string) =>
     act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
 
-  const show = (here: boolean) => act(async () =>
+  const show = (here: boolean, as = reader) => act(async () =>
     root.render(
-      here && h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(WidgetMessages, { projectSlug: "acme", projectName: "Acme", portalSignedIn: true, conversation: 1 })),
+      ((reader = as), here) && h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(WidgetMessages, { projectSlug: "acme", projectName: "Acme", portalSignedIn: true, portalReader: as, conversation: 1 })),
     ),
   );
   await show(true);
   await read(0, ...messages);
-  return { host, show, change, read, shown, texts, press, click };
+  return { host, show, change, read, shown, texts, type, press, click };
 }
 
 const hi = message("m1", "Hi! How can we help?", true);
@@ -174,6 +179,41 @@ test.each(["gone Back, the conversation open again before it fails", "gone Back"
   expect(texts()).toEqual([hi.body]);
   expect(host.querySelector("textarea")!.value).toBe("Thanks!");
   expect(host.querySelector("[role=alert]")!.textContent).toBe("Couldn't send it. Check your connection and try again.");
+});
+
+test("one the server has after all, its answer lost, goes from the box as it's read, with the error; what was typed since stays", async () => {
+  const { host, change, read, texts, press, type } = await open(hi);
+  await press("Thanks!");
+  await act(async () => send.answers[0]!(Promise.reject(new Error("Offline"))));
+  expect(host.querySelector("textarea")!.value).toBe("Thanks!");
+  await change();
+  await read(1, hi, message("m2", "Thanks!"));
+  expect(texts()).toEqual([hi.body, "Thanks!"]);
+  expect(host.querySelector("textarea")!.value).toBe("");
+  expect(host.querySelector("[role=alert]")).toBeNull();
+  // Read back before its answer is lost: it never comes back at all.
+  await press("Bye");
+  await type("One more");
+  await change();
+  await read(2, hi, message("m2", "Thanks!"), message("m3", "Bye"));
+  await act(async () => send.answers[1]!(Promise.reject(new Error("Offline"))));
+  expect(texts()).toEqual([hi.body, "Thanks!", "Bye"]);
+  expect(host.querySelector("textarea")!.value).toBe("One more");
+  expect(host.querySelector("[role=alert]")).toBeNull();
+});
+
+test("what couldn't be sent comes back to whoever wrote it, not to another account signed in in the same tab", async () => {
+  const { host, show, read, press } = await open(hi);
+  await press("Thanks!");
+  await show(false);
+  await act(async () => send.answers[0]!(Promise.reject(new Error("Offline"))));
+  await show(true, "someone-else");
+  await read(1, hi);
+  expect(host.querySelector("textarea")!.value).toBe("");
+  await show(false);
+  await show(true, `reader-${readers}`);
+  await read(2, hi);
+  expect(host.querySelector("textarea")!.value).toBe("Thanks!");
 });
 
 test("two that can't be sent, both after they've left, are both back in the box", async () => {

@@ -102,7 +102,7 @@ const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ n
  * posting) and every board they see (Feedback's switcher: each with its count and words), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
  * panel (its links, title, greeting and the parts it turned off), the docs' assistant (where the server has AI answers),
  * whoever's signed in on the portal itself (voting, posting, their uploads), and who's on the team (faces, how soon they
- * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the assistant's key for their conversation.
+ * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the key their tab keeps their conversation with the assistant and their unsent messages under.
  * An off product's part (Project.productsOff) is `off`, and its board, docs or Messages read as none: it goes from the panel,
  * its tab, Home's way into it and an address opening it alike, where a part the team only hid can still be opened by the page.
  */
@@ -152,6 +152,8 @@ export const getWidgetFrame = defineOperation({
       .nullable(),
     assistant: z.object({ viewer: z.string().nullable(), askAPerson: z.object({ email: z.string() }).nullable() }).nullable(),
     signedIn: z.boolean(),
+    /** The signed-in person's own id: what they wrote and couldn't send is kept in their tab under it (Messages). */
+    reader: z.string().nullable(),
     uploads: media,
     team: z.object({
       faces: z.array(z.object({ initial: z.string(), image: z.string().nullable() })),
@@ -240,6 +242,7 @@ export const getWidgetFrame = defineOperation({
       // The key the assistant keeps the signed-in person's conversation under (their own id), and the team's address to ask.
       assistant: answersEnabled() ? { viewer: session?.user.id ?? null, askAPerson: ask } : null,
       signedIn: !!person,
+      reader: person?.user.id ?? null,
       // Their images in posts and comments: only for the portal's own reader (uploads need its session).
       uploads: person ? await mediaUrls() : null,
       team: { faces: team, replyMs, backAt: away },
