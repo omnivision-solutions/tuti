@@ -132,6 +132,12 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   // The status asked about, as the question says it: "completed", "in progress".
   const label = STATUS_LABELS[question?.status ?? "COMPLETED"].toLowerCase();
 
+  // Whether the board is still on the page.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const drop = (status: PostStatus) => {
     const card = dragging;
     setDragging(null);
@@ -149,9 +155,13 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
     if (emails instanceof Map) {
       return decide(emails);
     }
-    // Dropped before it's there: the board busy till it is. When it can't be read, the card stays where it was.
+    // Dropped before it's there: the board busy till it is. When it can't be read, the card stays where it was; nor
+    // is it moved once the board has gone (Back).
     startTransition(async () => {
-      await emails.then(decide, (error: unknown) => void toast.error(errorMessage(error)));
+      await emails.then(
+        (came) => here.current && decide(came),
+        (error: unknown) => here.current && toast.error(errorMessage(error)),
+      );
     });
   };
 

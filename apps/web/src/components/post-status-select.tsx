@@ -4,7 +4,7 @@ import type { PostStatus } from "@tuti/db";
 import { cn } from "cn";
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ComponentProps, type TransitionStartFunction, useRef, useState, useTransition } from "react";
+import { type ComponentProps, type TransitionStartFunction, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { PostStatusBadge, STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
@@ -69,7 +69,7 @@ export function useMoveEmails(projectSlug: string) {
 /**
  * A status menu over `posts`: how many each move emails is read as it opens, and a status chosen goes to `decide` with
  * it. Chosen before it's there, the menu stays open, its statuses disabled (`held`), till it is; closing the menu lets
- * the choice go. When it can't be read the menu closes, saying so, and nothing is moved.
+ * the choice go, and so does its leaving the page (Back, its row or the picks gone). When it can't be read the menu closes, saying so, and nothing is moved.
  */
 export function useStatusMenu(projectSlug: string, posts: Moving[], decide: (status: PostStatus, emails: MoveEmails) => void) {
   const { read, get } = useMoveEmails(projectSlug);
@@ -77,6 +77,7 @@ export function useStatusMenu(projectSlug: string, posts: Moving[], decide: (sta
   // The choice waiting for the count: its own object, so one let go isn't taken for the next.
   const [held, setHeld] = useState(false);
   const holding = useRef<object | null>(null);
+  useEffect(() => () => void (holding.current = null), []);
   const show = (next: boolean) => {
     holding.current = null;
     setHeld(false);

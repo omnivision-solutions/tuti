@@ -80,3 +80,20 @@ test("a card dropped before who it emails is known waits, then asks; when that c
   expect(mutate).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
+
+test("a card dropped before who it emails is known isn't moved once the board has gone (Back)", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [card] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  let answer!: (counted: object) => void;
+  query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await act(async () => document.querySelector('[data-card="c1"]')!.dispatchEvent(drag("dragstart")));
+  await act(async () => document.querySelector('section[aria-label="In progress"]')!.dispatchEvent(drag("drop")));
+  await act(async () => root.unmount());
+  await act(async () => answer({ posts: [{ number: 7, status: "PLANNED", emails: { IN_PROGRESS: 0 } }] }));
+  expect(mutate).not.toHaveBeenCalled();
+});
