@@ -47,14 +47,21 @@ test.each([
 const logged = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }), log: [{ emit: "event", level: "query" }] });
 afterAll(() => logged.$disconnect());
 
-test("an index can serve an account's lookup as Prisma writes it, without reading every account", async () => {
+test.each([
+  ["user_lower_email_idx", "an account", () => logged.user.findMany({ where: { email: sameAddress("e2e-kim@example.com") } })],
+  // By the address too, not only the project before it.
+  ["sso_identity_projectId_lower_email_idx", "a project's user", () => logged.ssoIdentity.findMany({ where: { projectId, email: sameAddress("e2e-kim@example.com") } })],
+])("%s can serve the lookup of %s as Prisma writes it", async (index, _, find) => {
   const written = new Promise<{ query: string; params: string }>((resolve) => logged.$on("query", resolve));
-  await logged.user.findMany({ where: { email: sameAddress("e2e-kim@example.com") } });
+  await find();
   const { query, params } = await written;
-  // On a handful of rows Postgres would read the table whatever the indexes: told not to.
-  const [, plan] = await prisma.$transaction([
+  // On a handful of rows Postgres would read the table whatever the indexes: told not to, and what the addresses are like.
+  const [, , plan] = await prisma.$transaction([
     prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+    prisma.$executeRaw`ANALYZE sso_identity`,
     prisma.$queryRawUnsafe(`EXPLAIN ${query}`, ...(JSON.parse(params) as unknown[])),
   ]);
-  expect(JSON.stringify(plan)).toMatch(/user_lower_email_idx.*Index Cond: \(lower\(email\)/);
+  const lines = (plan as { "QUERY PLAN": string }[]).map((row) => row["QUERY PLAN"]);
+  expect(lines.join("\n")).toContain(index);
+  expect(lines.filter((line) => /Index Cond: .*lower\(email\)/.test(line))).toHaveLength(1);
 });
