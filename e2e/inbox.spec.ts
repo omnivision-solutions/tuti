@@ -1417,16 +1417,21 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
 });
 
 test("a reply shows in the conversation as it's sent; one that couldn't be is back in the box, with what was written since", async ({ browser }) => {
-  const { slug, owner, reply, messages } = await twoConversations(browser);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/*", async (route) => {
-    if (!callsTrpc(route.request(), "conversations.reply")) {
-      return route.fallback();
-    }
-    await held;
-    await route.abort();
-  });
+  const { slug, owner, other, reply, messages } = await twoConversations(browser);
+  // Replies are held on their way until the connection drops.
+  const holdReplies = async () => {
+    let drop!: () => void;
+    const held = new Promise<void>((resolve) => (drop = resolve));
+    await owner.route("**/*", async (route) => {
+      if (!callsTrpc(route.request(), "conversations.reply")) {
+        return route.fallback();
+      }
+      await held;
+      await route.abort();
+    });
+    return drop;
+  };
+  let drop = await holdReplies();
   await reply.fill("On its way.");
   // ⌘Enter twice sends it once.
   await reply.press("ControlOrMeta+Enter");
@@ -1441,7 +1446,7 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   // They go to the note's tab, and the connection drops: what they're writing stays a note, and says where the reply is.
   await owner.getByRole("tab", { name: "Internal note" }).click();
   await owner.getByRole("textbox", { name: "Internal note" }).fill("Ask billing.");
-  release();
+  drop();
   await expect(owner.getByText("Not sent: it's back in the Reply tab")).toBeVisible();
   await expect(messages).toHaveCount(1);
   await expect(owner.getByRole("textbox", { name: "Internal note" })).toHaveValue("Ask billing.");
@@ -1476,6 +1481,25 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(messages.nth(1)).toContainText("Reports, then Export.");
   await expect(messages.nth(2)).toContainText("Then pick PDF.");
   expect(asked).toBe(2);
+
+  // Closing the tab with one on its way, the browser asks first.
+  drop = await holdReplies();
+  await reply.fill("One last thing.");
+  await reply.press("ControlOrMeta+Enter");
+  await expect(messages).toHaveCount(4);
+  const asks = owner.waitForEvent("dialog");
+  await owner.close({ runBeforeUnload: true });
+  const dialog = await asks;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  // They go on to another conversation, and the connection drops: said there, the reply back in its box.
+  await other.click();
+  drop();
+  await expect(owner.getByText("Not sent: it's back in #1's Reply tab")).toBeVisible();
+  await expect(owner).toHaveURL(/\/inbox\/2$/);
+  await owner.goBack();
+  await expect(owner).toHaveURL(/\/inbox\/1$/);
+  await expect(reply).toHaveValue("One last thing.");
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {
