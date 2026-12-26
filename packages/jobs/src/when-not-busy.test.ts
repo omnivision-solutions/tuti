@@ -85,6 +85,20 @@ test("a model that refused once and has answered since: one long in line isn't g
   expect(await Promise.all([first, second])).toEqual(["fine", "fine"]);
 });
 
+test("one refused is asked again before those waiting their first turn", async () => {
+  const { whenNotBusy, busy } = await load();
+  const asked: { name: string; answer: (text: string) => void; refuse: (error: Error) => void }[] = [];
+  const send = (name: string) => whenNotBusy("a", Date.now() + 5 * 60_000, () => new Promise<string>((answer, refuse) => asked.push({ name, answer, refuse })));
+  const answers = ["1", "2", "3", "4", "5", "6"].map(send);
+  asked[0]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(2_000);
+  // Room for two.
+  for (const i of [1, 2, 3]) await end(asked, i);
+  expect(asked.slice(4).map(({ name }) => name)).toEqual(["1", "5"]);
+  for (const i of [4, 5, 6]) await end(asked, i);
+  expect(await Promise.all(answers)).toHaveLength(6);
+});
+
 test("a customer's message refused on the same model makes its pages leave room too, once till they have; on another model, nothing", async () => {
   const { modelRefused, whenNotBusy } = await load();
   const { asked, ask } = provider();

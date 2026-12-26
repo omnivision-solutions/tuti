@@ -58,9 +58,9 @@ export function modelRefused(model: string) {
  * One of a run's requests to `model`, once there's room for it (Requests); refused because too much is asked at once (429),
  * asked again after the wait the provider names, or 2 seconds, twice as long each time up to a minute, and up to half as long
  * again, so those refused together don't come back together. The run's other requests, answered and paid for, are kept
- * meanwhile: failing the run would ask, and pay, for them again. While it refused one lately (`until`), not past `giveUpAt`; nor for a model that refuses
- * everything (REFUSING_FOR_MS), whose pages would hold up other projects' for nothing: then the run fails, and is tried again
- * later.
+ * meanwhile: failing the run would ask, and pay, for them again. While it refused one lately (`until`), not past `giveUpAt`;
+ * nor for a model that refuses everything (REFUSING_FOR_MS), whose pages would hold up other projects' for nothing: then the
+ * run fails, and is tried again later.
  */
 export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Promise<string>): Promise<string> {
   const requests = requestsOf(model);
@@ -69,7 +69,12 @@ export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Pr
   let refused: unknown;
   for (let tries = 0; ; tries++) {
     const place = Symbol();
-    requests.line.push(place);
+    // One refused goes before those not asked yet: its run may have been answered, and paid for, the rest.
+    if (tries > 0) {
+      requests.line.unshift(place);
+    } else {
+      requests.line.push(place);
+    }
     try {
       while (requests.now >= Math.floor(requests.most) || requests.line[0] !== place) {
         await wait(250);
