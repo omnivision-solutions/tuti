@@ -17,11 +17,11 @@ let failures = 0;
 const SAID_AFTER = 3;
 const boxes = new Set<() => void>();
 const subscribe = (box: () => void) => (boxes.add(box), () => void boxes.delete(box));
-/** After a fetch that failed (a dropped connection): again till it's there. React would keep a failure for good, and take the page down with it. */
+/** After a fetch that failed (a dropped connection): again till it's there, less and less often (half a minute at most). React would keep a failure for good, and take the page down with it. */
 const again = (): ReturnType<typeof loadEditor> => {
   failures++;
   boxes.forEach((box) => box());
-  return new Promise<void>((resolve) => setTimeout(resolve, RETRY_MS)).then(loadEditor).catch(again);
+  return new Promise<void>((resolve) => setTimeout(resolve, RETRY_MS * 2 ** Math.min(failures - 1, 4))).then(loadEditor).catch(again);
 };
 
 // Its own import(), written here, is how a page that shows a form has the script preloaded with its HTML.
@@ -49,6 +49,17 @@ export function RichEditorOnDemand(props: ComponentProps<typeof RichEditor>) {
   );
 }
 
+/** The page read again; a post's title typed meanwhile in its address, which its form starts with (as after signing in). */
+function readAgain(form: HTMLFormElement | null) {
+  const title = form && new FormData(form).get("title");
+  if (title) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("title", String(title));
+    window.history.replaceState(null, "", url);
+  }
+  window.location.reload();
+}
+
 /** A script that comes sooner than this comes unremarked. */
 const SHOWN_AFTER_MS = 1000;
 
@@ -69,7 +80,7 @@ function OnItsWay({ label }: { label?: string }) {
     <div role="status" className={cn("flex min-h-9 items-center gap-1 px-3 text-sm text-muted-foreground", !late && !failing && "sr-only")}>
       {label}…
       {failing && (
-        <Button type="button" variant="ghost" size="sm" className="text-foreground" onClick={() => window.location.reload()}>
+        <Button type="button" variant="ghost" size="sm" className="text-foreground" onClick={(event) => readAgain(event.currentTarget.form)}>
           {t("tryAgainButton")}
         </Button>
       )}

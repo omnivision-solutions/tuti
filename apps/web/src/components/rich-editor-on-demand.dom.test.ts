@@ -20,32 +20,40 @@ const { PortalIntl } = await import("./portal-language");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long), and after a few tries offering to try again (the file may be gone since a deploy); the editor comes once it can", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const initial = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Works for me" }] }] };
+const initial = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Works for me" }] }] };
+
+test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long); after three tries it offers to read the page again (the file may be gone since a deploy), a typed title kept; the editor comes once it can", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
   const form = document.body.appendChild(document.createElement("form"));
   const root = createRoot(form);
-  await act(async () => root.render(h(PortalIntl, { language: "en", teamLanguage: "en", children: h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Comment", initial }) })));
-  const status = () => form.querySelector("[role=status]")!;
-  expect(status().textContent).toBe("Comment…");
-  expect(status().classList).toContain("sr-only");
-  // The fetch failed, and is waiting to try again.
-  await vi.waitUntil(() => vi.getTimerCount() > 0, { interval: 1 });
-  expect(fetched).toHaveBeenCalled();
+  await act(async () => root.render(h(PortalIntl, { language: "en", teamLanguage: "en", children: [h("input", { key: "title", name: "title", defaultValue: "Export & import" }), h(RichEditorOnDemand, { key: "content", profile: "comment", name: "content", label: "Comment", initial })] })));
+  const box = () => {
+    const status = form.querySelector("[role=status]")!;
+    return { says: status.textContent, seen: !status.classList.contains("sr-only") };
+  };
+  const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  // Failed at once: its next try is set, beside the timer that shows the box's words (vi.waitFor would move the clock).
+  while (vi.getTimerCount() < 2) await act(async () => void (await new Promise((resolve) => setImmediate(resolve))));
+  expect(box()).toEqual({ says: "Comment…", seen: false });
   expect(JSON.parse(String(new FormData(form).get("content")))).toEqual(initial);
-  expect(form.querySelector("button")).toBeNull();
-  await vi.waitUntil(async () => {
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
-    return form.querySelector("button");
-  });
-  expect(status().textContent).toBe("Comment…Try again");
-  expect(status().classList).not.toContain("sr-only");
-  expect(fetched.mock.calls.length).toBeGreaterThanOrEqual(3);
+  await later(1000);
+  expect(box()).toEqual({ says: "Comment…", seen: true });
+  // Tried again after 2 seconds, then 4 (then 8).
+  const tries = fetched.mock.calls.length;
+  await later(1000);
+  expect(fetched).toHaveBeenCalledTimes(tries + 1);
+  await later(3999);
+  expect(fetched).toHaveBeenCalledTimes(tries + 1);
+  expect(box().says).toBe("Comment…");
+  await later(1);
+  expect(fetched).toHaveBeenCalledTimes(tries + 2);
+  expect(box().says).toBe("Comment…Try again");
+  await act(async () => form.querySelector("button")!.click());
+  expect(reload).toHaveBeenCalledOnce();
+  expect(new URL(window.location.href).searchParams.get("title")).toBe("Export & import");
   online = true;
-  await vi.waitUntil(async () => {
-    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
-    return form.querySelector("[readonly]");
-  });
+  await later(8000);
   expect(new FormData(form).getAll("content")).toEqual(["the editor's"]);
   await act(async () => root.unmount());
   vi.useRealTimers();
