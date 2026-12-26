@@ -20,7 +20,7 @@ test.describe.configure({ mode: "default" });
 /**
  * With Tuti's chat launcher in the window's bottom-right corner (56px, 20px in), a bar held at the bottom of the screen
  * (the one with `button`) keeps its buttons out of that corner. The launcher only shows on Tuti's cloud: a stand-in for
- * what marks it (globals.css only looks for `data-app-widget` in the page), taken away after.
+ * what marks it (`launcher:` only looks for `data-app-widget` in the page), taken away after.
  */
 async function expectClearOfLauncher(page: Page, button: Locator) {
   await page.evaluate(() => {

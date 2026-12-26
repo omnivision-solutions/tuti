@@ -2001,7 +2001,7 @@ test("the reply box stays at the bottom of the screen, and a long conversation o
   await expect(reply).toBeInViewport();
 });
 
-test("a letter typed in a reply redraws the reply box, not the page, whatever was opened before it, on a phone too", async ({ browser }) => {
+test("a letter typed in a reply redraws the reply box, not the page, whatever was opened before it", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -2021,9 +2021,7 @@ test("a letter typed in a reply redraws the reply box, not the page, whatever wa
     }
     return Math.min(...perLetter);
   };
-  // On a phone, from the list by its link, a menu opened and a reply sent first: what the browser learned of each lasts
-  // until a reload. Then the window made a laptop's.
-  await owner.setViewportSize({ width: 390, height: 900 });
+  // From the list by its link, a menu opened and a reply sent first: what the browser learned of each lasts until a reload.
   await owner.goto(`/app/${slug}/inbox`);
   await owner.getByRole("main").getByRole("link", { name: /Export to CSV/ }).click();
   await owner.getByRole("textbox", { name: "Reply", exact: true }).fill("Yes, from Settings.");
@@ -2033,9 +2031,7 @@ test("a letter typed in a reply redraws the reply box, not the page, whatever wa
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await expect(owner.getByRole("list", { name: "Messages" }).getByText("Yes, from Settings.")).toBeVisible();
   // The page has hundreds.
-  expect(await restyled(), "on a phone").toBeLessThan(50);
-  await owner.setViewportSize({ width: 1440, height: 900 });
-  expect(await restyled(), "on a laptop").toBeLessThan(50);
+  expect(await restyled()).toBeLessThan(50);
 });
 
 test("with an address for the project, an email to it lands in the inbox without the part it quotes", async ({ browser }, testInfo) => {

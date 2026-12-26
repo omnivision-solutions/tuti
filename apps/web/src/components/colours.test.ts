@@ -225,13 +225,13 @@ test.each(themes)("a link in the main colour is apart from the text around it (%
     theme === appThemes[0] &&
     classes.includes("text-primary") &&
     classes.includes("hover:underline") &&
-    /:root\[data-app-look\]:not\(\.dark\) \.text-primary\.hover\\:underline(:not\(:disabled, \[data-disabled\], \[aria-disabled="true"\]\)),\n\[data-app-look\]\.light \.text-primary\.hover\\:underline\1 \{\n  text-decoration-line: underline;/.test(css);
+    /:root:not\(\.dark\) :is\(\[data-slot="sidebar-wrapper"\], \[data-slot="sidebar-wrapper"\] ~ :where\(body > \*\)\) \.text-primary\.hover\\:underline(:not\(:disabled, \[data-disabled\], \[aria-disabled="true"\]\)),\n\[data-app-look\]\.light \.text-primary\.hover\\:underline\1 \{\n  text-decoration-line: underline;/.test(css);
   // A colour (not a grey) reads as a link by its hue; a grey or the text's own ink needs the contrast or the line.
   expect(primary[1] >= 0.05 || contrast(srgb(primary), srgb(text)) >= 3 || underlined).toBe(true);
 });
 
 test("the app's main button is drawn as off however it is off: disabled, or only said to be (focusableWhenDisabled)", () => {
-  const off = '[data-app-look] button[data-variant="default"]:is(:disabled, [aria-disabled="true"])';
+  const off = ':is(:root [data-slot="sidebar-wrapper"], :root [data-slot="sidebar-wrapper"] ~ :where(body > *), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"])';
   // Its fill and fade, and its flat edge while it isn't focused.
   expect(css).toContain(`\n${off} {\n  background-color: var(--muted);`);
   expect(css).toContain(`\n${off}:not(:focus-visible) {\n  border-color: transparent;\n  box-shadow: none;`);

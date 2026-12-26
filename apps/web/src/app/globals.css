@@ -3,6 +3,26 @@
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
 
+/* Where no layout sets them: the app's pages set both (app/layout.tsx), portals and the widget theirs (portalFontStyle). */
+:root {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+}
+/* Next.js's own 404 (an unknown portal, an address no page has) shows the brand's heading font, cut down to its letters
+   (not-found-font.ts), then until it loads the device's Arial at the whole font's size, as next/font measures it. */
+@font-face {
+  font-family: "Bricolage Grotesque Fallback";
+  src: local("Arial");
+  ascent-override: 91.48%;
+  descent-override: 26.56%;
+  line-gap-override: 0%;
+  size-adjust: 101.66%;
+}
+.next-error-h1,
+.next-error-h1 + div {
+  --font-heading: var(--font-not-found), "Bricolage Grotesque Fallback";
+}
+
 /* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
    and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
    now are, toasts go under menus (z-50) so the menu draws over them; only then, so a dialog's or popover's toasts stay
@@ -17,20 +37,20 @@ html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"
 
 /* In the widget, top toasts appear below the panel's header (its logo, Feedback's filter and search, Close), not over
    it: a toast over them takes their clicks for as long as it shows. */
-:root[data-portal="widget"]:has(.widget-panel > header) [data-sonner-toaster][data-y-position="top"] {
+.widget-panel:has(> header) ~ section [data-sonner-toaster][data-y-position="top"] {
   top: 4rem !important;
 }
 /* And below Feedback's filters' row while it shows, for the same reason: its pills are where the toast would be. The
    row's bottom edge comes from the row (widget-feedback-tab.tsx); scrolled away under the header, the header's rule again. */
-:root[data-portal="widget"]:has(#widget-feedback-filters) [data-sonner-toaster][data-y-position="top"] {
+.widget-panel:has(#widget-feedback-filters) ~ section [data-sonner-toaster][data-y-position="top"] {
   top: max(4rem, calc(var(--widget-filters-bottom, 0px) + 0.5rem)) !important;
 }
 
 /* While a select's list is open (closed, it can stay in the page), toasts go under it too: the list opens over its
    field, so near a pane's top it reaches where the toasts are, and a toast over an option takes its click (and stays for
    as long as the pointer is on it). Not with a dialog or popover open, whose toasts stay on top: under its backdrop
-   they'd be dimmed. By what comes after the toasts' own element in the body (all of these open there), not `html:has()`:
-   once that's looked at for a toast, every key typed restyles the page until it's reloaded (@tuti/ui's globals.css, `portal`). */
+   they'd be dimmed. By what comes after the toasts' own element in the body (all of these open there), not `html:has()`,
+   which costs the whole page once a toast has shown (@tuti/ui's globals.css, `portal`). */
 section:has(~ * [data-slot="select-content"][data-open]):not(:has(~ * [role="dialog"][data-open], ~ * [role="alertdialog"][data-open])) > [data-sonner-toaster] {
   z-index: 40 !important;
 }
@@ -148,12 +168,12 @@ section:has(~ * [data-slot="select-content"][data-open]):not(:has(~ * [role="dia
   }
 }
 
-/* Press and hover in the widget's page (`data-portal` on <html>, app/layout.tsx, so its dialogs too), with UserJot's
+/* Press and hover in the widget's page (in its panel, .widget-panel, or after it in the body: its dialogs), with UserJot's
    timings: a button, or a link drawn as
    one (buttonVariants' `group/button`; the vote box is one too), or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
    .widget-press-icon) more; a row or card (.widget-hover)
    takes its soft background, its chevron nudges 3px right, and held, it gives a touch. */
-:root[data-portal="widget"] .group\/button,
+:root :is(.widget-panel, .widget-panel ~ :where(body > *)) .group\/button,
 .widget-press,
 .widget-press-icon {
   transition-duration: 150ms;
@@ -162,10 +182,10 @@ section:has(~ * [data-slot="select-content"][data-open]):not(:has(~ * [role="dia
 .widget-press {
   transition-property: color, background-color, scale;
 }
-:root[data-portal="widget"] :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
+:root :is(.widget-panel, .widget-panel ~ :where(body > *)) :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
 }
-:root[data-portal="widget"] :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
+:root :is(.widget-panel, .widget-panel ~ :where(body > *)) :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.92;
 }
 .widget-hover {
@@ -180,11 +200,11 @@ section:has(~ * [data-slot="select-content"][data-open]):not(:has(~ * [role="dia
    10px covers a .97 shrink up to the widest panel. Relative as a component, so a control's own `absolute` or `sticky`
    wins. */
 @layer components {
-  :root[data-portal="widget"] :is(.group\/button, .widget-press, .widget-press-icon, .widget-hover) {
+  :root :is(.widget-panel, .widget-panel ~ :where(body > *)) :is(.group\/button, .widget-press, .widget-press-icon, .widget-hover) {
     position: relative;
   }
 }
-:root[data-portal="widget"] :is(.group\/button, .widget-press, .widget-press-icon, a.widget-hover, button.widget-hover):active::after {
+:root :is(.widget-panel, .widget-panel ~ :where(body > *)) :is(.group\/button, .widget-press, .widget-press-icon, a.widget-hover, button.widget-hover):active::after {
   content: "";
   position: absolute;
   inset: -10px;
@@ -225,7 +245,7 @@ section:has(~ * [data-slot="select-content"][data-open]):not(:has(~ * [role="dia
     animation: none !important;
   }
   /* (Buttons keep their 1px press.) */
-  :root[data-portal="widget"] :is(.group\/button, .widget-press, .widget-press-icon):active,
+  :root :is(.widget-panel, .widget-panel ~ :where(body > *)) :is(.group\/button, .widget-press, .widget-press-icon):active,
   .widget-hover:active {
     scale: none !important;
   }

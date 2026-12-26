@@ -85,7 +85,7 @@ export function PortalLookProvider({ saved, appOrigin, children }: { saved: Port
   const look = { ...saved, ...draft };
   const css = brandCss(look.color);
   // The team's fonts, else Inter (portalFontStyle): a wrapper that adds nothing to the layout (display: contents) but
-  // passes them down.
+  // passes them down. It marks what's in it and after it as the portal's for globals.css (`data-portal-look`).
   const fonts = portalFontStyle(look.fonts) as CSSProperties;
   // What opens over the page (dialogs, menus, toasts) is put at the end of <body>, outside the wrapper: the fonts there too.
   const fontStyle = JSON.stringify(fonts);
@@ -107,7 +107,7 @@ export function PortalLookProvider({ saved, appOrigin, children }: { saved: Port
   return (
     <LookContext value={look}>
       {css && <style>{css}</style>}
-      <div className={cn("contents", PORTAL_FONT_CLASSES)} style={fonts}>
+      <div data-portal-look className={cn("contents", PORTAL_FONT_CLASSES)} style={fonts}>
         {children}
       </div>
       {/* The team's own CSS (Customize → Custom code), after everything else. */}

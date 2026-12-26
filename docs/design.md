@@ -39,7 +39,7 @@ cute at the expense of clarity.
 - **Type:** Figtree for text, Bricolage Grotesque for headings (`h1`–`h3` and
   `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages', Account's too); Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
-  `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
+  `packages/ui/src/fonts` (`text-fonts.ts`, the app's and the marketing site's text and headings; `base-fonts.ts`, the rest, portals' too), the portals' 16 in `apps/web/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
   them, with their licences), loaded with `next/font/local`: builds never
   download fonts. A symbol none of them has, nor their fallback (the device's Arial, which
@@ -966,11 +966,11 @@ Use these instead of hand-rolling layout:
   the bar steps aside while text is being typed (the keyboard is up then).
   Where Tuti's own chat launcher shows in the app (its cloud), what's held at the
   bottom of the screen keeps its buttons clear of the launcher's corner
-  (`--launcher-room`): a bar (that one, Code changes' Approve) stops them left of it, a
+  (`launcher:`): a bar (that one, Code changes' Approve) stops them left of it, a
   row more if they need it. The launcher isn't in the Inbox or on Settings' pages with a preview (`AppWidget`), so
   the Inbox's reply box needs no room for it.
   It assumes the launcher at the bottom right, where Tuti's help project keeps it:
-  moved to the left (Settings → Widget), that would need its side too.
+  moved to the left (Settings → Widget), `launcher:` would need its side too.
 - **`BackLink`**: "← Feedback" above a portal detail page's header (`PortalPageHeader`'s `back`); in the app the way back
   is `PaneHeader`'s `back` (a post's: "All posts", its newer and older post as ‹ ›
   among the header's actions, away from the title).

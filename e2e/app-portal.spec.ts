@@ -39,24 +39,19 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await panel.getByRole("link", { name: "Feedback" }).click();
   await expect(panel.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   await owner.reload();
+  const line = await owner.locator(".portal-header").evaluate((header) => getComputedStyle(header).borderBottomColor);
   // The account, with its password, is the app's.
   await owner.getByRole("button", { name: "Account" }).click();
   await owner.getByRole("menuitem", { name: "Account settings" }).click();
   await owner.waitForURL(`${APP_URL}/app/account`);
-  // The app's look here and the portal's back there, though no page was loaded in between (they share the origin, so <html>
-  // stays): each takes its own mark, which its styles go by, and leaves none of the other's.
+  // Back on the portal, its own look again (its header's lighter line), though no page was loaded in between: they share the
+  // origin, so <html> stays, and the app's mark on it, under which that look isn't looked for, has to go with the app.
   await owner.evaluate(() => { document.documentElement.dataset.samePage = ""; });
-  const page = owner.locator("html[data-same-page]");
-  for (let round = 0; round < 2; round++) {
-    await owner.goBack();
-    await owner.waitForURL(`${own}/help`);
-    await expect(page).toHaveAttribute("data-portal", "");
-    await expect(page).not.toHaveAttribute("data-app-look");
-    await owner.goForward();
-    await owner.waitForURL(`${APP_URL}/app/account`);
-    await expect(page).toHaveAttribute("data-app-look", "");
-    await expect(page).not.toHaveAttribute("data-portal");
-  }
+  await owner.goBack();
+  await owner.waitForURL(`${own}/help`);
+  await expect(owner.locator("html[data-same-page] .portal-header")).toHaveCSS("border-bottom-color", line);
+  await owner.goForward();
+  await owner.waitForURL(`${APP_URL}/app/account`);
 
   // Its widget on another site on the app's domain (tuti.so's marketing pages): the panel is under the path too, where the
   // account is signed in (at its portal host nobody is), so it greets them.

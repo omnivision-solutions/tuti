@@ -20,8 +20,9 @@ import { currentReader } from "./portal-access";
  * missing, unless the tab shows what's in it with a lock: then `locked`, with its operations' titles
  * and nothing they say.
  *
- * `operationSlug`: for what shows that one operation. It comes whole, the others only as the tree lists them, without the
- * spec's types: translating a text reads its Markdown, so a big spec's every text would hold the server up on each view.
+ * Its operations come only as the tree lists them, without the spec's types; `operationSlug`, for what shows that one
+ * operation: it comes whole. Translating a text reads its Markdown, so a big spec's every text would hold the server up on
+ * each view.
  */
 export const apiReferencePage = cache(async (projectSlug: string, slug: string, operationSlug?: string) => {
   const row = await prisma.apiReference.findFirst({
@@ -53,7 +54,7 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string, 
   // after that, so nothing else's words come with it.
   const used = new Set(help.operations.flatMap((operation) => operation.auth.flat()));
   const all: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), ...help, warnings: [] };
-  const onIt = operationSlug === undefined ? all : { ...all, types: [], operations: all.operations.map((operation) => (operation.slug === operationSlug ? operation : listed(operation))) };
+  const onIt = { ...all, types: [], operations: all.operations.map((operation) => (operation.slug === operationSlug ? operation : listed(operation))) };
   // The words made before a Retranslate or a glossary change are shown until theirs replace them.
   const shown = translated ? apiDocIn(onIt, { ...translated.old, ...translated.words }) : { doc: onIt, whole: new Set<string>() };
   const { doc } = shown;

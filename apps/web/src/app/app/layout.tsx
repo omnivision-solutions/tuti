@@ -1,3 +1,4 @@
+import { textFontsCss } from "@tuti/ui/text-fonts";
 import type { Metadata } from "next";
 
 import { TrpcProvider } from "@/components/trpc";
@@ -24,5 +25,11 @@ export function generateMetadata(): Metadata {
 }
 
 export default function AppPagesLayout({ children }: LayoutProps<"/app">) {
-  return <TrpcProvider>{children}</TrpcProvider>;
+  return (
+    <TrpcProvider>
+      {/* The brand's text and heading fonts: here, not in the root layout, so portals and the widget don't download them. */}
+      <style>{textFontsCss}</style>
+      {children}
+    </TrpcProvider>
+  );
 }

@@ -31,9 +31,8 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
       sidebar={
         <>
           {/* Before any page shows: the docs tree folded where it was left folded (DocsTreeFold), on whichever app page
-              the browser first opens, so going to Docs later finds it as it was. Pane widths are restored here too, and
-              <html> marked for the app's own look (AppShell). */}
-          <script dangerouslySetInnerHTML={{ __html: `document.documentElement.setAttribute("data-app-look","");${DOCS_TREE_FOLDED_SCRIPT}${PANE_WIDTHS_SCRIPT}` }} />
+              the browser first opens, so going to Docs later finds it as it was. Pane widths are restored here too. */}
+          <script dangerouslySetInnerHTML={{ __html: DOCS_TREE_FOLDED_SCRIPT + PANE_WIDTHS_SCRIPT }} />
           <AppSidebar
             projects={projects}
             fallbackSlug={fallbackSlug}
