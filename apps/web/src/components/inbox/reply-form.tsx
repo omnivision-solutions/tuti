@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { AttachButton, type Upload, UploadList, useUploads } from "@/components/attachment-uploads";
-import { actOn, pageAhead, refreshAfterAction } from "@/components/inbox/list-keys";
+import { actOn, refreshAfterAction } from "@/components/inbox/list-keys";
 import { InsertArticleDialog, type InsertableArticle } from "@/components/inbox/insert-article";
 import { MessageText } from "@/components/inbox/message-text";
 import { useShowSending } from "@/components/inbox/sending-messages";
@@ -405,10 +405,6 @@ export function ReplyForm({
           );
           setReplySeen(replySeen);
         });
-        if (!pageAhead().endsWith(`/inbox/${number}`)) {
-          // They've opened something else, which shows once this ends.
-          toast.error(`Not sent: it's back in #${number}'s ${tab} tab`);
-        }
       } else if (shows) {
         queue.unsaved.shift();
       }
