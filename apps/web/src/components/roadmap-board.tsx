@@ -85,8 +85,15 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   // Not moved again till it's saved: who the next move emails is read from the status saved, and it would go out unasked.
   // Nor is any card while one's count is on its way: its question would take the place of theirs.
   const busy = (card: Card) => moves.some((move) => move.counting || (move.card.id === card.id && !move.saved));
-  const [dragging, setDragging] = useState<Card | null>(null);
-  const [over, setOver] = useState<PostStatus | null>(null);
+  // The card being dragged; it and the column it's over are marked on their elements: a column crossed doesn't draw
+  // every card again.
+  const dragging = useRef<Card | null>(null);
+  const over = useRef<Element | null>(null);
+  const mark = (column: Element | null) => {
+    if (over.current !== column) over.current?.removeAttribute("data-over");
+    column?.setAttribute("data-over", "");
+    over.current = column;
+  };
   // The move asked about.
   const [asking, setAsking] = useState<Asked | null>(null);
   // Confirmed, its question stays open till it's saved. Another card's stays: it can be asked about meanwhile.
@@ -178,9 +185,9 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
     return () => void (here.current = false);
   }, []);
   const drop = (status: PostStatus) => {
-    const card = dragging;
-    setDragging(null);
-    setOver(null);
+    const card = dragging.current;
+    dragging.current = null;
+    mark(null);
     if (!card || card.status === status) {
       return;
     }
@@ -226,22 +233,21 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
             key={status}
             aria-label={STATUS_LABELS[status]}
             onDragOver={(event) => {
-              if (dragging) {
+              if (dragging.current) {
                 event.preventDefault();
-                setOver(status);
+                mark(event.currentTarget);
               }
             }}
-            onDragLeave={() => setOver((current) => (current === status ? null : current))}
+            onDragLeave={() => mark(null)}
             onDrop={(event) => {
               event.preventDefault();
               drop(status);
             }}
             className={cn(
               // No fill: the cards make the lanes (Featurebase's way); the header's icon says the status.
-              "flex min-h-40 flex-col gap-3 rounded-xl p-1 transition-colors",
+              "flex min-h-40 flex-col gap-3 rounded-xl p-1 transition-colors data-over:bg-primary/10 data-over:ring-2 data-over:ring-primary/40",
               // On phones one column at a time, picked above them.
               status !== shown && "max-md:hidden",
-              over === status && "bg-primary/10 ring-2 ring-primary/40",
             )}
           >
             {/* One line, so every column's cards start level (Completed's note drops under its name only where it doesn't
@@ -268,17 +274,16 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
                     if (busy(card)) return event.preventDefault();
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", card.id);
-                    setDragging(card);
+                    dragging.current = card;
+                    event.currentTarget.setAttribute("data-dragged", "");
                     moveEmails.read([card]);
                   }}
-                  onDragEnd={() => {
-                    setDragging(null);
-                    setOver(null);
+                  onDragEnd={(event) => {
+                    dragging.current = null;
+                    event.currentTarget.removeAttribute("data-dragged");
+                    mark(null);
                   }}
-                  className={cn(
-                    "group/card flex cursor-grab flex-col gap-1.5 rounded-lg bg-card p-3 text-sm shadow-xs ring-1 ring-border transition-shadow hover:shadow-sm active:cursor-grabbing",
-                    dragging?.id === card.id && "opacity-50",
-                  )}
+                  className="group/card flex cursor-grab flex-col gap-1.5 rounded-lg bg-card p-3 text-sm shadow-xs ring-1 ring-border transition-shadow hover:shadow-sm active:cursor-grabbing data-dragged:opacity-50"
                 >
                   {/* The board on top, small, the votes at its right; the title and the start of the post; then who owns it,
                       when it's due and its status menu. */}
