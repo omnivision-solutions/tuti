@@ -57,6 +57,8 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
+  // It isn't in the app's layout, and keeps the brand's heading font: the one cut down for it (not-found-font.ts).
+  await expect(team.getByRole("heading", { name: "404" })).toHaveCSS("font-family", /^notFoundFont,/);
   // Languages stays, without the inbox's translation.
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
