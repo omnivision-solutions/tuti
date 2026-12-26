@@ -94,6 +94,8 @@ export { BARE_TITLE } from "@/components/article-editor-layout";
 /** Where images can be uploaded to; without it, the editor has no images. */
 /** `mediaUrls`: signed URLs of the images in `initial` (server/media-urls.ts); new uploads add theirs. */
 export type EditorUploads = { projectSlug: string; mediaUrls: MediaUrls };
+/** How many of the pictures pasted, dropped or picked together upload at once: each is decoded whole in the worker, which other projects' pictures share. */
+const PICTURES_TOGETHER = 3;
 
 /**
  * The rich text editor for one content profile (see @tuti/content). It submits the
@@ -289,10 +291,15 @@ export function RichEditor({
     if (!uploads || files.length === 0) {
       return;
     }
-    for (const file of files) {
-      setUploading((n) => n + 1);
+    setUploading((n) => n + files.length);
+    // A few at once, each starting as the one that many before it is done; into the text in their own order.
+    const going: ReturnType<typeof uploadImage>[] = [];
+    for (const [i, file] of files.entries()) {
       // A request that fails outright (offline) is an error too, so the count goes back down.
-      const result = await uploadImage(trpc, uploads.projectSlug, file).catch((): UploadFailure => ({ error: "", reason: "failed" }));
+      going.push(Promise.resolve(going[i - PICTURES_TOGETHER]).then(() => uploadImage(trpc, uploads.projectSlug, file)).catch((): UploadFailure => ({ error: "", reason: "failed" })));
+    }
+    for (const [i, file] of files.entries()) {
+      const result = await going[i]!;
       setUploading((n) => n - 1);
       if ("error" in result) {
         failed(result, file);

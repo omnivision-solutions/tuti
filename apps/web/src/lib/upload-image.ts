@@ -46,7 +46,8 @@ export async function uploadImage(
   if ("error" in finished) {
     return finished;
   }
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // Soon at first (a screenshot takes well under a second), then every second: a minute in all.
+  for (let attempt = 0; attempt < 63; attempt++) {
     const status = await said(trpc.uploads.status.query({ project: projectSlug, mediaId: created.mediaId }, as));
     if ("error" in status) {
       return status;
@@ -57,7 +58,7 @@ export async function uploadImage(
     if (status.status === "FAILED") {
       return { error: `${file.name} couldn't be used as an image`, reason: "unusable" };
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, 150 * 1.5 ** attempt)));
   }
   return { error: "The image is taking too long. Try again.", reason: "tooLong" };
 }
