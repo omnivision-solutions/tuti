@@ -459,7 +459,11 @@ describe("cleanup", () => {
     }
 
     const log = { info: () => {}, warn: () => {} };
+    const requests = vi.spyOn(globalThis, "fetch");
     expect(await handlers.cleanupMedia({}, log)).toEqual({ deleted: 1, unsentAttachments: 0, failedFiles: 0, guestActions: 0 });
+    // All its files in one request, not one each.
+    expect(requests.mock.calls.map(([request]) => (request as Request).method)).toEqual(["POST"]);
+    requests.mockRestore();
 
     const left = await prisma.media.findMany({ where: { projectId: project.id }, select: { id: true } });
     expect(left.map((m) => m.id).sort()).toEqual([used.id, recent.id].sort());
@@ -480,9 +484,30 @@ describe("cleanup", () => {
     }
     s3.failDeletes.add(imageKey(stuck.id, 480));
 
+    const requests = vi.spyOn(globalThis, "fetch");
     expect(await handlers.cleanupMedia({}, { info: () => {}, warn: () => {} })).toEqual({ deleted: 2, unsentAttachments: 0, failedFiles: 1, guestActions: 0 });
+    // Only that file is tried again on its own.
+    const alone = requests.mock.calls.map(([request]) => request as Request).filter(({ method }) => method === "DELETE");
+    expect(new Set(alone.map(({ url }) => new URL(url).pathname))).toEqual(new Set([`/${s3.bucket}/${imageKey(stuck.id, 480)}`]));
+    requests.mockRestore();
     expect(mediaKeys(fine).filter((key) => s3.objects.has(key))).toEqual([]);
     expect(await prisma.media.count({ where: { id: { in: [stuck.id, fine.id] } } })).toBe(0);
+  });
+
+  test("a storage that can't delete many files at once has them deleted one by one", async () => {
+    const unused = await prisma.media.create({
+      data: { projectId: project.id, uploaderId: ada.id, size: 10, width: 480, createdAt: new Date(Date.now() - 2 * day) },
+    });
+    for (const key of mediaKeys(unused)) {
+      s3.objects.set(key, { body: Buffer.from("x"), contentType: "image/webp" });
+    }
+    s3.noDeleteObjects = true;
+    try {
+      expect(await handlers.cleanupMedia({}, { info: () => {}, warn: () => {} })).toMatchObject({ deleted: 1, failedFiles: 0 });
+    } finally {
+      s3.noDeleteObjects = false;
+    }
+    expect(mediaKeys(unused).filter((key) => s3.objects.has(key))).toEqual([]);
   });
 
   test("an upload claimed by the cleanup can't be used by a post saved afterwards", async () => {
