@@ -225,6 +225,7 @@ test("a public portal's help center and changelog, read signed out, are the same
     return { same: response.headers.get("x-tuti-same-for-everyone"), cookie: response.headers.get("x-middleware-request-cookie") };
   };
   expect(await asked("/help/billing")).toEqual({ same: "1", cookie: null });
+  expect(await asked("/help/billing", "tuti_reader=someone; _ga=1")).toEqual({ same: "1", cookie: null });
   expect(await asked("/changelog", "tuti_reader=someone; _ga=1; tuti_language=de")).toEqual({ same: "1", cookie: "tuti_language=de" });
 
   // Someone's: signed in, whatever the cookie (one Tuti doesn't have yet too). It reaches the page.
