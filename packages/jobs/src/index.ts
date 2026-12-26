@@ -165,10 +165,11 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   githubPullRequest,
   githubRelease,
   codeChange,
-  // And any Verify all whose worker went away: moved on, whatever becomes of the retries.
+  // And any Verify all whose worker went away: moved on beside the retries, so neither holds up the other.
   retryCodeChanges: async (_, log) => {
-    await resumeVerifyAlls(log).catch((error: unknown) => log.warn(`Looking for stuck Verify alls failed (${String(error)})`));
-    return retryCodeChanges();
+    const resumed = resumeVerifyAlls(log).catch((error: unknown) => log.warn(`Looking for stuck Verify alls failed (${String(error)})`));
+    const [result] = await Promise.all([retryCodeChanges(), resumed]);
+    return result;
   },
   verifyArticle,
   verifyAllArticle: verifyArticle,

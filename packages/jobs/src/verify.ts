@@ -174,7 +174,11 @@ export async function readSnapshot(api: GithubApi, repo: string): Promise<Reposi
   });
   // A file's start is all that's sent of it: copied, as a slice would keep the whole file in memory.
   const start = (text: string | undefined) => text && Buffer.from(text.slice(0, FILE_CAP), "utf16le").toString("utf16le");
-  return { repo, commit: commit.sha, paths, truncated, read: (path) => keptRead(kept.files, path, async () => start(await fileStart(api, repo, path, commit.sha))) };
+  const read = (path: string) => {
+    kept.forget?.refresh();
+    return keptRead(kept.files, path, async () => start(await fileStart(api, repo, path, commit.sha)));
+  };
+  return { repo, commit: commit.sha, paths, truncated, read };
 }
 
 /** A version's key in a run's `versions`: its title and text (a renamed article is checked again). */
