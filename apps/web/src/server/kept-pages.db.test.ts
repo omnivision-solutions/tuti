@@ -32,14 +32,15 @@ let server: http.Server;
 let made = 0;
 type Answer = { status?: number; headers?: Record<string, string>; html: string; unmarked?: boolean };
 const plain = async (): Promise<Answer> => ({ html: `<h1>${(await prisma.article.findFirst({ where: { slug: "billing" }, orderBy: { createdAt: "desc" } }))?.title}</h1></html>` });
-let page: () => Promise<Answer> = plain;
+/** The page made for a request, `asked` what the proxy passes on to it. */
+let page: (asked: Headers) => Promise<Answer> = plain;
 
 beforeAll(async () => {
   server = http.createServer((incoming, response) => {
     void (async () => {
       made++;
       const answer = await proxy(new NextRequest(`http://${incoming.headers.host}${incoming.url}`, { headers: incoming.headers as Record<string, string> }));
-      const { status = 200, headers, html, unmarked } = await page();
+      const { status = 200, headers, html, unmarked } = await page(answer.headers);
       const mark = answer.headers.get("x-tuti-kept-page");
       response.writeHead(answer.headers.has("x-middleware-rewrite") ? status : 404, { "content-type": "text/html; charset=utf-8", ...(mark && !unmarked && { "x-tuti-kept-page": mark }), ...headers });
       response.end(html);
@@ -185,6 +186,11 @@ test("what this server remembers for some seconds, from before a change made els
   const { project, kept, visit } = await help();
   await kept();
   expect(await kept()).not.toBeNull();
+  // Another server changes the default language.
+  page = async (asked) => ({ html: `In ${asked.get("x-middleware-request-x-tuti-language-default")}` });
+  await prisma.project.update({ where: { id: project.id }, data: { language: "de" } });
+  await kept();
+  expect(await kept()).toBe("In de");
   // Another server verifies the portal's domain: here its old address is remembered, so this page is still answered here.
   await prisma.customDomain.create({ data: { projectId: project.id, hostname: "help.acme.example", verificationToken: "t", verifiedAt: new Date() } });
   expect((await visit()).status).toBe(200);
