@@ -1450,11 +1450,11 @@ test("the team's roadmap: a card dragged to another column changes its status; a
   await column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" }).dragTo(column("In progress"));
   await expect(column("In progress").getByRole("listitem").filter({ hasText: "Dark mode" })).toBeVisible();
   // Shown there at once, it can be moved again once that's saved.
-  await expect(card("Dark mode")).toHaveAttribute("draggable", "true");
+  await expect(column("In progress").getByRole("listitem").filter({ hasText: "Dark mode" })).toHaveAttribute("draggable", "true");
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
   await column("In progress").getByRole("listitem").filter({ hasText: "Dark mode" }).dragTo(column("Planned"));
   await expect(column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" })).toBeVisible();
-  await expect(card("Dark mode")).toHaveAttribute("draggable", "true");
+  await expect(column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" })).toHaveAttribute("draggable", "true");
 
   // Dragged to Completed: asked first, saying who is emailed (Ada; the team never is).
   await column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" }).dragTo(column("Completed"));
