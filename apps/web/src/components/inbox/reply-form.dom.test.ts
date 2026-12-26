@@ -10,6 +10,8 @@ const calls = vi.hoisted(() => [] as { body: string; note: boolean; requestId: s
 vi.mock("@/components/trpc", () => ({
   useTRPCClient: () => ({
     conversations: {
+      // A preview that never answers.
+      translateReply: { mutate: () => new Promise(() => {}) },
       reply: { mutate: ({ body, note, requestId }: { body: string; note: boolean; requestId: string }) => new Promise((resolve, reject) => calls.push({ body, note, requestId, answer: () => resolve({}), fail: () => reject(new Error("offline")) })) },
     },
   }),
@@ -44,7 +46,7 @@ afterEach(async () => {
 });
 
 /** A conversation with none of theirs in it yet (`page`: with these, by their ids), and its reply box. */
-async function conversation() {
+async function conversation(translated?: { language: string; teamLanguage: string }) {
   const box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
@@ -54,7 +56,7 @@ async function conversation() {
         saved,
         children: [
           h("ol", { key: "messages" }, h(SendingMessages, { me: { id: "u1", name: "Olive" }, wait: null, projectSlug: "acme", number })),
-          h(ReplyForm, { key: "form", projectSlug: "acme", number, userId: "u1", filesLastFor: 60_000 }),
+          h(ReplyForm, { key: "form", projectSlug: "acme", number, userId: "u1", filesLastFor: 60_000, translated }),
         ],
       })),
     ),
@@ -222,5 +224,18 @@ test("what's kept in the browser of one sent and never answered goes after a wee
   await reload();
   await conversation();
   expect(kept()).toEqual([]);
+  vi.useRealTimers();
+});
+
+test("a translated reply sent before its preview is back waits for it, but not past 20 seconds from when it was asked for", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { type, send } = await conversation({ language: "de", teamLanguage: "en" });
+  await act(async () => type("On its way."));
+  await act(async () => vi.advanceTimersByTime(1_000));
+  await send("");
+  await act(async () => vi.advanceTimersByTime(19_000));
+  expect(calls).toEqual([]);
+  await act(async () => vi.advanceTimersByTime(2_000));
+  expect(calls.map((call) => call.body)).toEqual(["On its way."]);
   vi.useRealTimers();
 });

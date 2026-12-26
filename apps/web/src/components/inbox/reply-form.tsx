@@ -34,6 +34,9 @@ const TAB =
 /** How long typing stops before the reply's translation is previewed. */
 const PREVIEW_AFTER_MS = 800;
 
+/** How long after a preview was asked for a send still waits for it: past it, the reply is translated as it's sent. */
+const PREVIEW_WAIT_MS = 20_000;
+
 /** Why Draft with AI is off, while the project is out of credits. */
 const PAUSED = "This project is out of credits";
 
@@ -156,6 +159,8 @@ export function ReplyForm({
   const [preview, setPreview] = useState<ReplyPreview>();
   // Asked for again (the customer's language changed since): the preview is made afresh for the same text.
   const [previewAgain, setPreviewAgain] = useState(0);
+  // The latest preview asked for, its answer in or on its way: a reply sent before it shows waits for it (each is a paid translation).
+  const onItsWay = useRef<{ for: string; language: string; at: number; answer: Promise<ReplyPreview> }>(undefined);
   const toTranslate = translated && drafts.reply.trim();
   const shownPreview = previewToShow(preview, toTranslate || undefined, translated?.language);
   // Asked for once they stop typing, but not while this text's failure shows (with "Send in English"), nor while it sends
@@ -170,26 +175,23 @@ export function ReplyForm({
     let stale = false;
     // Once they stop typing for a moment: each preview is a model call (the project's credits).
     const timer = setTimeout(async () => {
-      type Result = { error: string } | { failed: string } | { preview: { text: string; language: string } | null };
-      const result: Result = await trpc.conversations.translateReply.mutate({ project: projectSlug, number, body: toTranslate }).then(
-        (preview): Result =>
-          preview.status === "translated" ? { preview: { text: preview.text!, language: preview.language! } } : preview.status === "failed" ? { failed: preview.error! } : { preview: null },
-        (error: unknown): Result => (error instanceof TRPCClientError && error.shape ? { error: error.message } : { failed: "The translation couldn't be fetched" }),
-      );
-      if (stale) {
-        return;
-      }
-      // Cancelled (stale) once a send starts; a failure that still replaces a failed send's keeps its Send and close.
-      setPreview((shown) => previewAfter(shown,
-        "error" in result
-          ? { for: toTranslate, failed: result.error, language: translated.language }
-          : "failed" in result
-            ? { for: toTranslate, failed: result.failed, language: translated.language }
-            : result.preview
-              ? { for: toTranslate, ...result.preview }
+      const failed = (why: string): ReplyPreview => ({ for: toTranslate, failed: why, language: translated.language });
+      const answer = trpc.conversations.translateReply.mutate({ project: projectSlug, number, body: toTranslate }).then(
+        (preview): ReplyPreview =>
+          preview.status === "translated"
+            ? { for: toTranslate, text: preview.text!, language: preview.language! }
+            : preview.status === "failed"
+              ? failed(preview.error!)
               : // Nothing in it to translate (a link, a number): it goes as written.
                 { for: toTranslate, asWritten: true },
-      ));
+        (error: unknown) => failed(error instanceof TRPCClientError && error.shape ? error.message : "The translation couldn't be fetched"),
+      );
+      onItsWay.current = { for: toTranslate, language: translated.language, at: Date.now(), answer };
+      const result = await answer;
+      // Cancelled (stale) once a send starts; a failure that still replaces a failed send's keeps its Send and close.
+      if (!stale) {
+        setPreview((shown) => previewAfter(shown, result));
+      }
     }, PREVIEW_AFTER_MS);
     return () => {
       stale = true;
@@ -357,13 +359,28 @@ export function ReplyForm({
     // The preview they saw, sent as it is; none yet (or out of date): translated as it's sent.
     const translation =
       kind === "note" ? undefined : untranslated ? ("untranslated" as const) : shownPreview && "text" in shownPreview ? { text: shownPreview.text, language: shownPreview.language } : undefined;
+    // Not in yet, but asked for, for this very text and language: waited for, rather than translated a second time.
+    const asked = onItsWay.current;
+    const coming = !note && !untranslated && !shownPreview && asked && asked.for === toTranslate && asked.language === translated?.language ? asked : undefined;
     const attached = files.ids;
     const deliver = async (sent?: Sent) => {
       const unshow = sent ? show(sent) : () => {};
       // Closed with it, it's done with: out of the view, the next one opens. Only answered (waiting on them now), it stays
       // open, the reply there to read, though it's left the view (Needs reply), as Featurebase and Intercom do.
       const moved = close && !note ? actOn(number, true) : () => {};
-      const answer = await inTurn(key, () => reply({ text: sent?.text ?? text, id: sent?.id, note, attached, close: close && !note, translation }), sent);
+      const answer = await inTurn(
+        key,
+        async () => {
+          const ready = coming && (await Promise.race([coming.answer, new Promise<undefined>((late) => setTimeout(late, coming.at + PREVIEW_WAIT_MS - Date.now()))]));
+          const came = ready && "text" in ready ? ready : undefined;
+          if (came) {
+            // Shown, and there to send again should this fail.
+            setPreview(came);
+          }
+          return reply({ text: sent?.text ?? text, id: sent?.id, note, attached, close: close && !note, translation: translation ?? (came && { text: came.text, language: came.language }) });
+        },
+        sent,
+      );
       if (sent && (!answer || answer.result.error)) {
         // Now, not as this ends: that can wait for another's refresh.
         startSending(unshow);
@@ -398,6 +415,7 @@ export function ReplyForm({
       }
       if (result.translation === "outdated") {
         setPreview(undefined);
+        onItsWay.current = undefined;
         setPreviewAgain((n) => n + 1);
       }
       if (result.translation === "failed") {

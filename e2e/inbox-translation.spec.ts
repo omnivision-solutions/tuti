@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createProject, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextDecision, nextModelReply } from "./model";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -180,6 +180,34 @@ test("a German conversation: the customer's message read in English, the reply p
   await nextModelReply(translated(`Schritte (${slug}):<br/>- Berichte öffnen<br/>- Export wählen`), steps);
   await owner.getByRole("textbox", { name: "Reply" }).fill(`${steps}\n- Open Reports\n- Pick Export`);
   await expect(preview.locator("ul > li")).toHaveText(["Berichte öffnen", "Export wählen"]);
+
+  // Sent before its preview is back, a reply waits for it: translated, and paid for, once. One whose preview
+  // fails (the connection dropped before it reached the server) is translated as it's sent.
+  for (const [text, dropped] of [[`One more thing (${slug}).`, false], [`And another (${slug}).`, true]] as const) {
+    await nextModelReply(translated(`Noch etwas (${slug}).`), text);
+    let letGo!: () => void;
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    let asked!: () => void;
+    const previewed = new Promise<void>((resolve) => (asked = resolve));
+    await owner.route("**/*", async (route) => {
+      if (!callsTrpc(route.request(), "conversations.translateReply")) {
+        return route.fallback();
+      }
+      const response = dropped ? undefined : await route.fetch();
+      asked();
+      await held;
+      await (response ? route.fulfill({ response }) : route.abort());
+    });
+    await owner.getByRole("textbox", { name: "Reply" }).fill(text);
+    await previewed;
+    await owner.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
+    letGo();
+    await expect(sent).toContainText(text);
+    await expect(sent).toContainText("Sent in Deutsch");
+    expect((await modelRequests()).filter((request) => request.user.includes(text))).toHaveLength(1);
+    await owner.unroute("**/*");
+  }
 });
 
 test("a customer's message that couldn't be translated shows as written, with Try again", async ({ browser }, testInfo) => {
