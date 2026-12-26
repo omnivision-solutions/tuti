@@ -548,6 +548,7 @@ import {
   removeTeamMember,
 } from "./team";
 import {
+  getMoveEmails,
   getPostPane,
   getTeamPost,
 } from "./team-post";
@@ -934,6 +935,7 @@ export const all = [
   getPost,
   getTeamPost,
   getPostPane,
+  getMoveEmails,
   similarPosts,
   listComments,
   createPost,
