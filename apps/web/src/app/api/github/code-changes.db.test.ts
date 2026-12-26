@@ -1969,6 +1969,21 @@ describe("retries when the AI provider didn't answer", () => {
     expect(model.decisions.filter((request) => "audience" in request.questions)).toHaveLength(2);
   });
 
+  test("requests refused once the docs agent has begun are asked again: one analysis, and nothing answered is paid for twice", async () => {
+    github.pullRequest(repo, pullRequest(78));
+    model.decide(USERS);
+    // The agent's second round, then the summary.
+    model.toolCalls([{ name: "search_articles", arguments: JSON.stringify({ query: "theme" }) }]);
+    model.fail(429, 0);
+    model.reply(JSON.stringify({ user_facing: 0.9, summary: "", facts: [], edits: [], new_articles: [] }));
+    model.fail(429, 0);
+    model.reply("You can now switch the app to a dark theme in Settings.");
+    model.reply(JSON.stringify({ why: "", changelog: "A dark theme", proposals: {} }), undefined, '"proposals"');
+    expect(await merge(78)).toBe(200);
+    expect(await row(78)).toMatchObject({ state: "READY", retryAt: null, retries: 0 });
+    expect(await prisma.aiUsage.count({ where: { projectId: project.id, kind: "chat" } })).toBe(4);
+  });
+
   test("two sweeps at once start a due retry once", async () => {
     github.pullRequest(repo, pullRequest(62));
     model.decide(INTERNAL);

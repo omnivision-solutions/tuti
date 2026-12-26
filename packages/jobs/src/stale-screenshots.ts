@@ -5,6 +5,7 @@ import { decide, type DecisionAnswer, type DecisionQuestion, type Meter } from "
 import { docOf } from "./article-layers";
 import { DECISION_DIFF_CHARS, pullRequestState, thresholds } from "./code-change-decisions";
 import type { PullRequestRead } from "./pull-request";
+import { askedAgain } from "./when-not-busy";
 
 /**
  * Screenshots a merged pull request may have made out of date (docs/plan.md, SC4): of the screenshots placed in the
@@ -65,14 +66,16 @@ export async function staleScreenshots(projectId: string, pr: PullRequestRead, s
   const placed = await placedScreenshots(projectId, [...new Set(articleIds)], new Date(pr.mergedAt));
   const answers = await Promise.all(
     placed.map((shot) =>
-      decide(
-        {
-          pull_request: pullRequestState(pr, DECISION_DIFF_CHARS),
-          summary_for_users: summary,
-          screenshot: { asked_to_show: shot.show, shows: shot.description, page: shot.url },
-        },
-        SCREENSHOT_QUESTION,
-        { meter },
+      askedAgain(() =>
+        decide(
+          {
+            pull_request: pullRequestState(pr, DECISION_DIFF_CHARS),
+            summary_for_users: summary,
+            screenshot: { asked_to_show: shot.show, shows: shot.description, page: shot.url },
+          },
+          SCREENSHOT_QUESTION,
+          { meter },
+        ),
       ),
     ),
   );

@@ -74,7 +74,7 @@ export async function chat({
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
-    throw requestFailed("AI request failed", response.status, json?.error?.message ?? "no details");
+    throw requestFailed("AI request failed", response.status, json?.error?.message ?? "no details", response.headers.get("retry-after"));
   }
   // Answered, so paid for, whatever the reply says.
   await meter({
