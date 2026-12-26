@@ -4,7 +4,7 @@ import type { PostStatus, PostVisibility } from "@tuti/db";
 import { CalendarIcon, ChevronUpIcon } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { STATUS_LABELS, StatusIcon } from "@/components/post-status-badge";
@@ -43,6 +43,28 @@ type Card = {
   excerpt: string | null;
 };
 
+type Column = { status: PostStatus; posts: Card[] };
+
+/**
+ * A card with a move of its own under way: to `to`'s column, or (null) still where it was. `saved`: only the page is
+ * awaited. `counting`: dropped, and who that emails is still on its way.
+ */
+type Move = { card: Card; to: PostStatus | null; saved?: boolean; counting?: boolean };
+
+/** The columns with `card` in `to`'s, where the page then has it: Completed's latest first, the others' most voted for, then newest. */
+const withMove = (columns: Column[], move: Move) => {
+  const { to } = move;
+  // As the page has it now (a teammate may have changed it since the move, or taken it off the board).
+  const card = columns.flatMap(({ posts }) => posts).find((post) => post.id === move.card.id);
+  if (!to || !card) return columns;
+  return columns.map(({ status, posts }) => {
+    const others = posts.filter((post) => post.id !== card.id);
+    if (status !== to) return { status, posts: others };
+    const next = to === "COMPLETED" ? 0 : others.findIndex((post) => post.votes < card.votes || (post.votes === card.votes && post.number < card.number));
+    return { status, posts: others.toSpliced(next < 0 ? others.length : next, 0, { ...card, status: to }) };
+  });
+};
+
 /** A move asked about first: its card, the status it goes to and what the question says (statusPrompt). */
 type Asked = { card: Card; status: PostStatus; prompt: string };
 
@@ -52,14 +74,23 @@ type Asked = { card: Card; status: PostStatus; prompt: string };
  * status menu does (statusPrompt). A card moved
  * from its status menu takes the focus in its new column, on its status button, so the keyboard carries on from it.
  */
-export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectSlug: string; columns: { status: PostStatus; posts: Card[] }[]; completedDays: number }) {
+export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { projectSlug: string; columns: Column[]; completedDays: number }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const save = useSavePostStatus(projectSlug, startTransition);
+  // The moves under way, each shown at once, till the page as saved is in. One refused is taken out: its card is back
+  // where it was, whatever else is still being saved.
+  const [moves, showMoves] = useOptimistic<Move[]>([]);
+  const columns = moves.reduce(withMove, saved);
+  // Not moved again till it's saved: who the next move emails is read from the status saved, and it would go out unasked.
+  // Nor is any card while one's count is on its way: its question would take the place of theirs.
+  const busy = (card: Card) => moves.some((move) => move.counting || (move.card.id === card.id && !move.saved));
   const [dragging, setDragging] = useState<Card | null>(null);
   const [over, setOver] = useState<PostStatus | null>(null);
   // The move asked about.
   const [asking, setAsking] = useState<Asked | null>(null);
+  // Confirmed, its question stays open till it's saved. Another card's stays: it can be asked about meanwhile.
+  const confirming = asking !== null && busy(asking.card);
   // The last move asked about, kept while its question fades out.
   const [question, setQuestion] = useState<Asked | null>(null);
   // Asks before moving `card` to `status`, which emails its people (statusPrompt's words, as a post's menu asks).
@@ -73,7 +104,8 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   const [shown, setShown] = useState<PostStatus>(columns[0]?.status ?? "PLANNED");
   // A card moved, and the pointer presses so far as it was moved if the move began with a key on one of its controls
   // (its status menu, or its question; -1 for a drag or a pointer's pick or confirm: the focus stays).
-  const [moved, setMoved] = useState<{ id: string; status: PostStatus; presses: number } | null>(null);
+  // `status`: the column it's awaited in; none after a refusal, whichever it's back in.
+  const [moved, setMoved] = useState<{ id: string; status?: PostStatus; presses: number } | null>(null);
   const focused = useRef<typeof moved>(null);
   const board = useRef<HTMLDivElement>(null);
   // Pointer presses anywhere (a click, a tap, a drag's start): one since a move started means the person went elsewhere.
@@ -100,27 +132,34 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   // if the move began with a key on its control and the focus is still there: gone with it (to the page), or in its
   // closing question. Anywhere else (pressed elsewhere, tabbed on, another card's question open), it stays.
   useEffect(() => {
-    if (moved && moved !== focused.current && columns.some(({ status, posts }) => status === moved.status && posts.some((post) => post.id === moved.id))) {
+    if (moved && moved !== focused.current && saved.some(({ status, posts }) => (!moved.status || status === moved.status) && posts.some((post) => post.id === moved.id))) {
       focused.current = moved;
       const at = document.activeElement;
       if (moved.presses === presses.current && asking === null && (!at || at === document.body || at.closest('[role="alertdialog"]'))) {
         board.current?.querySelector<HTMLElement>(`[data-card="${moved.id}"] [aria-label^="Status:"]`)?.focus();
       }
     }
-  }, [moved, columns, asking]);
+  }, [moved, saved, asking]);
 
   // `byKey`: confirmed with a key in the question. A drag, or a click on its Mark button, leaves the focus alone.
-  const move = (card: Card, status: PostStatus, byKey = false) => {
+  const move = (card: Card, status: PostStatus, asked: Asked | null = null, byKey = false) => {
     const from = byKey ? presses.current : -1;
     startTransition(async () => {
+      const shown = { card, to: status };
+      showMoves((now) => [...now, shown]);
       const result = await save(card.number, status);
-      setAsking(null);
+      setAsking((now) => (now === asked ? null : now));
       if (result.error) {
         toast.error(result.error);
         // The card back where it is (saved, it's refreshed already), in this move's transition (after an await, React's
-        // own updates aren't, unless started again).
-        startTransition(() => router.refresh());
+        // own updates aren't, unless started again), and the focus with it.
+        startTransition(() => {
+          showMoves((now) => now.filter((each) => each !== shown));
+          setMoved({ id: card.id, presses: from });
+          router.refresh();
+        });
       } else {
+        startTransition(() => showMoves((now) => now.map((each) => (each === shown ? { ...each, saved: true } : each))));
         toast.success(`${card.title}: ${STATUS_LABELS[status]}`);
         setMoved({ id: card.id, status, presses: from });
         // On a phone the column it went to is the one shown, so it (and the focus) can follow it.
@@ -155,13 +194,17 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
     if (emails instanceof Map) {
       return decide(emails);
     }
-    // Dropped before it's there: the board busy till it is. When it can't be read, the card stays where it was; nor
-    // is it moved once the board has gone (Back).
+    // Dropped before it's there: nothing on the board is moved till it is. When it can't be read, the card stays where
+    // it was; nor is it moved once the board has gone (Back).
     startTransition(async () => {
-      await emails.then(
-        (came) => here.current && decide(came),
-        (error: unknown) => here.current && toast.error(errorMessage(error)),
-      );
+      const wait: Move = { card, to: null, counting: true };
+      showMoves((now) => [...now, wait]);
+      const came = await emails.catch((error: unknown) => {
+        if (here.current) toast.error(errorMessage(error));
+        return null;
+      });
+      startTransition(() => showMoves((now) => now.filter((each) => each !== wait)));
+      if (came && here.current) decide(came);
     });
   };
 
@@ -219,8 +262,10 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
                   data-card={card.id}
                   onKeyDownCapture={picked(card.id, true)}
                   onPointerDownCapture={picked(card.id, false)}
-                  draggable={!pending}
+                  draggable={!busy(card)}
                   onDragStart={(event) => {
+                    // By its title too: a link can be dragged on its own.
+                    if (busy(card)) return event.preventDefault();
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", card.id);
                     setDragging(card);
@@ -254,9 +299,13 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
                         status={card.status}
                         // The column says the status.
                         badge={false}
+                        busy={busy(card)}
+                        onSave={() => showMoves((now) => [...now, { card, to: null }])}
                         // From the menu (the keyboard's and a phone's way) a move that emails asks first too.
                         onAsk={(status, prompt) => ask(card, status, prompt)}
                         onChanged={(status) => {
+                          // A drag of it before, still laid over the page: to where it is now.
+                          startTransition(() => showMoves((now) => now.map((each) => (each.to && each.card.id === card.id ? { ...each, to: status } : each))));
                           setMoved({ id: card.id, status, presses: pickedAt.current.get(card.id) ?? -1 });
                           // Off the roadmap (Open, Closed…): the column shown stays.
                           if (columns.some((column) => column.status === status)) setShown(status);
@@ -300,8 +349,8 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
         ))}
       </div>
 
-      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !pending && setAsking(null)}>
-        <AlertDialogContent closeDisabled={pending}>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && !confirming && setAsking(null)}>
+        <AlertDialogContent closeDisabled={confirming}>
           <AlertDialogHeader>
             <AlertDialogTitle className="wrap-anywhere">
               Mark “{question?.card.title}” {label}?
@@ -311,9 +360,9 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
             {/* Enter or Space clicks it with `detail` 0: confirmed with a key. */}
-            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={(event) => asking && move(asking.card, asking.status, event.detail === 0)}>
+            <AlertDialogAction disabled={confirming} focusableWhenDisabled onClick={(event) => asking && move(asking.card, asking.status, asking, event.detail === 0)}>
               Mark {label}
             </AlertDialogAction>
           </AlertDialogFooter>
