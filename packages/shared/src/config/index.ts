@@ -14,6 +14,7 @@ import { media, MEDIA_REPLACED } from "./media";
 import { analytics, ANALYTICS_REPLACED } from "./analytics";
 import { customDomains, CUSTOM_DOMAINS_REPLACED } from "./custom-domains";
 import { ownPortal, OWN_PORTAL_REPLACED } from "./own-portal";
+import { portal } from "./portal";
 
 /**
  * The deployment's config file: a JSON file at TUTI_CONFIG (a path), mounted into the web app, the worker and the
@@ -35,6 +36,7 @@ export const configSchema = z.object({
   ai,
   autopilot,
   ownPortal,
+  portal,
   customDomains,
   analytics,
   credits,

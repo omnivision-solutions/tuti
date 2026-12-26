@@ -41,6 +41,8 @@ vi.mock("@/server/docs-queries", () => ({
   isHelpCenterSlug: async (_project: string, slug: string) => portal.pages.has(slug),
   isShownReference: async (_project: string, slug: string) => slug === "api",
 }));
+// Every page is made anew here (kept ones, with the database: kept-pages.db.test.ts).
+vi.mock("@/server/kept-pages", () => ({ keptPage: async () => null, isRendering: () => false }));
 // Nobody's signed in either (loading sessions loads the auth config, which needs a server's settings).
 vi.mock("@/server/session", () => ({}));
 // No portal is under a path of a site, or has an address of its own, here (see site-mount.db.test.ts).

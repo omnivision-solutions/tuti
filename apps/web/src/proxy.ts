@@ -8,6 +8,7 @@ import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cook
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 import { CHECK_PATH, portalAddress, requestTarget, siteCheckToken, siteMount } from "@/server/custom-domains";
 import { isArticleSlug, isHelpCenterSlug, isShownReference } from "@/server/docs-queries";
+import { isRendering, keptPage, markRendered } from "@/server/kept-pages";
 import { productsOffAt } from "@/server/portal-products";
 import { portalPathProduct } from "@/lib/portal-products";
 import { atHelp, destinationKey, helpCenterPage, redirectKey, redirectLocation } from "@/lib/portal-redirects";
@@ -425,14 +426,20 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // Customize's preview: its param (on the links it follows) or a framed page; always set here too.
   const customizing = request.nextUrl.searchParams.get(CUSTOMIZE.param) === CUSTOMIZE.value || request.headers.get("sec-fetch-dest") === "iframe";
   forwarded.set(CUSTOMIZE.header, customizing ? CUSTOMIZE.value : "");
-  const response = NextResponse.rewrite(url, { request: { headers: forwarded } });
+  // An article's page on a public portal, already made and unchanged since; else null (server/kept-pages.ts), and it's made here.
+  // As HTML, which Next.js compresses as it does a page: it takes the encoding off an answer sent compressed from here.
+  const kept = docsPage && !markdown && !off && !preview && visitor === "public" ? await keptPage(request, slug, pathname) : null;
+  const response = kept ? new NextResponse(kept.html, { headers: kept.headers }) : NextResponse.rewrite(url, { request: { headers: forwarded } });
+  if (isRendering(request.headers)) {
+    markRendered(response.headers, slug);
+  }
   if (visitor === "allowed" || preview) {
     // A private portal's feeds and files are for this reader only, and the team's preview of a language that isn't live for
     // the team only (kept, it would be served to readers in place of the redirect): no shared cache may keep them.
     // (Set here, it wins over the routes' own public cache-control.)
     response.headers.set("cache-control", "private, no-store");
   }
-  if (docsPage || entryPage || postPage || operationPage) {
+  if ((docsPage || entryPage || postPage || operationPage) && !kept) {
     // HTML or Markdown by the Accept header: caches keep them apart.
     response.headers.set("vary", "Accept");
   }

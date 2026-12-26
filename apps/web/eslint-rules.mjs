@@ -141,10 +141,11 @@ const EXEMPT = [
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and
-  // its routing reads (an off product's pages are missing: server/portal-products.ts).
+  // its routing reads (an off product's pages are missing: server/portal-products.ts), and the articles' pages this server
+  // has made already (server/kept-pages.ts).
   {
     files: /^src\/proxy\.ts$/,
-    imports: /^server\/(custom-domains|docs-queries|portal-redirects|language-addresses|portal-products|auth\/portal-readers|auth\/preview-session)\.ts$/,
+    imports: /^server\/(custom-domains|docs-queries|kept-pages|portal-redirects|language-addresses|portal-products|auth\/portal-readers|auth\/preview-session)\.ts$/,
   },
 ];
 
