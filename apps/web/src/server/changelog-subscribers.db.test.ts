@@ -773,6 +773,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.user.update({ where: { id: lower.id }, data: { email: kim } });
     await optOut(upper.id);
     await confirmed(kim);
+    // The editor's count says so too, by its own SQL.
+    expect(await subscriberCount(project.id)).toBe(0);
     await publishEntry("Dark mode");
     expect([...entryEmailsTo(sso), ...entryEmailsTo(kim)]).toEqual([]);
   });
@@ -979,6 +981,8 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    // The editor's counts are those it goes to.
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([4, 4]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 4 });
     expect([kim, lee, viaDomain, sso, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1, 1, 1, 1]);
     // Done: nobody left (the others aren't its audience).
@@ -1007,6 +1011,7 @@ describe("publishing with Email subscribers", () => {
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "pro" } });
     await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
     const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } });
+    expect([await subscriberCount(project.id), await subscribersLeft(entryId)]).toEqual([1, 1]);
     expect(await handlers.changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
   });
