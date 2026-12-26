@@ -11,7 +11,7 @@ import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
 import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
-import { heardToken, nobodyShown } from "@/lib/widget-nobody-shown";
+import { nobodyShown, pagesMoved } from "@/lib/widget-nobody-shown";
 import { useTranslations } from "next-intl";
 
 type SignedIn = { id: string; token: string; name: string; named: boolean; email: string | null };
@@ -53,6 +53,7 @@ function onIdentify(event: MessageEvent) {
   // Traded (or cleared): the panel's reader cookie changed, so its pages are read again for whoever's here now (a private
   // portal shows itself only to its readers), with the news of who that is. `asRead`: they're that person's (or nobody's) as they are.
   const landed = (result: SignInResult, asRead = false) => {
+    pagesMoved();
     for (const subscriber of subscribers) {
       subscriber.landedNow(result);
     }
@@ -81,7 +82,7 @@ function onIdentify(event: MessageEvent) {
   if (typeof data.token !== "string") {
     return;
   }
-  heardToken();
+  pagesMoved();
   // A token came: someone's signing in, however long trading it takes.
   tell({ pending: true });
   const token = data.token;

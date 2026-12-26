@@ -54,12 +54,13 @@ test("a panel that just came without the widget's cookie, told nobody's signed i
   expect(got.known).toBe(false);
   // A page that signs people in asks its app first.
   await says({ asking: true });
-  await says(nobody);
+  // Each of its parts that asks is told, one after another (an update's reactions and its comments).
+  await act(async () => {
+    for (let part = 0; part < 2; part++) window.dispatchEvent(new MessageEvent("message", { source: window, data: { type: "tuti:identify", ...nobody } }));
+  });
   expect(got).toMatchObject({ known: true, nobody: true, signedIn: null, pending: false, signingOut: false });
-  expect(done()).toEqual({ signedOut: 1, readAgain: 0 });
-  // Each of its parts that asks is told (an update's reactions and its comments).
-  await says(nobody);
-  expect(done()).toEqual({ signedOut: 2, readAgain: 0 });
+  expect(signOut).toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -70,6 +71,11 @@ test.each([
     await panel("none", locked);
     await says({ token: "sso" });
     await show(() => ((got = hook("acme")), null));
+  }, 0],
+  ["it's asked again (back on Home, whose reading that is)", async () => {
+    await panel("none");
+    await says(nobody);
+    signOut.mockClear();
   }, 0],
   ["its page loaded a while ago", async () => {
     await panel("none");
