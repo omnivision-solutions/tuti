@@ -2,7 +2,7 @@
 import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 /**
  * The widget's Messages calls in the browser (useMessages): a refusal is the server's message, as tRPC sends it to the
@@ -68,4 +68,18 @@ test("a conversation opens without waiting for its replies to be marked seen; th
   await new Promise((resolve) => setImmediate(resolve));
   marked[0]!();
   expect(await listed).toEqual({ conversations: [], unseen: 0 });
+});
+
+test("a mark as seen that never answers doesn't keep the list from loading", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { widgetConversation, widgetConversations } = await calls();
+  seen.mockImplementation(() => new Promise(() => {}));
+  get.mockResolvedValue({ messages: [] });
+  list.mockResolvedValue({ conversations: [], unseen: 1 });
+  await widgetConversation("acme", {}, 1);
+  const listed = vi.fn();
+  void widgetConversations("acme", {}).then(listed);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(listed).toHaveBeenCalledWith({ conversations: [], unseen: 1 });
 });

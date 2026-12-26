@@ -41,7 +41,9 @@ export function useMessages() {
         if (markSeen) {
           // Not one of theirs, or Messages off: the read says so.
           const before = marking;
-          marking = client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {}).then(() => before);
+          const seen = client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {});
+          // One that never answers (a connection gone quiet) holds the list up for 3 seconds at most.
+          marking = Promise.race([seen, new Promise((resolve) => setTimeout(resolve, 3_000))]).then(() => before);
         }
         return client.widgetMessages.get.query({ project, number }, as(auth)).catch(refused);
       },
