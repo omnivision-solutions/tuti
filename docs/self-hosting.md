@@ -267,6 +267,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("support": /support/help). Its slug may be a reserved one, like support (not one of the app's own paths, like api). Not help: its help center would be at /help/help, so a server whose own portal's slug is help renames it; empty: none |
 | `ownPortal.owner` | `""` | The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody |
 | `ownPortal.widgetProject` | `""` | A project whose widget shows in the team app (never on portals); with SSO on there, it signs people in with their account. Empty: none |
+| `portal.keptPagesMb` | `0` | Keeps help center articles' finished pages in the web app's memory, this many megabytes of them, and sends them again to readers who aren't signed in while nothing on the page has changed, which the database is asked on every request. 0: off, every page is made anew. Read when the server starts |
 | `customDomains.target` | `""` | The hostname customers point their domain at with a CNAME ("customers.example.com"); your proxy sends any host there to the app and gets it a TLS certificate. Empty: custom domains are off |
 | `customDomains.cloudflareZoneId` | `""` | Cloudflare for SaaS gets the domains' certificates instead: its zone (Custom Hostnames on, fallback origin `customDomains.target`), with CLOUDFLARE_API_TOKEN. Empty: not used |
 | `analytics.posthogKey` | `""` | PostHog's project key (a public one). Empty: nothing is sent |
@@ -296,6 +297,13 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `spam.decisions.model` | `"google/gemini-decision-2"` | Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
 | `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam filter get a tenth more (at least one). 0 turns the model checks off |
+
+### Keeping articles' pages
+
+`portal.keptPagesMb` is worth turning on (`64` is a good start) when many people read the same help center articles at
+once, or the help center is big (hundreds of articles). It doesn't help articles read only now and then, a help center
+while it's being edited, private portals, people signed in, or visitors whose browser sends other cookies (analytics) or
+whose link carries a query (`utm_…`): their pages are made as without it. A change needs a restart; `0` turns it off again.
 
 ### Code changes' settings
 
