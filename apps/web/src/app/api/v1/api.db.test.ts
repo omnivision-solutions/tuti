@@ -9,7 +9,7 @@ import { actAs, addMember, callerNow, createProject, signUp, type TestUser } fro
 
 import { firstLine } from "@/server/api-reference-queries";
 import { matchOperation, operations } from "@/server/operations";
-import { groupOf, groups } from "@/server/operations/openapi";
+import { groupOf, groups, openApiSpec } from "@/server/operations/openapi";
 
 import { DELETE, GET, PATCH, POST } from "./[...path]/route";
 import { GET as getSpec } from "./openapi.json/route";
@@ -394,6 +394,8 @@ describe("OpenAPI", () => {
     expect(response.status).toBe(200);
     const spec = await response.json();
     expect(spec).toMatchObject({ openapi: "3.1.0", servers: [{ url: "http://tuti.localhost:3100/api/v1" }] });
+    // Kept after the first request: the next one gets all of it too, as it would be built now.
+    expect(await getSpec().text()).toBe(JSON.stringify(openApiSpec("http://tuti.localhost:3100/api/v1")));
 
     const described = Object.entries(spec.paths as Record<string, Record<string, { operationId: string }>>).flatMap(
       ([path, methods]) => Object.entries(methods).map(([method, op]) => ({ path, method, name: op.operationId })),
