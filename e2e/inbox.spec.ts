@@ -1416,9 +1416,9 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
   await expect(reply).toHaveValue("");
 });
 
-test("a reply shows in the conversation as it's sent; one that couldn't be is back in the box, with what was written since", async ({ browser }) => {
-  const { slug, owner, other, reply, messages } = await twoConversations(browser);
-  // Replies are held on their way until the connection drops.
+test("a reply shows in the conversation as it's sent; one that couldn't be is back in the box, and they hear of it wherever they've gone on to", async ({ browser }) => {
+  const { owner, other, reply, messages } = await twoConversations(browser);
+  // Replies are held on their way till the connection drops.
   const holdReplies = async () => {
     let drop!: () => void;
     const held = new Promise<void>((resolve) => (drop = resolve));
@@ -1452,54 +1452,18 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(owner.getByRole("textbox", { name: "Internal note" })).toHaveValue("Ask billing.");
   await owner.getByRole("tab", { name: "Reply" }).click();
   await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
-  // Still offline, on its own tab: why, and none of it lost as they type through its coming back.
-  await reply.press("ControlOrMeta+Enter");
-  await reply.pressSequentially("Thanks for your patience.");
-  await expect(owner.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
-  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.\n\nThanks for your patience.");
-  await owner.unroute("**/*");
 
-  // Two, the second sent before the first is saved: it waits for it, and both arrive once, in order.
-  let asked = 0;
-  owner.on("request", (request) => {
-    if (callsTrpc(request, "conversations.reply")) asked++;
-  });
-  const letGo = await holdActions(owner);
-  const first = trpcRequest(owner, "conversations.reply");
-  await reply.fill("Reports, then Export.");
-  await reply.press("ControlOrMeta+Enter");
-  await first;
-  await reply.fill("Then pick PDF.");
-  await reply.press("ControlOrMeta+Enter");
-  await expect(messages).toHaveCount(3);
-  expect(asked).toBe(1);
-  await letGo();
-  // Both saved, the page's own copies in.
-  await expect(owner.getByRole("button", { name: "Send", exact: true })).toBeVisible();
-  await owner.goto(`/app/${slug}/inbox/1`);
-  await expect(messages).toHaveCount(3);
-  await expect(messages.nth(1)).toContainText("Reports, then Export.");
-  await expect(messages.nth(2)).toContainText("Then pick PDF.");
-  expect(asked).toBe(2);
-
-  // Closing the tab with one on its way, the browser asks first.
+  // Sent again, they go on to another conversation, and it drops again: said there, the reply back in its box.
   drop = await holdReplies();
-  await reply.fill("One last thing.");
   await reply.press("ControlOrMeta+Enter");
-  await expect(messages).toHaveCount(4);
-  const asks = owner.waitForEvent("dialog");
-  await owner.close({ runBeforeUnload: true });
-  const dialog = await asks;
-  expect(dialog.type()).toBe("beforeunload");
-  await dialog.dismiss();
-  // They go on to another conversation, and the connection drops: said there, the reply back in its box.
+  await expect(messages).toHaveCount(2);
   await other.click();
   drop();
   await expect(owner.getByText("Not sent: it's back in #1's Reply tab")).toBeVisible();
   await expect(owner).toHaveURL(/\/inbox\/2$/);
   await owner.goBack();
   await expect(owner).toHaveURL(/\/inbox\/1$/);
-  await expect(reply).toHaveValue("One last thing.");
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {

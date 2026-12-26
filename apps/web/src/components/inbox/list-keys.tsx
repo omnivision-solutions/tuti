@@ -23,8 +23,10 @@ let opening = false;
 let rows: number[] = [];
 /** Navigations the team member started (a link, J or K, Back): one after an action started is theirs, not its move. */
 let picks = 0;
-/** Changes once they've gone somewhere themselves: what they did here before is no longer in front of them. */
-export const goneTo = () => picks;
+/** The page a navigation from here opens (a click waits for a save in flight), till a conversation or a list has come. */
+let heading: string | null = null;
+/** The page they're on, or on their way to. */
+export const pageAhead = () => heading ?? window.location.pathname;
 /**
  * The open conversation acted on, the list as it was as the action started, `picks` then, and its refresh's time
  * (refreshAfterAction): the list's render of that refresh checks.
@@ -165,6 +167,8 @@ export function ListKeys({
       const here = link && !link.hasAttribute("download") && (!link.target || link.target === "_self");
       if (event.type === "popstate" || event.type === COMMAND_MENU_NAVIGATE || (here && event instanceof MouseEvent && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey)) {
         picks++;
+        // Back or Forward: the address is that page's already.
+        heading = here ? link.pathname : event instanceof CustomEvent ? new URL(String(event.detail), window.location.origin).pathname : null;
       }
     };
     document.addEventListener("click", picked, true);
@@ -180,6 +184,7 @@ export function ListKeys({
   // The list as it was when this one opened: answered (moved up, or out of the view), J and K go on from where it stood.
   useEffect(() => {
     known = { place, order: rowNumbers(ref.current) };
+    heading = null;
   }, [place, open]);
 
   useEffect(() => {
@@ -191,6 +196,7 @@ export function ListKeys({
       const to = feedbackStep(now, from, number, 1) ?? now[0];
       const link = rowLinks(ref.current).find((link) => Number(link.dataset.rowLink) === to);
       opening = true;
+      heading = new URL(link?.href ?? none, window.location.origin).pathname;
       router.replace(link?.href ?? none, { scroll: false });
     };
     // A list that's just come (another page): an action that finished as the last one went (the team moved on
@@ -239,6 +245,7 @@ export function ListKeys({
       const link = rowLinks(ref.current).find((link) => Number(link.dataset.rowLink) === to);
       if (link) {
         picks++;
+        heading = link.pathname;
         opening = true;
         router.replace(link.href, { scroll: false });
       }

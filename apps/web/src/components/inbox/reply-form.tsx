@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { AttachButton, type Upload, UploadList, useUploads } from "@/components/attachment-uploads";
-import { actOn, goneTo, refreshAfterAction } from "@/components/inbox/list-keys";
+import { actOn, pageAhead, refreshAfterAction } from "@/components/inbox/list-keys";
 import { InsertArticleDialog, type InsertableArticle } from "@/components/inbox/insert-article";
 import { MessageText } from "@/components/inbox/message-text";
 import { useShowSending } from "@/components/inbox/sending-messages";
@@ -137,6 +137,8 @@ export function ReplyForm({
   const line = useRef<Line>(newLine());
   const [drafting, startDrafting] = useTransition();
   const [notice, setNotice] = useState(restored.notice);
+  // The other tab, once what was sent from it couldn't be and is back there: said till they go to it.
+  const [backIn, setBackIn] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [inserting, setInserting] = useState(false);
@@ -359,7 +361,6 @@ export function ReplyForm({
     const attached = files.ids;
     const message = { kind, text };
     const queue = line.current;
-    const at = goneTo();
     // In the conversation at once, and out of the box: a reply or note as it's written. With files, translated (both look
     // different once sent) or closing it (the next one opens), it stays in the box till it's saved.
     const shows = !!text.trim() && !close && attached.length === 0 && (note || !translated);
@@ -404,7 +405,7 @@ export function ReplyForm({
           );
           setReplySeen(replySeen);
         });
-        if (goneTo() !== at) {
+        if (!pageAhead().endsWith(`/inbox/${number}`)) {
           // They've opened something else, which shows once this ends.
           toast.error(`Not sent: it's back in #${number}'s ${tab} tab`);
         }
@@ -413,11 +414,14 @@ export function ReplyForm({
       }
       // On the other tab by now: said there, without moving what they're writing to this one.
       const elsewhere = shows && current.current !== kind;
+      if (elsewhere && result.error) {
+        setBackIn(tab);
+      }
       // Not translated: said in the preview, beside "Send in English".
       setError(
         elsewhere ? undefined : result.translation === "outdated" ? "Their language changed since this preview: check the new one, then send again." : result.translation === "failed" ? undefined : result.error,
       );
-      setNotice(elsewhere && result.error ? `Not sent: it's back in the ${tab} tab` : result.notice);
+      setNotice(result.notice);
       if (result.translation) {
         // The page as it is now: the customer's new language (outdated), or translated at all, where it was loaded before
         // the project translated (the preview box, with "Send in English", needs it). A refused send doesn't refresh it.
@@ -481,6 +485,7 @@ export function ReplyForm({
               setKind(value as Kind);
               current.current = value as Kind;
               setError(undefined);
+              setBackIn(undefined);
             }}
           >
             <TabsList className="h-auto gap-4 overflow-visible rounded-none bg-transparent p-0">
@@ -578,6 +583,11 @@ export function ReplyForm({
         )}
         <UploadList uploads={files.uploads} remove={files.remove} />
         {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+        {backIn && (
+          <p role="alert" className="text-sm text-muted-foreground">
+            Not sent: it&apos;s back in the {backIn} tab
+          </p>
+        )}
         {/* On a phone, the send buttons go to a row of their own (on the right) rather than past the screen's edge. */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
