@@ -69,6 +69,12 @@ test("the text `company` property sets the person's membership from it, matched 
   expect(await memberships()).toEqual(["ada → Globex by TEXT", "cy → Acme by TEXT"]);
 });
 
+test("names in one sync that only Postgres lowers alike (a capital Greek sigma) make one company", async () => {
+  await sync([{ id: "ada", properties: { company: "ΣΊΣΥΦΟΣ" } }, { id: "bea", properties: { company: "σίσυφοσ" } }, { id: "cy", properties: { company: "Acme" } }]);
+  expect((await companies()).map((company) => company.name).sort()).toEqual(["Acme", "ΣΊΣΥΦΟΣ"]);
+  expect(await memberships()).toEqual(["ada → ΣΊΣΥΦΟΣ by TEXT", "bea → ΣΊΣΥΦΟΣ by TEXT", "cy → Acme by TEXT"]);
+});
+
 test("a name matches a company with an external id first, then the oldest", async () => {
   await prisma.company.create({ data: { projectId: project.id, name: "Acme", createdAt: new Date("2026-01-01") } });
   await prisma.company.create({ data: { projectId: project.id, externalId: "acme-2", name: "ACME", createdAt: new Date("2026-02-01") } });

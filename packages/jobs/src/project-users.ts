@@ -4,7 +4,7 @@ import { Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, type PropertyValue, storedProperties } from "@tuti/shared/user-properties";
 
-import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany, textCompanyName } from "./companies";
+import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompanies, textCompanyName } from "./companies";
 import { withLockRetries } from "./lock-retries";
 
 /**
@@ -132,13 +132,13 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
   await tx.user.createMany({ data: accounts });
   await tx.ssoIdentity.createMany({ data: created });
   // The text ones all first, in one order (companiesNamed), so two syncs making the same new ones can't deadlock.
-  const texts = companies.filter(({ user }) => !user.companies).map(({ text }) => textCompanyName(text));
-  const named = await companiesNamed(tx, projectId, texts.filter((name) => name !== null));
-  for (const { user, text } of companies) {
-    const userId = userIds.get(user.externalId)!;
-    await (user.companies
-      ? setCompaniesOf(tx, projectId, userId, user.companies.source, user.companies.companies)
-      : setTextCompany(tx, projectId, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
+  const texts = companies.filter(({ user }) => !user.companies).map(({ user, text }) => ({ userId: userIds.get(user.externalId)!, name: textCompanyName(text), made: !existing.has(user.externalId) }));
+  const named = await companiesNamed(tx, projectId, texts.flatMap(({ name }) => name ?? []));
+  await setTextCompanies(tx, projectId, texts.map(({ userId, name, made }) => ({ userId, companyId: named.get(name?.toLowerCase() ?? "") ?? null, made })));
+  for (const { user } of companies) {
+    if (user.companies) {
+      await setCompaniesOf(tx, projectId, userIds.get(user.externalId)!, user.companies.source, user.companies.companies);
+    }
   }
   return { userIds, created: created.length };
 }

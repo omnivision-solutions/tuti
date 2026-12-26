@@ -137,25 +137,48 @@ export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: st
 export const textCompanyName = (text: unknown) => (typeof text === "string" && text.trim()) || null;
 
 /**
- * The companies these names (text `company` properties) match, found or made in one order (by lowercase name), so two
- * writes at once making the same new ones never deadlock on the index keeping their names unique. By lowercase name.
+ * The companies these names (text `company` properties) match, found or made as companyNamed does, all at once: made in
+ * one order (by lowercase name), so two writes at once making the same new ones never deadlock on the index keeping
+ * their names unique. By lowercase name.
  */
 export async function companiesNamed(tx: Prisma.TransactionClient, projectId: string, names: string[]): Promise<Map<string, string>> {
+  if (names.length === 0) {
+    return new Map();
+  }
   // The first spelling of each, as one at a time would make it.
   const byKey = new Map([...names].reverse().map((name) => [name.toLowerCase(), name]));
-  const ids = new Map<string, string>();
-  for (const key of [...byKey.keys()].sort()) {
-    ids.set(key, await companyNamed(tx, projectId, byKey.get(key)!));
+  const keys = [...byKey.keys()].sort();
+  const found = await tx.$queryRaw<{ key: string; id: string }[]>`
+    SELECT DISTINCT ON (w.key) w.key, c.id FROM unnest(${keys}::text[], ${keys.map((key) => byKey.get(key)!)}::text[]) AS w(key, name)
+    JOIN company c ON c."projectId" = ${projectId} AND lower(c.name) = lower(w.name)
+    ORDER BY w.key, (c."externalId" IS NULL), c."createdAt", c.id`;
+  const ids = new Map(found.map(({ key, id }) => [key, id]));
+  const missing = keys.filter((key) => !ids.has(key));
+  if (missing.length > 0) {
+    // One row for names only Postgres lowers alike: ON CONFLICT refuses a second change to a row.
+    const made = await tx.$queryRaw<{ key: string; id: string }[]>`
+      WITH wanted AS (
+        SELECT key, id, name, lower(name) AS lowered, at
+        FROM unnest(${missing}::text[], ${missing.map(() => randomUUID())}::text[], ${missing.map((key) => byKey.get(key)!)}::text[]) WITH ORDINALITY AS w(key, id, name, at)
+      ), made AS (
+        INSERT INTO company (id, "projectId", name, "updatedAt")
+        SELECT id, ${projectId}, name, now() FROM (SELECT DISTINCT ON (lowered) * FROM wanted ORDER BY lowered, at) w ORDER BY at
+        ON CONFLICT ("projectId", lower(name)) WHERE "externalId" IS NULL DO UPDATE SET name = company.name
+        RETURNING id, lower(name) AS lowered
+      )
+      SELECT w.key, made.id FROM wanted w JOIN made USING (lowered)`;
+    made.forEach(({ key, id }) => ids.set(key, id));
   }
   return ids;
 }
 
-/** The person's company from their text `company` property (a source of its own): replaces their TEXT one; null, none. */
-export async function setTextCompany(tx: Prisma.TransactionClient, projectId: string, userId: string, companyId: string | null) {
-  await tx.companyMember.deleteMany({ where: { userId, source: "TEXT", company: { projectId } } });
-  if (companyId) {
-    await tx.companyMember.create({ data: { companyId, userId, source: "TEXT" } });
+/** People's companies from their text `company` properties (a source of its own): each replaces their TEXT one (someone `made` just now has none); null, none. */
+export async function setTextCompanies(tx: Prisma.TransactionClient, projectId: string, people: { userId: string; companyId: string | null; made: boolean }[]) {
+  const before = people.flatMap(({ userId, made }) => (made ? [] : [userId]));
+  if (before.length > 0) {
+    await tx.companyMember.deleteMany({ where: { userId: { in: before }, source: "TEXT", company: { projectId } } });
   }
+  await tx.companyMember.createMany({ data: people.flatMap(({ userId, companyId }) => (companyId ? [{ companyId, userId, source: "TEXT" as const }] : [])) });
 }
 
 /** People a batch of moveTextCompanies takes at once, each batch its own transaction, so a big project holds no long locks. */

@@ -482,8 +482,8 @@ const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, "
 
 /** The board posts without one come into. */
 const NO_BOARD = "Feedback";
-/** The most rows one page of people or comments brings, each page saved in its own transaction. Tests shorten it. */
-export const CSV_PAGE = { rows: 100 };
+/** The most rows one page of people, posts or comments brings, each page saved in its own transaction. Tests shorten it. */
+export const CSV_PAGE = { rows: 250 };
 
 /** Oldest first (ISO 8601 compares as text); undated ones ("") after them all, each kept in the file's order. */
 export const byDate = <T extends { createdAt: string }>(items: T[]) =>
@@ -523,22 +523,23 @@ function pageOf<T>(all: T[], cursor: string | null) {
 }
 
 /**
- * Each file's table, by its upload (an upload never changes), kept for the worker's next pages: every page connects
- * again, and the votes step reads a few posts' voters a page. ponytail: the last few files, in memory; per import on
- * disk if workers run many large CSV imports at once.
+ * What files were read as (`of`: their uploads, which never change, and mappings), kept for the worker's next pages:
+ * every page connects again, and brings a hundred rows of up to 20,000. ponytail: the last few files, in memory; per
+ * import on disk if workers run many large CSV imports at once.
  */
-const tables = new Map<string, Promise<CsvTable>>();
-function tableOf(mediaId: string): Promise<CsvTable> {
-  const kept = tables.get(mediaId);
-  if (kept) {
-    return kept;
+const kept = new Map<string, Promise<unknown>>();
+function keptFor<T>(of: unknown[], read: () => Promise<T>): Promise<T> {
+  const key = JSON.stringify(of);
+  const known = kept.get(key);
+  if (known) {
+    return known as Promise<T>;
   }
-  const reading = csvFile(mediaId);
+  const reading = read();
   // A read that failed (storage didn't answer) is read again next time.
-  reading.catch(() => tables.delete(mediaId));
-  tables.set(mediaId, reading);
-  for (const old of [...tables.keys()].slice(0, -6)) {
-    tables.delete(old);
+  reading.catch(() => kept.delete(key));
+  kept.set(key, reading);
+  for (const old of [...kept.keys()].slice(0, -8)) {
+    kept.delete(old);
   }
   return reading;
 }
@@ -546,7 +547,7 @@ function tableOf(mediaId: string): Promise<CsvTable> {
 /** A file's rows by field, or none without it. */
 async function rowsOf(state: CsvImportState, kind: CsvKind) {
   const file = state.files[kind];
-  return file ? records(await tableOf(file.mediaId), file.fields) : [];
+  return file ? records(await csvFile(file.mediaId), file.fields) : [];
 }
 
 /** A person by address: theirs from the people file, else only their address. */
@@ -639,7 +640,7 @@ const commentTitle = (ref: string) => titleKey(ref.slice(0, 120));
  * One on no such post is on a post left out.
  */
 async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, file: { byIdColumn: Map<string, string>; byTitle: Map<string, string> }) {
-  const rows = (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text);
+  const rows = await keptFor(["comments", state.files.comments], async () => (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text));
   const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
   const keyOf = commentTitle;
   const inFile = (ref: string) => file.byIdColumn.get(ref) ?? file.byTitle.get(keyOf(ref));
@@ -661,12 +662,15 @@ async function readComments(state: CsvImportState, projectId: string | undefined
     }
   }
   const postOf = (ref: string) => inFile(ref) ?? byTitle.get(keyOf(ref)) ?? `missing:${ref}`;
-  // Each comment by the post it's on (its record, however the file named it: by id, by title, or later without the
-  // posts file), so the same comment is the same record, and the same words on two posts are two.
-  const posted = rows.map(({ values }) => postOf(values.post!.trim()));
-  const ids = uniqueIds(rows.map(({ values }, i) => hashId(posted[i]!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
-  const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, postId: posted[i]!, createdAt: dateOf(values.createdAt) })));
-  const { items, next } = pageOf(all, cursor);
+  const list = async () => {
+    // Each comment by the post it's on (its record, however the file named it: by id, by title, or later without the
+    // posts file), so the same comment is the same record, and the same words on two posts are two.
+    const posted = rows.map(({ values }) => postOf(values.post!.trim()));
+    const ids = uniqueIds(rows.map(({ values }, i) => hashId(posted[i]!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
+    return byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, postId: posted[i]!, createdAt: dateOf(values.createdAt) })));
+  };
+  // Kept only when the files alone say which post each is on: the project's own posts may change between pages.
+  const { items, next } = pageOf(await (refs.length > 0 ? list() : keptFor([projectId, state.files], list)), cursor);
   return {
     items: items.map(
       ({ id, values, postId, createdAt }): FeaturebaseComment => ({
@@ -700,8 +704,8 @@ export const csvSource: ImportSourceDefinition = {
   connect: (_key, { state, projectId }) => {
     let people: ReturnType<typeof readPeople> | null = null;
     let posts: ReturnType<typeof readPosts> | null = null;
-    const peopleOnce = () => (people ??= readPeople(stateOf(state)));
-    const postsOnce = () => (posts ??= readPosts(stateOf(state)));
+    const peopleOnce = () => (people ??= keptFor(["people", stateOf(state).files.people], () => readPeople(stateOf(state))));
+    const postsOnce = () => (posts ??= keptFor(["posts", stateOf(state).files.posts], () => readPosts(stateOf(state))));
     return {
       // The start checks the files itself (imports.start), before it's made.
       checkCredential: async () => undefined,
