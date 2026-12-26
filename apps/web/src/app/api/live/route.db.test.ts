@@ -168,9 +168,7 @@ test("someone opening the widget's Messages tells the team which conversations s
   const start = async (slug: string, auth: WidgetAuth, email?: string) => (await widgetStartConversation(slug, auth, "Help", email)) as { number: number; visitor?: string };
   const [first, second] = [(await start(project.slug, here)).number, (await start(project.slug, here)).number];
   await call(updateConversation, asOwner(), { number: first, status: "closed" });
-  for (const _ of [1, 2, 3, 4]) {
-    await start(elsewhere.slug, there);
-  }
+  const { number: abroad } = await start(elsewhere.slug, there);
   const kim = await start(project.slug, {}, "e2e-kim@example.com");
 
   const app = await open({ token: `Bearer ${tokenOf(owner)}` });
@@ -196,9 +194,33 @@ test("someone opening the widget's Messages tells the team which conversations s
   await widgetHere(project.slug, { visitor: kim.visitor });
   expect(await app.next()).toBe(changed(kim.number));
   expect(await web.next()).toBe(`event: change\ndata: {"online":[${kim.number}]}`);
-  // Four conversations, too many for the app to fetch a row each: anything may have changed. The first thing the other project's stream hears.
+  // The first thing the other project's stream hears.
   await widgetHere(elsewhere.slug, there);
-  expect(await appElsewhere.next()).toBe("event: change\ndata: {}");
+  expect(await appElsewhere.next()).toBe(changed(abroad));
+});
+
+test("someone with many conversations coming online is any change: past three to the app, which fetches a row each, and past what a NOTIFY holds to the web", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const app = await open({ token: `Bearer ${tokenOf(owner)}` });
+  actAs(owner);
+  const web = await open({ query: `?project=${project.slug}`, slug: null });
+  actAs(null);
+  expect([await app.next(), await web.next()]).toEqual([ready, ready]);
+  let number = 0;
+  const arrives = async (conversations: number) => {
+    const { id: userId } = await signUp("Sam");
+    await prisma.conversation.createMany({
+      data: Array.from({ length: conversations }, () => ({ projectId: project.id, number: ++number, subject: "Help", origin: "WIDGET" as const, userId })),
+    });
+    await widgetHere(project.slug, { token: widgetToken(project.id, userId) });
+  };
+  const anything = "event: change\ndata: {}";
+  await arrives(4);
+  expect(await app.next()).toBe(anything);
+  expect(await web.next()).toContain('{"online":[');
+  // 501 numbers are near a NOTIFY's 8,000 bytes on a project with millions.
+  await arrives(501);
+  expect([await app.next(), await web.next()]).toEqual([anything, anything]);
 });
 
 test("the web app's stream stays open with Inbox off: every project page listens to it, and a refused one would poll the page instead", async () => {
