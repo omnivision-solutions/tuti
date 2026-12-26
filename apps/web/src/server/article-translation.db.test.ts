@@ -266,6 +266,77 @@ test("can't run: provider failures are retried, then the page waits with why and
   expect(await translation()).toMatchObject({ title: "[de] Getting started", error: "Out of credits", tries: 1 });
 });
 
+test("a page that waits for one sentence sends only that one on its next tries; all of it once the product setting changes", async () => {
+  await languages({ languages: [{ code: "de" }] });
+  await draft();
+  /** Every sentence but the last, which comes back empty: asked, then asked once more. */
+  const without = (tag?: string) => {
+    const { segments } = JSON.parse(reply(tag)) as { segments: Record<string, string> };
+    delete segments[Object.keys(segments).at(-1)!];
+    return JSON.stringify({ segments });
+  };
+  const fails = (tag?: string) => [without(tag), without(tag)].forEach((text) => model.reply(text));
+  const sent = () => model.requests.splice(0).map(({ user }) => [user.includes("Open Settings"), user.includes("Pick a plan")]);
+  const again = async () => translateArticle({ articleId: (await translation()).articleId, language: "de" }, log);
+  fails();
+  await publish();
+  expect(await translation()).toMatchObject({ publishedAt: null, title: "", error: expect.stringContaining("failed its checks"), tries: 1 });
+  expect(sent()).toEqual([[true, true], [false, true]]);
+
+  fails();
+  await again();
+  expect(await translation()).toMatchObject({ publishedAt: null, tries: 2 });
+  expect(sent()).toEqual([[false, true], [false, true]]);
+
+  // What passed was made under the other setting: none of it is reused.
+  fails("on");
+  await languages({ languages: [{ code: "de", productAvailable: true }] });
+  expect(sent()).toEqual([[true, true], [false, true]]);
+
+  model.reply(reply("last"));
+  await again();
+  expect(sent()).toEqual([[false, true]]);
+  const de = await translation();
+  expect(de).toMatchObject({ title: "[on] Getting started", error: null, tries: 0, retryAt: null, productAvailable: true });
+  expect(de.body).toBe("[on] Open Settings and click New project.\n[last] Pick a plan that fits your team.");
+});
+
+test("a published page whose text was made under the other product setting isn't labelled with the new one while it waits", async () => {
+  await languages({ languages: [{ code: "de" }] });
+  await draft();
+  model.reply(reply());
+  await publish();
+  model.fail(500);
+  model.fail(500);
+  await languages({ languages: [{ code: "de", productAvailable: true }] });
+  expect(await translation()).toMatchObject({ title: "[de] Getting started", productAvailable: false, tries: 1 });
+  // Its next try sends all of it.
+  model.reply(reply("on"));
+  await translateArticle({ articleId: (await translation()).articleId, language: "de" }, log);
+  expect(await translation()).toMatchObject({ title: "[on] Getting started", productAvailable: true });
+});
+
+test("the provider failing halfway through a page: Hatchet's retry asks only for the rest", async () => {
+  await languages({ languages: [{ code: "de" }] });
+  // Two requests' worth of text (6,000 characters each at most).
+  const body = `First ${"part ".repeat(1000)}\n\nSecond ${"half ".repeat(1000)}`.trim();
+  await call(createArticle, as(), { title: "Long", body });
+  const { segments } = segmentsOf(translationSource({ title: "Long", description: "", keywords: [], body, content: null }).doc);
+  const all = JSON.stringify({ segments: Object.fromEntries(segments.map(({ id, text }) => [id, `[de] ${text}`])) });
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { publishedAt: new Date() } });
+  const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.articleTranslation.create({ data: { articleId, projectId: project.id, language: "de" } });
+  model.reply(all, undefined, "First part");
+  model.fail(500);
+  model.fail(500);
+  await expect(translateArticle({ articleId, language: "de" }, log, { lastTry: false })).rejects.toThrow("didn't answer");
+  model.requests.length = 0;
+  model.reply(all);
+  await translateArticle({ articleId, language: "de" }, log);
+  expect(model.requests.map(({ user }) => user.includes("First part"))).toEqual([false]);
+  expect((await translation()).body).toContain("[de] First part");
+});
+
 test("tried again on its own after 15 minutes, twice as long each time, up to a day", () => {
   expect([1, 2, 3, 7, 100].map(retryDelay)).toEqual([15, 30, 60, 960, 1440].map((minutes) => minutes * 60_000));
 });
