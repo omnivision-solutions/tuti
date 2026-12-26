@@ -5116,8 +5116,35 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(reply).toBeFocused();
   await expect(reply).toHaveValue("Thanks!");
   releaseSignOut();
+  // Sent, it shows at once and the box is empty for the next, before the server has answered. The connection drops: it
+  // leaves the conversation and is back in the box, above what they typed since, saying so aloud.
+  const sends = "**/api/trpc/widgetMessages.send**";
+  let dropSend!: () => void;
+  const dropped = new Promise<void>((resolve) => (dropSend = resolve));
+  await visitor.route(sends, async (route) => {
+    await dropped;
+    await route.abort();
+  });
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(messages).toHaveCount(3);
+  await expect(messages.last()).toContainText("Thanks!");
+  await expect(reply).toHaveValue("");
+  await checkpoint(visitor, "widget-message-sending");
+  await reply.fill("Bye");
+  dropSend();
+  await expect(reply).toHaveValue("Thanks!\n\nBye");
+  await expect(messages).toHaveCount(2);
+  await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
+  await visitor.unroute(sends);
+  await reply.fill("Thanks!");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(messages).toHaveCount(3);
+
+  // One still on its way as they leave the page (its request never gets there), for when they're back.
+  await visitor.route(sends, () => {});
+  await widget.getByRole("textbox", { name: "Reply" }).fill("And for schools?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(messages).toHaveCount(4);
 
   // Back later in the same browser: their conversation is still there. But not before the page says
   // who's here (this time its sign-in never answers: having said it's asking, after 10 seconds, on a clock the journey moves):
@@ -5166,7 +5193,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
   // The page signs someone in after all, later than that: while their token's traded, the visitor
   // can't send (here Tuti never answers, so it stays that way), and what they'd typed stays.
   await widget.getByRole("button", { name: /You: Thanks!/ }).click();
-  await widget.getByRole("textbox", { name: "Reply" }).fill("And for schools?");
+  // What never got there is back in its box, saying so.
+  await expect(widget.getByRole("textbox", { name: "Reply" })).toHaveValue("And for schools?");
+  await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
   // Meanwhile they've gone on to the customer's page (its sign-in form): the panel doesn't take the focus back.
   await visitor.evaluate(() => document.body.insertAdjacentHTML("afterbegin", '<input aria-label="Site email">'));
   const siteField = visitor.getByRole("textbox", { name: "Site email" });

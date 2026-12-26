@@ -388,7 +388,7 @@ test("each read returns what its output says in every shape it has (checked fail
     reader.widget.docs({ project: p, article: slug }),
   ]);
   // Each shape is there to be checked.
-  expect(frame).toMatchObject({ aiFirst: true, signedIn: true, assistant: { viewer: sam.id }, uploads: {}, settings: { links: [{ label: "Status" }], title: "Hi there" } });
+  expect(frame).toMatchObject({ aiFirst: true, signedIn: true, reader: sam.id, assistant: { viewer: sam.id }, uploads: {}, settings: { links: [{ label: "Status" }], title: "Hi there" } });
   expect(home).toMatchObject({ portalReader: { name: "Sam", news: [{ title: "Dark mode", status: "PLANNED" }] }, seen: { seen: expect.any(String) } });
   expect(whatsNew.entries[0]).toMatchObject({ tags: ["NEW"], cover: { type: "doc" }, reactions: { tada: 1 }, reacted: ["tada"] });
   expect(whatsNew.reacter).toBe(true);
