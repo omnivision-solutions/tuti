@@ -211,10 +211,11 @@ test("Conversations picked in the Inbox's list are assigned, marked priority, cl
   // One that can't be done (its save refused) is said, and the rest still go.
   await api("/conversations", { user: { id: "dee", name: "Dee Vu", email: "e2e-dee@example.com" }, subject: "Old invoice", body: "Old invoice, please help." });
   await owner.goto(`/app/${slug}/inbox`);
-  const refuseDee = (route: Route) =>
-    callsTrpc(route.request(), "conversations.update") && /"number":4\b/.test(route.request().postData() ?? "")
-      ? route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify([{ error: { json: { message: "Dee's can't change", code: -32009, data: { code: "CONFLICT", httpStatus: 409 } } } }]) })
-      : route.fallback();
+  // Dee's asks for one that isn't there; Ben's, in the same request, is as it was.
+  const refuseDee = (route: Route) => {
+    const body = route.request().postData() ?? "";
+    return callsTrpc(route.request(), "conversations.update") ? route.fallback({ postData: body.replace(/"number":4\b/, '"number":999') }) : route.fallback();
+  };
   await owner.route("**/api/trpc/**", refuseDee);
   await pick("Dee").check();
   await pick("Ben").check();
