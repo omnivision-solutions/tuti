@@ -250,18 +250,18 @@ test("a pasted log settled before an older German message doesn't stop that one 
   expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
 });
 
-test("a customer's message and Try again queue its translation with its project, which the worker runs one at a time each", async () => {
+test("a customer's message and Try again queue its translation with its project and conversation, whose messages the worker translates in order", async () => {
   const { owner, project, team } = await setup();
   model.reply(translated(ENGLISH, "de"));
   await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
-  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
-  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id, tellTeam: true });
+  const { id, conversationId } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id, conversationId, tellTeam: true });
   // As a translation that failed leaves it.
   await prisma.conversationMessage.update({ where: { id }, data: { teamText: null, translationError: "The translation provider didn't answer" } });
   model.reply(translated(ENGLISH, "de"));
   actAs(owner);
   expect(await retryTranslation(project.slug, 1)).toEqual({});
-  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id, conversationId });
 });
 
 test("a question written after a long pasted log is in what the decision model reads", async () => {

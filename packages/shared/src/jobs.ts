@@ -41,9 +41,11 @@ export const jobs = {
   /** A customer wrote in another language while the project translates conversations: translate it into the team's (docs/plan.md L22). */
   translateMessage: {
     name: "translate-message",
-    // Its project's: one at a time each (apps/worker's cap), so one project's long messages can't hold every other
-    // project's translations. Optional: the previous release queues it without one (its web beside this worker during an
-    // update), and those each get their own group (only the server-wide cap) rather than failing on the missing key.
+    // One conversation's messages go one at a time, in the order they came: a short one ("Danke!") takes the language the
+    // one before it was found to be in, and one queued twice finds itself translated. A project's go a few at once
+    // (apps/worker's cap), so its long messages can't hold every other project's. Both optional: the previous release queues
+    // it without its conversation (its web beside this worker during an update), and those go one at a time for the
+    // project, as they did, rather than failing on the missing key.
     // `tellTeam`: its translation was still to come, so the team's email and push are queued once it's settled.
     // `ai`: the AI's own reply, for the team to read: in a lane of its own, so customers' messages (which the AI's next
     // turn and the team's notices wait on) never wait behind it. The previous release's worker drops it and skips the
@@ -52,8 +54,8 @@ export const jobs = {
     // The other way round, the previous release's widget and reply email show any team-side message's teamText to the
     // customer as its original: while it still runs (or after a rollback), an AI reply translated for the team shows its
     // translation under it there. Accepted too: it's the same reply, in the team's language.
-    input: z.object({ messageId: z.string(), projectId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
-    concurrencyKey: "(has(input.projectId) ? input.projectId : input.messageId) + (has(input.ai) && input.ai ? ':ai' : '')",
+    input: z.object({ messageId: z.string(), projectId: z.string().optional(), conversationId: z.string().optional(), tellTeam: z.boolean().optional(), ai: z.boolean().optional() }),
+    concurrencyKey: "has(input.ai) && input.ai ? (has(input.projectId) ? input.projectId : input.messageId) + ':ai' : has(input.conversationId) ? input.conversationId : has(input.projectId) ? input.projectId : input.messageId",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },
