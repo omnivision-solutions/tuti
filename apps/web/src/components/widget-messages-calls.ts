@@ -6,6 +6,9 @@ import { useMemo } from "react";
 import { useTRPCClient, widgetCall } from "@/components/trpc";
 import type { WidgetAuth } from "@/server/widget-person";
 
+/** The latest mark as seen, till it's answered: a list read meanwhile, from whichever view, waits for it, so its unseen count is never the one from before. */
+let marking: Promise<unknown> = Promise.resolve();
+
 /**
  * The widget's Messages calls (widgetMessages.* through /api/trpc), as whoever the panel says is here: the widget's
  * person by their token, else a visitor by theirs (the portal's own signed-in reader by its cookie, ahead of a visitor
@@ -26,16 +29,18 @@ export function useMessages() {
     return {
       widgetHere: (project: string, auth: WidgetAuth) => client.widgetMessages.here.mutate({ project }, as(auth)).catch(refused),
       /** `expired`: a visitor token that no longer checks out (Messages on, so it's not just off for now): the panel forgets it. */
-      widgetConversations: (project: string, auth: WidgetAuth) =>
-        client.widgetMessages.list.query({ project }, as(auth)).catch((error: unknown) => {
+      widgetConversations: async (project: string, auth: WidgetAuth) => {
+        await marking;
+        return client.widgetMessages.list.query({ project }, as(auth)).catch((error: unknown) => {
           const { error: message, code } = refused(error);
           return auth.visitor && code === "unauthorized" ? { error: message, expired: true as const } : { error: message };
-        }),
-      /** `markSeen`: the panel shows it, so the team's replies are seen (a save of its own, before the read). */
-      widgetConversation: async (project: string, auth: WidgetAuth, number: number, markSeen = true) => {
+        });
+      },
+      /** `markSeen`: the panel shows it, so the team's replies are seen (a save of its own, beside the read, whose answer has nothing it changes). */
+      widgetConversation: (project: string, auth: WidgetAuth, number: number, markSeen = true) => {
         if (markSeen) {
           // Not one of theirs, or Messages off: the read says so.
-          await client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {});
+          marking = client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {});
         }
         return client.widgetMessages.get.query({ project, number }, as(auth)).catch(refused);
       },

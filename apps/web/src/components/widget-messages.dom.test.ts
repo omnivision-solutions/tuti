@@ -1,0 +1,105 @@
+// @vitest-environment happy-dom
+import { MESSAGES } from "@tuti/shared/messages";
+import { NextIntlClientProvider } from "next-intl";
+import { act, createElement as h } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, onTestFinished, test, vi } from "vitest";
+
+/**
+ * An open conversation in the widget's Messages while a message is on its way: the reads and the live stream's changes that
+ * a journey can't put in a chosen order. (Shown at once, and back in the box if it can't go: e2e/widget.spec.ts.)
+ */
+
+/** Calls the test answers itself, in the order they came. */
+const held = () => {
+  const answers: ((value: unknown) => void)[] = [];
+  return { answers, call: vi.fn(() => new Promise((resolve) => void answers.push(resolve))) };
+};
+const get = held();
+const send = held();
+const client = {
+  widgetMessages: {
+    get: { query: get.call },
+    send: { mutate: send.call },
+    seen: { mutate: async () => ({}) },
+    here: { mutate: async () => ({}) },
+    list: { query: async () => ({ conversations: [], unseen: 0 }) },
+  },
+};
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/widget",
+}));
+vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
+// Its imports reach the server's settings.
+vi.stubEnv("APP_URL", "https://tuti.example");
+vi.stubEnv("PORTAL_URL_TEMPLATE", "https://{project}.tuti.example");
+
+const { WidgetMessages } = await import("./widget-messages");
+
+const message = (id: string, body: string, fromTeam = false) => ({
+  id, body, fromTeam, name: null, original: null, language: null, ai: false, answer: null, card: null, attachments: [], dropped: 0, createdAt: new Date().toISOString(),
+});
+const opened = (...messages: ReturnType<typeof message>[]) => ({
+  subject: "Exports", awaitingReply: true, emailedTo: null, replyMs: null, backAt: null, withAi: false, answering: false, askPerson: false, teamLanguage: "en", messages,
+});
+
+test("a message on its way is there once whichever read brings the server's copy, the same element; the same words again are another message, and an older read never takes one away", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) })));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+  const change = () => act(async () => stream.enqueue(new TextEncoder().encode("event: change\ndata: {}\n\n")));
+  const read = (index: number, ...messages: ReturnType<typeof message>[]) => act(async () => get.answers[index]!(opened(...messages)));
+  const shown = () => [...host.querySelectorAll("ol[aria-live] > li")];
+  const texts = () => shown().map((li) => li.querySelector("[class*=whitespace-pre-wrap]")!.textContent);
+  const press = (text?: string) =>
+    act(async () => {
+      const box = host.querySelector("textarea")!;
+      if (text !== undefined) {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      box.form!.requestSubmit();
+    });
+
+  await act(async () =>
+    root.render(
+      h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(WidgetMessages, { projectSlug: "acme", projectName: "Acme", portalSignedIn: true, conversation: 1 })),
+    ),
+  );
+  const hi = message("m1", "Hi! How can we help?", true);
+  await read(0, hi);
+  await press("ok\n");
+  const [, first] = shown();
+  expect(texts()).toEqual([hi.body, "ok"]);
+
+  // The live stream tells of it before the send has answered: that read has the server's copy.
+  await change();
+  const ok = message("m2", "ok");
+  await read(1, hi, ok);
+  expect(texts()).toEqual([hi.body, "ok"]);
+  expect(shown()[1]).toBe(first);
+  // Answered, it's read once more (2). Send pressed again on the box it left empty sends nothing.
+  await act(async () => send.answers[0]!({}));
+  await press();
+  expect(send.call).toHaveBeenCalledTimes(1);
+
+  // The same words again: another message. Then a change (read 3), the team's reply with it, answered before read 2 is.
+  await press("ok");
+  expect(texts()).toEqual([hi.body, "ok", "ok"]);
+  await change();
+  const again = message("m3", "ok");
+  const reply = message("m4", "Great!", true);
+  await read(3, hi, ok, again, reply);
+  await read(2, hi, ok);
+  expect(texts()).toEqual([hi.body, "ok", "ok", "Great!"]);
+});
