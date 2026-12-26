@@ -1,4 +1,4 @@
-import { mediaKeys } from "@tuti/content/media";
+import { attachmentKeys, mediaKeys } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
 import type { JobInput } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
@@ -58,7 +58,7 @@ export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLog
     RETURNING key`;
   for (const { key } of unsent) {
     try {
-      await storage.delete(key);
+      await Promise.all(attachmentKeys(key).map((file) => storage.delete(file)));
     } catch (error) {
       failed++;
       log.warn(`couldn't delete ${key}: ${(error as Error).message}`);
