@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
-import { type ComponentProps, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { RichEditor } from "@/components/rich-editor";
 import { Button } from "@/components/ui/button";
@@ -60,26 +60,49 @@ function readAgain(form: HTMLFormElement | null) {
   window.location.reload();
 }
 
+/** Whether the form holds more than a title: something typed (a guest's name), or a screenshot, added or being marked up. */
+const holdsMore = (form: HTMLFormElement) =>
+  form.querySelector("canvas, [data-remove]") !== null ||
+  [...form.querySelectorAll<HTMLInputElement>("input:not([type=hidden], [type=radio], [type=checkbox], [type=file])")].some(({ name, value }) => name !== "title" && value !== "");
+
 /** A script that comes sooner than this comes unremarked. */
 const SHOWN_AFTER_MS = 1000;
 
 /**
  * The field to come, by its name ("Comment…"): for screen readers from the start, for everyone once it takes long. After a few
  * failed fetches with a way on: a page left open since before a deploy asks for a file that's gone, and only the page read
- * again knows the new one.
+ * again knows the new one. Not offered while the form holds more than reading it again would keep: it can be sent as it is.
  */
 function OnItsWay({ label }: { label?: string }) {
   const t = useTranslations("widget");
   const failing = useSyncExternalStore(subscribe, () => failures >= SAID_AFTER, () => false);
   const [late, setLate] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const form = root.current?.closest("form");
+    if (!failing || !form) {
+      return;
+    }
+    const look = () => setMore(holdsMore(form));
+    look();
+    form.addEventListener("input", look);
+    // A screenshot comes and goes without a word to the form.
+    const observer = new MutationObserver(look);
+    observer.observe(form, { childList: true, subtree: true });
+    return () => {
+      form.removeEventListener("input", look);
+      observer.disconnect();
+    };
+  }, [failing]);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), SHOWN_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div role="status" className={cn("flex min-h-9 items-center gap-1 px-3 text-sm text-muted-foreground", !late && !failing && "sr-only")}>
+    <div ref={root} role="status" className={cn("flex min-h-9 items-center gap-1 px-3 text-sm text-muted-foreground", !late && !failing && "sr-only")}>
       {label}…
-      {failing && (
+      {failing && !more && (
         <Button type="button" variant="ghost" size="sm" className="text-foreground" onClick={(event) => readAgain(event.currentTarget.form)}>
           {t("tryAgainButton")}
         </Button>

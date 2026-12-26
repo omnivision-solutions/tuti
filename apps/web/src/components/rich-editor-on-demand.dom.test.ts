@@ -17,17 +17,34 @@ vi.mock("@/components/rich-editor", () => {
 
 const { RichEditorOnDemand } = await import("./rich-editor-on-demand");
 const { PortalIntl } = await import("./portal-language");
+const { GuestFields } = await import("./guest-details");
+const { ScreenshotAttach } = await import("./screenshot-attach");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const initial = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Works for me" }] }] };
 
-test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long); after three tries it offers to read the page again (the file may be gone since a deploy), a typed title kept; the editor comes once it can", async () => {
+test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long); after three tries it offers to read the page again (the file may be gone since a deploy), a typed title kept, but not while the form holds more; the editor comes once it can", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
   const form = document.body.appendChild(document.createElement("form"));
   const root = createRoot(form);
-  await act(async () => root.render(h(PortalIntl, { language: "en", teamLanguage: "en", children: [h("input", { key: "title", name: "title", defaultValue: "Export & import" }), h(RichEditorOnDemand, { key: "content", profile: "comment", name: "content", label: "Comment", initial })] })));
+  const show = (shot: { blob: Blob; url: string } | null) =>
+    act(async () =>
+      root.render(
+        h(PortalIntl, {
+          language: "en",
+          teamLanguage: "en",
+          children: [
+            h("input", { key: "title", name: "title", defaultValue: "Export & import" }),
+            h(RichEditorOnDemand, { key: "content", profile: "comment", name: "content", label: "Comment", initial }),
+            h(GuestFields, { key: "guest" }),
+            h(ScreenshotAttach, { key: "shot", shot, onShot: () => {}, onEditing: () => {}, busy: false }),
+          ],
+        }),
+      ),
+    );
+  await show(null);
   const box = () => {
     const status = form.querySelector("[role=status]")!;
     return { says: status.textContent, seen: !status.classList.contains("sr-only") };
@@ -49,7 +66,19 @@ test("while its editor's script can't be fetched a form stays, sending the text 
   await later(1);
   expect(fetched).toHaveBeenCalledTimes(tries + 2);
   expect(box().says).toBe("Comment…Try again");
-  await act(async () => form.querySelector("button")!.click());
+  // Reading the page again would lose a guest's name, or a screenshot.
+  const name = form.querySelector<HTMLInputElement>("[name=guestName]")!;
+  const type = (value: string) => act(async () => ((name.value = value), void name.dispatchEvent(new Event("input", { bubbles: true }))));
+  await type("Ada");
+  expect(box().says).toBe("Comment…");
+  await type("");
+  expect(box().says).toBe("Comment…Try again");
+  await show({ blob: new Blob(), url: "blob:shot" });
+  await act(async () => {});
+  expect(box().says).toBe("Comment…");
+  await show(null);
+  await act(async () => {});
+  await act(async () => form.querySelector<HTMLButtonElement>("[role=status] button")!.click());
   expect(reload).toHaveBeenCalledOnce();
   expect(new URL(window.location.href).searchParams.get("title")).toBe("Export & import");
   online = true;
