@@ -21,7 +21,7 @@ test("saved together, a few go at once and the next once those are answered; wha
   expect([...going.keys()]).toEqual([1, 2]);
   // Answered the other way round: the second is said second, and nothing more goes till both are.
   going.get(2)!({ error: "No such post" });
-  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve));
   expect([...going.keys()]).toEqual([1, 2]);
   going.get(1)!({ error: "Already merged" });
   await expect.poll(() => [...going.keys()]).toEqual([1, 2, 3, 4]);
