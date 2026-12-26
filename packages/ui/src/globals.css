@@ -496,6 +496,16 @@
   --app-top: 2.5rem;
 }
 
+/* A long list's row: not styled, laid out or painted while it's out of sight. Beside it goes its content's height
+   (`contain-intrinsic-height`), exact, or the list jumps as rows come into view. What a row draws past its edges is cut off.
+   Not in Safari (iPad's can leave a row on the screen blank once the list reorders; its find misses these rows before 26),
+   nor in Firefox, whose screen readers get less of a row out of sight: each is told by a property only it has. */
+@utility skip-out-of-sight {
+  @supports not ((hanging-punctuation: first) or (-moz-orient: inline)) {
+    content-visibility: auto;
+  }
+}
+
 /* A group's label: the heading of a group inside a list, card or menu (docs/design.md, Group label). */
 @utility group-label {
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
