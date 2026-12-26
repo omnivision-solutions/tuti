@@ -73,7 +73,7 @@ export function reviewState(name, sha, runs, statuses, conversation, reviews) {
 }
 
 // Status chrome, not findings: CodeRabbit's walkthrough, its replies to a review request and its review headers (unless
-// they carry comments outside the diff, or nitpicks), Greptile's summary and lockout notice, the E2E screenshots comment (scripts/publish-screenshots.sh) and
+// they carry comments outside the diff, or nitpicks), Greptile's summary and lockout notice, and
 // bare requests for a review (review-bot.yml's or a person's).
 function isNoise({ user, body }) {
   // A bare request for a review, by anyone: the bot's review answers it.
@@ -87,8 +87,6 @@ function isNoise({ user, body }) {
     );
   if (user.login === "greptile-apps[bot]")
     return /^(<h3>Greptile Summary<\/h3>|<!-- greptile_summary -->)/.test(body) || LOCKOUT.test(body);
-  if (user.login === "github-actions[bot]")
-    return body.startsWith("<!-- tuti-e2e-screenshots -->");
   return false;
 }
 

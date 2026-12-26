@@ -22,6 +22,11 @@ Set **Source commit availability** to **Available during build** (in older versi
 enable **Include Source Commit in Build**). Rebuild both images. A runtime-only value
 leaves the revision label empty and the verification below will stop.
 
+On the same page, turn **Inject Build Args to Dockerfile** off for both. With it on, Coolify
+declares the commit in every build stage, so each commit reinstalls the dependencies and, for
+the web image, sends their layer again. The Dockerfiles declare `SOURCE_COMMIT` themselves, so
+the label is still set.
+
 Check the deployed image on its Docker host. Run from the reviewed checkout with Bash,
 Docker, jq and either sha256sum or shasum. Use a new directory outside the checkout
 on a filesystem with room for a temporary image archive. Set `CONTAINER` to the running
