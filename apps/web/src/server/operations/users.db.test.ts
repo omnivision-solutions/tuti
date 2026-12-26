@@ -287,6 +287,32 @@ test("someone who signs in to the portal another way, with a user's address veri
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 1, lastSeenAt: new Date("2026-10-07") });
 });
 
+test("what someone did in another project isn't counted here, though they're a user of both with one portal account", async () => {
+  const other = await createProject(owner);
+  const email = "e2e-sam@example.com";
+  await sync([{ id: "user-42", name: "Sam", email }]);
+  await sync([{ id: "user-42", name: "Sam", email }], other.id);
+  const portal = await prisma.user.create({ data: { id: randomUUID(), name: "Sam", email, emailVerified: true } });
+  const [projectId, boardId, at] = [other.id, other.boards[0]!.id, (day: number) => new Date(Date.UTC(2026, 9, day))];
+  const seen = async () => [(await list()).users[0]!.activity, (await call(listUsers, team(other.id), {})).users[0]!.activity];
+  const nothing = { posts: 0, votes: 0, conversations: 0, lastSeenAt: null };
+  await prisma.post.create({ data: { projectId, boardId, authorId: portal.id, number: 1, title: "Dark mode", createdAt: at(1) } });
+  expect(await seen()).toEqual([nothing, { ...nothing, posts: 1, lastSeenAt: at(1) }]);
+  const others = await prisma.post.create({ data: { projectId, boardId, authorId: owner.id, number: 2, title: "Exports" } });
+  await prisma.vote.create({ data: { postId: others.id, userId: portal.id, projectId, createdAt: at(2) } });
+  expect(await seen()).toEqual([nothing, { ...nothing, posts: 1, votes: 1, lastSeenAt: at(2) }]);
+  await prisma.comment.create({ data: { projectId, postId: others.id, authorId: portal.id, body: "Me too", createdAt: at(3) } });
+  expect(await seen()).toEqual([nothing, { ...nothing, posts: 1, votes: 1, lastSeenAt: at(3) }]);
+  // With their account, and by email from their address.
+  for (const [number, from] of [[4, { userId: portal.id }], [5, { email, emailVerified: true }]] as const) {
+    const messages = { create: { projectId, author: "USER" as const, channel: "EMAIL" as const, body: "Hi", createdAt: at(number) } };
+    await prisma.conversation.create({ data: { projectId, number, subject: "Hi", origin: "EMAIL", ...from, messages } });
+    expect(await seen()).toEqual([nothing, { posts: 1, votes: 1, conversations: number - 3, lastSeenAt: at(number) }]);
+  }
+  await prisma.widgetPresence.create({ data: { projectId, who: portal.id, lastSeenAt: at(6) } });
+  expect(await seen()).toEqual([nothing, { posts: 1, votes: 1, conversations: 2, lastSeenAt: at(6) }]);
+});
+
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {
   const { propertyFormats } = await call(updateProject, team(), {
     propertyFormats: {
