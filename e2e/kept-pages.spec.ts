@@ -23,10 +23,10 @@ test("an article read again is the same working page, sent without making it ane
     // Counted by the page itself once it runs, kept or not.
     const counted = reader.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
     const response = (await reader.goto("/help/billing"))!;
-    const { "x-middleware-rewrite": madeBy, "content-type": type, "cache-control": cache } = response.headers();
+    const { "x-middleware-rewrite": madeBy, "content-type": type, "content-encoding": encoding, "cache-control": cache } = response.headers();
     const html = await response.text();
     await counted;
-    return { html, madeAnew: madeBy !== undefined, type, cache };
+    return { html, madeAnew: madeBy !== undefined, type, encoding, cache };
   };
   const first = await open();
   expect(first.madeAnew).toBe(true);
@@ -34,7 +34,7 @@ test("an article read again is the same working page, sent without making it ane
   const again = await open();
   expect(again.madeAnew).toBe(false);
   expect(again.html).toBe(first.html);
-  expect(again.type).toBe(first.type);
+  expect([again.type, again.encoding]).toEqual([first.type, "gzip"]);
   // Never in the browser's or anyone's cache: each visit asks.
   expect(again.cache).toContain("no-store");
   await expect(reader.getByText("Pay by card.")).toBeVisible();

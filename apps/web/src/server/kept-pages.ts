@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { subscribe } from "node:diagnostics_channel";
 import http from "node:http";
 import { buffer } from "node:stream/consumers";
 import { promisify } from "node:util";
@@ -23,7 +25,7 @@ import { renewLicenseDaily } from "./license-renewal";
  * ever what this server answered itself (render) to a request with no session, nor anything else of a visitor's, so
  * nobody's request can put something in it. Whatever is in doubt, the page is made as always.
  */
-type Page = { body: Buffer; headers: Record<string, string> };
+type Page = { body: Buffer<ArrayBuffer>; headers: Record<string, string> };
 /** A page asked for at `version` (`page`: from the second time on; null for one that isn't kept), until `until` at most. */
 type Entry = { version: string; until: number; bytes: number; page?: Promise<Page | null> };
 
@@ -120,7 +122,7 @@ function mayGetKept({ method, headers, nextUrl }: NextRequest, slug: string, seg
  * path of it); null to make it as always. The first request for a page at a version makes it as always and keeps nothing, so
  * a crawler reading each page once costs nothing; the second makes it to keep, once however many ask meanwhile.
  */
-export async function keptPage(request: NextRequest, slug: string, path: string): Promise<{ html: Buffer<ArrayBuffer>; headers: Record<string, string> } | null> {
+export async function keptPage(request: NextRequest, slug: string, path: string): Promise<{ body: Buffer<ArrayBuffer>; headers: Record<string, string> } | null> {
   const segment = path.slice("/help/".length);
   const article = decodeURIComponent(segment);
   if (!mayGetKept(request, slug, segment, article)) {
@@ -148,13 +150,32 @@ export async function keptPage(request: NextRequest, slug: string, path: string)
     }
     // What the page's layout does besides showing it.
     void renewLicenseDaily(slug);
-    return { html: await promisify(gunzip)(page.body), headers: page.headers };
+    return { body: compressedAsIs(request.headers) ? page.body : await promisify(gunzip)(page.body), headers: page.headers };
   } catch (error) {
     log.warn("Couldn't look for an article's kept page: made as always", { slug, error });
     return null;
   } finally {
     clearTimeout(late);
   }
+}
+
+/** Each request's own Node response, while it's answered. */
+const responses = new AsyncLocalStorage<http.ServerResponse>();
+subscribe("http.server.request.start", (message) => responses.enterWith((message as { response: http.ServerResponse }).response));
+
+/**
+ * Marks the request's response as gzip, so a kept page goes out as it's kept. Next.js takes that header off what a proxy
+ * answers (server/lib/server-ipc/utils.js) and compresses it itself, which for a big help center's page is a tenth of a
+ * second of processor time; what's on Node's response already it leaves, and doesn't compress again. False for a browser
+ * that doesn't take gzip, or if the response isn't known: the page is sent as HTML, for Next.js to compress.
+ */
+function compressedAsIs(headers: Headers): boolean {
+  const response = responses.getStore();
+  if (!response || response.headersSent || !/(^|,) *gzip *(,|$)/.test(headers.get("accept-encoding") ?? "")) {
+    return false;
+  }
+  response.setHeader("content-encoding", "gzip");
+  return true;
 }
 
 function forget(key: string) {

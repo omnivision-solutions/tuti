@@ -256,7 +256,7 @@ test("everything an article's page reads changes its version: a table or a proje
   vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.com" } }));
   // The only project here, so every row below is its.
   await prisma.project.deleteMany();
-  const { owner, as, project, kept, keep } = await help();
+  const { owner, as, project, visit } = await help();
   await fill(project.id, owner.id, as);
   // The statements the page sends, as it's rendered for someone signed out.
   const statements = new Set<string>();
@@ -281,13 +281,19 @@ test("everything an article's page reads changes its version: a table or a proje
     expect(inspect(shown, { depth: Infinity })).toContain({ billing: "Pay by card.", zahlung: "Mit Karte.", locked: "Members only", loose: "In no collection." }[slug]);
   }
   request.headers = {};
+  const read = [...statements].filter((sql) => /^\s*(SELECT|WITH)\b/i.test(sql));
+  // And the one a visit asks whether it changed with: what it answers now is asked for after each write below.
+  statements.clear();
+  await visit();
+  const check = [...statements].find((sql) => sql.includes("xmin"))!;
+  const version = async () => JSON.stringify(await prisma.$queryRawUnsafe(check, project.slug, "billing"));
   watched.mockRestore();
   quiet.mockRestore();
 
   // The tables read, and the project's columns, under whatever name a statement gives the table.
   const tables = new Set<string>();
   const columns = new Set<string>();
-  for (const sql of [...statements].filter((sql) => /^\s*(SELECT|WITH)\b/i.test(sql))) {
+  for (const sql of read) {
     for (const [, table, alias] of sql.matchAll(/\b(?:FROM|JOIN)\s+(?:"?public"?\.)?"?(\w+)"?(?:\s+AS\s+"(\w+)")?/gi)) {
       tables.add(table!);
       for (const [, name, column] of table === "project" ? sql.matchAll(/"(\w+)"(?=\."(\w+)")/g) : []) {
@@ -301,28 +307,29 @@ test("everything an article's page reads changes its version: a table or a proje
   expect([...columns]).toEqual(expect.arrayContaining(["customCss", "headerLinks", "portalAccess", "trialEndsAt"]));
 
   const missed: string[] = [];
+  let before = await version();
+  expect(before).toContain("version");
+  const written = async (what: string, sql: string) => {
+    expect(await prisma.$executeRawUnsafe(sql), `rows of ${what}, which the pages read, in the test's help center: add one`).toBe(1);
+    const after = await version();
+    if (after === before) {
+      missed.push(what);
+    }
+    before = after;
+  };
   for (const table of [...tables].filter((table) => table !== "project")) {
     const [{ column } = { column: "" }] = await prisma.$queryRawUnsafe<{ column: string }[]>(
       `SELECT column_name AS column FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND is_generated = 'NEVER' LIMIT 1`,
       table,
     );
-    await keep();
     // A row written with the value it has: the check goes by the write.
-    const written = await prisma.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = "${column}" WHERE ctid = (SELECT ctid FROM "${table}" LIMIT 1)`);
-    expect(written, `rows of ${table}, which the pages read, in the test's help center: add one`).toBe(1);
-    if (await kept()) {
-      missed.push(table);
-    }
+    await written(table, `UPDATE "${table}" SET "${column}" = "${column}" WHERE ctid = (SELECT ctid FROM "${table}" LIMIT 1)`);
   }
   const types = await prisma.$queryRawUnsafe<{ name: string; type: string; udt: string }[]>(`SELECT column_name AS name, data_type AS type, udt_name AS udt FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'project'`);
   // Not what says which project it is and whether it's public, nor ids of others' rows (their tables are above).
   for (const { name, type, udt } of types.filter(({ name }) => columns.has(name) && !["slug", "portalAccess"].includes(name) && !/id$/i.test(name))) {
-    await keep();
     expect(OTHER[type], `another value for project.${name} (${type})`).toBeDefined();
-    await prisma.$executeRawUnsafe(`UPDATE project SET "${name}" = ${OTHER[type]!(`"${name}"`, udt)} WHERE id = $1`, project.id);
-    if (await kept()) {
-      missed.push(`project.${name}`);
-    }
+    await written(`project.${name}`, `UPDATE project SET "${name}" = ${OTHER[type]!(`"${name}"`, udt)}`);
   }
   expect(missed, "read by an article's page, but not in the version it's kept at").toEqual([]);
 });

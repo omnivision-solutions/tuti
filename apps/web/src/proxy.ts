@@ -427,9 +427,8 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   const customizing = request.nextUrl.searchParams.get(CUSTOMIZE.param) === CUSTOMIZE.value || request.headers.get("sec-fetch-dest") === "iframe";
   forwarded.set(CUSTOMIZE.header, customizing ? CUSTOMIZE.value : "");
   // An article's page on a public portal, already made and unchanged since; else null (server/kept-pages.ts), and it's made here.
-  // As HTML, which Next.js compresses as it does a page: it takes the encoding off an answer sent compressed from here.
   const kept = docsPage && !markdown && !off && !preview && visitor === "public" ? await keptPage(request, slug, pathname) : null;
-  const response = kept ? new NextResponse(kept.html, { headers: kept.headers }) : NextResponse.rewrite(url, { request: { headers: forwarded } });
+  const response = kept ? new NextResponse(kept.body, { headers: kept.headers }) : NextResponse.rewrite(url, { request: { headers: forwarded } });
   if (isRendering(request.headers)) {
     markRendered(response.headers, slug);
   }
