@@ -1122,15 +1122,20 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // project, server and languages). Any script of the site's can write here, as an older release's did: only what a look can
   // be is taken (hex colours, an image of the server's own), and nothing in it stops the page (storage catches it).
   var lookKey = "tuti:look:" + slug;
+  var lookDrawn = false;
   if (window.fetch) storage(function (s) {
     var look = JSON.parse(s.getItem(lookKey));
     var last = look && look.url === latestUrl && look.launcher;
     if (last && (last.color === null || (HEX.test(last.color) && HEX.test(last.textColor))) &&
-      (last.icon !== "image" || String(last.iconUrl).indexOf(api + "/") === 0)) dress(look);
+      (last.icon !== "image" || String(last.iconUrl).indexOf(api + "/") === 0)) {
+      dress(look);
+      lookDrawn = true;
+    }
   });
   var ready = (window.fetch ? fetch(latestUrl)
-    // Refused: nothing's said of the look, so none is kept.
-    .then(function (response) { return response.ok ? response.json() : {}; })
+    // Refused: an answer with nothing in it, as for a project that's gone or renamed (which has no launcher). An outage, a rate
+    // limit, no network, or a body that isn't JSON: no answer.
+    .then(function (response) { return response.ok ? response.json() : response.status === 429 || response.status >= 500 ? null : {}; })
     .catch(function () { return null; }) : Promise.resolve(null))
     .then(function (data) {
       latest = data && typeof data.latest === "string" ? data.latest : null;
@@ -1146,8 +1151,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       privatePortal = !!(data && data.private === true);
       forGroups = !!(data && data.groups === true);
       hidden = data && Array.isArray(data.hidden) ? data.hidden : [];
-      dress(data);
-      // Kept for the next page view, unless nothing answered (offline).
+      // Without an answer, a button already drawn stays as it is under the pointer, and what's kept is asked from again.
+      if (data || !lookDrawn) dress(data);
       if (data) storage(function (s) {
         if (data.launcher) s.setItem(lookKey, JSON.stringify({ url: latestUrl, launcher: data.launcher, colorScheme: data.colorScheme, languages: data.languages }));
         else s.removeItem(lookKey);

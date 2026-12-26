@@ -482,17 +482,15 @@ test("a browser that has shown the button draws it at once as it last looked; th
   expect(button.children[0]).toBe(image);
 });
 
-test("a look that changed since is put right on the same button; with the project gone, refused or no answer, it's the default one, as on a first visit", async () => {
+test("a look that changed since is put right on the same button; with the project gone, it's the default one, as on a first visit", async () => {
   const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
   await settled();
   const plain = { name: "Feedback", icon: WIDGET_ICONS.chat, background: "oklch(0.529 0.125 155)" };
-  const refused = (page: FakePage) => void (page.window.fetch = vi.fn(async () => ({ ok: false, json: async () => ({ error: "Unknown project" }) })));
+  const refused = (page: FakePage) => void (page.window.fetch = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: "Unknown project" }) })));
   for (const { now, before, look, kept } of [
     { now: { latest: null, launcher: { label: "Help", color: "#0f766e", textColor: "#ffffff", position: "bottom-right", icon: "megaphone", iconUrl: null } }, look: { name: "Help", icon: WIDGET_ICONS.megaphone, background: "#0f766e" }, kept: true },
     { now: { latest: null, launcher: null }, look: plain, kept: false },
     { before: refused, look: plain, kept: false },
-    // Nothing said (offline): asked again next time, from the same look.
-    { now: null, look: plain, kept: true },
   ]) {
     const page = nextView(first, { latest: now, before });
     const button = page.button!;
@@ -506,6 +504,35 @@ test("a look that changed since is put right on the same button; with the projec
     expect(page.frame!.title).toBe(look.name);
     expect(page.frame!.getAttribute("lang")).toBeNull();
     expect(page.stored.has("tuti:look:acme")).toBe(kept);
+  }
+});
+
+test("with no real answer (an outage, a rate limit, no network, a body that isn't JSON) the button drawn from the last look stays, as does what's kept; the dot and the popup go by nothing said", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  await settled();
+  const answers = {
+    outage: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    limit: async () => ({ ok: false, status: 429, json: async () => ({ error: "Too many requests" }) }),
+    network: async () => Promise.reject(new TypeError("Failed to fetch")),
+    html: async () => ({ ok: true, status: 200, json: async () => JSON.parse("<!doctype html>") }),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    const before = (page: FakePage) => void (page.window.fetch = vi.fn(answer));
+    const page = nextView(first, { before });
+    const button = page.button!;
+    const drawn = { ...button.style };
+    const image = button.children[0];
+    await settled();
+    expect(buttons(page), name).toEqual([button]);
+    expect(button.accessibleName, name).toEqual({ label: "Hilfe", title: "Hilfe" });
+    expect([button.style, button.children[0]], name).toEqual([drawn, image]);
+    expect([page.Tuti.unseen(), page.popup], name).toEqual([false, undefined]);
+    expect(page.stored.get("tuti:look:acme"), name).toBe(first.stored.get("tuti:look:acme"));
+    // Nothing kept: the default one, as before.
+    const fresh = loadWidget({ before });
+    await settled();
+    expect(fresh.button!.accessibleName.label, name).toBe("Feedback");
+    expect(fresh.stored.has("tuti:look:acme"), name).toBe(false);
   }
 });
 
