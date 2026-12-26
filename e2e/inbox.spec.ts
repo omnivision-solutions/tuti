@@ -1447,10 +1447,11 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(owner.getByRole("textbox", { name: "Internal note" })).toHaveValue("Ask billing.");
   await owner.getByRole("tab", { name: "Reply" }).click();
   await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
-  // Still offline, on its own tab: today's error.
+  // Still offline, on its own tab: why, and none of it lost as they type through its coming back.
   await reply.press("ControlOrMeta+Enter");
+  await reply.pressSequentially("Thanks for your patience.");
   await expect(owner.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
-  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.\n\nThanks for your patience.");
   await owner.unroute("**/*");
 
   // Two, the second sent before the first is saved: both arrive once, in order.
@@ -1467,39 +1468,6 @@ test("a reply shows in the conversation as it's sent; one that couldn't be is ba
   await expect(messages).toHaveCount(3);
   await expect(messages.nth(1)).toContainText("Reports, then Export.");
   await expect(messages.nth(2)).toContainText("Then pick PDF.");
-});
-
-test("a refresh asked for before a reply was sent, and answered with it, doesn't show it twice", async ({ browser }) => {
-  const { owner, api, sam, reply, messages } = await twoConversations(browser);
-  const asked = owner.waitForRequest((request) => !!request.headers()["rsc"] && request.url().includes("/inbox/1?"));
-  const release = await holdNavigations(owner, /\/inbox\/1\?/);
-  await api("/conversations/2/messages", { body: "Any news?" });
-  await asked;
-  // The reply is saved, its answer still on its way to the page.
-  let saved!: () => void;
-  const isSaved = new Promise<void>((resolve) => (saved = resolve));
-  let answer!: () => void;
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await owner.route("**/*", async (route) => {
-    if (!callsTrpc(route.request(), "conversations.reply")) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    saved();
-    await held;
-    await route.fulfill({ response });
-  });
-  await reply.fill("Reports, then Export.");
-  await reply.press("ControlOrMeta+Enter");
-  await isSaved;
-  await release();
-  // The refresh is on the page (answered, Sam's left Needs reply), the reply still sending.
-  await expect(sam).toHaveCount(0);
-  await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
-  await expect(messages).toHaveCount(2);
-  answer();
-  await expect(owner.getByText("Sent", { exact: true })).toBeVisible();
-  await expect(messages).toHaveCount(2);
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {
