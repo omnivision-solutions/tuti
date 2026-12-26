@@ -17,6 +17,7 @@ import { type GithubApi, installationApi } from "./github-api";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { fileStart, leftOut } from "./pull-request";
 import { lockProject } from "./running-draft";
+import { askedAgain } from "./when-not-busy";
 
 /**
  * Verify (docs/plan.md, V5): an article checked against its project's repository, the default branch at its latest
@@ -186,7 +187,7 @@ async function checkArticle(snapshot: RepositorySnapshot, title: string, doc: Do
   const article = { title, sections: notes };
   const listed = snapshot.paths.toSorted((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b)).slice(0, PATHS_CAP);
   step(NO_ANSWER);
-  const picked = replyJson<{ files?: unknown }>(await complete({ system: PICK_SYSTEM, user: JSON.stringify({ article, files: listed }, null, 1), maxTokens: 1_000, ...ai }));
+  const picked = replyJson<{ files?: unknown }>(await askedAgain(() => complete({ system: PICK_SYSTEM, user: JSON.stringify({ article, files: listed }, null, 1), maxTokens: 1_000, ...ai })));
   const known = new Set(snapshot.paths);
   const wanted = [...new Set((Array.isArray(picked?.files) ? picked.files : []).filter((path): path is string => typeof path === "string" && known.has(path)))].slice(0, FILES_PICKED);
   const files: { path: string; text: string }[] = [];
@@ -202,7 +203,7 @@ async function checkArticle(snapshot: RepositorySnapshot, title: string, doc: Do
   }
   step(NO_ANSWER);
   const reply = replyJson<{ statements?: unknown; reason?: unknown; sections?: Record<string, unknown>; passages?: unknown; add?: unknown }>(
-    await complete({ system: CHECK_SYSTEM, user: JSON.stringify({ repository: snapshot.repo, commit: snapshot.commit, article, files }, null, 1), maxTokens: 6_000, ...ai }),
+    await askedAgain(() => complete({ system: CHECK_SYSTEM, user: JSON.stringify({ repository: snapshot.repo, commit: snapshot.commit, article, files }, null, 1), maxTokens: 6_000, ...ai })),
   );
   step(SOMETHING_WRONG);
   if (!reply) {

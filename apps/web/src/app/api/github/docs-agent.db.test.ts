@@ -1285,6 +1285,20 @@ describe("time limits", () => {
     expect(closed.calls).toBe(1);
   });
 
+  test("past it, a request refused isn't asked again", async () => {
+    // The ten minutes pass while the summary is written; the proposals' reasons, asked next, are refused.
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === 10 * 60_000 ? deadline.signal : timeout(ms)));
+    pullRequest(52);
+    model.decide(USERS);
+    model.reply(JSON.stringify({ user_facing: 0.9, summary: "", facts: [], edits: [], new_articles: [] }), undefined, '"merge-52"');
+    model.reply("A dark theme.", async () => deadline.abort(new DOMException("Timed out", "TimeoutError")));
+    model.fail(429, 0);
+    expect(await merge(52)).toBe(503);
+    expect(await change(52)).toMatchObject({ state: "FAILED", reason: "The analysis took over 10 minutes." });
+    expect(model.requests).toHaveLength(3);
+  });
+
   test("past it once the agent has answered: nothing is saved", async () => {
     // The ten minutes pass while the proposals' reasons are written.
     const deadline = new AbortController();

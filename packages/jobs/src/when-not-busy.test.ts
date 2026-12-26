@@ -12,8 +12,8 @@ afterEach(() => {
 /** The module anew (what it knows of the provider is the process's), and a refusal as the AI client it's loaded with throws it. */
 const load = async () => {
   vi.resetModules();
-  const [{ modelRefused, whenNotBusy }, { requestFailed }] = [await import("./when-not-busy"), await import("@tuti/shared")];
-  return { modelRefused, whenNotBusy, busy: (retryAfter: string | null = null) => requestFailed("AI request failed", 429, "too many", retryAfter) };
+  const [{ askedAgain, modelRefused, whenNotBusy }, { askProvider, requestFailed }] = [await import("./when-not-busy"), await import("@tuti/shared")];
+  return { askedAgain, askProvider, requestFailed, modelRefused, whenNotBusy, busy: (retryAfter: string | null = null) => requestFailed("AI request failed", 429, "too many", retryAfter) };
 };
 
 /** Requests as a provider gets them: each answered, or refused, when the test says. */
@@ -267,4 +267,54 @@ test.each([
   }
   asked.at(-1)!.answer("fine");
   expect(await answer).toBe("fine");
+});
+
+type Client = Awaited<ReturnType<typeof load>>;
+/** fetch failing this way, as the AI client throws it. */
+const failing = (error: Error) => async ({ askProvider }: Client) => {
+  vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(error);
+  return askProvider("https://ai.example/v1", {}).catch((thrown: Error) => thrown);
+};
+
+test.each([
+  { what: "an error on the provider's side", error: ({ requestFailed }: Client) => requestFailed("AI request failed", 503, "overloaded"), wait: 2_000 },
+  { what: "a refusal naming no wait", error: ({ busy }: Client) => busy(), wait: 2_000 },
+  { what: "a refusal naming its wait", error: ({ busy }: Client) => busy("20"), wait: 20_000 },
+  { what: "a dropped connection", error: failing(new TypeError("fetch failed")), wait: 2_000 },
+  { what: "a refusal naming too long a wait", error: ({ busy }: Client) => busy("61"), wait: null },
+  { what: "a time limit, whose answer may be paid for", error: failing(new DOMException("timed out", "TimeoutError")), wait: null },
+  { what: "a reply cut off, which may be paid for", error: failing(new TypeError("terminated")), wait: null },
+  { what: "a request turned down for good", error: ({ requestFailed }: Client) => requestFailed("AI request failed", 402, "no credits"), wait: null },
+  { what: "an answer that came and can't be used", error: () => new Error("The AI reply had no text"), wait: null },
+])("a long run's request, $what: asked once more only where nothing was answered", async ({ error, wait }) => {
+  const client = await load();
+  const failed = (await error(client)) as Error;
+  const { asked, ask } = provider();
+  const answer = client.askedAgain(ask).catch((thrown: unknown) => thrown);
+  asked[0]!.refuse(failed);
+  if (wait === null) {
+    expect(await answer).toBe(failed);
+    expect(asked).toHaveLength(1);
+    return;
+  }
+  await vi.advanceTimersByTimeAsync(wait - 1);
+  expect(asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  // Once more, and no more.
+  const again = client.busy();
+  asked[1]!.refuse(again);
+  expect(await answer).toBe(again);
+  expect(asked).toHaveLength(2);
+});
+
+test("a long run whose time is up while it waits asks nothing more", async () => {
+  const { askedAgain, busy } = await load();
+  const { asked, ask } = provider();
+  const deadline = new AbortController();
+  const answer = askedAgain(ask, deadline.signal).catch((thrown: unknown) => thrown);
+  asked[0]!.refuse(busy());
+  deadline.abort(new Error("over"));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(await answer).toMatchObject({ message: "over" });
+  expect(asked).toHaveLength(1);
 });

@@ -5,6 +5,7 @@ import { decide, type DecisionAnswer, type DecisionQuestion, type Meter } from "
 import { docOf } from "./article-layers";
 import { DECISION_DIFF_CHARS, pullRequestState, thresholds } from "./code-change-decisions";
 import type { PullRequestRead } from "./pull-request";
+import { askedAgain } from "./when-not-busy";
 
 /**
  * Screenshots a merged pull request may have made out of date (docs/plan.md, SC4): of the screenshots placed in the
@@ -61,18 +62,22 @@ async function placedScreenshots(projectId: string, articleIds: string[], merged
 const imageId = (block: Block): string | null => (block.type === "image" && typeof block.attrs?.mediaId === "string" ? block.attrs.mediaId : null);
 
 /** The screenshots in `articleIds` the decision model finds the pull request likely made out of date (charged to `meter`). */
-export async function staleScreenshots(projectId: string, pr: PullRequestRead, summary: string, articleIds: string[], meter: Meter): Promise<StaleScreenshot[]> {
+export async function staleScreenshots(projectId: string, pr: PullRequestRead, summary: string, articleIds: string[], meter: Meter, signal: AbortSignal): Promise<StaleScreenshot[]> {
   const placed = await placedScreenshots(projectId, [...new Set(articleIds)], new Date(pr.mergedAt));
   const answers = await Promise.all(
     placed.map((shot) =>
-      decide(
-        {
-          pull_request: pullRequestState(pr, DECISION_DIFF_CHARS),
-          summary_for_users: summary,
-          screenshot: { asked_to_show: shot.show, shows: shot.description, page: shot.url },
-        },
-        SCREENSHOT_QUESTION,
-        { meter },
+      askedAgain(
+        () =>
+          decide(
+            {
+              pull_request: pullRequestState(pr, DECISION_DIFF_CHARS),
+              summary_for_users: summary,
+              screenshot: { asked_to_show: shot.show, shows: shot.description, page: shot.url },
+            },
+            SCREENSHOT_QUESTION,
+            { meter },
+          ),
+        signal,
       ),
     ),
   );

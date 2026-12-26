@@ -5,6 +5,7 @@ import { pullRequestState } from "./code-change-decisions";
 import { type ArticlePlace, type Ask, replyJson } from "./code-change-docs";
 import { docsAgentTools, runTool, type ToolContext, waitingSlug } from "./docs-agent-tools";
 import type { PullRequestRead } from "./pull-request";
+import { askedAgain } from "./when-not-busy";
 
 /**
  * Autopilot's docs agent (docs/plan.md, Autopilot's docs agent): a model with read-only tools (the repository at the
@@ -57,7 +58,8 @@ const ANSWER_NOW = "You have no more tool calls. Answer now with the JSON only, 
  * An answer with no JSON in it (models told to stop using tools sometimes say nothing) is asked for once more, in words.
  * Returns the answer's text,
  * which may still be unusable (the caller decides). A tool's mistake comes back to the model as text; a failure it
- * can't act on (the provider, the database, a time limit) throws, so the analysis fails and its job retries it.
+ * can't act on (the provider, asked once more where it turned a request away; the database; a time limit) throws, so
+ * the analysis fails and its job retries it.
  */
 export async function runAgent({
   system,
@@ -70,6 +72,7 @@ export async function runAgent({
   context,
   meter,
   signal,
+  first = false,
   run = runTool,
 }: {
   system: string;
@@ -82,6 +85,8 @@ export async function runAgent({
   context: ToolContext;
   meter: Meter;
   signal?: AbortSignal;
+  /** It's what its run asks first: turned away there, nothing is lost, and its job tries it all again. */
+  first?: boolean;
   /** What answers the tool calls: `runTool`, except in the evaluation (a help center of its own, no database). */
   run?: typeof runTool;
 }): Promise<string> {
@@ -95,8 +100,10 @@ export async function runAgent({
   ];
   // The tools are declared on every request, as providers require once the conversation holds tool calls and their
   // answers; when the agent must answer, `tool_choice: "none"` says it can't call them.
-  const ask = (answerNow: boolean) =>
-    chat({ model, messages, tools, ...(answerNow && { toolChoice: "none" as const }), maxTokens, temperature, reasoning, timeoutMs, signal, meter });
+  const ask = (answerNow: boolean) => {
+    const request = () => chat({ model, messages, tools, ...(answerNow && { toolChoice: "none" as const }), maxTokens, temperature, reasoning, timeoutMs, signal, meter });
+    return first && messages.length === 2 ? request() : askedAgain(request, signal);
+  };
   for (let round = 0; ; round++) {
     signal?.throwIfAborted();
     const last = round >= rounds;
@@ -335,7 +342,7 @@ export async function decideDocs(
     null,
     1,
   )}\n\nThe help center (collections, then their articles and drafts, each with its slug):\n\n${outline || "(empty)"}`;
-  const run = async (model: string, rounds: number) => {
+  const run = async (model: string, rounds: number, first = false) => {
     const answer = await runAgent({
       system: agentSystem(context),
       user,
@@ -347,6 +354,7 @@ export async function decideDocs(
       context,
       meter,
       signal,
+      first,
       run: fixture?.run,
     });
     const reply = replyJson<Reply>(answer);
@@ -356,7 +364,7 @@ export async function decideDocs(
     }
     return readDecision(reply, model, ids);
   };
-  const decided = await run(decide.model, decide.rounds);
+  const decided = await run(decide.model, decide.rounds, true);
   if (redecide.model !== "off" && decided.newArticles.some((n) => n.probability >= redecide.whenNewArticle)) {
     return run(redecide.model, redecide.rounds);
   }

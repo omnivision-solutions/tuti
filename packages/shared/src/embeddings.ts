@@ -82,7 +82,7 @@ export async function embed(texts: string[], signal?: AbortSignal): Promise<numb
   });
   // Not JSON (a proxy's error page, say): the status still says what went wrong.
   if (!response.ok || !json?.data) {
-    throw requestFailed("Embeddings failed", response.status, json?.error?.message ?? "no data");
+    throw requestFailed("Embeddings failed", response.status, json?.error?.message ?? "no data", response.headers.get("retry-after"));
   }
   return json.data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
 }
