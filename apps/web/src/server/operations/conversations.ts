@@ -544,6 +544,12 @@ export const MAX_SEARCH_LENGTH = 200;
 /** Text for a `contains` (a LIKE): its wildcards, and the escape, typed as themselves. */
 const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
 
+/** The number a search for `q` finds a conversation by (`12` or `#12`), as conversations have them (a 32-bit integer), or null. */
+function searchedNumber(q: string) {
+  const number = /^#?\d{1,10}$/.test(q) ? Number(q.replace("#", "")) : null;
+  return number !== null && number <= 2_147_483_647 ? number : null;
+}
+
 /**
  * The conversations a search for `q` finds, whatever the case: the one with that number (`12` or `#12`), and those with
  * the text in their subject, in who they're with as the Inbox shows them (conversationPerson's name and email; their
@@ -555,7 +561,7 @@ const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
  */
 export async function conversationsMatching(projectId: string, q: string): Promise<Prisma.ConversationWhereInput> {
   const has = { contains: likeText(q), mode: "insensitive" as const };
-  const asNumber = /^#?\d{1,10}$/.test(q) ? Number(q.replace("#", "")) : null;
+  const number = searchedNumber(q);
   // Once the project's text companies are records (CO1b), their records', as conversationCompanies reads them; until then the text.
   const { textCompaniesMovedAt: moved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
   const atCompany: Prisma.UserWhereInput = moved
@@ -575,8 +581,7 @@ export async function conversationsMatching(projectId: string, q: string): Promi
   const addresses = colleagues.map((colleague) => colleague.email);
   return {
     OR: [
-      // A number as conversations have them (a 32-bit integer).
-      ...(asNumber !== null && asNumber <= 2_147_483_647 ? [{ number: asNumber }] : []),
+      ...(number !== null ? [{ number }] : []),
       { subject: has },
       // Someone known by their address alone: the name it came with only once it's verified, as shown.
       { userId: null, email: has },
@@ -706,6 +711,10 @@ export const listConversations = defineOperation({
       input.assignee === undefined || input.assignee === "none" ? null : await teamMemberByEmail(projectId, input.assignee);
     const me = teamMemberId(actor);
     const history = await historySince(projectId);
+    // The mobile app (its session's calls alone have `sessionId`) searches within a view only for the row of a
+    // conversation that changed, by its number, and reads no other (apps/mobile/src/lib/inbox.ts, `rowInput`): that one,
+    // without reading every message for the number's text. Every phone with the Inbox open asks at each change.
+    const appRow = actor.kind === "user" && actor.sessionId && input.view && input.q ? searchedNumber(input.q) : null;
     const where: Prisma.ConversationWhereInput = {
       projectId,
       // Spam lists what's filed, not what the spam filter is still holding (in no list till it's judged).
@@ -717,7 +726,7 @@ export const listConversations = defineOperation({
       // past the plan's history. A view is the Inbox's own filter (viewWhere), so the two list the same.
       AND: [
         input.view ? viewWhere(input.view, projectId, me, history) : visibleConversations(history),
-        ...(input.q ? [await conversationsMatching(projectId, input.q)] : []),
+        ...(appRow !== null ? [{ number: appRow }] : input.q ? [await conversationsMatching(projectId, input.q)] : []),
         ...(input.snoozed === true ? [{ snoozedUntil: { gt: new Date() } }, { status: { not: "CLOSED" as const } }, { spam: false }] : []),
         ...(input.snoozed === false ? [awake()] : []),
       ],
