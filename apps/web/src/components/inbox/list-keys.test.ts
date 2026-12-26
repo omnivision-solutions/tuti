@@ -40,6 +40,8 @@ test("the open one acted on moves on at its action's refresh, not at an earlier 
   expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/\/app\/acme\/inbox\/2\?view=spam$/), { scroll: false });
   // On its way there, though the address is still the first's: a reply that fails now is said to be back in #1's box.
   expect(pageAhead()).toBe("/app/acme/inbox/2");
+  // Its keys go with it: the next test's list alone hears J.
+  await act(async () => root.unmount());
 });
 
 test("J pressed, they're on their way to the next one, while the address is still the open one's", async () => {
