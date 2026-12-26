@@ -45,7 +45,7 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
   useEffect(() => refreshIfShown(), [path]);
   useEffect(() => {
     let polling: ReturnType<typeof setInterval> | undefined;
-    // For the first stream's first opening alone: one opened again refreshes, whatever it says.
+    // For the first stream's first opening alone: one opened again, after its `error`, refreshes whatever it says.
     let since = loaded.current;
     loaded.current = undefined;
     const source = new EventSource(`/api/live?project=${encodeURIComponent(projectSlug)}${since ? `&heard=${since}` : ""}`);
@@ -56,7 +56,6 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
       if (!since || !current) {
         refresh();
       }
-      since = undefined;
     });
     source.addEventListener("change", (event) => {
       const { online } = JSON.parse(event.data) as { online?: number[] };
