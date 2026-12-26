@@ -88,10 +88,10 @@ test("reading the help center downloads neither the rich text editor nor the API
   const sent = packagesSent("(site)/layout.tsx", ...["help/page.tsx", "help/[slug]/page.tsx", "help/[slug]/[operation]/page.tsx"].flatMap((page) => [`(site)/${page}`, `(site)/@docsTabs/${page}`]));
   expect(sent.filter((name) => EDITOR.test(name) || PARSERS.test(name))).toEqual([]);
   // The walk does find the editor on a page that has it, and what the help pages do use.
-  expect(packagesSent("(site)/feedback/[board]/page.tsx").filter((name) => EDITOR.test(name))).toContain("@tiptap/react");
+  expect(packagesSent("../../../components/rich-editor.tsx").filter((name) => EDITOR.test(name))).toContain("@tiptap/react");
   expect(sent).toContain("next-intl");
 });
 
-test("the widget's panel, which has the editor for its forms, downloads no parser", { timeout: 60_000 }, () => {
-  expect(packagesSent("widget/page.tsx").filter((name) => PARSERS.test(name))).toEqual([]);
+test("opening the widget's panel downloads neither the editor (fetched as its forms show) nor a parser", { timeout: 60_000 }, () => {
+  expect(packagesSent("widget/page.tsx").filter((name) => EDITOR.test(name) || PARSERS.test(name))).toEqual([]);
 });

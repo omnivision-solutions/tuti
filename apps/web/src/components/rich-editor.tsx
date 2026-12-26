@@ -90,9 +90,7 @@ const FILE_ACCEPT = [...Object.keys(UPLOAD_FILE_TYPES), ...Object.keys(UPLOAD_VI
   .join(",");
 
 type Prompt = "link" | "video" | "alt" | "filename";
-/** A title written above a bare editor, as it's published: no box, set like a heading (add its size). */
-export const BARE_TITLE =
-  "w-full min-w-0 bg-transparent font-heading font-bold tracking-tight outline-none placeholder:text-muted-foreground/60";
+export { BARE_TITLE } from "@/components/article-editor-layout";
 /** Where images can be uploaded to; without it, the editor has no images. */
 /** `mediaUrls`: signed URLs of the images in `initial` (server/media-urls.ts); new uploads add theirs. */
 export type EditorUploads = { projectSlug: string; mediaUrls: MediaUrls };
@@ -171,6 +169,9 @@ const pageListeners = new Set<() => void>();
 /** For tests: every page's tries forgotten. */
 export const forgetPageTries = () => pageTries.clear();
 
+/** What a form's `onCreate` and `onChange` read a document with, from here: the form's own script doesn't have the formats. */
+const readWith = (editor: Editor) => ({ isEmptyDoc, readable: (doc: Doc) => readableBy(editor.schema, doc) });
+
 export function RichEditor({
   profile,
   name,
@@ -222,9 +223,9 @@ export function RichEditor({
   /** The addresses of media added here (uploads, made images), as each is added: before it's in the text. */
   onMediaUrls?: (urls: MediaUrls) => void;
   /** Called on every change to the document. */
-  onChange?: (editor: Editor) => void;
+  onChange?: (editor: Editor, read: ReturnType<typeof readWith>) => void;
   /** Called once the editor is made (in the browser, after the page is ready). */
-  onCreate?: (editor: Editor) => void;
+  onCreate?: (editor: Editor, read: ReturnType<typeof readWith>) => void;
   /**
    * Called as the editor is made: whether it can read its text. If not, it shows what it can, read-only, and its form
    * doesn't submit.
@@ -583,7 +584,7 @@ export function RichEditor({
       if (outerRef) {
         outerRef.current = editor;
       }
-      onCreate?.(editor);
+      onCreate?.(editor, readWith(editor));
     },
     onTransaction: ({ transaction }) => {
       if (editedPos.current >= 0) {
@@ -601,7 +602,7 @@ export function RichEditor({
       // adds after a text ending in a list, on the editor's first transaction (an entry of pull requests' lines would
       // read as edited before anyone typed).
       if (transaction.docChanged) {
-        onChange?.(editor);
+        onChange?.(editor, readWith(editor));
       }
     },
   });
