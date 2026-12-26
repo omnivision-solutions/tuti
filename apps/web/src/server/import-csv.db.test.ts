@@ -272,6 +272,14 @@ test("the same upload imported again with its columns mapped otherwise is read b
   ]);
 });
 
+test("what a page marks on its posts isn't there when the same upload is read again", async () => {
+  const posts = { mediaId: await upload("Title\nDark mode\n"), fields: ["title"] };
+  const read = async () => (await IMPORT_SOURCES.CSV.connect("csv", { deadline: Date.now() + 60_000, state: { files: { posts } }, projectId: project.id }).read.posts!(null)).items;
+  // As importing a page does (postsPage), on a post held for approval.
+  (await read())[0]!.held = true;
+  expect((await read())[0]!.held).toBeUndefined();
+});
+
 test("comments uploaded before the posts they name are here come on them when that upload is imported again", async () => {
   const comments = { mediaId: await upload("Post,Comment\nDark mode,Yes please\n"), fields: ["post", "text"] };
   expect((await startCsv({ comments })).counts.comments).toEqual({ imported: 0, leftOut: { "on posts left out": 1 } });
