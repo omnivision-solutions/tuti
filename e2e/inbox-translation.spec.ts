@@ -181,8 +181,8 @@ test("a German conversation: the customer's message read in English, the reply p
   await owner.getByRole("textbox", { name: "Reply" }).fill(`${steps}\n- Open Reports\n- Pick Export`);
   await expect(preview.locator("ul > li")).toHaveText(["Berichte öffnen", "Export wählen"]);
 
-  // Sent before its preview is back, a reply waits for it: translated, and paid for, once. One that never comes (the
-  // connection dropped before it reached the server) is translated as it's sent.
+  // Sent before its preview is back, a reply waits for it: translated, and paid for, once. One whose preview
+  // fails (the connection dropped before it reached the server) is translated as it's sent.
   for (const [text, dropped] of [[`One more thing (${slug}).`, false], [`And another (${slug}).`, true]] as const) {
     await nextModelReply(translated(`Noch etwas (${slug}).`), text);
     let letGo!: () => void;
