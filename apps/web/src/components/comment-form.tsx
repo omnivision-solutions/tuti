@@ -1,6 +1,6 @@
 "use client";
 
-import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
+import type { Doc } from "@tuti/content";
 import { ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { GuestFields, guestDetailsOf, guestEmailTaken } from "@/components/guest-details";
 import { emailVotersLabel } from "@/lib/format";
 import { keepingFields } from "@/lib/forms";
-import { type EditorUploads, RichEditor } from "@/components/rich-editor";
+import type { EditorUploads } from "@/components/rich-editor";
+import { RichEditorOnDemand } from "@/components/rich-editor-on-demand";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -242,10 +243,10 @@ export function CommentForm({
             "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-[0.4375rem] [&_[role=textbox]]:pr-10 [&_[role=toolbar]]:pr-10 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
       >
-        <RichEditor
+        <RichEditorOnDemand
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
-          onCreate={(editor) => {
+          onCreate={(editor, { readableBy }) => {
             setSent(false);
             // Its own draft, else the one it takes over (`draftFrom`), moved to its own key.
             const fromKey = draftFrom && `tuti:comment-draft:${draftFrom}`;
@@ -269,7 +270,7 @@ export function CommentForm({
               editor.commands.focus("end");
             }
           }}
-          onChange={(editor) => {
+          onChange={(editor, { isEmptyDoc }) => {
             setEmpty(editor.isEmpty);
             if (!portal) {
               return;
