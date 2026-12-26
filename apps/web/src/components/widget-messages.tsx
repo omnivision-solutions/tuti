@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { CheckIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
 import { z } from "zod";
@@ -42,6 +43,7 @@ const POLL_MS = 10_000;
 type View = { kind: "list" } | { kind: "new" } | { kind: "conversation"; number: number };
 type Listed = Extract<Awaited<ReturnType<MessagesCalls["widgetConversations"]>>, { conversations: unknown }>["conversations"];
 type Opened = Extract<Awaited<ReturnType<MessagesCalls["widgetConversation"]>>, { messages: unknown }>;
+type Message = Opened["messages"][number];
 type Visitor = { token: string; email: string };
 
 /** Tells the page how many of the team's messages they haven't seen (the launcher's dot, Tuti.unseen). */
@@ -114,6 +116,7 @@ export function WidgetMessages({
   projectSlug,
   projectName,
   portalSignedIn,
+  portalReader,
   conversation,
   newMessage,
 }: {
@@ -121,6 +124,8 @@ export function WidgetMessages({
   /** Who a conversation nobody's answered yet is with. */
   projectName: string;
   portalSignedIn: boolean;
+  /** Their account's id, signed in on the portal itself: without it, what they send shows only once it's saved (`owner`). */
+  portalReader: string | null;
   /** A conversation to open first (a new message sent, or an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
   newMessage?: ReactNode;
@@ -172,6 +177,9 @@ export function WidgetMessages({
   const signingIn = !known && pageSigningIn;
   // Whose view is shown (Messages' own key below; "first" for someone new writing their first message), none while waiting.
   const person = waiting ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
+  // The same, naming the account signed in on the portal (none known where they signed in there since: `signedInSince`), and a
+  // visitor by their token's signature, which isn't enough to be them. As whom the calls go: a token first (`auth`).
+  const owner = person !== "portal" ? (auth.visitor ? `visitor:${auth.visitor.split(".").at(-1)}` : person) : portalReader ? `portal:${portalReader}` : null;
   // The conversation in the address is for the view it first opens in too: not someone signed in after.
   const [conversationFor, setConversationFor] = useState<string | null>(null);
   if (conversation && person !== null && conversationFor === null) {
@@ -292,7 +300,8 @@ export function WidgetMessages({
       // Someone else here: their own Messages, from their list. The same person signed in again (a view asking the
       // page for its token, as this one does as it opens) has a new token but keeps what's open here.
       <Messages
-        key={auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal")}
+        key={person}
+        owner={owner}
         ref={messages}
         projectSlug={projectSlug}
         auth={auth}
@@ -327,6 +336,7 @@ export function WidgetMessages({
 function Messages({
   ref,
   projectSlug,
+  owner,
   auth,
   projectName,
   visitorEmail,
@@ -339,6 +349,8 @@ function Messages({
   /** Back from the open conversation to the list (its header's, which WidgetMessages shows). */
   ref: Ref<{ back: () => void }>;
   projectSlug: string;
+  /** Who what they send is kept under till it's saved (sentStore): theirs alone. Null, not known: it's shown once it's saved. */
+  owner: string | null;
   auth: WidgetAuth;
   projectName: string;
   visitorEmail: string | null;
@@ -385,7 +397,7 @@ function Messages({
     );
   }
   if (view.kind === "conversation") {
-    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} />;
+    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} owner={owner} />;
   }
   return (
     <ConversationList
@@ -811,15 +823,125 @@ function ListSkeleton() {
 }
 
 /**
+ * A message of theirs from the click until the server's copy of it is read. `before`: the ones there that said the same,
+ * which aren't it. "saved" once the server has answered; "unsent" (with why, if it's known) goes back in the box.
+ */
+type Sent = { id: string; text: string; before: string[]; at: string; state: "sending" | "saved" | "unsent"; savedAt?: number; error?: string };
+
+/** How long one that another page was sending (reloaded since, or another panel in this tab) may still be on its way. */
+const STILL_SENDING_MS = 10_000;
+
+const saysThat = (text: string) => (m: Message) => !m.fromTeam && m.body === text.trim();
+
+/**
+ * What they've sent, by whose conversation it's in, till it's read back. Kept in this tab (sessionStorage) too, one entry
+ * each, so one that never arrived is back in its box whatever became of the page meanwhile (reloaded, left, the panel
+ * gone). Not in localStorage: another tab would take one still on its way. Storage off: while the page is open.
+ */
+const sentStore = {
+  lists: new Map<string, Sent[]>(),
+  /** A message's key in the list, by its copy's id: the element it was sent as. */
+  keys: new Map<string, string>(),
+  listeners: new Set<() => void>(),
+  /** The conversation's (`key`), oldest first: as this page has them, at first as the tab does. */
+  read(key: string): Sent[] {
+    let list = sentStore.lists.get(key);
+    if (!list) {
+      list = [];
+      try {
+        for (const name of Object.keys(window.sessionStorage).filter((name) => name.startsWith(`${key}:`))) {
+          const kept = JSON.parse(window.sessionStorage.getItem(name)!) as Sent;
+          const left = STILL_SENDING_MS - (Date.now() - Date.parse(kept.at));
+          // Another page's: its answer won't be heard here. On its way for now, then unsent, unless its copy is read.
+          if (kept.state === "sending" && left > 0) {
+            setTimeout(() => sentStore.write(key, sentStore.read(key).map((one) => (one.id === kept.id ? { ...one, state: "unsent" } : one))), left);
+          }
+          list.push(kept.state === "sending" ? { ...kept, state: left > 0 ? "sending" : "unsent" } : { ...kept, savedAt: 0 });
+        }
+      } catch {}
+      list.sort((a, b) => a.at.localeCompare(b.at));
+      sentStore.lists.set(key, list);
+    }
+    return list;
+  },
+  write(key: string, list: Sent[]) {
+    const was = sentStore.read(key);
+    sentStore.lists.set(key, list);
+    try {
+      was.filter(({ id }) => !list.some((one) => one.id === id)).forEach(({ id }) => window.sessionStorage.removeItem(`${key}:${id}`));
+      list.filter((one) => !was.includes(one)).forEach((one) => window.sessionStorage.setItem(`${key}:${one.id}`, JSON.stringify(one)));
+    } catch {}
+    sentStore.listeners.forEach((listener) => listener());
+  },
+  add(key: string, text: string, messages: Message[]): string {
+    const id = `sent-${Math.random().toString(36).slice(2)}`;
+    sentStore.write(key, [...sentStore.read(key), { id, text, before: messages.filter(saysThat(text)).map((m) => m.id), at: new Date().toISOString(), state: "sending" }]);
+    return id;
+  },
+  /** The server answered, or couldn't be asked. One already read back stays gone: the server has it, whatever came of the answer. */
+  settle(key: string, id: string, error?: string) {
+    const settled = error ? { state: "unsent" as const, error } : { state: "saved" as const, savedAt: performance.now() };
+    sentStore.write(key, sentStore.read(key).map((one) => (one.id === id ? { ...one, ...settled } : one)));
+  },
+  drop(key: string, ids: string[]) {
+    sentStore.write(key, sentStore.read(key).filter(({ id }) => !ids.includes(id)));
+  },
+  /**
+   * The server's messages, asked for at `asked`: each one's copy takes its place. A copy goes to one that's surely there
+   * first, an unsent one (whose answer was lost, maybe) last. One saved before they were asked for is among them, found or not.
+   */
+  arrived(key: string, messages: Message[], asked: number) {
+    let list = sentStore.read(key);
+    for (const state of ["saved", "sending", "unsent"] as const) {
+      for (const { id, text } of list.filter((one) => one.state === state)) {
+        const before = list.find((one) => one.id === id)!.before;
+        const copy = messages.find((m) => saysThat(text)(m) && !before.includes(m.id));
+        if (copy) {
+          sentStore.keys.set(copy.id, id);
+          list = list.filter((one) => one.id !== id).map((one) => (one.text.trim() === text.trim() ? { ...one, before: [...one.before, copy.id] } : one));
+        }
+      }
+    }
+    sentStore.write(key, list.filter((one) => one.state !== "saved" || one.savedAt! >= asked));
+  },
+  subscribe(listener: () => void) {
+    sentStore.listeners.add(listener);
+    return () => void sentStore.listeners.delete(listener);
+  },
+};
+const NONE_SENT: Sent[] = [];
+
+/** One of theirs just sent, as the server will have it. */
+const sentMessage = ({ id, text, at }: Sent): Message => ({
+  id,
+  fromTeam: false,
+  name: null,
+  body: text.trim(),
+  original: null,
+  language: null,
+  ai: false,
+  answer: null,
+  card: null,
+  attachments: [],
+  dropped: 0,
+  createdAt: at,
+});
+
+/**
  * A message box (⌘/Ctrl+Enter sends). With `askEmail` (someone signed out: "", or the address their browser keeps), Send
  * swaps the box for their email (what they wrote kept), and that sends it; if it can't, the box comes back with the
  * error. Without `upload`, no attachments: someone new isn't anyone yet (their visitor token comes with their first message).
+ * With `show` (an open conversation), a message without files shows as it's sent and the box is empty for the next; one
+ * that can't be sent is back in the box (`unsent`), above what they typed since.
  */
 function Composer({
   placeholder,
   label,
   askEmail,
   autoFocus = false,
+  unsent = NONE_SENT,
+  onTaken,
+  show,
   send,
   upload,
 }: {
@@ -828,6 +950,11 @@ function Composer({
   askEmail?: string;
   /** The focus on the message as it opens (a new message's own screen). */
   autoFocus?: boolean;
+  /** Those that came back, and `onTaken` once their words are the box's own (changed, or sent again): nothing else keeps them. */
+  unsent?: Sent[];
+  onTaken?: (ids: string[]) => void;
+  /** Shows a message as sent; what it returns is told how that went (`error`, if it couldn't be). */
+  show?: (text: string) => (error?: string) => void;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
   upload?: StartUpload;
@@ -836,7 +963,15 @@ function Composer({
   // No attaching before the first message: what it says, in the panel's language.
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
-  const [text, setText] = useState("");
+  // What's in the box: what came back, as it was (changed at all, it's all what's typed), then what's typed.
+  const [typed, setTyped] = useState("");
+  const text = [...unsent.map((message) => message.text), ...(unsent.length === 0 || typed.trim() ? [typed] : [])].join("\n\n");
+  const type = (value: string) => {
+    setTyped(value);
+    if (unsent.length > 0) {
+      onTaken?.(unsent.map((message) => message.id));
+    }
+  };
   const emailId = useId();
   const errorId = useId();
   // Their email asked for, once they've pressed Send on a message.
@@ -844,9 +979,17 @@ function Composer({
   const [address, setAddress] = useState(askEmail ?? "");
   // Back from the email step with an error (the message too long, say): the focus in the box again.
   const [returned, setReturned] = useState(false);
-  const [error, setError] = useState<string>();
+  const [ownError, setError] = useState<string>();
   // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
   const [pending, setPending] = useState(false);
+  // The box empty because its message was just sent: Send pressed twice has nothing more to send.
+  const emptied = useRef(false);
+  const error = unsent.length > 0 ? (unsent.at(-1)!.error ?? t("couldntSend")) : ownError;
+  // What's in it now, for a send that ends later.
+  const textNow = useRef(text);
+  useLayoutEffect(() => {
+    textNow.current = text;
+  });
   const submit = async () => {
     setPending(true);
     // Cleared first, so the same error again is a new alert, read aloud again.
@@ -854,20 +997,35 @@ function Composer({
     // Offline, or the server failing: say so by the form, and keep what they wrote.
     const sent = text;
     const attached = files.ids;
+    const trimmed = sent.trim();
+    const messageAtFault = !trimmed || trimmed.length > MAX_MESSAGE_LENGTH;
+    // With files, it shows once the server has it (their links are the server's), the box kept till then.
+    const settle = messageAtFault || attached.length > 0 ? undefined : show?.(sent);
+    if (settle) {
+      type("");
+      emptied.current = true;
+    } else {
+      // Kept in the box while it's sent: all of it what's typed now, so why some of it came back goes, and what this says is heard.
+      type(sent);
+    }
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
+    if (settle) {
+      settle(result.error);
+      return;
+    }
     setError(result.error);
     // The message the trouble (none, or too long) with an address the server takes (it checks the address first): the box
     // again to fix it. Else it's the address (or a limit), and the step stays.
-    const trimmed = sent.trim();
-    const messageAtFault = !trimmed || trimmed.length > MAX_MESSAGE_LENGTH;
     if (result.error && emailStep && messageAtFault && z.email().safeParse(address.trim()).success) {
       setEmailStep(false);
       setReturned(true);
     }
     if (!result.error) {
       // Only what was sent: anything typed meanwhile stays.
-      setText((now) => (now === sent ? "" : now));
+      if (textNow.current === sent) {
+        type("");
+      }
       files.sent(attached);
     }
   };
@@ -876,6 +1034,9 @@ function Composer({
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
+        if (emptied.current && !text && files.uploads.length === 0) {
+          return;
+        }
         if (askEmail !== undefined && !emailStep) {
           setError(undefined);
           setEmailStep(true);
@@ -910,7 +1071,12 @@ function Composer({
           required={askEmail !== undefined}
           autoFocus={autoFocus || returned}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            emptied.current = false;
+            type(event.target.value);
+            // Why it came back stays under what they make of it, till it's sent.
+            setError(error);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
               event.preventDefault();
@@ -921,8 +1087,9 @@ function Composer({
           onPaste={listPaste}
         />
       )}
-      {/* Said aloud on the email step, where the focus stays; back in the box, it's the box's description as the focus lands. */}
-      {error && <SendError id={errorId} error={error} alert={emailStep} />}
+      {/* Said aloud on the email step, where the focus stays, and of a message heard as it showed; back in the box, it's the
+          box's description as the focus lands. */}
+      {error && <SendError id={errorId} error={error} alert={emailStep || !!show} />}
       {upload && <UploadList uploads={files.uploads} remove={files.remove} />}
       <div className={upload ? "flex items-center justify-between gap-2" : "flex justify-end"}>
         {upload && <AttachButton attach={files.attach} />}
@@ -1046,11 +1213,13 @@ function Conversation({
   auth,
   live,
   number,
+  owner,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
   live: Live;
   number: number;
+  owner: string | null;
 }) {
   const { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
@@ -1064,32 +1233,48 @@ function Conversation({
     tellConversation({ open: true });
     return () => tellConversation({ open: false });
   }, []);
+  const sentKey = owner === null ? null : `tuti:sent:${projectSlug}:${owner}:${number}`;
+  // What they've sent: shown at once, then as the server's copy.
+  const sent = useSyncExternalStore(sentStore.subscribe, () => (sentKey === null ? NONE_SENT : sentStore.read(sentKey)), () => NONE_SENT);
+  // An answer (a refusal too) shows though a load started after it (a live update's) is on its way, unless that one's already has.
+  const [order] = useState(loadOrder);
   const load = useCallback(
-    async (isLatest: () => boolean) => {
+    async (isLatest: () => boolean, isCurrent: () => boolean) => {
+      const id = order.start();
+      const asked = performance.now();
       const result = await widgetConversation(projectSlug, auth, number, shown);
-      if (!isLatest()) {
+      if (!isCurrent() || !order.shows(id, true)) {
         return;
       }
       if ("error" in result) {
         setError(result.error);
         return;
       }
-      setError(undefined);
-      setOpened(result);
+      // In one render: a message of theirs gives way to its copy in the element it's in, never gone in between.
+      flushSync(() => {
+        setError(undefined);
+        setOpened(result);
+        if (sentKey !== null) {
+          sentStore.arrived(sentKey, result.messages, asked);
+        }
+      });
       // Shown, so seen: the page's count goes down.
       const listed = await widgetConversations(projectSlug, auth);
       if (isLatest() && !("error" in listed)) {
         tellPage(listed.unseen);
       }
     },
-    [widgetConversation, widgetConversations, projectSlug, auth, number, shown],
+    [widgetConversation, widgetConversations, projectSlug, auth, number, shown, order, sentKey],
   );
   const reload = usePolling(load, live, auth);
-  // The newest message in view as it opens, as messages come and as their images load (the panel
-  // scrolls, not the customer's page).
+  const waiting = sent.filter((one) => one.state !== "unsent").map(sentMessage);
+  const unsent = sent.filter((one) => one.state === "unsent");
+  const messages = opened && [...opened.messages, ...waiting];
+  // The newest message in view as it opens, as messages come (theirs as it's sent, and again with what the server says
+  // under it: where the reply comes) and as their images load (the panel scrolls, not the customer's page).
   const list = useRef<HTMLOListElement>(null);
   const panel = useCallback(() => list.current?.closest("[data-widget-scroll]") ?? null, []);
-  useScrollToEnd(opened?.messages.length ?? 0, panel);
+  useScrollToEnd(2 * (opened?.messages.length ?? 0) + waiting.length, panel);
   // Where the focus goes once Ask a person is gone: the line saying where the team's reply comes.
   const status = useRef<HTMLParagraphElement>(null);
   const [asking, startAsking] = useTransition();
@@ -1107,7 +1292,7 @@ function Conversation({
   return (
     <div data-widget-conversation className="flex flex-1 flex-col gap-3">
       {error && <p lang="en" className="text-sm text-destructive">{error}</p>}
-      {opened && (
+      {opened && messages && (
         <>
           {/* A subject someone wrote, in full; one made from the first message (shown in full below it) at most two lines. */}
           <h2 className={cn("font-medium break-words", opened.messages[0] && subjectFrom(opened.messages[0].body) === opened.subject && "line-clamp-2")}>
@@ -1115,8 +1300,8 @@ function Conversation({
           </h2>
           {/* New messages are read out as they come (the AI's answer, the team's reply). */}
           <ol ref={list} className="flex flex-col gap-2" aria-label={t("messages")} aria-live="polite" aria-relevant="additions">
-            {opened.messages.map((m) => (
-              <li key={m.id} className={cn("flex", !m.fromTeam && "justify-end")}>
+            {messages.map((m) => (
+              <li key={sentStore.keys.get(m.id) ?? m.id} className={cn("flex", !m.fromTeam && "justify-end")}>
                 <div className={cn("max-w-[85%] rounded-xl border px-3 py-2", !m.fromTeam && "bg-muted")}>
                   <p className="text-xs text-muted-foreground">
                     {m.ai ? t("ai") : m.fromTeam ? (m.name ?? t("theTeam")) : t("you")} · {timeAgo(new Date(m.createdAt), new Date(), language)}
@@ -1172,7 +1357,7 @@ function Conversation({
       <p ref={status} tabIndex={-1} role="status" className="text-center text-xs break-words text-muted-foreground outline-none">
         {opened?.answering
           ? t("answering")
-          : opened?.awaitingReply && !opened.withAi && opened.messages.findLast((m) => !m.ai)?.fromTeam === false
+          : opened?.awaitingReply && !opened.withAi && messages?.findLast((m) => !m.ai)?.fromTeam === false
             ? replyWhere(opened.emailedTo, opened.replyMs, opened.backAt === null ? null : new Date(opened.backAt), new Date(), language, t)
             : ""}
       </p>
@@ -1182,11 +1367,24 @@ function Conversation({
             <Composer
               label={t("reply")}
               placeholder={t("writeReply")}
+              unsent={unsent}
+              onTaken={(ids) => sentStore.drop(sentKey!, ids)}
+              show={
+                sentKey === null
+                  ? undefined
+                  : (text) => {
+                      const id = sentStore.add(sentKey, text, opened.messages);
+                      return (error) => sentStore.settle(sentKey, id, error);
+                    }
+              }
               upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
               send={async (text, _email, attachments) => {
                 const result = await widgetSendMessage(projectSlug, auth, number, text, attachments);
                 if (!("error" in result)) {
-                  await reload();
+                  // One not shown yet (with files, or not known whose) shows, and its box empties, with the server's copy; else
+                  // Send is ready for the next now.
+                  const reloaded = reload();
+                  await ((attachments.length > 0 || sentKey === null) && reloaded);
                 }
                 return result;
               }}
