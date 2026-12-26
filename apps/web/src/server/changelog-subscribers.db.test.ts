@@ -2066,6 +2066,12 @@ describe("the list (changelogSubscribers.list, Users → Subscribers)", () => {
     expect(await subscribe(at("pat"))).toEqual({ sentTo: at("pat") });
     expect((await list({ q: `${tag}-pat` })).subscribers).toEqual([expect.objectContaining({ status: "opted_out", subscribedAt: null, removable: true })]);
     await prisma.changelogSubscriber.delete({ where: { projectId_email: { projectId: project.id, email: at("pat") } } });
+    // Their account's own address counts too, in any capitals.
+    const ada = await signUp("Ada");
+    await call(addChangelogSubscribers, team(), { emails: [ada.email] });
+    await prisma.user.update({ where: { id: ada.id }, data: { email: ada.email.toUpperCase() } });
+    await optOut(ada.id);
+    expect((await list({ q: ada.email, status: "opted_out" })).subscribers.map((s) => s.email)).toEqual([ada.email.toLowerCase()]);
     // Unsubscribed, then asking again on the portal: waiting on their new link.
     expect(await subscribe(at("left"))).toEqual({ sentTo: at("left") });
     expect((await list({ q: `${tag}-left` })).subscribers).toEqual([expect.objectContaining({ status: "pending", removable: true })]);
