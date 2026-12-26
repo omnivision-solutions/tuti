@@ -23,7 +23,7 @@ import { useFadingRow, useToastsBelow } from "@/components/selection-bar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { eachPost } from "@/lib/each-post";
+import { eachPost, SAVES_TOGETHER } from "@/lib/each-post";
 import { cn } from "@/lib/utils";
 import { mergeExposure } from "@/lib/visibility-labels";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
@@ -203,10 +203,9 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   const router = useRouter();
   const client = useTRPCClient();
   const inOrder = useInOrder();
-  // One post's save through the router, in the page's order (useInOrder, with a post's own menu): nothing, or what it
-  // was refused with, or that it couldn't be reached.
+  // One post's save through the router: nothing, or what it was refused with, or that it couldn't be reached.
   const saved = (call: () => Promise<unknown>) =>
-    inOrder(call).then(
+    call().then(
       () => ({}),
       (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
     );
@@ -263,10 +262,11 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   const asked = emailing(asking);
   const people = asked === 1 ? "1 person" : `${asked} people`;
 
-  // Each in turn: what went, what didn't (and why), then the list again with none picked.
-  const each = (posts: Picked[], run: (post: Picked) => Promise<{ error?: string }>, done: string) =>
+  // A few at a time (a merge: one), all of them one save in the page's order (useInOrder, with a post's own menu): what
+  // went, what didn't (and why), then the list again with none picked.
+  const each = (posts: Picked[], run: (post: Picked) => Promise<{ error?: string }>, done: string, together = SAVES_TOGETHER) =>
     startTransition(async () => {
-      const failed = await eachPost(posts, run);
+      const failed = await inOrder(() => eachPost(posts, run, together));
       if (failed.length === 0) {
         toast.success(done);
       } else {
@@ -416,6 +416,7 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
                   picked.filter((post) => post.id !== kept.id),
                   (post) => saved(() => client.posts.merge.mutate({ project: projectSlug, number: post.number, into: kept.number })),
                   `Merged into #${kept.number}`,
+                  1,
                 );
               }}
             >
