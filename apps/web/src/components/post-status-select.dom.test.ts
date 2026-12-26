@@ -132,6 +132,14 @@ test.each([["nobody", 0], ["3 people", 3]])("a status let go of while it waits (
   await menu.close();
 });
 
+test("a status chosen while its count is on the way is let go when the menu leaves the page (Back, its row or the picks gone): nothing is saved", async () => {
+  const menu = await openedMenu();
+  await act(async () => choice("Planned").click());
+  await menu.close();
+  await act(async () => counts[0]!.resolve([{ number: 7, status: "OPEN", emails: { PLANNED: 0 } }]));
+  expect(mutate).not.toHaveBeenCalled();
+});
+
 test("when who a move emails can't be read, it's asked for once more, then the menu says so and nothing is moved; a move that emails nobody doesn't wait", async () => {
   const menu = await openedMenu();
   await act(async () => choice("Completed").click());

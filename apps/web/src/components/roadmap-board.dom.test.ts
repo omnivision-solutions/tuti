@@ -210,44 +210,42 @@ test("a card can't be moved again while its own move saves, dragged or from its 
   await act(async () => root.unmount());
 });
 
-test("a confirmed question stays off till its card is saved, though a card dropped before is moved meanwhile", async () => {
+test("while who a dropped card emails is on its way, nothing else is moved: not that card, nor another, whose question it could take the place of", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const columns = [
-    { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8 }, card] },
-    { status: "IN_PROGRESS" as const, posts: [] },
-    { status: "COMPLETED" as const, posts: [] },
-  ];
-  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
-  const answers = heldSaves();
-  let answer!: (counted: object) => void;
-  query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-  await move("c1", "In progress");
-  await move("c2", "Completed");
-  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((each) => each.textContent === name);
-  await act(async () => button("Mark completed")!.click());
-  await act(async () => answer({ posts: [{ number: 7, status: "PLANNED", emails: {} }] }));
-  expect(cards("In progress")).toEqual(["c1"]);
-  expect([button("Mark completed")!.getAttribute("aria-disabled"), button("Cancel")!.disabled]).toEqual(["true", true]);
-  await act(async () => answers[0]!());
-  expect(button("Cancel")).toBeUndefined();
-  await act(async () => answers[1]!());
-  await act(async () => root.unmount());
-});
-
-test("a card dropped before who it emails is known isn't dragged again till it is", async () => {
-  const root = createRoot(document.body.appendChild(document.createElement("div")));
-  const columns = [
-    { status: "PLANNED" as const, posts: [] },
+    { status: "PLANNED" as const, posts: [{ ...card, id: "c2", number: 8 }] },
     { status: "IN_PROGRESS" as const, posts: [] },
     { status: "COMPLETED" as const, posts: [{ ...card, status: "COMPLETED" as const }] },
   ];
   await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
   heldSaves();
   let answer!: (counted: object) => void;
-  query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  query.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   await move("c1", "Planned");
   await move("c1", "In progress");
+  await move("c2", "Completed");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   await act(async () => answer({ posts: [{ number: 7, status: "COMPLETED", emails: {} }] }));
   expect(mutate.mock.calls).toEqual([[{ project: "acme", number: 7, status: "planned" }]]);
+  // There: another can be, though the first still saves.
+  await move("c2", "Completed");
+  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
   await act(async () => root.unmount());
+});
+
+test("a card dropped before who it emails is known isn't moved once the board has gone (Back)", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const columns = [
+    { status: "PLANNED" as const, posts: [card] },
+    { status: "IN_PROGRESS" as const, posts: [] },
+    { status: "COMPLETED" as const, posts: [] },
+  ];
+  await act(async () => root.render(h(RoadmapBoard, { projectSlug: "acme", completedDays: 90, columns })));
+  let answer!: (counted: object) => void;
+  query.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await act(async () => document.querySelector('[data-card="c1"]')!.dispatchEvent(drag("dragstart")));
+  await act(async () => document.querySelector('section[aria-label="In progress"]')!.dispatchEvent(drag("drop")));
+  await act(async () => root.unmount());
+  await act(async () => answer({ posts: [{ number: 7, status: "PLANNED", emails: { IN_PROGRESS: 0 } }] }));
+  expect(mutate).not.toHaveBeenCalled();
 });

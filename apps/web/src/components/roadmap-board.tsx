@@ -45,8 +45,11 @@ type Card = {
 
 type Column = { status: PostStatus; posts: Card[] };
 
-/** A card with a move of its own under way: to `to`'s column, or (null) still where it was. `saved`: only the page is awaited. */
-type Move = { card: Card; to: PostStatus | null; saved?: boolean };
+/**
+ * A card with a move of its own under way: to `to`'s column, or (null) still where it was. `saved`: only the page is
+ * awaited. `counting`: dropped, and who that emails is still on its way.
+ */
+type Move = { card: Card; to: PostStatus | null; saved?: boolean; counting?: boolean };
 
 /** The columns with `card` in `to`'s, where the page then has it: Completed's latest first, the others' most voted for, then newest. */
 const withMove = (columns: Column[], move: Move) => {
@@ -79,15 +82,14 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   // where it was, whatever else is still being saved.
   const [moves, showMoves] = useOptimistic<Move[]>([]);
   const columns = moves.reduce(withMove, saved);
-  // Not moved again till then: who the next move emails is read from the status saved, and it would go out unasked.
-  const busy = (card: Card) => moves.some((move) => move.card.id === card.id && !move.saved);
-  /** In the move's transition: held till that's done. */
-  const hold = (card: Card) => showMoves((now) => [...now, { card, to: null }]);
+  // Not moved again till it's saved: who the next move emails is read from the status saved, and it would go out unasked.
+  // Nor is any card while one's count is on its way: its question would take the place of theirs.
+  const busy = (card: Card) => moves.some((move) => move.counting || (move.card.id === card.id && !move.saved));
   const [dragging, setDragging] = useState<Card | null>(null);
   const [over, setOver] = useState<PostStatus | null>(null);
   // The move asked about.
   const [asking, setAsking] = useState<Asked | null>(null);
-  // Confirmed, its question stays open till it's saved. Another card's move meanwhile leaves it alone.
+  // Confirmed, its question stays open till it's saved. Another card's stays: it can be asked about meanwhile.
   const confirming = asking !== null && busy(asking.card);
   // The last move asked about, kept while its question fades out.
   const [question, setQuestion] = useState<Asked | null>(null);
@@ -169,6 +171,12 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
   // The status asked about, as the question says it: "completed", "in progress".
   const label = STATUS_LABELS[question?.status ?? "COMPLETED"].toLowerCase();
 
+  // Whether the board is still on the page.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const drop = (status: PostStatus) => {
     const card = dragging;
     setDragging(null);
@@ -186,10 +194,17 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
     if (emails instanceof Map) {
       return decide(emails);
     }
-    // Dropped before it's there: the board busy till it is, and the card held. When it can't be read, the card stays where it was.
+    // Dropped before it's there: nothing on the board is moved till it is. When it can't be read, the card stays where
+    // it was; nor is it moved once the board has gone (Back).
     startTransition(async () => {
-      hold(card);
-      await emails.then(decide, (error: unknown) => void toast.error(errorMessage(error)));
+      const wait: Move = { card, to: null, counting: true };
+      showMoves((now) => [...now, wait]);
+      const came = await emails.catch((error: unknown) => {
+        if (here.current) toast.error(errorMessage(error));
+        return null;
+      });
+      startTransition(() => showMoves((now) => now.filter((each) => each !== wait)));
+      if (came && here.current) decide(came);
     });
   };
 
@@ -285,7 +300,7 @@ export function RoadmapBoard({ projectSlug, columns: saved, completedDays }: { p
                         // The column says the status.
                         badge={false}
                         busy={busy(card)}
-                        onSave={() => hold(card)}
+                        onSave={() => showMoves((now) => [...now, { card, to: null }])}
                         // From the menu (the keyboard's and a phone's way) a move that emails asks first too.
                         onAsk={(status, prompt) => ask(card, status, prompt)}
                         onChanged={(status) => {
