@@ -1,6 +1,6 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog, providerBusyFor, providerRefused } from "@tuti/shared";
+import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog, providerRefused } from "@tuti/shared";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
