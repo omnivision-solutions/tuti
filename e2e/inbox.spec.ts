@@ -820,8 +820,13 @@ test("the views, the list and the open conversation side by side, each scrolling
   await expect(messages.last()).toBeInViewport();
   const at = await scrollTop(thread);
   expect(at).toBeGreaterThan(0);
+  const tall = await list.evaluate((element) => element.scrollHeight);
   await list.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect.poll(() => scrollTop(list)).toBeGreaterThan(0);
+  // Rows skipped till they're in sight (skip-out-of-sight) held their own height: drawn (a frame on), the list is as tall.
+  const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await owner.evaluate(drawn);
+  expect(await list.evaluate((element) => element.scrollHeight)).toBe(tall);
   expect(await scrollTop(thread)).toBe(at);
   await expect(messages.last()).toBeInViewport();
   // Held beside the messages, what's about the conversation starts in the pane, not cut off above it.
