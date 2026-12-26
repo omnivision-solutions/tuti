@@ -1,4 +1,5 @@
 import { Prisma, prisma } from "@tuti/db";
+import { builtWords } from "@tuti/jobs";
 import { embeddingsEnabled, log, SEARCH_MIN_SIMILARITY } from "@tuti/shared";
 import { searchConfig } from "@tuti/shared/languages";
 
@@ -82,21 +83,21 @@ const likeText = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 async function wordMatches(projectId: string, language: string, query: string, limit: number, found: Prisma.Sql): Promise<DocsSearchResult[]> {
   const config = searchConfig(language);
   if (config) {
-    // ponytail: each translation's tsvector per search, as the source's; a stored column with a GIN index if docs get big.
+    // The words are stored (@tuti/jobs storeSearchWords), or built here for one whose aren't yet, as the source's search does. The passage, read from the whole text, only for those returned.
+    const wordsOf = (row: "t" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", ${builtWords(config, row)})`;
     const rows = await prisma.$queryRaw<{ slug: string; title: string; passage: string; description: string; inText: boolean }[]>`
-      SELECT a.slug, t.title, t.description, to_tsvector(${config}::regconfig, t.body) @@ q AS "inText",
-        ts_headline(${config}::regconfig, t.body, q, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""') AS passage
-      FROM article_translation t
-      JOIN article a ON a.id = t."articleId"
-      CROSS JOIN websearch_to_tsquery(${config}::regconfig, ${query}) q
-      CROSS JOIN LATERAL (
-        SELECT setweight(to_tsvector(${config}::regconfig, t.title), 'A')
-          || setweight(to_tsvector(${config}::regconfig, array_to_string(t.keywords, ' ')), 'B')
-          || to_tsvector(${config}::regconfig, t.body) AS words
-      ) d
-      WHERE ${found} AND d.words @@ q
-      ORDER BY ts_rank(d.words, q) DESC, t.title
-      LIMIT ${limit}`;
+      SELECT f.slug, f.title, f.description, ts_filter(${wordsOf("f")}, '{d}') @@ f.q AS "inText",
+        ts_headline(${config}::regconfig, f.body, f.q, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""') AS passage
+      FROM (
+        SELECT a.slug, t.title, t.description, t.keywords, t.body, t."searchWords", q, ts_rank(${wordsOf("t")}, q) AS rank
+        FROM article_translation t
+        JOIN article a ON a.id = t."articleId"
+        CROSS JOIN websearch_to_tsquery(${config}::regconfig, ${query}) q
+        WHERE ${found} AND ${wordsOf("t")} @@ q
+        ORDER BY rank DESC, t.title
+        LIMIT ${limit}
+      ) f
+      ORDER BY f.rank DESC, f.title`;
     return rows.map(({ slug, title, passage, description, inText }) => ({ slug, title, snippet: snippet(!inText && description ? description : passage) }));
   }
   // Written without spaces between words: each term the reader typed (split where they put spaces) found inside the text.

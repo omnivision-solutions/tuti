@@ -1,6 +1,7 @@
 import { type Doc, fromPlainText, toChunks } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { articleChunkText, contentHash, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, toVectorLiteral } from "@tuti/shared";
+import { LANGUAGE_CODES, searchConfig } from "@tuti/shared/languages";
 
 import { queueArticleTranslations, translationSource } from "./article-translation";
 import type { JobLogger, JobResult } from "./index";
@@ -186,6 +187,86 @@ export async function fillSourceHashes(log: JobLogger) {
     await storeSourceHash(id).catch((error: unknown) => log.warn(`article ${id}'s hash wasn't stored: ${String(error)}`));
   }
   return articles.length;
+}
+
+/**
+ * A row's words as search matches them, built from its text by a Postgres text search configuration: its title counts most
+ * (A), then its keywords (B), then its body (D). What storeSearchWords stores, and what search builds itself for a row
+ * without them. `row`: an article (`a`), a translation (`t`), or either as a subquery's row (`f`).
+ */
+export function builtWords(config: string, row: "a" | "t" | "f"): Prisma.Sql {
+  const [title, keywords, body] = ["title", "keywords", "body"].map((column) => Prisma.raw(`${row}.${column}`));
+  return Prisma.sql`(setweight(to_tsvector(${config}::regconfig, ${title}), 'A')
+    || setweight(to_tsvector(${config}::regconfig, coalesce(array_to_string(${keywords}, ' '), '')), 'B') || to_tsvector(${config}::regconfig, ${body}))`;
+}
+
+/** An article's words (`searchWords`, stemmed, and `searchStarts`, as written), stored as storeSearchWords says. */
+const storeArticleWords = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`
+  UPDATE article SET "searchWords" = built.words, "searchStarts" = built.starts
+  FROM (
+    SELECT a.id, a.title, a.keywords, a.body, ${builtWords("english", "a")} AS words, ${builtWords("simple", "a")} AS starts
+    FROM article a WHERE a.id = ${id} AND a."searchWords" IS NULL OFFSET 0
+  ) built
+  WHERE article.id = built.id AND (article.title, article.keywords, article.body) IS NOT DISTINCT FROM (built.title, built.keywords, built.body)`;
+
+/** The same for a translation, stemmed in its language (`config`, its searchConfig). */
+const storeTranslationWords = (tx: Prisma.TransactionClient, id: string, language: string, config: string) => tx.$executeRaw`
+  UPDATE article_translation SET "searchWords" = built.words
+  FROM (
+    SELECT t.id, t.title, t.keywords, t.body, ${builtWords(config, "t")} AS words
+    FROM article_translation t WHERE t.id = ${id} AND t."searchWords" IS NULL OFFSET 0
+  ) built
+  WHERE article_translation.id = built.id AND article_translation.language = ${language}
+    AND (article_translation.title, article_translation.keywords, article_translation.body) IS NOT DISTINCT FROM (built.title, built.keywords, built.body)`;
+
+/** How long a run goes on to another row, and how long one row may take: together within the minute Hatchet gives a job. */
+const WORDS_RUN_MS = 30_000;
+const WORDS_ROW_MS = 25_000;
+/** How often a row whose words couldn't be stored is tried, as its text is. */
+const WORDS_TRIES = 3;
+/** Those rows' tries, in this process. */
+const wordsTries = new Map<string, number>();
+
+/**
+ * Stores the search words of the articles and translations without them: every new or changed text's (a trigger clears
+ * them), and those from before they were stored. Every 5 minutes, and never in a save: search builds them itself until
+ * then. One row at a time, built before the row is locked, so no save waits, and written only while it still has the text
+ * they're from; raw, so its `updatedAt` stays. A run cut short leaves the rest to the next. A row that fails (Postgres
+ * can take half a minute over 50,000 characters joined by underscores) goes behind the others, and after WORDS_TRIES waits for its text to
+ * change, or a restart. Languages searched by trigrams have none.
+ */
+export async function storeSearchWords(_input: JobInput<"storeSearchWords">, log: JobLogger): Promise<JobResult> {
+  const until = Date.now() + WORDS_RUN_MS;
+  const byTrigrams = LANGUAGE_CODES.filter((language) => searchConfig(language) === null);
+  const missing = await prisma.$queryRaw<{ id: string; language: string | null; updatedAt: Date }[]>`
+    SELECT id, NULL AS language, "updatedAt" FROM article WHERE "searchWords" IS NULL
+    UNION ALL
+    SELECT id, language, "updatedAt" FROM article_translation WHERE "searchWords" IS NULL AND language <> ALL(${byTrigrams}::text[])`;
+  const due = missing
+    .map((row) => ({ ...row, key: `${row.id} ${row.updatedAt.getTime()}` }))
+    .map((row) => ({ ...row, tries: wordsTries.get(row.key) ?? 0 }))
+    .filter((row) => row.tries < WORDS_TRIES)
+    .sort((a, b) => a.tries - b.tries);
+  let stored = 0;
+  for (const { id, language, key, tries } of due) {
+    if (Date.now() > until) {
+      break;
+    }
+    try {
+      stored += await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(WORDS_ROW_MS)}, true)`;
+          return language === null ? storeArticleWords(tx, id) : storeTranslationWords(tx, id, language, searchConfig(language)!);
+        },
+        // Postgres's limit is the one that ends it: Prisma's own (5 seconds unless said) would only undo what's done.
+        { timeout: WORDS_ROW_MS + 5_000 },
+      );
+    } catch (error) {
+      wordsTries.set(key, tries + 1);
+      log.warn(`${id}'s search words weren't stored: ${String(error)}`);
+    }
+  }
+  return { missing: missing.length, stored };
 }
 
 /** For the backfill: embeds every published article (unchanged ones are skipped), carrying on past failures. */
