@@ -404,7 +404,7 @@ export function ReplyForm({
           );
           setReplySeen(replySeen);
         });
-        if (!pageAhead().endsWith(`/inbox/${number}`)) {
+        if (!pageAhead().endsWith(`/${projectSlug}/inbox/${number}`)) {
           // They've opened something else, which shows once this ends.
           toast.error(`Not sent: it's back in #${number}'s ${note ? "Internal note" : "Reply"} tab`);
         }

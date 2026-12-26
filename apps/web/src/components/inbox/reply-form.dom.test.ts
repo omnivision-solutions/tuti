@@ -16,6 +16,8 @@ vi.mock("@/components/trpc", () => ({
   errorMessage: (_: unknown, otherwise: string) => otherwise,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const { ReplyForm } = await import("./reply-form");
 const { SendingMessages, SendingReplies } = await import("./sending-messages");
@@ -24,6 +26,7 @@ let number = 0;
 let root: Root;
 beforeEach(() => {
   calls.length = 0;
+  toast.error.mockClear();
   // Drafts are kept by conversation.
   number++;
 });
@@ -135,4 +138,15 @@ test("closing the tab on a reply not saved yet, the browser asks first; saved, i
   expect(asks()).toBe(true);
   await act(async () => calls[0]!.answer());
   expect(asks()).toBe(false);
+});
+
+test.each([
+  ["the same conversation, with earlier messages", () => `/app/acme/inbox/${number}?messages=2`, false],
+  ["another project's conversation of the same number", () => `/app/globex/inbox/${number}`, true],
+])("a reply that couldn't be sent is said to be back in its box only once they've left it: on %s", async (_, address, said) => {
+  const { send } = await conversation();
+  await send("On its way.");
+  window.history.replaceState(null, "", address());
+  await act(async () => calls[0]!.fail());
+  expect(toast.error.mock.calls).toEqual(said ? [[`Not sent: it's back in #${number}'s Reply tab`]] : []);
 });
