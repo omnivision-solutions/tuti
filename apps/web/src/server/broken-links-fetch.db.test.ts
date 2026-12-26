@@ -25,7 +25,7 @@ vi.mock("node:dns", async (importOriginal) => {
       host === "internal.acme.test"
         ? callback(null, [{ address: "10.0.0.5", family: 4 }])
         : /^host[a-z0-9]+\.test$/.test(host)
-          ? void lookupAnswered().then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
+          ? void lookupAnswered(host).then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
           : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
   };
 });
@@ -51,14 +51,14 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
 });
 
 /** What a host name's lookup waits for; the lookups under way now, and the most at once. */
-let lookupHeld = () => false;
+let lookupHeld: (host: string) => boolean = () => false;
 let lookups = 0;
 let mostLookups = 0;
-const lookupAnswered = async () => {
+const lookupAnswered = async (host: string) => {
   mostLookups = Math.max(mostLookups, ++lookups);
   do {
     await new Promise((resolve) => setImmediate(resolve));
-  } while (lookupHeld());
+  } while (lookupHeld(host));
   lookups--;
 };
 /** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
@@ -200,6 +200,29 @@ test("a page's time to answer starts once its site's name is looked up, so a slo
   await article("guide", [at("/a")]);
   await check();
   expect(events).toEqual(["time starts, 0 lookups under way, 1 done", "HEAD hosta.test/a"]);
+});
+
+test("a page still waiting for its site's name once the run's time is up, or redirected to another by then, waits for the next run and isn't broken", async () => {
+  const over = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  linkCheck.now = () => 0;
+  const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.budgetMs ? over.signal : timeout(ms)));
+  routes = { "/late": "hold", "/slow": { status: 200 } };
+  lookupHeld = (host) => host === "hostb.test" && !over.signal.aborted;
+  // The time's up while the first page is asked: it's answered with a redirect to a site not looked up yet.
+  onHeld = () => {
+    over.abort();
+    held.pop()!.writeHead(302, { location: at("/there", "hostc.test") }).end();
+  };
+  await article("guide", [at("/late"), at("/slow", "hostb.test")]);
+  await check();
+  expect(events).toEqual(["HEAD hosta.test/late"]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+
+  limits.mockRestore();
+  [events, routes] = [[], { "/late": { status: 200 }, "/slow": { status: 200 } }];
+  await check();
+  expect(events.sort()).toEqual(["HEAD hosta.test/late", "HEAD hostb.test/slow"]);
 });
 
 test("names are looked up two at a time, whichever projects' checks ask, so a webhook's isn't kept waiting behind twenty", async () => {

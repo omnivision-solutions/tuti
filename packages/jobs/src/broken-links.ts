@@ -300,7 +300,7 @@ async function answersFor(pages: string[], deadline: number): Promise<Map<string
   }
   const hosts = [...byHost.values()];
   const answers = new Map<string, number | null | undefined>();
-  const send = requests(deadline);
+  const { send, close } = requests(deadline);
   await Promise.all(
     Array.from({ length: HOSTS_AT_ONCE }, async () => {
       for (let host = hosts.shift(); host; host = hosts.shift()) {
@@ -323,6 +323,7 @@ async function answersFor(pages: string[], deadline: number): Promise<Map<string
       }
     }),
   );
+  void close();
   return answers;
 }
 
@@ -335,7 +336,9 @@ async function lookUp(name: string, over: AbortSignal): Promise<LookupAddress[]>
   }
   looking++;
   try {
-    over.throwIfAborted();
+    if (over.aborted) {
+      throw new TimeUp();
+    }
     return await new Promise((resolve, reject) => {
       const ask = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true" ? lookup : publicOnlyLookup;
       ask(name, { all: true }, (error, addresses) => (error ? reject(error) : resolve(addresses as LookupAddress[])));
@@ -353,7 +356,7 @@ type Send = (at: URL, method: "HEAD" | "GET") => Promise<Response>;
  * looked up (NAMES_AT_ONCE) before its request's time limit starts: else, among many hosts, a few slow names would use up
  * the others' time, and have them counted as broken. Neither wait goes on past `deadline` (TimeUp).
  */
-function requests(deadline: number): Send {
+function requests(deadline: number): { send: Send; close: () => Promise<void> } {
   const over = AbortSignal.timeout(Math.max(0, deadline - linkCheck.now()));
   const timeUp = new Promise<never>((_, reject) => over.addEventListener("abort", () => reject(new TimeUp())));
   timeUp.catch(() => {});
@@ -381,7 +384,7 @@ function requests(deadline: number): Send {
     },
   });
   const busy = new Map<string, Promise<unknown>>();
-  return async (at, method) => {
+  const send: Send = async (at, method) => {
     const name = at.hostname.replace(/^\[|\]$/g, "");
     if (!isIP(name)) {
       await Promise.race([lookedUp(name), timeUp]);
@@ -396,6 +399,7 @@ function requests(deadline: number): Send {
     busy.delete(at.host);
     return sent;
   };
+  return { send, close: () => dispatcher.close() };
 }
 
 /** A page's answer to HEAD, or to GET where HEAD got an error (some sites refuse HEAD). */
