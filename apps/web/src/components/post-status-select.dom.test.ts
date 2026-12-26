@@ -115,6 +115,23 @@ test("a status chosen before who it emails is known waits in the open menu, then
   await menu.close();
 });
 
+test.each([["nobody", 0], ["3 people", 3]])("a status let go of while it waits (Esc) is never moved to nor asked about, when it turns out to email %s; the next choice is its own", async (_, planned) => {
+  const menu = await openedMenu();
+  await act(async () => choice("Planned").click());
+  await act(async () => choice("Planned").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  await act(async () => counts[0]!.resolve([{ number: 7, status: "OPEN", emails: { PLANNED: planned } }]));
+  expect(asked()).toBeNull();
+  expect(mutate).not.toHaveBeenCalled();
+  // Opened again, another status chosen: that one alone goes on.
+  await act(async () => document.querySelector<HTMLElement>('[aria-label="Status: Open"]')!.click());
+  await act(async () => choice("In progress").click());
+  await act(async () => counts[1]!.resolve([{ number: 7, status: "OPEN", emails: { PLANNED: planned, IN_PROGRESS: 0 } }]));
+  expect(asked()).toBeNull();
+  expect(mutate.mock.calls).toEqual([[{ project: "acme", number: 7, status: "in_progress" }]]);
+  await menu.close();
+});
+
 test("when who a move emails can't be read, it's asked for once more, then the menu says so and nothing is moved; a move that emails nobody doesn't wait", async () => {
   const menu = await openedMenu();
   await act(async () => choice("Completed").click());
