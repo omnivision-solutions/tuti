@@ -177,8 +177,8 @@ export function WidgetMessages({
   // Whose view is shown (Messages' own key below; "first" for someone new writing their first message), none while waiting.
   const person = waiting ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
   // The same, naming the account signed in on the portal (none known where they signed in there since: `signedInSince`), and a
-  // visitor by their token's signature, which isn't enough to be them.
-  const owner = portalReader ? `portal:${portalReader}` : person === "portal" ? null : visitor && !known ? `visitor:${visitor.token.split(".").at(-1)}` : person;
+  // visitor by their token's signature, which isn't enough to be them. As whom the calls go: a token first (`auth`).
+  const owner = person !== "portal" ? (auth.visitor ? `visitor:${auth.visitor.split(".").at(-1)}` : person) : portalReader ? `portal:${portalReader}` : null;
   // The conversation in the address is for the view it first opens in too: not someone signed in after.
   const [conversationFor, setConversationFor] = useState<string | null>(null);
   if (conversation && person !== null && conversationFor === null) {
