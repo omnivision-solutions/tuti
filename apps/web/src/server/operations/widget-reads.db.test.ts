@@ -12,6 +12,8 @@ import { actAs, asTheApp, createProject, inGroupNamed, onPortalHost, signUp } fr
 import { request } from "@/test/next-headers";
 import { rendered as tree } from "@/test/rendered";
 
+import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
+import { widgetToken } from "../auth/widget-session";
 import { requestContext } from "../trpc/context";
 import { createCaller } from "../trpc/server";
 import { searchesLogged } from "../docs-search";
@@ -311,6 +313,17 @@ test("the panel's frame works out the team's faces and reply time only where the
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "CHANGELOG", "HELP_CENTER"] } });
   for (const tab of ["feedback", "whats-new", "docs"]) {
     expect((await team(tab)).faces.length, tab).toBeGreaterThan(0);
+  }
+});
+
+test("the panel's page says it came without the widget's cookie only when it did: any cookie, expired or not, is one to sign out", async () => {
+  const { project } = await widget();
+  const main = async () =>
+    propsOf(await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) }), "main" as never) as Record<string, unknown>;
+  expect(await main()).toHaveProperty("data-no-sign-in", "");
+  for (const token of [widgetToken(project.id, (await signUp("Sam")).id), widgetToken(project.id, "gone", 0), "not-a-token"]) {
+    request.cookie = `${WIDGET_READER_COOKIE}=${encodeURIComponent(token)}`;
+    expect((await main())["data-no-sign-in"], token).toBeUndefined();
   }
 });
 

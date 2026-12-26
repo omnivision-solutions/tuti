@@ -194,7 +194,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WithAssistant assistant={assistant}>
       <WidgetHomeVisitor projectSlug={slug} enabled={tab === "home"} portalReader={home?.portalReader ?? null}>
       <WidgetLookProvider saved={settings} appOrigin={appUrl().origin}>
-    <main {...look} className={cn("widget-panel flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
+    {/* `data-no-sign-in`: read without the widget's reader cookie, for the panel to know its pages are nobody's (lib/widget-nobody-shown.ts). */}
+    <main {...look} data-no-sign-in={frame.cookie ? undefined : ""} className={cn("widget-panel flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
       {/* First, before anything shows. */}
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />

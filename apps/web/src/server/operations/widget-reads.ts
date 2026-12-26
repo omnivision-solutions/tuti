@@ -2,6 +2,7 @@ import { toPlainText } from "@tuti/content";
 import { ChangelogTag, PostStatus, type Product, prisma } from "@tuti/db";
 import { textIn } from "@tuti/jobs";
 import { answersEnabled } from "@tuti/shared";
+import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { initial } from "@/lib/format";
@@ -11,6 +12,7 @@ import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
+import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { changelogKey } from "@/lib/post-urls";
 import { entryAt, publishedEntries, READER_ORDER } from "../changelog-queries";
 import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
@@ -154,6 +156,8 @@ export const getWidgetFrame = defineOperation({
     signedIn: z.boolean(),
     /** The signed-in person's own id: what they wrote and couldn't send is kept in their tab under it (Messages). */
     reader: z.string().nullable(),
+    /** The request came with the widget's reader cookie (its person's, still good or not): this may be theirs. */
+    cookie: z.boolean(),
     uploads: media,
     team: z.object({
       faces: z.array(z.object({ initial: z.string(), image: z.string().nullable() })),
@@ -244,6 +248,7 @@ export const getWidgetFrame = defineOperation({
       assistant: answersEnabled() ? { viewer: session?.user.id ?? null, askAPerson: ask } : null,
       signedIn: !!person,
       reader: person?.user.id ?? null,
+      cookie: (await cookies()).has(WIDGET_READER_COOKIE),
       // Their images in posts and comments: only for the portal's own reader (uploads need its session).
       uploads: person ? await mediaUrls() : null,
       team: { faces: team, replyMs, backAt: away },
