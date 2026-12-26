@@ -9,7 +9,7 @@ import { appUrl } from "@/lib/hosts";
 import { isAdminRole } from "@/lib/roles";
 import { SPAM_REASON_KEYS, type SpamReason } from "@/lib/spam-reasons";
 
-import { attachmentLinks, checkUploads, claimUploads, startUpload } from "../attachments";
+import { attachmentLinks, attachmentSelect, checkUploads, claimUploads, startUpload } from "../attachments";
 import { logEvents, teamActor } from "../conversation-events";
 import { conversationReads } from "../conversation-reads";
 import { portalAddress } from "../custom-domains";
@@ -170,6 +170,14 @@ const attachmentOutput = z
       .optional()
       .describe("In conversations.get: a link to it, signed for a while (images to show, other files saved under their name); null without media storage")
       .meta({ examples: ["https://media.example.com/attachments/screenshot.png?signature=abc"] }),
+    previewUrl: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("In conversations.get: a link to an image's small copy, to show in a list of messages, signed as `url` is; null when it has none (not made yet, a small or moving image, any other file)")
+      .meta({ examples: ["https://media.example.com/attachments/screenshot.png-preview?signature=abc"] }),
+    width: z.number().int().nullable().optional().describe("In conversations.get: an image's own width in pixels, the right way up; null when it isn't known").meta({ examples: [1280] }),
+    height: z.number().int().nullable().optional().describe("In conversations.get: an image's own height in pixels, the right way up; null when it isn't known").meta({ examples: [800] }),
   })
   .meta({ id: "ConversationAttachment", description: "A file a message came with, kept in the media storage" });
 
@@ -857,10 +865,10 @@ export const getConversation = defineOperation({
         await attachmentLinks(
           await prisma.conversationAttachment.findMany({
             where: { message: { conversationId: conversation.id } },
-            select: { id: true, key: true, filename: true, contentType: true },
+            select: attachmentSelect,
           }),
         )
-      ).map((link) => [link.id, link.url]),
+      ).map(({ id, url, previewUrl, width, height }) => [id, { url, previewUrl, width, height }]),
     );
     const online = conversation.userId || conversation.visitorHash ? await onlineUntil(projectId, presenceKey(conversation)) : null;
     const me = teamMemberId(actor);
@@ -886,7 +894,7 @@ export const getConversation = defineOperation({
         const fromYou = message.author === "TEAM" && message.authorId === me;
         return {
           ...shown,
-          attachments: shown.attachments.map((a) => ({ ...a, url: links.get(a.id) ?? null })),
+          attachments: shown.attachments.map((a) => ({ ...a, url: null, ...links.get(a.id) })),
           fromYou,
           // Another writer's ids are their client's own bookkeeping.
           requestId: fromYou ? message.requestId : null,

@@ -1037,6 +1037,48 @@
                 "string",
                 "null"
               ]
+            },
+            "previewUrl": {
+              "description": "In conversations.get: a link to an image's small copy, to show in a list of messages, signed as `url` is; null when it has none (not made yet, a small or moving image, any other file)",
+              "examples": [
+                "https://media.example.com/attachments/screenshot.png-preview?signature=abc"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "width": {
+              "description": "In conversations.get: an image's own width in pixels, the right way up; null when it isn't known",
+              "examples": [
+                1280
+              ],
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "height": {
+              "description": "In conversations.get: an image's own height in pixels, the right way up; null when it isn't known",
+              "examples": [
+                800
+              ],
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -2492,6 +2534,48 @@
               "type": [
                 "string",
                 "null"
+              ]
+            },
+            "previewUrl": {
+              "description": "In conversations.get: a link to an image's small copy, to show in a list of messages, signed as `url` is; null when it has none (not made yet, a small or moving image, any other file)",
+              "examples": [
+                "https://media.example.com/attachments/screenshot.png-preview?signature=abc"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "width": {
+              "description": "In conversations.get: an image's own width in pixels, the right way up; null when it isn't known",
+              "examples": [
+                1280
+              ],
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "height": {
+              "description": "In conversations.get: an image's own height in pixels, the right way up; null when it isn't known",
+              "examples": [
+                800
+              ],
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
               ]
             }
           },

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
 import ConversationRoute, { ConversationPane } from "~/app/conversation/[number]";
 import { onForgetChosen } from "~/lib/layout";
@@ -288,6 +288,35 @@ describe("reading offline", () => {
     expect(await screen.findByText("Conversation not found.")).toBeTruthy();
     expect(screen.queryByText("Hi! The export stops at 500 rows.")).toBeNull();
   });
+});
+
+it("shows a picture's small copy, in its own shape before it's there, a tap opening the picture itself; without one, the picture as it was sent", async () => {
+  const picture = (name: string, fields: object) => ({ id: name, filename: name, contentType: "image/jpeg", size: 3_000_000, url: `https://files.example/${name}`, ...fields });
+  const attachments = [
+    picture("wide", { previewUrl: "https://files.example/wide-preview", width: 4000, height: 1000 }),
+    picture("tall", { previewUrl: "https://files.example/tall-preview", width: 1170, height: 2532 }),
+    picture("moving", { previewUrl: null, width: 300, height: 200 }),
+    // Not read yet, and an older server's, which doesn't say.
+    picture("new", { previewUrl: null, width: null, height: null }),
+    picture("older", {}),
+  ] as Message["attachments"];
+  mockApi.mockImplementation(async (path) => (path === "/conversations/12" ? conversation([message({ attachments })]) : {}));
+  await render(<ConversationRoute />);
+  await screen.findByLabelText("wide");
+  const image = (name: string) => screen.getByLabelText(name).children[0] as ReturnType<typeof screen.getByLabelText>;
+  const drawn = () => attachments.map(({ filename }) => [image(filename).props.source.uri, StyleSheet.flatten(image(filename).props.style).aspectRatio]);
+  const at = (name: string) => `https://files.example/${name}`;
+  // No taller than 220 by 280.
+  const known = [[at("wide-preview"), 4], [at("tall-preview"), 220 / 280], [at("moving"), 1.5]];
+  expect(drawn()).toEqual([...known, [at("new"), 4 / 3], [at("older"), 4 / 3]]);
+
+  for (const { filename } of attachments) {
+    await fireEvent(image(filename), "load", { nativeEvent: { source: { width: 2000, height: 1000 } } });
+  }
+  expect(drawn()).toEqual([...known, [at("new"), 2], [at("older"), 2]]);
+
+  await fireEvent.press(screen.getByLabelText("wide"));
+  expect(jest.requireMock<{ openBrowserAsync: jest.Mock }>("expo-web-browser").openBrowserAsync).toHaveBeenCalledWith(at("wide"));
 });
 
 describe("in a wide window (a tablet, a foldable opened)", () => {
