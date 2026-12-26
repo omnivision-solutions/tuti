@@ -59,3 +59,8 @@ minimumReleaseAgeExclude:
 
 patchedDependencies:
   expo-notifications: patches/expo-notifications.patch
+  # Next up to 16.4 compresses no route handler's answer: it stores the content type as an array, which its compression
+  # doesn't read. Patched, it compresses one whose cache-control lets it be kept (a max-age): the widget's script, the
+  # portal's files, the API's spec. The others stay as they are: a compressed size could hint at private words beside a
+  # stranger's. Next 16.5 fixes the array, which compresses them all: apps/web/src/route-compression.test.ts fails then.
+  next: patches/next.patch
