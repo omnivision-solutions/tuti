@@ -43,7 +43,7 @@ const at = (language: string | null) =>
   (request.headers = language ? { "x-tuti-language": language, "x-tuti-language-prefix": `/${language}`, "x-tuti-language-default": "en" } : { "x-tuti-language": "en", "x-tuti-language-default": "en" });
 
 const page = async () => {
-  const found = await apiReferencePage(project.slug, "api");
+  const found = await apiReferencePage(project.slug, "api", "list-posts");
   if (found?.kind !== "reference") throw new Error("No reference page");
   const operation = found.operations[0]!;
   const text = (value: string) => [value, langOf(found.words, value)];
@@ -60,6 +60,16 @@ test("at a language's address the spec's words are its translation, a block not 
     slug: "list-posts",
     says: ["Newest first.", "en"],
   });
+});
+
+test("a reference's own page has its operations' titles translated, and nothing they say", async () => {
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id },
+    data: { translations: { de: { words: { "List posts": "Beiträge auflisten", "Newest first.": "Neueste zuerst." }, source: null } } },
+  });
+  at("de");
+  const found = await apiReferencePage(project.slug, "api");
+  expect(found).toMatchObject({ kind: "reference", operations: [{ title: "Beiträge auflisten", description: "" }], words: { translated: ["Beiträge auflisten"] } });
 });
 
 test("a locked page's words carry the titles' languages, nothing the operations say", async () => {
@@ -137,7 +147,7 @@ test("an operation's page marks each of the spec's texts with its language: the 
   expect(of("Webhooks")).toEqual(["en"]);
 });
 
-test("the spec's Markdown (an operation's description, a parameter's) and a response carry the address's language once translated", async () => {
+test("an operation's page and its .md have all it says in the address's language once translated, the tree the other operations' titles", async () => {
   const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   const spec = JSON.stringify({
     openapi: "3.1.0",
@@ -151,13 +161,14 @@ test("the spec's Markdown (an operation's description, a parameter's) and a resp
           parameters: [{ name: "limit", in: "query", description: "How many to list.", schema: { type: "integer" } }],
           responses: { 200: { description: "OK" }, 404: { description: "No such board." } },
         },
+        post: { tags: ["Posts"], summary: "Create a post", description: "Adds one.", responses: { 201: { description: "Created" } } },
       },
     },
   });
   await call(createApiReference, as, { name: "Words", spec });
   await prisma.apiReference.updateMany({
     where: { projectId: project.id, slug: "words" },
-    data: { translations: { de: { words: { "Newest first.": "Neueste zuerst.", "How many to list.": "Wie viele aufgelistet werden.", OK: "In Ordnung" }, source: null } } },
+    data: { translations: { de: { words: { "Newest first.": "Neueste zuerst.", "How many to list.": "Wie viele aufgelistet werden.", OK: "In Ordnung", "Create a post": "Beitrag erstellen", "Adds one.": "Fügt einen hinzu." }, source: null } } },
   });
   at("de");
   const page = langs(await rendered(await DocsOperationPage({ params: Promise.resolve({ project: project.slug, slug: "words", operation: "list-posts" }) } as never)));
@@ -167,6 +178,11 @@ test("the spec's Markdown (an operation's description, a parameter's) and a resp
   expect(of("In Ordnung")).toEqual(["de"]);
   // A response not translated yet: the team's.
   expect(of("No such board.")).toEqual(["en"]);
+  // The other operation, in the tree: its title, nothing it says.
+  expect(of("Beitrag erstellen")).toEqual(["de"]);
+  expect(of("Fügt einen hinzu.")).toEqual([]);
+  const markdown = (await operationFile(project.slug, "words", "list-posts"))!.body;
+  for (const text of ["Neueste zuerst.", "Wie viele aufgelistet werden.", "In Ordnung", "No such board."]) expect(markdown).toContain(text);
 });
 
 test("a group's card shows its description's first line, with that line's language: translated while the rest isn't yet", async () => {

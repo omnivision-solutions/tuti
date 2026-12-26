@@ -15,7 +15,7 @@
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter @tuti/db db:migrate",
     "db:studio": "pnpm --filter @tuti/db db:studio",
-    "test": "vitest run --project 'unit*' && pnpm --filter @tuti/mobile test",
+    "test": "vitest run --project 'unit*' && turbo run test --filter=@tuti/mobile --log-prefix=none",
     "test:db": "vitest run --project db",
     "test:live": "vitest run --project live",
     "test:e2e": "turbo run build --filter=@tuti/web && playwright test",
@@ -28,7 +28,7 @@
     "@types/pg": "^8.23.1",
     "pg": "^8.23.0",
     "turbo": "^2.11.6",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vitest": "^5.0.5"
   }
 }

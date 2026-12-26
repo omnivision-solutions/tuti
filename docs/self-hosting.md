@@ -308,7 +308,7 @@ key's description ends with its range; a value outside it stops start-up, naming
 | `pnpm dev` | Run web, worker and the marketing site in watch mode |
 | `pnpm build` | Build all apps |
 | `pnpm test` | Unit tests (offline) |
-| `pnpm test:db` | Database tests on a throwaway Postgres (needs Docker) |
+| `pnpm test:db` | Database tests on a test Postgres, kept running between runs (needs Docker) |
 | `pnpm test:e2e` | Browser journeys against the production build (needs Docker; `pnpm exec playwright install chromium` once) |
 | `pnpm typecheck` | Type-check every package |
 | `pnpm lint` | Lint |

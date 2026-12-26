@@ -5,13 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./kept-databases": "./src/kept-databases.ts",
     "./postgres": "./src/postgres.ts",
     "./smtp": "./src/smtp-fake.ts",
     "./postshiba": "./src/postshiba-fake.ts",
     "./ses": "./src/ses-fake.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "../../node_modules/.bin/tsc --noEmit"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.1",

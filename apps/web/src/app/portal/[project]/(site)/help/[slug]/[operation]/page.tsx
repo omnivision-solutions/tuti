@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 
 import { ApiOperationPage, LockedOperation } from "@/components/portal-api-operation";
 import { portalDocsOperation } from "@/lib/portal-docs-reads";
-import { shellPageMetadata } from "@/lib/portal-shell-metadata";
+import { shellPageMetadata, startPortalShell } from "@/lib/portal-shell-metadata";
 
 /** "<operation> · <reference>"; one for some readers only, or locked for this one, isn't for search engines. */
 export async function generateMetadata(props: PageProps<"/portal/[project]/help/[slug]/[operation]">): Promise<Metadata> {
   const { project, slug, operation } = await props.params;
+  startPortalShell();
   const found = await portalDocsOperation(project, slug, operation);
   if (!found) {
     return {};

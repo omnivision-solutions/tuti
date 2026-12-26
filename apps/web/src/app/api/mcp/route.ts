@@ -41,6 +41,29 @@ async function allowedTools({ role, ...actor }: ApiKey) {
   return operations.filter((_, i) => allowed[i]);
 }
 
+/**
+ * Each operation's tool, by the operation's name: converting its schemas is slow, and they're the same for every key
+ * and project. Only the tools are kept, never a list of them: which ones a key sees is worked out on each request.
+ */
+const described = new Map<string, ReturnType<typeof describeTool>>();
+
+function toolOf(operation: (typeof operations)[number]) {
+  const tool = described.get(operation.name) ?? describeTool(operation);
+  described.set(operation.name, tool);
+  return tool;
+}
+
+function describeTool(operation: (typeof operations)[number]) {
+  return {
+    name: toolName(operation),
+    title: operation.title,
+    description: [operation.summary, errorsLine(operation)].filter(Boolean).join("\n\n"),
+    inputSchema: { type: "object" as const, ...inputSchema(operation) },
+    outputSchema: { type: "object" as const, ...agentOutputSchema(operation) },
+    annotations: { readOnlyHint: operation.scope === "read" },
+  };
+}
+
 function mcpServer(key: ApiKey, tools: typeof operations) {
   const server = new Server(
     { name: "tuti", version: "1.0.0" },
@@ -51,18 +74,7 @@ function mcpServer(key: ApiKey, tools: typeof operations) {
     },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((operation) => {
-      return {
-        name: toolName(operation),
-        title: operation.title,
-        description: [operation.summary, errorsLine(operation)].filter(Boolean).join("\n\n"),
-        inputSchema: { type: "object" as const, ...inputSchema(operation) },
-        outputSchema: { type: "object" as const, ...agentOutputSchema(operation) },
-        annotations: { readOnlyHint: operation.scope === "read" },
-      };
-    }),
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: tools.map(toolOf) }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
     const failure = (text: string): CallToolResult => ({ isError: true, content: [{ type: "text", text }] });

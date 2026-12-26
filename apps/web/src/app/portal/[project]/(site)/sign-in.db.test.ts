@@ -42,5 +42,6 @@ test("on a server that sends no email, the sign-in page's way in, through Tuti's
   const html = await withoutEmail(async () =>
     renderToStaticMarkup(await SignInPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never)),
   );
-  expect(html).toContain("Weiter mit deinem Tuti-Konto");
+  // Not for crawlers to follow, as the form's (sign-in.dom.test.ts).
+  expect(html).toMatch(/<a [^>]*rel="nofollow"[^>]*>(?:(?!<\/a>).)*Weiter mit deinem Tuti-Konto/);
 });
