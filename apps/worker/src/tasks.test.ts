@@ -51,8 +51,8 @@ test("other jobs keep Hatchet's time limit, and their own key's runs wait their 
 test("every job that's queued says how long it may wait for its turn (left out, Hatchet drops it after 5 minutes, without a word)", () => {
   const queued = (Object.keys(jobs) as JobKey[]).filter((key) => !("cron" in jobs[key]));
   expect(queued.filter((key) => !("scheduleTimeout" in taskOptions(key)))).toEqual([]);
-  // A webhook's next try has nothing else to bring it back.
-  expect(taskOptions("webhookDelivery")).toMatchObject({ scheduleTimeout: "24h" });
+  // A webhook's next try has nothing else to bring it back; copies of one that waited long (webhook-resubmit) never run beside it.
+  expect(taskOptions("webhookDelivery")).toMatchObject({ scheduleTimeout: "24h", concurrency: { expression: "input.deliveryId", maxRuns: 1 } });
 });
 
 test("the jobs that may run for minutes, all at their caps, leave the worker slots for the rest", () => {

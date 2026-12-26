@@ -140,6 +140,8 @@ export const jobs = {
     retries: 8,
     // Hatchet waits factor^n seconds before retry n, capped: 5s, 25s, 2m, 10m, 52m, 4.3h, 8h, 8h ≈ 21h in all.
     backoff: { factor: 5, maxSeconds: 8 * 60 * 60 },
+    // One run per delivery at a time: webhook-resubmit queues copies of one still waiting its turn, and a copy finds it sent.
+    concurrencyKey: "input.deliveryId",
   },
   /** Queues deliveries again whose job never started (e.g. queueing failed), so none is lost. */
   resubmitWebhookDeliveries: {
