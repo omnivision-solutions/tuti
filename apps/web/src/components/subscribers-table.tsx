@@ -1,5 +1,5 @@
 import { SearchIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { ListFilters } from "@/components/list-filters";

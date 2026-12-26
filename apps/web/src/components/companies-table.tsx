@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { PageNav } from "@/components/page-nav";

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { AskingPropertySelect } from "@/components/asking-property-select";
 import { GuestSettings } from "@/components/guest-settings";

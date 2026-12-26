@@ -2,7 +2,7 @@
 
 import type { MediaUrls } from "@tuti/content";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { PostStatus } from "@tuti/db";
 import { ChevronDownIcon, FunnelIcon, ListFilterIcon, SearchIcon } from "lucide-react";
 

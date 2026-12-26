@@ -25,7 +25,7 @@ import {
   TicketIcon,
   UserIcon,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
@@ -315,6 +315,10 @@ function useOpenCountInTitle(count: number) {
     let base = document.title;
     let shown: string | null = null;
     const apply = () => {
+      // No title: the next page is shown before its title came. One written now would be ours, and stay after it.
+      if (!document.head.querySelector("title")) {
+        return;
+      }
       if (document.title !== shown) {
         base = document.title;
       }

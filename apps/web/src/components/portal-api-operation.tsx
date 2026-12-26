@@ -17,7 +17,7 @@ import {
   wordBlocks,
 } from "@tuti/shared/api-reference";
 import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Fragment, type ReactNode } from "react";
 
 import { Method } from "@/components/api-method";

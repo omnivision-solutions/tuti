@@ -3,7 +3,7 @@
 import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { cn } from "cn";
 import { ChevronUpIcon, LightbulbIcon, MailIcon, UserIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 

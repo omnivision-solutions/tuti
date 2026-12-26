@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { placeWords } from "@tuti/jobs";
-import Link from "next/link";
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 
 import { diffBlocks } from "@tuti/content";

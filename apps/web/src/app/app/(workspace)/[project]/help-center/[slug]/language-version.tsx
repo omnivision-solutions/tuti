@@ -1,6 +1,6 @@
 import type { Doc } from "@tuti/content";
 import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ComponentProps } from "react";
 
 import { EDITOR_ACTIONS, EDITOR_LAYOUT, EDITOR_OPEN, EDITOR_PAGE, EDITOR_STATE } from "@/components/article-editor-layout";

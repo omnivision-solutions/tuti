@@ -1,6 +1,6 @@
 import { RichText } from "@tuti/content/react";
 import { ChevronRightIcon, LanguagesIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { articleLinkRenderer } from "@/components/article-links";

@@ -76,6 +76,7 @@ export function BoardSearch({ action, q, children, className }: { action: string
     <Form
       action={action}
       scroll={false}
+      prefetch={false}
       role="search"
       className="relative flex w-full"
       onSubmit={() => searched(value)}

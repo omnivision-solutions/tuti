@@ -2,7 +2,7 @@ import type { PostStatus } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import { ArrowRightIcon, CalendarIcon, CheckIcon, LayoutListIcon, MessageSquareIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { PortalAvatar } from "@/components/portal-avatar";
 import { etaOnPortal, formatMonth } from "@/lib/format";
