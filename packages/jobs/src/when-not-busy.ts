@@ -2,8 +2,11 @@ import { providerBusyFor } from "@tuti/shared";
 
 /** How long pages' translations leave a model room after a refusal, before they ask it for as much as they like again. */
 const ROOM_FOR_MS = 5 * 60_000;
-/** How long a model may refuse everything, with none of our requests under way, before its pages stop holding their places for it. */
-const REFUSING_FOR_MS = 30_000;
+/**
+ * How long a model may refuse everything, with none of our requests under way, before its pages stop holding their places for
+ * it: longer than a minute, as one that limits by the minute refuses everything till its next.
+ */
+const REFUSING_FOR_MS = 75_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
