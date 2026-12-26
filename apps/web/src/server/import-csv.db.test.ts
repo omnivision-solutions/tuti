@@ -1,6 +1,6 @@
 import { fileKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
-import { continueImport, CSV_PAGE, IMPORT_KEY, IMPORT_RUN, IMPORT_SOURCES, importsSettled } from "@tuti/jobs";
+import { continueImport, CSV_PAGE, handlers, IMPORT_KEY, IMPORT_RUN, IMPORT_SOURCES, importsSettled } from "@tuti/jobs";
 import { sealValue } from "@tuti/shared/signed";
 import { type ModelFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -242,11 +242,11 @@ test("the same comment on two spreadsheets' post 1 is two comments, one on each"
 });
 
 test("people and comments come a page at a time, each page its own run: resumed mid-comments, each comes once", async () => {
-  const was = { rows: CSV_PAGE.rows, ms: IMPORT_RUN.ms };
-  CSV_PAGE.rows = 1;
+  const was = { ...CSV_PAGE, ms: IMPORT_RUN.ms };
+  Object.assign(CSV_PAGE, { rows: 1, big: 1 });
   IMPORT_RUN.ms = 0;
   onTestFinished(() => {
-    CSV_PAGE.rows = was.rows;
+    Object.assign(CSV_PAGE, { rows: was.rows, big: was.big });
     IMPORT_RUN.ms = was.ms;
   });
   const comments = { mediaId: await upload("Post,Comment,Date\nDark mode,First,2024-01-11\nDark mode,Second,2024-01-12\nCSV export,Third,2024-02-02\n"), fields: ["post", "text", "createdAt"] };
@@ -260,6 +260,96 @@ test("people and comments come a page at a time, each page its own run: resumed 
   expect(second.items.map((comment) => comment.content)).toEqual(["<p>Second</p>"]);
   expect(second.next).toBe("2");
   expect((await read.comments!("2")).next).toBeNull();
+});
+
+test("posts and comments of one date are listed in the file's order", async () => {
+  const names = Array.from({ length: 30 }, (_, i) => `Number ${i}`);
+  await startCsv({
+    posts: { mediaId: await upload(`Title,Created\n${names.map((name) => `${name},2024-01-10\n`).join("")}`), fields: ["title", "createdAt"] },
+    comments: { mediaId: await upload(`Post,Comment,Date\n${names.map((name) => `Number 0,${name},2024-01-11\n`).join("")}`), fields: ["post", "text", "createdAt"] },
+  });
+  // As the app lists them: by date, then id.
+  const orderBy = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+  expect((await prisma.post.findMany({ where: { projectId: project.id }, orderBy })).map((post) => post.title)).toEqual(names);
+  expect((await prisma.comment.findMany({ where: { projectId: project.id }, orderBy })).map((comment) => comment.body)).toEqual(names);
+});
+
+test("a page the database refuses halfway leaves nothing behind, and goes on with each row once: repeated people, strangers, guests, voters and tags", async () => {
+  const posts = [
+    "Title,Author email,Voters,Tags",
+    // Voters: the author, one twice, and one the people file doesn't have. Of one post's spellings of a tag, the last is made.
+    'Dark mode,E2E-ANN@example.com,"e2e-ann@example.com, e2e-bo@example.com, E2E-BO@example.com, e2e-cy@example.com","UI, ui"',
+    "Webhooks,e2e-dee@example.com,,Ui",
+    "Zapier,E2E-Dee@example.com,,API",
+    "Slack,,,",
+    "Teams,,,",
+  ].join("\n");
+  // The database refuses the last comment's record: the page's comments are written by then.
+  await prisma.$executeRaw`CREATE FUNCTION refuse() RETURNS trigger AS $$ BEGIN
+    IF NEW.kind = 'comment' AND (SELECT count(*) FROM comment WHERE "projectId" = NEW."projectId") = 3 THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`;
+  await prisma.$executeRaw`CREATE TRIGGER refuse BEFORE INSERT ON imported_record FOR EACH ROW EXECUTE FUNCTION refuse()`;
+  const lift = () => prisma.$executeRaw`DROP FUNCTION IF EXISTS refuse CASCADE`;
+  onTestFinished(() => void lift());
+  const stopped = await startCsv({
+    people: { mediaId: await upload("Email,Name,Company\ne2e-ann@example.com,Ann Lee,Acme\nE2E-ANN@example.com,Someone else,Globex\ne2e-bo@example.com,Bo Kim,ACME\n"), fields: ["email", "name", "company"] },
+    posts: { mediaId: await upload(posts), fields: ["title", "authorEmail", "voters", "tags"] },
+    comments: { mediaId: await upload("Post,Author,Comment\nDark mode,e2e-bo@example.com,Yes\nDark mode,e2e-bo@example.com,Yes\nSlack,,Me too\n"), fields: ["post", "authorEmail", "text"] },
+  });
+  expect(stopped).toMatchObject({ state: "running", resumesAt: expect.any(String) });
+  expect(await prisma.comment.count({ where: { projectId: project.id } })).toBe(0);
+  await lift();
+  await prisma.dataImport.updateMany({ where: { projectId: project.id }, data: { resumeAt: new Date(Date.now() - 1000) } });
+  await handlers.resumeImports({}, { info: () => {}, warn: () => {} });
+  await importsSettled();
+  const done = (await call(getImport, asOwner(), {})).import!;
+  expect(done).toMatchObject({ state: "done", counts: { contacts: { imported: 4 }, posts: { imported: 5, leftOut: {} }, votes: { imported: 7, leftOut: {} }, comments: { imported: 3, leftOut: {} } } });
+
+  const author = { select: { id: true, name: true, ssoIdentity: { select: { email: true } } } };
+  const made = await prisma.post.findMany({
+    where: { projectId: project.id },
+    orderBy: { number: "asc" },
+    select: { number: true, title: true, voteCount: true, commentCount: true, author, votes: { select: { user: { select: { ssoIdentity: { select: { email: true } } } } } }, taggings: { select: { tag: { select: { name: true } } } } },
+  });
+  expect(made.map((post) => [post.number, post.title, post.author.ssoIdentity!.email, post.voteCount, post.commentCount, post.taggings.map(({ tag }) => tag.name).join()])).toEqual([
+    [1, "Dark mode", "e2e-ann@example.com", 3, 2, "ui"],
+    [2, "Webhooks", "e2e-dee@example.com", 1, 0, "ui"],
+    [3, "Zapier", "e2e-dee@example.com", 1, 0, "API"],
+    [4, "Slack", null, 1, 1, ""],
+    [5, "Teams", null, 1, 0, ""],
+  ]);
+  expect(made[0]!.votes.map(({ user }) => user.ssoIdentity!.email).sort()).toEqual(["e2e-ann@example.com", "e2e-bo@example.com", "e2e-cy@example.com"]);
+  // One stranger wrote two posts; nobody named wrote the others, each someone of their own.
+  expect(made[1]!.author.id).toBe(made[2]!.author.id);
+  expect(made[3]!.author.id).not.toBe(made[4]!.author.id);
+  // Both companies' spellings are one, with both people.
+  expect(await prisma.company.findMany({ where: { projectId: project.id }, select: { name: true, _count: { select: { members: true } } } })).toEqual([{ name: "Acme", _count: { members: 2 } }]);
+});
+
+test("a row the database refuses holds back no more than its own small page: the rows before it come, and the import waits there", async () => {
+  // A character Postgres doesn't take, in the 41st title.
+  const rows = Array.from({ length: 60 }, (_, i) => (i === 40 ? "Post 40\u0000" : `Post ${i}`));
+  const stopped = await startCsv({ posts: { mediaId: await upload(`Title\n${rows.join("\n")}\n`), fields: ["title"] } });
+  expect(stopped).toMatchObject({ state: "running", resumesAt: expect.any(String), counts: { posts: { imported: 25, leftOut: {} }, votes: { imported: 25 } } });
+  const made = await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { number: true, title: true } });
+  expect(made).toEqual(rows.slice(0, 25).map((title, i) => ({ number: i + 1, title })));
+});
+
+test("the same upload imported again with its columns mapped otherwise is read by the new mapping", async () => {
+  const mediaId = await upload("Title,Summary,Details\nDark mode,Night owls,On phones too\n");
+  await startCsv({ posts: { mediaId, fields: ["title", "details", null] } });
+  await startCsv({ posts: { mediaId, fields: [null, "title", "details"] } });
+  expect(await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, body: true } })).toEqual([
+    { title: "Dark mode", body: "Night owls" },
+    { title: "Night owls", body: "On phones too" },
+  ]);
+});
+
+test("comments uploaded before the posts they name are here come on them when that upload is imported again", async () => {
+  const comments = { mediaId: await upload("Post,Comment\nDark mode,Yes please\n"), fields: ["post", "text"] };
+  expect((await startCsv({ comments })).counts.comments).toEqual({ imported: 0, leftOut: { "on posts left out": 1 } });
+  await startCsv({ posts: { mediaId: await upload("Title\nDark mode\n"), fields: ["title"] } });
+  await startCsv({ comments });
+  expect(await commentsOn()).toEqual([{ title: "Dark mode", voteCount: 1, comments: [{ body: "Yes please" }] }]);
 });
 
 test("a file that can't be read any more fails the import for good, saying why", async () => {
