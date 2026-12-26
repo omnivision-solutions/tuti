@@ -39,6 +39,9 @@
       "env": [
         "TYPES_CHECKED_ELSEWHERE"
       ],
+      "passThroughEnv": [
+        "CI"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",

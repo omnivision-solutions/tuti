@@ -33,6 +33,9 @@ const nextConfig = (phase: string): NextConfig => ({
     // Workers that collect page data and prerender: one per core by default, each holding the server's code. On a
     // 20-core machine that took more memory than compiling; 37 pages are prerendered, so 4 cost no noticeable time.
     cpus: 4,
+    // CI's runners are thrown away, and Turbopack's cache with them: writing it is a fifth of the build. Elsewhere it
+    // makes the next build about twice as fast.
+    turbopackFileSystemCacheForBuild: !process.env.CI,
   },
 });
 
