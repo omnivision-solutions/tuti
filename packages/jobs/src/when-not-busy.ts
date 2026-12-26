@@ -1,14 +1,15 @@
 import { providerBusyFor } from "@tuti/shared";
 
-/** How long pages' translations leave the provider half free after a refusal, before they ask for as much as they like again. */
+/** How long pages' translations leave a provider room after a refusal, before they ask for as much as they like again. */
 const ROOM_FOR_MS = 5 * 60_000;
 /**
- * The pages' requests under way in this process, and the most there may be until `until`: half of what there was when the
+ * The pages' requests under way in this process, and the most there may be until `until`: a third of what there was when the
  * provider last refused one, so what people wait for on the same model (a customer's message, an answer) isn't refused for
- * them. `line`: those waiting for one to end.
+ * them (at half, a third of those still were). `cuts`: how many so far, so requests refused together make one. `line`: those
+ * waiting for one to end.
  * ponytail: one for every model and project; one per model if projects' models come to differ much.
  */
-const requests = { now: 0, most: 0, until: 0, line: [] as (() => void)[] };
+const requests = { now: 0, most: 0, until: 0, cuts: 0, line: [] as (() => void)[] };
 
 /**
  * One of a run's requests, once there's room for it (`requests`); refused because too much is asked at once (429), asked again
@@ -27,6 +28,7 @@ export async function whenNotBusy(giveUpAt: number, ask: () => Promise<string>):
       }
     }
     requests.now++;
+    const { cuts } = requests;
     try {
       return await ask();
     } catch (error) {
@@ -35,8 +37,10 @@ export async function whenNotBusy(giveUpAt: number, ask: () => Promise<string>):
         throw error;
       }
       refused = error;
-      const half = Math.max(1, Math.floor(requests.now / 2));
-      requests.most = Date.now() < requests.until ? Math.min(requests.most, half) : half;
+      if (cuts === requests.cuts) {
+        requests.most = Math.max(1, Math.floor(requests.now / 3));
+        requests.cuts++;
+      }
       requests.until = Date.now() + ROOM_FOR_MS;
     } finally {
       requests.now--;

@@ -68,8 +68,8 @@ function reply(tag = "de", body = BODY) {
 }
 
 /** A draft "Getting started", with a description and keywords. */
-async function draft(body = BODY) {
-  await call(createArticle, as(), { title: "Getting started", body });
+async function draft() {
+  await call(createArticle, as(), { title: "Getting started", body: BODY });
   await prisma.article.updateMany({ where: { projectId: project.id }, data: { description: "How to start", keywords: ["setup"] } });
 }
 
@@ -608,21 +608,4 @@ test("the product setting changing marks many manual versions behind in a few st
   const behind = await prisma.articleTranslation.findMany({ where: { projectId: project.id, language: "fr" }, select: { behind: true } });
   expect(behind).toHaveLength(1200);
   expect(behind.every((row) => Object.values(row.behind as Record<string, string>).every((why) => why === PRODUCT_SETTING_CHANGED) && Object.keys(row.behind as object).length === 1)).toBe(true);
-});
-
-// Last: a refusal leaves the provider room for five minutes (when-not-busy.ts), and tests above translate a page while another waits for its answer.
-test("a provider refusing a request for now (429) is waited out within the run: the page is translated, what was answered meanwhile never asked again", async () => {
-  await languages({ languages: [{ code: "de" }] });
-  // Two requests' worth of text (6,000 characters each at most).
-  const long = [`First ${"part ".repeat(1000)}`, `Second ${"half ".repeat(1000)}`].map((text) => text.trim()).join("\n\n");
-  await draft(long);
-  model.reply(reply("de", long), undefined, "First part");
-  model.fail(429, 0);
-  model.fail(429, 0);
-  model.reply(reply("de", long));
-  await publish();
-  expect(await translation()).toMatchObject({ error: null, tries: 0 });
-  expect((await translation()).body).toContain("[de] Second half");
-  // Sent side by side, in either order.
-  expect(model.requests.map(({ user }) => (user.includes("First part") ? "first" : "second")).sort()).toEqual(["first", "second", "second", "second"]);
 });

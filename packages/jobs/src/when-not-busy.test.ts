@@ -22,33 +22,41 @@ function provider() {
   return { asked, ask: () => new Promise<string>((answer, refuse) => asked.push({ answer, refuse })) };
 }
 
-test("a provider that refuses a request for now is left half free: no page's request goes out till fewer than half are under way, for five minutes", async () => {
+test("a provider that refuses a request for now is left room: a third as many go out as were under way, for five minutes", async () => {
   const { whenNotBusy, busy } = await load();
   const { asked, ask } = provider();
   const giveUpAt = Date.now() + 60 * 60_000;
   const answers = Array.from({ length: 6 }, () => whenNotBusy(giveUpAt, ask));
   expect(asked).toHaveLength(6);
-  // Three at once from now on.
+  // Two at once from now on, however many wait.
   asked[0]!.refuse(busy("1"));
   await vi.advanceTimersByTimeAsync(10_000);
   answers.push(whenNotBusy(giveUpAt, ask));
-  expect(asked).toHaveLength(6);
-  asked[1]!.answer("one");
-  asked[2]!.answer("two");
-  await vi.advanceTimersByTimeAsync(0);
-  expect(asked).toHaveLength(6);
-  asked[3]!.answer("three");
-  await vi.advanceTimersByTimeAsync(0);
-  expect(asked).toHaveLength(7);
-  asked[4]!.answer("four");
-  await vi.advanceTimersByTimeAsync(0);
-  expect(asked).toHaveLength(8);
+  for (const [ended, out] of [[1, 6], [2, 6], [3, 6], [4, 7], [5, 8]] as const) {
+    asked[ended]!.answer("fine");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveLength(out);
+  }
   // Five minutes on, as many as there are.
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   answers.push(...Array.from({ length: 6 }, () => whenNotBusy(giveUpAt, ask)));
   expect(asked).toHaveLength(14);
-  asked.slice(5).forEach(({ answer }) => answer("the rest"));
+  asked.slice(6).forEach(({ answer }) => answer("the rest"));
   expect(await Promise.all(answers)).toHaveLength(13);
+});
+
+test("requests refused together leave room once, not once each: of six refused, two go out again, not one", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const answers = Array.from({ length: 6 }, () => whenNotBusy(Date.now() + 60_000, ask));
+  asked.slice().forEach(({ refuse }) => refuse(busy("1")));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(asked).toHaveLength(6 + 2);
+  for (let i = 6; i < 12; i++) {
+    asked[i]!.answer("fine");
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(await Promise.all(answers)).toHaveLength(6);
 });
 
 test("asked again after the wait it names, or two seconds and twice as long each time; past the run's time it fails with the refusal; any other failure at once", async () => {
