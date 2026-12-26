@@ -5,7 +5,11 @@ import { expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock("@/components/sign-in-link", () => ({ useSignInHref: () => "/sign-in" }));
-vi.mock("@/components/rich-editor", () => ({ RichEditor: () => null }));
+/** The editor's script coming in: its box made (RichEditor's onCreate). */
+let editorMade = () => {};
+vi.mock("@/components/rich-editor", () => ({
+  RichEditor: ({ onCreate }: { onCreate: (editor: object, read: object) => void }) => ((editorMade = () => onCreate({ isEmpty: true }, {})), null),
+}));
 
 const { CommentForm } = await import("./comment-form");
 
@@ -24,4 +28,17 @@ test("while the project's email is paused, Email voters is off, can't be turned 
   expect(paused.text).not.toContain("Comment and email");
   // With voters to email, it can be.
   expect(emailVoters(3).switch.disabled).toBe(false);
+});
+
+test("Comment can't be pressed before there's a box to write in: it would only send nothing", async () => {
+  const sent = vi.fn(async () => ({}));
+  const container = document.body.appendChild(document.createElement("div"));
+  await act(async () => createRoot(container).render(createElement(CommentForm, { postId: "p", action: sent })));
+  const button = container.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  await act(async () => button.click());
+  expect(sent).not.toHaveBeenCalled();
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => editorMade());
+  await act(async () => button.click());
+  expect(sent).toHaveBeenCalledOnce();
 });

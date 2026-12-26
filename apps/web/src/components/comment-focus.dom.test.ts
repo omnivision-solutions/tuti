@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement as h, type ReactNode } from "react";
+import { act, createElement as h, type ReactNode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
@@ -10,7 +10,14 @@ const client = { comments: { create: { mutate } }, changelogComments: { update: 
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/sign-in-link", () => ({ useSignInHref: () => "/sign-in" }));
-vi.mock("@/components/rich-editor", () => ({ RichEditor: () => null }));
+vi.mock("@/components/rich-editor", () => ({
+  // Made as it shows, as the real one says (Comment waits for it).
+  RichEditor: ({ onCreate }: { onCreate: (editor: object, read: object) => void }) => {
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as an editor is made.
+    useEffect(() => onCreate({ isEmpty: true, commands: { focus: () => {} } }, {}), []);
+    return null;
+  },
+}));
 
 const { ChangelogComment } = await import("./changelog-comment");
 const { CommentActions, ReplyBox, ReplyThread } = await import("./comment-actions");

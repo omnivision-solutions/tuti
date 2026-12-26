@@ -1,17 +1,28 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { type ComponentProps, Suspense } from "react";
+import { useTranslations } from "next-intl";
+import { type ComponentProps, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { RichEditor } from "@/components/rich-editor";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** Fetches the editor's script, for a screen someone is likely to write on next. */
 export const loadEditor = () => import("@/components/rich-editor");
 
 const RETRY_MS = 2000;
+/** The fetches that failed so far, once a form has shown its box: after a few, the box says so. */
+let failures = 0;
+const SAID_AFTER = 3;
+const boxes = new Set<() => void>();
+const subscribe = (box: () => void) => (boxes.add(box), () => void boxes.delete(box));
 /** After a fetch that failed (a dropped connection): again till it's there. React would keep a failure for good, and take the page down with it. */
-const again = (): ReturnType<typeof loadEditor> => new Promise<void>((resolve) => setTimeout(resolve, RETRY_MS)).then(loadEditor).catch(again);
+const again = (): ReturnType<typeof loadEditor> => {
+  failures++;
+  boxes.forEach((box) => box());
+  return new Promise<void>((resolve) => setTimeout(resolve, RETRY_MS)).then(loadEditor).catch(again);
+};
 
 // Its own import(), written here, is how a page that shows a form has the script preloaded with its HTML.
 const Editor = dynamic(() => import("@/components/rich-editor").catch(again).then((module) => module.RichEditor));
@@ -28,11 +39,40 @@ export function RichEditorOnDemand(props: ComponentProps<typeof RichEditor>) {
         <div className="flex w-full flex-col gap-1">
           <div className={cn(!props.bare && "min-h-[2.375rem] w-full rounded-lg border border-input dark:bg-input/30")}>
             <input type="hidden" name={props.name} value={props.initial ? JSON.stringify(props.initial) : ""} />
+            <OnItsWay label={props.label} />
           </div>
         </div>
       }
     >
       <Editor {...props} />
     </Suspense>
+  );
+}
+
+/** A script that comes sooner than this comes unremarked. */
+const SHOWN_AFTER_MS = 1000;
+
+/**
+ * The field to come, by its name ("Comment…"): for screen readers from the start, for everyone once it takes long. After a few
+ * failed fetches with a way on: a page left open since before a deploy asks for a file that's gone, and only the page read
+ * again knows the new one.
+ */
+function OnItsWay({ label }: { label?: string }) {
+  const t = useTranslations("widget");
+  const failing = useSyncExternalStore(subscribe, () => failures >= SAID_AFTER, () => false);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), SHOWN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className={cn("flex min-h-9 items-center gap-1 px-3 text-sm text-muted-foreground", !late && !failing && "sr-only")}>
+      {label}…
+      {failing && (
+        <Button type="button" variant="ghost" size="sm" className="text-foreground" onClick={() => window.location.reload()}>
+          {t("tryAgainButton")}
+        </Button>
+      )}
+    </div>
   );
 }

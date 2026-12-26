@@ -150,6 +150,8 @@ export function CommentForm({
   const [draftKept, setDraftKept] = useState(false);
   // Nothing written in it (so before its editor is made too): a docked box's guest fields wait while it's also not in use.
   const [empty, setEmpty] = useState(true);
+  // The box can be written in: till then its Comment is off, as it would only send nothing.
+  const [made, setMade] = useState(false);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
   const [emailVoters, setEmailVoters] = useState(false);
@@ -248,6 +250,7 @@ export function CommentForm({
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
           onCreate={(editor, { readableBy }) => {
             setSent(false);
+            setMade(true);
             // Its own draft, else the one it takes over (`draftFrom`), moved to its own key.
             const fromKey = draftFrom && `tuti:comment-draft:${draftFrom}`;
             const own = portal && drafts.take(draftKey);
@@ -312,7 +315,7 @@ export function CommentForm({
         // The form's, not the box's Field (which stretches its children): at the form's top, where the box is. 4px inside
         // the box's border on every side of its one line (a 38px box), at the end of its formatting row once it's written
         // in; the text and the row keep clear of it (their right padding). After the editor, as it's read and tabbed to.
-        <Button type="submit" size="icon-xs" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1">
+        <Button type="submit" size="icon-xs" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting || !made} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1">
           <ArrowUpIcon aria-hidden />
         </Button>
       )}
@@ -349,7 +352,7 @@ export function CommentForm({
           </Button>
         )}
         {/* On the portal a secondary: the post's one primary is Upvote. */}
-        <Button type="submit" variant={portal ? "outline" : "default"} disabled={pending || waiting} focusableWhenDisabled>
+        <Button type="submit" variant={portal ? "outline" : "default"} disabled={pending || waiting || !made} focusableWhenDisabled>
           {pending ? t("posting") : replyTo ? t("reply") : internal ? "Add note" : emailVoters ? "Comment and email" : t("comment")}
         </Button>
       </div>}
