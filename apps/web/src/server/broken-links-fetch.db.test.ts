@@ -2,7 +2,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { prisma } from "@tuti/db";
-import { linkCheck, linkChecksSettled } from "@tuti/jobs";
+import { handlers, linkCheck, linkChecksSettled } from "@tuti/jobs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -50,13 +50,15 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
   };
 });
 
-/** How long a host name's lookup takes; the lookups under way now, and the most at once. */
-let lookupMs = 0;
+/** What a host name's lookup waits for; the lookups under way now, and the most at once. */
+let lookupHeld = () => false;
 let lookups = 0;
 let mostLookups = 0;
 const lookupAnswered = async () => {
   mostLookups = Math.max(mostLookups, ++lookups);
-  await new Promise((resolve) => (lookupMs ? setTimeout(resolve, lookupMs) : setImmediate(resolve)));
+  do {
+    await new Promise((resolve) => setImmediate(resolve));
+  } while (lookupHeld());
   lookups--;
 };
 /** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
@@ -113,7 +115,7 @@ beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
   [routes, events, held, mostHeld, releaseAt, released, onHeld] = [{}, [], [], 0, Infinity, false, () => {}];
-  [lookupMs, lookups, mostLookups] = [0, 0, 0];
+  [lookupHeld, lookups, mostLookups] = [() => false, 0, 0];
   owner = await signUp("Owner");
   project = await createProject(owner);
 });
@@ -121,6 +123,7 @@ afterEach(async () => {
   release();
   await linkChecksSettled();
   Object.assign(linkCheck, kept);
+  vi.restoreAllMocks();
   server.closeAllConnections();
 });
 
@@ -164,8 +167,6 @@ test("at most 20 hosts are asked at once", async () => {
   expect(mostHeld).toBe(20);
   expect(events.slice(0, 20).sort()).toEqual(hosts.slice(0, 20).map((host) => `HEAD ${host}/held`));
   expect(events[20]).toBe("HEAD host21.test/held");
-  // Names two at a time, as many as Node looks up for the whole process: twenty would hold up a webhook's.
-  expect(mostLookups).toBe(2);
 });
 
 test("a host other sites' pages redirect to is asked one request at a time too", async () => {
@@ -187,14 +188,36 @@ test("a host other sites' pages redirect to is asked one request at a time too",
   expect(mostHeld).toBe(1);
 });
 
-test("a name slow to look up doesn't use up its pages' time to answer", async () => {
+test("a page's time to answer starts once its site's name is looked up, so a slow name doesn't use it up", async () => {
   routes = { "/a": { status: 200 } };
-  linkCheck.timeoutMs = 1_000;
-  lookupMs = 1_500;
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    if (ms === linkCheck.timeoutMs) {
+      events.push(`time starts, ${lookups} lookups under way, ${mostLookups} done`);
+    }
+    return timeout(ms);
+  });
   await article("guide", [at("/a")]);
   await check();
-  expect(events).toEqual(["HEAD hosta.test/a"]);
-  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+  expect(events).toEqual(["time starts, 0 lookups under way, 1 done", "HEAD hosta.test/a"]);
+});
+
+test("names are looked up two at a time, whichever projects' checks ask, so a webhook's isn't kept waiting behind twenty", async () => {
+  const other = await createProject(owner);
+  const hosts = (prefix: string) => [1, 2, 3, 4].map((n) => at("/a", `host${prefix}${n}.test`));
+  await article("guide", hosts("a"));
+  await prisma.article.updateMany({ where: { id: (await article("other", hosts("b"))).id }, data: { projectId: other.id } });
+  // No name is found till both runs have got to all their hosts: each reads the clock twice, then once for each.
+  let reads = 0;
+  linkCheck.now = () => (reads++, Date.now());
+  lookupHeld = () => reads < 12;
+  const claimedAt = new Date();
+  await prisma.linkCheck.createMany({ data: [project, other].map(({ id }) => ({ projectId: id, runningSince: claimedAt })) });
+  const quiet = { info: () => {}, warn: () => {} };
+  await Promise.all([project, other].map(({ id }) => handlers.checkLinks({ projectId: id, claimedAt: claimedAt.toISOString() }, quiet)));
+  // Each asked with HEAD, then GET (a 404).
+  expect(events).toHaveLength(16);
+  expect(mostLookups).toBe(2);
 });
 
 test("“Check now” returns while the check goes on (inline), saying a check is running", async () => {
