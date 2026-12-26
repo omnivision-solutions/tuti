@@ -32,7 +32,7 @@ let server: http.Server;
 let made = 0;
 type Answer = { status?: number; headers?: Record<string, string>; html: string; unmarked?: boolean };
 const plain = async (): Promise<Answer> => ({ html: `<h1>${(await prisma.article.findFirst({ where: { slug: "billing" }, orderBy: { createdAt: "desc" } }))?.title}</h1></html>` });
-let page = plain;
+let page: () => Promise<Answer> = plain;
 
 beforeAll(async () => {
   server = http.createServer((incoming, response) => {
@@ -146,14 +146,15 @@ test("only a plain visit gets a kept page: anything else on the request, and it'
 
 test("a page that isn't whole, or that another server answered, is never kept", async () => {
   const { visit, kept } = await help();
-  for (const [name, answer] of Object.entries({
+  const answers: Record<string, Answer> = {
     "a 404": { status: 404, html: "x" },
     "one setting a cookie": { headers: { "set-cookie": "a=b" }, html: "x" },
     "another server's": { unmarked: true, html: "x" },
     "a file": { headers: { "content-type": "text/plain" }, html: "x" },
     "one with a part that failed": { html: '<template data-dgst="1"></template>' },
     "one with a part of its data that failed": { html: '<script>self.__next_f.push([1,"1a:E{\\"digest\\":\\"1\\"}"])</script>' },
-  } satisfies Record<string, Answer>)) {
+  };
+  for (const [name, answer] of Object.entries(answers)) {
     await prisma.article.updateMany({ data: { updatedAt: new Date() } });
     page = async () => answer;
     await kept();
