@@ -78,6 +78,8 @@ async function open(...messages: ReturnType<typeof message>[]) {
       }
       box.form!.requestSubmit();
     });
+  const click = (name: string) =>
+    act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
 
   const show = (here: boolean) => act(async () =>
     root.render(
@@ -86,7 +88,7 @@ async function open(...messages: ReturnType<typeof message>[]) {
   );
   await show(true);
   await read(0, ...messages);
-  return { host, show, change, read, shown, texts, press };
+  return { host, show, change, read, shown, texts, press, click };
 }
 
 const hi = message("m1", "Hi! How can we help?", true);
@@ -123,10 +125,17 @@ test("a message on its way is there once whichever read brings the server's copy
   expect(texts()).toEqual([hi.body, "ok", "ok", "Great!"]);
 });
 
+test("an answer shows though a newer read is still on its way", async () => {
+  const { change, read, texts } = await open(hi);
+  await change();
+  await change();
+  await read(1, hi, message("m2", "Still there?", true));
+  expect(get.call).toHaveBeenCalledTimes(3);
+  expect(texts()).toEqual([hi.body, "Still there?"]);
+});
+
 test.each(["gone Back, the conversation open again before it fails", "gone Back", "gone from Messages"])("a message that can't be sent is back in the box, with why: %s", async (left) => {
-  const { host, show, read, texts, press } = await open(hi);
-  const click = (name: string) =>
-    act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
+  const { host, show, read, texts, press, click } = await open(hi);
   const fail = () => act(async () => send.answers[0]!(Promise.reject(new Error("Offline"))));
   await press("Thanks!");
   if (left === "gone from Messages") {
@@ -147,4 +156,20 @@ test.each(["gone Back, the conversation open again before it fails", "gone Back"
   expect(texts()).toEqual([hi.body]);
   expect(host.querySelector("textarea")!.value).toBe("Thanks!");
   expect(host.querySelector("[role=alert]")!.textContent).toBe("Couldn't send it. Check your connection and try again.");
+});
+
+test("two that can't be sent, both after they've left, are both back in the box", async () => {
+  const { host, read, press, click } = await open(hi);
+  await press("First");
+  await click("Messages");
+  await click("Exports");
+  await read(1, hi);
+  await press("Second");
+  await click("Messages");
+  for (const answer of send.answers) {
+    await act(async () => answer(Promise.reject(new Error("Offline"))));
+  }
+  await click("Exports");
+  await read(2, hi);
+  expect(host.querySelector("textarea")!.value).toBe("First\n\nSecond");
 });
