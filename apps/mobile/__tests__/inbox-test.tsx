@@ -1404,6 +1404,13 @@ describe("what was kept, while the server is asked", () => {
     // Live changes then move the list as they always have.
     await act(() => jest.advanceTimersByTimeAsync(500));
     expect(place()).toBeUndefined();
+
+    // Another view's copy, the phone turned since: it starts elsewhere.
+    keepList(kept, "mine");
+    await fireEvent.press(screen.getByRole("tab", { name: "Mine, 2" }));
+    await fireEvent(list(), "scrollBeginDrag", at(-40));
+    await scroll(-30);
+    expect(place()).toBeUndefined();
   });
 
   it("closes and snoozes nothing from a copy, which may have changed since, till the server has answered", async () => {

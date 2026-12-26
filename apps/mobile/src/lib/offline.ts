@@ -204,8 +204,13 @@ export function useOfflineRetry(offline: boolean, retry: () => void) {
  */
 export function useHeldPlace(copy: boolean) {
   const [held, setHeld] = useState(false);
-  // Where it starts: under iOS's header, not at 0.
+  // Where it starts, by a copy's first drag: under iOS's header, not at 0, and elsewhere once the phone is turned.
   const start = useRef<number | null>(null);
+  useEffect(() => {
+    if (copy) {
+      start.current = null;
+    }
+  }, [copy]);
   useEffect(() => {
     if (!held || copy) {
       return;
