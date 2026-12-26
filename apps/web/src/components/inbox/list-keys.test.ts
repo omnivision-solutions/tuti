@@ -144,7 +144,10 @@ test.each([["Close"], ["Not snoozed", "In 3 hours"]])("%s: the next one opens as
   const { page, changed, press } = inbox();
   await page([1, 2, 3], 1);
   for (const name of presses) await press(name);
+  // A refresh asked for before (opening it marked it read) lands meanwhile.
+  await page([1, 2, 3], 1);
   await changed();
+  expect(router.refresh).not.toHaveBeenCalled();
   expect(router.replace).not.toHaveBeenCalled();
   await act(async () => save.answer({}));
   expect(router.replace.mock.calls.map(([href]) => new URL(href, "http://a").pathname)).toEqual(["/app/acme/inbox/2"]);

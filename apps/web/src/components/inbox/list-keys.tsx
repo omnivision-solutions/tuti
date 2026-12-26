@@ -285,8 +285,8 @@ export function ListKeys({
     };
   }, [router, open, none, view, more]);
 
-  // The next page to render the list, or to come without it.
-  useEffect(() => () => landed());
+  // Another conversation or list has come, or a page without one: not a refresh of this one, asked for before.
+  useEffect(() => () => landed(), [open, none]);
 
   // Each render (each refresh of the list): the open one acted on, gone from it, moves on (see actOn).
   useEffect(() => {
