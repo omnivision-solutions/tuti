@@ -24,13 +24,15 @@ const { PortalIntl } = await import("./portal-language");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const doc = (...lines: string[]) => ({ type: "doc", content: lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) });
+const doc = (...lines: string[]) => ({ type: "doc" as const, content: lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) });
 
-test("while the editor's script can't be fetched a box says which field is coming; after three tries it's a plain one for as long as the page is open, sending each line as a paragraph, in a post and a comment, their draft kept; a formatted text being edited isn't touched: it says to reload the page, its Save held", async () => {
+test("while the editor's script can't be fetched a box says which field is coming; after three tries it's a plain one for as long as the page is open, sending each line as a paragraph, in a post and a comment, their draft kept, and a text being edited that has no formatting; a formatted one isn't touched: it says to reload the page, its Save held", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const commented = vi.fn(async (_prev: object, form: FormData) => ({ got: form.get("content") }) as object);
   const saved = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
   const formatted = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Bold", marks: [{ type: "bold" }] }] }] };
+  // Its keys in the database's order.
+  const fromDatabase = { type: "doc" as const, content: ["Thanks!", "Works now."].map((text) => ({ type: "paragraph", content: [{ text, type: "text" }] })) };
   // A draft from before, in plain words: the plain box takes it up.
   window.sessionStorage.setItem("tuti:comment-draft:p", JSON.stringify(doc("Kept from before")));
   const page = document.body.appendChild(document.createElement("div"));
@@ -44,6 +46,7 @@ test("while the editor's script can't be fetched a box says which field is comin
           h("div", { key: "post", id: "post" }, h(NewPostForm, { projectSlug: "acme", boardSlug: "ideas", mediaUrls: null, boxed: true })),
           h("div", { key: "comment", id: "comment" }, h(CommentForm, { postId: "p", action: commented, signedIn: true, docked: true })),
           h("form", { key: "edit", id: "edit", onSubmit: saved }, h("button", { type: "submit" }), h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your comment", initial: formatted })),
+          h("form", { key: "plain", id: "plain" }, h(RichEditorOnDemand, { profile: "comment", name: "content", label: "Edit your reply", initial: fromDatabase })),
         ],
       }),
     ),
@@ -53,8 +56,8 @@ test("while the editor's script can't be fetched a box says which field is comin
     const status = root.querySelector("[role=status]");
     return { status, says: status?.textContent, box: root.querySelector("textarea"), send: () => act(async () => root.querySelector<HTMLButtonElement>("button[type=submit]")!.click()) };
   };
-  // Failed at once: its next try is set, beside the timers that show the three boxes' words (vi.waitFor would move the clock).
-  while (vi.getTimerCount() < 4) await act(async () => void (await new Promise((resolve) => setImmediate(resolve))));
+  // Failed at once: its next try is set, beside the timers that show the four boxes' words (vi.waitFor would move the clock).
+  while (vi.getTimerCount() < 5) await act(async () => void (await new Promise((resolve) => setImmediate(resolve))));
   expect(["post", "comment", "edit"].map((id) => part(id).says)).toEqual(["Details…", "Comment…", "Edit your comment…"]);
   expect(part("post").status!.classList).toContain("sr-only");
   await later(1000);
@@ -81,6 +84,11 @@ test("while the editor's script can't be fetched a box says which field is comin
   expect(JSON.parse(window.sessionStorage.getItem("tuti:comment-draft:p")!)).toEqual(doc("Yes please"));
   await part("comment").send();
   expect(JSON.parse(String(commented.mock.calls[0]![1].get("content")))).toEqual(doc("Yes please"));
+
+  const plain = () => JSON.parse(String(new FormData(page.querySelector<HTMLFormElement>("#plain")!).get("content")));
+  expect([part("plain").box!.value, plain()]).toEqual(["Thanks!\nWorks now.", doc("Thanks!", "Works now.")]);
+  await type("plain", "Thanks, all.");
+  expect(plain()).toEqual(doc("Thanks, all."));
 
   expect([part("edit").box, part("edit").status]).toEqual([null, null]);
   const note = page.querySelector<HTMLElement>("#edit [role=alert]")!;

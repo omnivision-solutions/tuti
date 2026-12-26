@@ -77,8 +77,12 @@ const paragraphs = (text: string): Doc => ({ type: "doc", content: text.split("\
 const lines = (doc: Doc) => (doc.content ?? []).map((paragraph) => paragraph.content?.[0]?.text ?? "").join("\n");
 const PLAIN: Read = {
   isEmptyDoc: (doc) => !doc.content?.length,
-  // Its text alone, with nothing lost.
-  readable: (doc) => JSON.stringify(paragraphs(lines(doc))) === JSON.stringify(doc),
+  // Its text alone, with nothing lost: each paragraph one text and nothing else (by what's in it: the database puts keys in its own order).
+  readable: (doc) =>
+    (doc.content ?? []).every((node) => {
+      const [text, ...more] = node.content ?? [];
+      return Object.keys(node).sort().join() === "content,type" && node.type === "paragraph" && more.length === 0 && !!text && Object.keys(text).sort().join() === "text,type" && !text.text?.includes("\n");
+    }),
 };
 
 /** A formatted text that can't be edited on this page: said as the editor says it of one it can't read, its save held as there. */
@@ -106,11 +110,12 @@ function NotHere({ name, initial }: Pick<Props, "name" | "initial">) {
   );
 }
 
-/** A plain text box where the editor couldn't be had, its lines sent as paragraphs. A text being edited (`initial`) would lose its formatting: NotHere. */
+/** A plain text box where the editor couldn't be had, its lines sent as paragraphs. A formatted text being edited (`initial`) would lose its formatting: NotHere. */
 function PlainBox(props: Props) {
   const { name, label, placeholder, bare, textClassName, readOnly, invalid, describedBy, hintId, initial, onCreate, onChange } = props;
   const area = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
+  const formatted = !!initial && !PLAIN.readable(initial);
+  const [text, setText] = useState(() => (initial && !formatted ? lines(initial) : ""));
   const box = (now: string): Box => ({
     get isEmpty() {
       return !now.trim();
@@ -122,12 +127,12 @@ function PlainBox(props: Props) {
     },
   });
   useEffect(() => {
-    if (!initial) {
-      onCreate?.(box(""), PLAIN);
+    if (!formatted) {
+      onCreate?.(box(text), PLAIN);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as an editor is made.
   }, []);
-  if (initial) {
+  if (formatted) {
     return <NotHere name={name} initial={initial} />;
   }
   return (
