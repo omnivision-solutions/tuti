@@ -830,8 +830,8 @@ test("the views, the list and the open conversation side by side, each scrolling
   const listAt = await scrollTop(list);
   // What's pressed last looks open at once, and only it, while its page is still on its way; to the ear, #1 is still the open one.
   const release = await holdNavigations(owner, /[?&]_rsc=/);
-  const rows = list.getByRole("listitem");
-  const [first, second] = [rows.filter({ hasText: "Can't export to CSV" }), rows.filter({ hasText: /Question number 2(?!\d)/ })];
+  const row = (name: RegExp) => list.getByRole("listitem").filter({ has: owner.getByRole("link", { name }) });
+  const [first, second] = [row(/Can't export to CSV/), row(/Question number 2 /)];
   const part = (name: RegExp) => owner.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name });
   const [open, closed] = [await tokenFill(owner, "--secondary"), "rgba(0, 0, 0, 0)"];
   await second.getByRole("link", { name: /Question number 2 / }).click();
