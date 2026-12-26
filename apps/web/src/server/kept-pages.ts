@@ -202,7 +202,15 @@ async function make(key: string, entry: Entry, slug: string, host: string, pathn
 /** The page as this server answers someone signed out, by asking itself; null for anything but a whole page. */
 async function render(slug: string, host: string, path: string): Promise<Page | null> {
   const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
-    const headers = { host, accept: "text/html", "sec-fetch-dest": "document", cookie: `${READER_COOKIE}=00000000-0000-4000-8000-000000000000`, [RENDERING]: secret };
+    const headers = {
+      host,
+      accept: "text/html",
+      "sec-fetch-dest": "document",
+      // Next.js writes a page a little differently for a request without one; for any there is, the same.
+      "user-agent": "tuti",
+      cookie: `${READER_COOKIE}=00000000-0000-4000-8000-000000000000`,
+      [RENDERING]: secret,
+    };
     http.get({ host: "127.0.0.1", port: process.env.PORT, path, headers, agent: false, signal: AbortSignal.timeout(RENDER_MS) }, resolve).on("error", reject);
   });
   const html = await buffer(response);
