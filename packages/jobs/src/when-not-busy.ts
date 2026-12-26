@@ -1,4 +1,4 @@
-import { providerBusyFor } from "@tuti/shared";
+import { providerBusyFor, providerTurnedAway } from "@tuti/shared";
 
 /** The requests a model's pages begin with: what one project's long pages asked at once when two were translated at a time. */
 const START = 4;
@@ -119,5 +119,30 @@ export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Pr
       throw refused;
     }
     await wait(ms);
+  }
+}
+
+/** The wait before a long run's request goes again where the provider names none, and the longest named one it waits for. */
+const AGAIN_AFTER_MS = 2_000;
+const AGAIN_WITHIN_MS = 60_000;
+
+/**
+ * One of a long run's model requests (Code changes, its docs agent, Verify), asked once more after a moment where the
+ * provider turned it away (providerTurnedAway): the run fails with it otherwise, and the dozens of requests already answered
+ * are asked, and paid for, again. Only for work nobody waits on. Refused with a wait past AGAIN_WITHIN_MS, or again, it
+ * throws as it did; so it does once `signal`, the run's own time limit, has passed.
+ */
+export async function askedAgain<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    const after = providerBusyFor(error) ?? AGAIN_AFTER_MS;
+    if (!providerTurnedAway(error) || after > AGAIN_WITHIN_MS) {
+      throw error;
+    }
+    // Up to half as long again, so those refused together don't come back together.
+    await wait(after * (1 + Math.random() / 2));
+    signal?.throwIfAborted();
+    return ask();
   }
 }
