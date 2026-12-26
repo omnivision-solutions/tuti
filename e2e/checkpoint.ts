@@ -2,10 +2,10 @@ import { basename, join } from "node:path";
 
 import type { Page, TestInfo } from "@playwright/test";
 
-/** Where journeys save their screenshots; CI posts them on the pull request. */
+/** Where journeys save their screenshots; CI uploads them in the `e2e-screenshots-*` artifacts. */
 export const SCREENSHOTS_DIR = "e2e-screenshots";
 
-/** Lowercase words joined by dashes, the only names scripts/publish-screenshots.sh posts. */
+/** Lowercase words joined by dashes. */
 const slug = (text: string, max: number) =>
   text
     .toLowerCase()

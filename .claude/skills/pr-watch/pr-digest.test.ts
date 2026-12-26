@@ -369,7 +369,6 @@ describe("pr-digest", () => {
       ["greptile-apps[bot]", "To keep reviewing, [Reactivate Greptile](https://example.com)"],
       ["greptile-apps[bot]", "Your organization has run out of review credits. [Add credits](https://example.com) to resume code reviews."],
       ["greptile-apps[bot]", "<h3>Greptile Summary</h3>"],
-      ["github-actions[bot]", "<!-- tuti-e2e-screenshots -->\n### Screenshots"],
       ["github-actions[bot]", "@greptileai"],
       ["github-actions[bot]", "@coderabbitai review"],
       ["reviewer", "@coderabbitai review"],
@@ -378,7 +377,7 @@ describe("pr-digest", () => {
     });
 
     it("doesn't skip the same text from a person or a real bot finding", () => {
-      expect(observe({ conversation: [comment(30, "reviewer", "<!-- tuti-e2e-screenshots -->\n### Screenshots")] }).verdict).toBe("open-comments");
+      expect(observe({ conversation: [comment(30, "reviewer", "<h3>Greptile Summary</h3>")] }).verdict).toBe("open-comments");
       expect(observe({ conversation: [comment(30, "coderabbitai[bot]", "Please fix this")] }).verdict).toBe("open-comments");
       expect(observe({ conversation: [comment(30, "github-actions[bot]", "@greptileai the deploy step failed")] }).verdict).toBe("open-comments");
       const quoting = review(31, "coderabbitai[bot]", "COMMENTED", "2026-01-01T00:00:00Z", "The `<!-- CodeRabbit review command invocation:` match also skips this review");
