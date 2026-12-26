@@ -24,9 +24,13 @@ test.each(["list", "page"] as const)("the %s treats a conversation deleted befor
   const project = await createProject(owner);
   actAs(owner);
   const conversation = await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Exporting reports", email: "e2e-sam@example.com", origin: "API", sample: true } });
-  const loading = vi.spyOn(reads, "conversationReads").mockImplementationOnce(async (ids, userId) => {
-    // Sample content can be removed after the conversation query, before the batched read query joins it.
-    await prisma.conversation.delete({ where: { id: conversation.id } });
+  // Sample content can be removed after the conversation query, before the batched read query joins it. The page starts the list's reads
+  // beside its own, in either order: it's removed once every one of them has queried its conversations.
+  const readers = screen === "list" ? 1 : 2;
+  const { promise: removed, resolve } = Promise.withResolvers<unknown>();
+  const loading = vi.spyOn(reads, "conversationReads").mockImplementation(async (ids, userId) => {
+    if (loading.mock.calls.length === readers) resolve(prisma.conversation.delete({ where: { id: conversation.id } }));
+    await removed;
     return loadReads(ids, userId);
   });
   const tree = screen === "list"

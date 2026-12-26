@@ -8,6 +8,9 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     checkConfig();
     billingConfig();
+    if (process.env.NODE_ENV === "production") {
+      (await import("@/server/shutdown")).stopPromptly();
+    }
     // Not awaited: a slow or wrong AI provider is logged, never holds up the start (AI is optional).
     void checkAiProvider();
     // Articles' hashes missing (from before they were stored, or a previous release's writes during the deploy), stored
