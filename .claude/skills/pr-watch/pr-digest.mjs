@@ -7,9 +7,10 @@
 //   pr-digest.mjs --watch [PR]  wait until nothing is pending or something new needs an answer
 //
 // Exit: 0 green · 10 failures · 11 open-comments · 12 pending · 13 no-bot · 20 out-of-sync · 1 error
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 // The label .github/workflows/review-bot.yml puts on a PR, and the check (or status) its bot posts.
 const BOTS = { "review:coderabbit": "CodeRabbit", "review:greptile": "Greptile Review" };
@@ -269,7 +270,8 @@ export function keepWaiting(result, seen) {
   return result.pending > 0 && !(result.atLimit && result.pending === 1) && !["out-of-sync", "no-bot"].includes(result.verdict) && result.keys.every((key) => seen.has(key));
 }
 
-const gh = (...args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
+const run = promisify(execFile);
+const gh = async (...args) => JSON.parse((await run("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 })).stdout);
 const pages = (path) => gh("api", "--paginate", "--slurp", path);
 const git = (...args) => {
   try {
@@ -278,10 +280,10 @@ const git = (...args) => {
     return "";
   }
 };
-const checksOn = (repo, sha) => ({
-  runs: pages(`repos/${repo}/commits/${sha}/check-runs?per_page=100`).flatMap((p) => p.check_runs),
-  statuses: pages(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses),
-});
+const checksOn = async (repo, sha) => {
+  const [runs, statuses] = await Promise.all([pages(`repos/${repo}/commits/${sha}/check-runs?per_page=100`), pages(`repos/${repo}/commits/${sha}/status?per_page=100`)]);
+  return { runs: runs.flatMap((p) => p.check_runs), statuses: statuses.flatMap((p) => p.statuses) };
+};
 const THREADS = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $endCursor) {
@@ -290,46 +292,56 @@ const THREADS = `query($owner: String!, $name: String!, $number: Int!, $endCurso
 const EDITS = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviews(last: 100) { nodes { databaseId lastEditedAt } } } } }`;
 
-function observe(repo, viewer, number) {
-  const pr = gh("pr", "view", number, "--repo", repo, "--json", "number,state,headRefOid,headRefName,baseRefName,mergeable,labels");
+async function observe(repo, viewer, number) {
+  const pr = await gh("pr", "view", number, "--repo", repo, "--json", "number,state,headRefOid,headRefName,baseRefName,mergeable,labels");
   const head = pr.headRefOid;
-  const { runs, statuses } = checksOn(repo, head);
+  // Before the comments, never beside them: a bot posts its findings, then passes its check, so a passed check's findings are all in what's read after it.
+  const { runs, statuses } = await checksOn(repo, head);
   const [owner, name] = repo.split("/");
-  const threads = gh("api", "graphql", "--paginate", "--slurp", "-f", `query=${THREADS}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`)
-    .flatMap((p) => p.data.repository.pullRequest.reviewThreads.nodes);
-  const inline = pages(`repos/${repo}/pulls/${pr.number}/comments?per_page=100`).flat();
-  const conversation = pages(`repos/${repo}/issues/${pr.number}/comments?per_page=100`).flat();
-  // REST has no edit time for a review; GraphQL does.
-  const edited = new Map(
-    gh("api", "graphql", "-f", `query=${EDITS}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`)
-      .data.repository.pullRequest.reviews.nodes.map((r) => [r.databaseId, r.lastEditedAt]),
-  );
-  const reviews = pages(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`).flat().map((r) => ({ ...r, edited_at: edited.get(r.id) ?? undefined }));
+  const variables = ["-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`];
+  const [threads, inline, conversation, reviews] = await Promise.all([
+    gh("api", "graphql", "--paginate", "--slurp", "-f", `query=${THREADS}`, ...variables).then((all) => all.flatMap((p) => p.data.repository.pullRequest.reviewThreads.nodes)),
+    pages(`repos/${repo}/pulls/${pr.number}/comments?per_page=100`).then((all) => all.flat()),
+    pages(`repos/${repo}/issues/${pr.number}/comments?per_page=100`).then((all) => all.flat()),
+    // REST has no edit time for a review; GraphQL does.
+    Promise.all([pages(`repos/${repo}/pulls/${pr.number}/reviews?per_page=100`), gh("api", "graphql", "-f", `query=${EDITS}`, ...variables)]).then(([all, edits]) => {
+      const edited = new Map(edits.data.repository.pullRequest.reviews.nodes.map((r) => [r.databaseId, r.lastEditedAt]));
+      return all.flat().map((r) => ({ ...r, edited_at: edited.get(r.id) ?? undefined }));
+    }),
+  ]);
 
   let earlier;
   const bot = BOTS[pr.labels.map((l) => l.name).find((n) => n in BOTS)];
   if (bot && !lowRisk(statuses, pr) && ["pending", "missing", "limited"].includes(reviewState(bot, head, runs, statuses, conversation, reviews))) {
-    const shas = pages(`repos/${repo}/pulls/${pr.number}/commits?per_page=100`).flat().map((c) => c.sha).reverse();
-    const sha = shas.slice(1).find((s) => { const c = checksOn(repo, s); return reviewState(bot, s, c.runs, c.statuses, conversation, reviews) === "success"; });
-    if (sha) earlier = { sha, files: gh("api", `repos/${repo}/compare/${sha}...${head}`).files };
+    const shas = (await pages(`repos/${repo}/pulls/${pr.number}/commits?per_page=100`)).flat().map((c) => c.sha).reverse();
+    // One commit at a time, newest first: reading them all at once would spend GitHub's hourly limit on commits not needed.
+    for (const sha of shas.slice(1)) {
+      const c = await checksOn(repo, sha);
+      if (reviewState(bot, sha, c.runs, c.statuses, conversation, reviews) !== "success") continue;
+      earlier = { sha, files: (await gh("api", `repos/${repo}/compare/${sha}...${head}`)).files };
+      break;
+    }
   }
   const local = git("branch", "--show-current") === pr.headRefName ? { sha: git("rev-parse", "HEAD"), upstream: git("rev-parse", "@{upstream}") } : undefined;
   // A verdict describes one commit: if the head moved while reading, it's stale.
-  const headMoved = gh("pr", "view", number, "--repo", repo, "--json", "headRefOid").headRefOid !== head;
+  const headMoved = (await gh("pr", "view", number, "--repo", repo, "--json", "headRefOid")).headRefOid !== head;
   return digest({ pr, viewer, local, headMoved, runs, statuses, threads, inline, conversation, reviews, earlier, now: Date.now() });
 }
 
-function main(args) {
+async function main(args) {
   const watch = args.includes("--watch");
-  const repo = gh("repo", "view", "--json", "nameWithOwner").nameWithOwner;
-  const viewer = gh("api", "graphql", "-f", "query={ viewer { login } }").data.viewer.login;
-  const number = String(args.find((a) => !a.startsWith("--")) ?? gh("pr", "view", "--json", "number").number);
-  let result = observe(repo, viewer, number);
+  const named = args.find((a) => !a.startsWith("--"));
+  const [repo, viewer, number] = await Promise.all([
+    gh("repo", "view", "--json", "nameWithOwner").then((r) => r.nameWithOwner),
+    gh("api", "graphql", "-f", "query={ viewer { login } }").then((r) => r.data.viewer.login),
+    named ?? gh("pr", "view", "--json", "number").then((r) => String(r.number)),
+  ]);
+  let result = await observe(repo, viewer, number);
   const seen = new Set(result.keys);
   const deadline = Date.now() + Number(process.env.PR_DIGEST_DEADLINE ?? 7200) * 1000;
   while (watch && keepWaiting(result, seen) && Date.now() < deadline) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.PR_DIGEST_POLL ?? 30) * 1000);
-    result = observe(repo, viewer, number);
+    result = await observe(repo, viewer, number);
   }
   console.log(result.lines.join("\n"));
   return EXIT[result.verdict] ?? 0;
@@ -337,7 +349,7 @@ function main(args) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    process.exitCode = main(process.argv.slice(2));
+    process.exitCode = await main(process.argv.slice(2));
   } catch (error) {
     // A failed read must never look like a clean PR.
     console.error(`pr-digest: ${error.message}`);

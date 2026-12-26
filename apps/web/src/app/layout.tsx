@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { brandFonts } from "@tuti/ui/brand-fonts";
+import { baseFonts } from "@tuti/ui/base-fonts";
 
 import { PortalIntl } from "@/components/portal-language";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { languageFrom } from "@/lib/language-addresses";
+
+import { notFoundFont } from "./not-found-font";
 
 import "./globals.css";
 
@@ -19,7 +21,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const { language, defaultLanguage } = languageFrom(await headers());
   return (
     // next-themes sets the theme class on <html> before hydration.
-    <html lang={language ?? "en"} className={`${brandFonts} h-full antialiased`} suppressHydrationWarning>
+    <html lang={language ?? "en"} className={`${baseFonts} ${notFoundFont.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {/* The portal's messages in English wherever no page gives the reader's (the app, the widget): components shared

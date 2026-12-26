@@ -27,7 +27,7 @@ describe("analytics", () => {
     const { before_send: _, ...config } = ANALYTICS_CONFIG;
     expect(config).toEqual({
       persistence: "memory",
-      capture_pageview: "history_change",
+      capture_pageview: true,
       capture_pageleave: false,
       autocapture: false,
       capture_heatmaps: false,
