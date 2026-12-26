@@ -567,12 +567,14 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
       await prisma.articleVerification.updateMany({ where: { id: run, state: "RUNNING" }, data: { state: "FAILED", reason: "Couldn't start it.", finishedAt: new Date() } });
       // Not while others are under way (their end takes up the rest), and only if it's still running: inline, the job's
       // error comes out here after the rest of the chain ran (and ended it). Under the project's lock, so another article's
-      // end taking up the next ones meanwhile is seen.
+      // end taking up the next ones meanwhile is seen. With none left to take up, it's done, as when that end comes last.
       const { count } = await prisma.$transaction(async (tx) => {
         await lockProject(tx, projectId);
+        const { taken, articleIds } = await tx.verifyAll.findUniqueOrThrow({ where: { id: verifyAllId }, select: { taken: true, articleIds: true } });
+        const ended = taken < articleIds.length ? { state: "STOPPED" as const, reason: "It couldn't start the next article. Verify all again to go on." } : { state: "DONE" as const };
         return tx.verifyAll.updateMany({
           where: { id: verifyAllId, state: "RUNNING", runs: { none: { state: "RUNNING" } } },
-          data: { state: "STOPPED", reason: "It couldn't start the next article. Verify all again to go on.", finishedAt: new Date() },
+          data: { ...ended, finishedAt: new Date() },
         });
       });
       if (count === 1) {

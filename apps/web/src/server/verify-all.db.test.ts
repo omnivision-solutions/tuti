@@ -367,11 +367,14 @@ test("an article failing to queue is failed, and those under way go on to the re
   expect(summaries()).toHaveLength(1);
 });
 
-test("nothing queued and nothing under way stops it, saying so", async () => {
-  await published("Seats");
-  await published("Billing");
+test("nothing queued and nothing under way stops it, saying so; with no article left to take up, it's done", async () => {
+  for (const title of FIVE) {
+    await published(title);
+  }
   vi.spyOn(handlers, "verifyAllArticle").mockRejectedValue(new Error("The queue went away"));
-  expect(await verifiedAll()).toMatchObject({ state: "stopped", checked: 2, failed: 2, reason: "It couldn't start the next article. Verify all again to go on." });
+  expect(await verifiedAll()).toMatchObject({ state: "done", checked: 5, failed: 5 });
+  await published("Six");
+  expect(await verifiedAll()).toMatchObject({ state: "stopped", checked: 5, failed: 5, total: 6, reason: "It couldn't start the next article. Verify all again to go on." });
 });
 
 test("an article failing to queue as another's end takes up the next one doesn't stop it", async () => {
