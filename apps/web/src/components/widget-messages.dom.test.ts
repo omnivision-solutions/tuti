@@ -69,15 +69,17 @@ async function open(...messages: ReturnType<typeof message>[]) {
   const read = (index: number, ...messages: ReturnType<typeof message>[]) => act(async () => get.answers[index]!(opened(...messages)));
   const shown = () => [...host.querySelectorAll("ol[aria-live] > li")];
   const texts = () => shown().map((li) => li.querySelector("[class*=whitespace-pre-wrap]")!.textContent);
-  const press = (text?: string) =>
-    act(async () => {
-      const box = host.querySelector("textarea")!;
-      if (text !== undefined) {
+  /** Types `text` and presses Send, which does nothing while it's off (the message before it still on its way). */
+  const press = async (text?: string) => {
+    const box = host.querySelector("textarea")!;
+    if (text !== undefined) {
+      await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
         box.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      box.form!.requestSubmit();
-    });
+      });
+    }
+    await act(async () => box.form!.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+  };
   const click = (name: string) =>
     act(async () => [...host.querySelectorAll<HTMLElement>("a, button")].find((element) => (element.getAttribute("aria-label") ?? element.textContent!).includes(name))!.click());
 
@@ -113,7 +115,7 @@ test("a message on its way is there once whichever read brings the server's copy
   await read(1, hi, ok);
   expect(texts()).toEqual([hi.body, "ok"]);
   expect(shown()[1]).toBe(first);
-  // Answered, it's read once more (2). Send pressed again on the box it left empty sends nothing.
+  // Answered, it's read once more (2), and Send is ready without waiting for that. Pressed again on the box it left empty sends nothing.
   await act(async () => send.answers[0]!({}));
   await press();
   expect(send.call).toHaveBeenCalledTimes(1);
