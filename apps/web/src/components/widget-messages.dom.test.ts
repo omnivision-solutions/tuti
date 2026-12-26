@@ -129,6 +129,18 @@ test("a message on its way is there once whichever read brings the server's copy
   expect(texts()).toEqual([hi.body, "ok", "ok", "Great!"]);
 });
 
+test("the same words as before, or twice before a read has the first, are messages of their own at once", async () => {
+  const before = message("m0", "ok");
+  const { read, texts, press } = await open(hi, before);
+  await press("ok");
+  expect(texts()).toEqual([hi.body, "ok", "ok"]);
+  await act(async () => send.answers[0]!({}));
+  await press("ok");
+  // The server's copy of the first alone.
+  await read(1, hi, before, message("m2", "ok"));
+  expect(texts()).toEqual([hi.body, "ok", "ok", "ok"]);
+});
+
 test("an answer shows though a newer read is still on its way", async () => {
   const { change, read, texts } = await open(hi);
   await change();
