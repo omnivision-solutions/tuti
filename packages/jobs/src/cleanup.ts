@@ -16,8 +16,8 @@ export const GUEST_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const FILES_A_REQUEST = 1000;
 
 /**
- * Deletes these files, a thousand a request; a request that fails (some of its files couldn't be deleted, or the storage
- * has no DeleteObjects) has its files deleted one by one instead, each that can't be logged. How many couldn't be.
+ * Deletes these files, a thousand a request; those a request couldn't delete (all of them, where the storage has no
+ * DeleteObjects) are deleted one by one instead, each that can't be logged. How many couldn't be.
  */
 async function deleteFiles(storage: MediaStorage, keys: string[], log: JobLogger): Promise<number> {
   let failed = 0;
@@ -26,8 +26,9 @@ async function deleteFiles(storage: MediaStorage, keys: string[], log: JobLogger
     try {
       await storage.deleteMany(batch);
     } catch (reason) {
-      log.warn(`couldn't delete ${batch.length} files together, so one by one: ${(reason as Error).message}`);
-      for (const key of batch) {
+      const left = (reason as Error & { keys?: string[] }).keys ?? batch;
+      log.warn(`couldn't delete ${left.length} of ${batch.length} files together, so one by one: ${(reason as Error).message}`);
+      for (const key of left) {
         try {
           await storage.delete(key);
         } catch (error) {
