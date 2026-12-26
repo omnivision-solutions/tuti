@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { autopilotSettingsSelect, enqueue, grantCredits, lockProject, SCREENSHOT_DECISIONS, SCREENSHOT_RULE, SCREENSHOT_WAITS, SCREENSHOTS_RETAKE, waitsBecause } from "@tuti/jobs";
+import { autopilotSettingsSelect, codeChange, enqueue, grantCredits, lockProject, SCREENSHOT_DECISIONS, SCREENSHOT_RULE, SCREENSHOT_WAITS, SCREENSHOTS_RETAKE, waitsBecause } from "@tuti/jobs";
 import { roleDefaultModel } from "@tuti/shared";
 import { billingFile, creditsOn, type FakeDecision, type GithubFake, type ModelFake, type ModelRequest, type OpenAIFake, startGithubFake, startModelFake, configFile } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -1269,6 +1269,11 @@ describe("time limits", () => {
     expect(await merge(39)).toBe(503);
     expect(await change(39)).toMatchObject({ state: "FAILED", reason: "The analysis took over 10 minutes." });
     expect(closed.calls).toBe(1);
+    // On Hatchet too, with tries left: failed at once, and ended (thrown, it would be run, and paid for, again).
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 39 }, select: { id: true } });
+    model.decide(USERS);
+    expect(await codeChange({ codeChangeId: id, force: true, pastGate: false, resume: false }, { info: () => {}, warn: () => {} }, { lastTry: false })).toEqual({ failed: "The analysis took over 10 minutes." });
+    expect(await prisma.codeChange.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: "FAILED", reason: "The analysis took over 10 minutes.", retryAt: null });
   });
 
   test("a request's: one that takes longer fails the analysis", async () => {
