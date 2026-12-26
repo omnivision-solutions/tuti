@@ -164,8 +164,9 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                 <PostStatusSelect
                   projectSlug={slug}
                   number={post.number}
+                  title={post.title}
                   status={post.status}
-                  completing={{ title: post.title, emails }}
+                  emails={emails}
                   className={QUIET_TRIGGER}
                 />
               </PropertyRow>
