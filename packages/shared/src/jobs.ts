@@ -412,6 +412,12 @@ export const jobs = {
     input: z.object({}),
     cron: "43 * * * *",
   },
+  /** Stores the search words of articles and translations without them: new and changed ones (search builds them itself until then). */
+  storeSearchWords: {
+    name: "store-search-words",
+    input: z.object({}),
+    cron: "*/5 * * * *",
+  },
   /** Emails users the team's replies they haven't seen a minute on (support inbox), each conversation's in one email. */
   sendConversationReplies: {
     name: "send-conversation-replies",

@@ -10,6 +10,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
+import { searchDocs } from "./docs-search";
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 import { searchTranslatedDocs } from "./translated-search";
@@ -78,6 +79,89 @@ test("German is searched with its stemmer: Rechnung finds Rechnungen, in German 
   // French: its own stemmer ("facture" finds "factures"); German words aren't French results.
   expect((await search("fr", "facture")).map((result) => result.title)).toEqual(["Facturation"]);
   expect(await search("fr", "Rechnung")).toEqual([]);
+});
+
+test("where only a translation's title or keywords match, its description stands in for the passage", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Hier finden Sie alle Rechnungen." } });
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { description: "Was Sie bezahlt haben.", keywords: ["Quittungen"] } });
+  const snippets = async (query: string) => (await search("de", query)).map((result) => result.snippet);
+  expect(await snippets("Abrechnung")).toEqual(["Was Sie bezahlt haben."]);
+  expect(await snippets("Quittung")).toEqual(["Was Sie bezahlt haben."]);
+  expect(await snippets("Rechnung")).toEqual(["Hier finden Sie alle Rechnungen."]);
+});
+
+/** What's stored of the project's article and its German version: their words, and what storing them leaves alone. */
+const stored = async () =>
+  (await prisma.$queryRaw<{ words: string | null; starts: string | null; german: string | null; updatedAt: Date; sourceHash: string | null; translated: Date }[]>`
+    SELECT a."searchWords"::text AS words, a."searchStarts"::text AS starts, t."searchWords"::text AS german, a."updatedAt", a."sourceHash", t."updatedAt" AS translated
+    FROM article a JOIN article_translation t ON t."articleId" = a.id AND t.language = 'de' WHERE a."projectId" = ${project.id}`)[0]!;
+/** What finds the article: a word of its text, one still being typed, and a word of its German version. */
+const found = async (word: string, typed: string, german: string) =>
+  [
+    await searchDocs(project.id, word, 10, SIGNED_OUT, { meaning: false }),
+    await searchDocs(project.id, typed, 10, SIGNED_OUT, { meaning: false }),
+    await search("de", german),
+  ].map((results) => results.length);
+
+const storeWords = (logger: { info(): void; warn(message: string): void } = log) => handlers.storeSearchWords({}, logger);
+
+test("an article and its translation are found before their words are stored, and after; the job stores them once", async () => {
+  // The job is every project's: other tests' first.
+  await storeWords();
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." }, ja: { title: "請求", body: "請求書" } });
+  const before = await stored();
+  expect(before).toMatchObject({ words: null, starts: null, german: null });
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
+
+  expect(await storeWords()).toEqual({ missing: 2, stored: 2 });
+  expect(await stored()).toEqual({ ...before, words: expect.stringContaining("'invoic'"), starts: expect.stringContaining("'invoices'"), german: expect.stringContaining("'rechnung'") });
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([1, 1, 1]);
+  // Nothing left: the Japanese one never has any.
+  expect(await storeWords()).toEqual({ missing: 0, stored: 0 });
+});
+
+test("a changed text is found by its new words only, whoever writes it", async () => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  await storeWords();
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } });
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } });
+  expect(await found("downloads", "sett", "Rechnung")).toEqual([0, 0, 0]);
+  expect(await found("receipt", "bill", "Quittung")).toEqual([1, 1, 1]);
+});
+
+test("a text Postgres can't store the words of is tried 3 times, never in the others' way, and again once it changes", async () => {
+  await storeWords();
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  // More different words than a tsvector holds (1 MB): far past an article's limit, the simplest thing Postgres refuses.
+  const body = Array.from({ length: 90_000 }, (_, i) => `word${i}`).join(" ");
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body } });
+  const warnings: string[] = [];
+  const runs = [];
+  for (let run = 0; run < 4; run++) {
+    runs.push(await storeWords({ ...log, warn: (message: string) => void warnings.push(message) }));
+  }
+  expect(runs).toEqual([{ missing: 2, stored: 1 }, { missing: 1, stored: 0 }, { missing: 1, stored: 0 }, { missing: 1, stored: 0 }]);
+  expect(warnings).toHaveLength(3);
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { body: "Short again." } });
+  expect(await storeWords()).toEqual({ missing: 1, stored: 1 });
+});
+
+test.each(["article", "translation"] as const)("words built from a text that changes meanwhile aren't stored (%s)", async (which) => {
+  await article("invoices", { de: { title: "Abrechnung", body: "Alle Rechnungen." } });
+  let storing: ReturnType<typeof storeWords> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await (which === "article"
+      ? tx.article.updateMany({ where: { projectId: project.id }, data: { body: "Read your receipts in Billing." } })
+      : tx.articleTranslation.updateMany({ where: { projectId: project.id }, data: { body: "Alle Quittungen." } }));
+    // The job has built the old text's words, and waits for this save.
+    storing = storeWords();
+    await expect
+      .poll(async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n)
+      .toBe(1);
+  });
+  await storing;
+  expect(which === "article" ? (await stored()).words : (await stored()).german).toBeNull();
+  expect(await found(which === "article" ? "receipt" : "download", which === "article" ? "bill" : "sett", which === "article" ? "Rechnung" : "Quittung")).toEqual([1, 1, 1]);
 });
 
 test("Japanese, written without spaces, is found inside a sentence; each term the reader types must be there", async () => {

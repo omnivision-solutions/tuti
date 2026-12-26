@@ -1,5 +1,5 @@
 import { type ArticleListing, Prisma, prisma } from "@tuti/db";
-import { FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
+import { builtWords, FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, ANSWERABLE_MIN_SIMILARITY, decisionsAvailable, embed, embeddingsEnabled, type Language, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
 
 import { type Reader, SIGNED_OUT } from "@/lib/read-access";
@@ -552,41 +552,43 @@ export function prefixQuery(query: string): string | null {
   return words.length > 0 && words.length <= MAX_PREFIX_WORDS ? words.map((word) => `${word}:*`).join(" & ") : null;
 }
 
-// ponytail: computes each article's tsvector per search; add a stored column with a GIN index if docs get big.
 async function wordMatches(projectId: string, query: string, limit: number, reader: Reader, listed: Prisma.Sql, operations: boolean): Promise<DocsSearchResult[]> {
   // The passage is a piece of the text; "…" marks where it was cut. Its title and keywords match too
   // (keywords: words readers use that the text doesn't); when the text doesn't, the team's description stands in for it.
-  // Whole words (stemmed: "invites" finds "invite"), or the start of each word as typed, unstemmed (`prefixQuery`).
+  // Whole words (stemmed: "invites" finds "invite"), or the start of each word as typed, unstemmed (`prefixQuery`), both
+  // stored on the article (@tuti/jobs storeSearchWords). The passage, read from the whole text, only for the articles returned.
+  // One whose words aren't stored yet (its text just changed) has them built here.
+  const wordsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchWords", ${builtWords("english", row)})`;
+  const startsOf = (row: "a" | "f") => Prisma.sql`coalesce(${Prisma.raw(row)}."searchStarts", ${builtWords("simple", row)})`;
   const articles = prisma.$queryRaw<
     { slug: string; title: string; passage: string; cutStart: boolean; cutEnd: boolean; description: string; inText: boolean; rank: number }[]
   >`
-    SELECT a.slug, a.title, h.passage, a.description, t."inText", ts_rank(d.words, q) + coalesce(ts_rank(d.starts, pq), 0) AS rank,
-      left(a.body, length(h.passage)) <> h.passage AS "cutStart",
-      right(a.body, length(h.passage)) <> h.passage AS "cutEnd"
-    FROM article a
-    CROSS JOIN websearch_to_tsquery('english', ${query}) q
-    CROSS JOIN to_tsquery('simple', ${prefixQuery(query)}::text) pq
+    SELECT f.slug, f.title, h.passage, f.description, b.whole OR b.started AS "inText", f.rank,
+      left(f.body, length(h.passage)) <> h.passage AS "cutStart",
+      right(f.body, length(h.passage)) <> h.passage AS "cutEnd"
+    FROM (
+      SELECT a.slug, a.title, a.description, a.keywords, a.body, a."searchWords", a."searchStarts", q, pq,
+        ts_rank(${wordsOf("a")}, q) + coalesce(ts_rank(${startsOf("a")}, pq), 0) AS rank
+      FROM article a
+      CROSS JOIN websearch_to_tsquery('english', ${query}) q
+      CROSS JOIN to_tsquery('simple', ${prefixQuery(query)}::text) pq
+      WHERE a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND ${listed}
+        AND (${wordsOf("a")} @@ q OR ${startsOf("a")} @@ pq)
+        AND ${visibleArticleSql(reader)}
+      ORDER BY rank DESC, a.title
+      LIMIT ${limit}
+    ) f
+    -- Whether the text itself matches: its words are the ones without a weight (D). OFFSET 0: worked out once, not at each use.
     CROSS JOIN LATERAL (
-      SELECT setweight(to_tsvector('english', a.title), 'A') || setweight(to_tsvector('english', coalesce(array_to_string(a.keywords, ' '), '')), 'B')
-        || to_tsvector('english', a.body) AS words,
-        setweight(to_tsvector('simple', a.title), 'A') || setweight(to_tsvector('simple', coalesce(array_to_string(a.keywords, ' '), '')), 'B')
-        || to_tsvector('simple', a.body) AS starts
-    ) d
-    CROSS JOIN LATERAL (
-      SELECT to_tsvector('english', a.body) @@ q AS "whole", coalesce(to_tsvector('simple', a.body) @@ pq, false) AS "started"
+      SELECT ts_filter(${wordsOf("f")}, '{d}') @@ f.q AS whole, coalesce(ts_filter(${startsOf("f")}, '{d}') @@ f.pq, false) AS started OFFSET 0
     ) b
-    CROSS JOIN LATERAL (SELECT b.whole OR b.started AS "inText") t
     CROSS JOIN LATERAL (
       SELECT CASE WHEN b.whole OR NOT b.started
-        THEN ts_headline('english', a.body, q, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""')
-        ELSE ts_headline('simple', a.body, pq, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""')
-      END AS passage
+        THEN ts_headline('english', f.body, f.q, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""')
+        ELSE ts_headline('simple', f.body, f.pq, 'MaxWords=30, MinWords=15, ShortWord=2, StartSel="", StopSel=""')
+      END AS passage OFFSET 0
     ) h
-    WHERE a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND ${listed}
-      AND (d.words @@ q OR coalesce(d.starts @@ pq, false))
-      AND ${visibleArticleSql(reader)}
-    ORDER BY ts_rank(d.words, q) + coalesce(ts_rank(d.starts, pq), 0) DESC, a.title
-    LIMIT ${limit}`;
+    ORDER BY f.rank DESC, f.title`;
   // Operations by their title (weighted as an article's), method, path, description and parameters' names.
   const entries = operations
     ? prisma.$queryRaw<(OperationRow & { rank: number })[]>`
