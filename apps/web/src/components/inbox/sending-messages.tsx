@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useContext, useOptimistic } from "react"
 
 import { type InboxMessage, MessageItem, runsOn } from "@/components/inbox/message-item";
 import { ScrollToEnd } from "@/components/scroll-to-end";
+import { conversationDayKey } from "@/lib/format";
 
 /** One of the teammate's own messages on the page. */
 type Mine = { id: string; body: string };
@@ -83,6 +84,8 @@ export function SendingMessages({
       createdAt: at,
     }),
   );
+  // Theirs, as MessageDay's: past midnight, its divider ends the run.
+  const day = (message: InboxMessage) => conversationDayKey(message.createdAt, Intl.DateTimeFormat().resolvedOptions().timeZone);
   return messages.map((message, i) => {
     const before = messages[i - 1] ?? last;
     return (
@@ -91,7 +94,7 @@ export function SendingMessages({
         message={message}
         previous={before?.createdAt}
         runs={runsOn(message, messages[i + 1])}
-        joins={runsOn(before, message)}
+        joins={!!before && runsOn(before, message) && day(before) === day(message)}
         wait={wait}
         canRetry={false}
         projectSlug={projectSlug}

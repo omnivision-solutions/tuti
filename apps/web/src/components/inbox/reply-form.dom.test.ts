@@ -64,7 +64,7 @@ async function conversation() {
     },
     tab: (name: string) => act(async () => button(name).click()),
     shown: () => [...box.querySelectorAll("ol .inbox-bubble")].map((bubble) => bubble.textContent),
-    alert: () => box.querySelector("[role=alert]")?.textContent,
+    alerts: () => [...box.querySelectorAll("[role=alert]")].map((alert) => alert.textContent),
   };
 }
 
@@ -79,14 +79,14 @@ test("replies sent one after another go one at a time, in the order written", as
 });
 
 test("one that can't be sent is back in the box with those waiting behind it, none of them sent, before what's written since", async () => {
-  const { field, type, send, shown, alert } = await conversation();
+  const { field, type, send, shown, alerts } = await conversation();
   await send("Reports, then Export.");
   await send("Then pick PDF.");
   await act(async () => type("Thanks for"));
   await act(async () => calls[0]!.fail());
   expect(shown()).toEqual([]);
   expect(field().value).toBe("Reports, then Export.\n\nThen pick PDF.\n\nThanks for");
-  expect(alert()).toBe("Couldn't reach Tuti. Try again.");
+  expect(alerts()).toEqual(["Couldn't reach Tuti. Try again."]);
   expect(calls).toHaveLength(1);
   // Sent again: as one, and the ones after it go as before.
   await send(" waiting.");
@@ -106,16 +106,26 @@ test("a key pressed the moment a reply comes back loses none of it", async () =>
 });
 
 test("a reply that couldn't be sent, once they're writing a note: said there, and back in its own tab", async () => {
-  const { field, type, send, tab, alert } = await conversation();
+  const { field, type, send, tab, alerts } = await conversation();
   await send("On its way.");
   await tab("Internal note");
   await act(async () => type("Ask billing."));
   await act(async () => calls[0]!.fail());
-  expect(alert()).toBe("Not sent: it's back in the Reply tab");
+  expect(alerts()).toEqual(["Not sent: it's back in the Reply tab"]);
   expect(field().value).toBe("Ask billing.");
   await tab("Reply");
-  expect(alert()).toBeUndefined();
+  expect(alerts()).toEqual([]);
   expect(field().value).toBe("On its way.");
+});
+
+test("a note sent behind a reply that fails is back in its tab too: each tab's is said", async () => {
+  const { field, send, tab, alerts } = await conversation();
+  await send("On its way.");
+  await tab("Internal note");
+  await send("Ask billing.", "Add note");
+  await act(async () => calls[0]!.fail());
+  expect(field().value).toBe("Ask billing.");
+  expect(alerts()).toEqual(["Couldn't reach Tuti. Try again.", "Not sent: it's back in the Reply tab"]);
 });
 
 test("closing the tab on a reply not saved yet, the browser asks first; saved, it doesn't", async () => {

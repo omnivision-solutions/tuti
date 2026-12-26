@@ -3,15 +3,20 @@ import { act, createElement as h, useTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
+import type { InboxMessage } from "./message-item";
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}), errorMessage: String }));
 
 const { SendingMessages, SendingReplies, useShowSending } = await import("./sending-messages");
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.replaceChildren();
+});
 
 // Which refresh lands first is a race in the browser: here the page is given its messages while the save is held.
-function conversation() {
+function conversation(last?: InboxMessage) {
   const saving = Promise.withResolvers<void>();
   function Send({ text }: { text: string }) {
     const show = useShowSending();
@@ -37,7 +42,7 @@ function conversation() {
           children: h(
             "div",
             null,
-            h("ol", null, ...saved.map((text, i) => h("li", { key: id(saved, i) }, text)), h(SendingMessages, { me: { id: "u1", name: "Olive" }, wait: null, projectSlug: "acme", number: 1 })),
+            h("ol", null, ...saved.map((text, i) => h("li", { key: id(saved, i) }, text)), h(SendingMessages, { me: { id: "u1", name: "Olive" }, last, wait: null, projectSlug: "acme", number: 1 })),
             h(Send, { text: "Reports, then Export." }),
             h(Send, { text: "Then pick PDF." }),
           ),
@@ -46,7 +51,7 @@ function conversation() {
     );
   const times = (text: string) => [...box.querySelectorAll("ol > li")].filter((li) => li.textContent.includes(text)).length;
   const [first, second] = [0, 1].map((i) => () => act(async () => box.querySelectorAll("button")[i]!.click()));
-  return { saving, page, times, first: first!, second: second! };
+  return { box, saving, page, times, first: first!, second: second! };
 }
 
 test("a refresh asked for before a reply was sent, and answered with it, doesn't show it twice; the next one sent still shows", async () => {
@@ -81,4 +86,16 @@ test("the same words sent twice are two messages: the first one's copy isn't tak
   expect(times(text)).toBe(2);
   await page(["Hello", text, text]);
   expect(times(text)).toBe(2);
+});
+
+test("a reply minutes after their last goes on from it, but not past midnight, where the new day starts", async () => {
+  for (const [now, joins] of [[new Date(2026, 0, 5, 12, 2), true], [new Date(2026, 0, 5, 0, 2), false]] as const) {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    const createdAt = new Date(now.getTime() - 3 * 60_000);
+    const { box, page, first } = conversation({ id: "m1", author: "TEAM", authorId: "u1", name: "Olive", status: null, via: null, body: "Hello", note: false, original: null, imported: null, attachments: [], attachmentsDropped: 0, teamText: null, language: null, translationError: null, createdAt });
+    await page(["Hello"]);
+    await first();
+    expect(box.querySelector("ol > li:last-child")!.hasAttribute("data-run")).toBe(joins);
+    document.body.replaceChildren();
+  }
 });

@@ -395,7 +395,6 @@ export function ReplyForm({
       if (result.error) {
         line.current = newLine();
       }
-      const tab = note ? "Internal note" : "Reply";
       if (result.error && shows) {
         // Back in the box, those waiting behind it too, before anything written since. At once (flushSync): a key pressed
         // before the box shows it would save the box as it was, without it.
@@ -407,16 +406,18 @@ export function ReplyForm({
         });
         if (!pageAhead().endsWith(`/inbox/${number}`)) {
           // They've opened something else, which shows once this ends.
-          toast.error(`Not sent: it's back in #${number}'s ${tab} tab`);
+          toast.error(`Not sent: it's back in #${number}'s ${note ? "Internal note" : "Reply"} tab`);
         }
       } else if (shows) {
         queue.unsaved.shift();
       }
-      // On the other tab by now: said there, without moving what they're writing to this one.
-      const elsewhere = shows && current.current !== kind;
-      if (elsewhere && result.error) {
-        setBackIn(tab);
+      // Which tabs have something back: the one they're on says why it wasn't sent, and of the other that it's there,
+      // without moving what they're writing to it.
+      const back = shows && result.error ? queue.unsaved.map((message) => message.kind) : [];
+      if (back.some((kind) => kind !== current.current)) {
+        setBackIn(current.current === "note" ? "Reply" : "Internal note");
       }
+      const elsewhere = back.length > 0 && !back.includes(current.current);
       // Not translated: said in the preview, beside "Send in English".
       setError(
         elsewhere ? undefined : result.translation === "outdated" ? "Their language changed since this preview: check the new one, then send again." : result.translation === "failed" ? undefined : result.error,
