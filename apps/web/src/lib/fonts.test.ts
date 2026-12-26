@@ -2,6 +2,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import NotFound from "next/dist/client/components/builtin/not-found";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import { portalFontStyle } from "./portal-fonts";
@@ -27,7 +30,7 @@ test("fonts come from files in the repository (src/fonts, the UI package's fonts
 });
 
 test("a symbol none of the fonts has (an AI-written \"⋯\") falls back to the bundled symbols font after each of them, never an empty box", () => {
-  const layout = readFileSync(join(ui, "brand-fonts.ts"), "utf8");
+  const layout = readFileSync(join(ui, "base-fonts.ts"), "utf8");
   const loader = layout.match(/localFont\({\s*src: "\.\/fonts\/noto-sans-math\.woff2",[^]*?}\);/)![0];
   expect(loader).toContain('variable: "--font-symbols"');
   // Its ranges: the ones the file was cut to (scripts/fetch-fonts.mjs), with "⋯" (U+22EF) in them.
@@ -51,4 +54,12 @@ test("a symbol none of the fonts has (an AI-written \"⋯\") falls back to the b
   });
   expect(portalFontStyle({ heading: "lora", body: "dm-sans" }).fontFamily).toBe("var(--portal-font-dm-sans), var(--font-symbols)");
   expect(portalFontStyle({ heading: "lora", body: "dm-sans" })["--font-heading"]).toBe("var(--portal-font-lora)");
+});
+
+test("Next.js's own 404 shows only letters the font cut down for it has, in the headings globals.css gives that font", () => {
+  const page = renderToStaticMarkup(createElement(NotFound));
+  expect(page).toMatch(/<h1 class="next-error-h1"[^>]*>[^<]+<\/h1><div[^>]*><h2/);
+  const shown = [...page.matchAll(/<h[12][^>]*>([^<]+)/g)].map(([, text]) => text).join(" ");
+  const cut = readFileSync(join(src, "../../../scripts/fetch-fonts.mjs"), "utf8").match(/const NOT_FOUND = "([^"]+)"/)![1]!;
+  expect([...shown].filter((letter) => !cut.includes(letter))).toEqual([]);
 });

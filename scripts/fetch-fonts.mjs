@@ -7,7 +7,7 @@
 //
 // Then the symbols fallback: Noto Sans Math, cut down with fontTools' pyftsubset (`pip install fonttools brotli`) to the
 // symbols none of the fonts above has (arrows, math operators like "⋯", shapes, ✓), so a page that uses one downloads
-// about 32 kB. packages/ui/src/brand-fonts.ts loads it for those ranges (SYMBOLS here; fonts.test.ts checks they match).
+// about 32 kB. packages/ui/src/base-fonts.ts loads it for those ranges (SYMBOLS here; fonts.test.ts checks they match).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +74,17 @@ for (const [family, axes, dir, out = OUT] of FONTS) {
   }
   writeFileSync(new URL(`${name}.OFL.txt`, out), await get(`https://raw.githubusercontent.com/google/fonts/main/ofl/${dir}/OFL.txt`));
 }
+
+// The heading font cut down to the letters of Next.js's own 404 (apps/web/src/app/not-found-font.ts), which every page preloads.
+const NOT_FOUND = "404 This page could not be found.";
+execFileSync("pyftsubset", [
+  fileURLToPath(new URL("bricolage-grotesque.woff2", BRAND)),
+  `--text=${NOT_FOUND}`,
+  "--layout-features=kern",
+  "--flavor=woff2",
+  `--output-file=${fileURLToPath(new URL("bricolage-grotesque-404.woff2", OUT))}`,
+]);
+writeFileSync(new URL("bricolage-grotesque.OFL.txt", OUT), readFileSync(new URL("bricolage-grotesque.OFL.txt", BRAND)));
 
 // The symbols fallback (one subset, so no "latin" comment in its CSS). Arrows, math operators, shapes and ✓; not the
 // symbols phones draw as colour emoji, alone (☀, ⚪) or with an emoji selector (▶️, ↩️, ↔️, ◻️).

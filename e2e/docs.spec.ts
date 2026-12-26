@@ -35,6 +35,9 @@ async function foundAsTyped(page: Page, query: string, where: Page | Locator = p
   return page.getByRole("dialog").getByRole("listbox", { name: "Search results" });
 }
 
+/** Which of the app's text and heading fonts a page has the browser download before anything else (its `Link` header). */
+const appFonts = (page: Response | null) => [...(page!.headers().link ?? "").matchAll(/\/(figtree|bricolage_grotesque)[-.]/g)].map(([, font]) => font).sort();
+
 test("the team writes a docs article in a collection, publishes it, and a visitor reads it", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
@@ -53,6 +56,9 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
   const dialog = team.getByRole("dialog", { name: "New collection" });
+  // In the app's own fonts, though it opens at the end of the page, outside the layout that sets them.
+  await expect(dialog.getByRole("heading", { name: "New collection" })).toHaveCSS("font-family", /^bricolage,/);
+  await expect(dialog.getByLabel("Name")).toHaveCSS("font-family", /^figtree,/);
   // Cancel closes it and adds nothing, whatever was typed.
   await dialog.getByLabel("Name").fill("Discarded");
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -113,7 +119,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(teamTree.getByRole("link", { name: "Getting started" })).toHaveAttribute("aria-current", "page");
 
   // A draft: title, collection, a heading, text and a table.
-  await team.goto(`/app/${slug}/help-center`);
+  expect(appFonts(await team.goto(`/app/${slug}/help-center`))).toEqual(["bricolage_grotesque", "figtree"]);
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   // A refused save keeps what was typed.
@@ -191,7 +197,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toHaveCount(0);
   expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
-  await visitor.goto("/help");
+  // A reader's page doesn't ask for the app's text and heading fonts, which it never shows.
+  expect(appFonts(await visitor.goto("/help"))).toEqual([]);
   await expect(visitor.getByText("Nothing here yet")).toBeVisible();
 
   await team.getByRole("button", { name: "Publish" }).click();

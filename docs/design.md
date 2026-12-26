@@ -39,7 +39,7 @@ cute at the expense of clarity.
 - **Type:** Figtree for text, Bricolage Grotesque for headings (`h1`–`h3` and
   `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages', Account's too); Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
-  `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
+  `packages/ui/src/fonts` (`text-fonts.ts`, the app's and the marketing site's text and headings; `base-fonts.ts`, the rest, portals' too), the portals' 16 in `apps/web/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
   them, with their licences), loaded with `next/font/local`: builds never
   download fonts. A symbol none of them has, nor their fallback (the device's Arial, which
