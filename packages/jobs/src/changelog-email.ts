@@ -173,7 +173,7 @@ const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsen
  * someone waits for. Never for sending: what's sent, and each subscriber's check before it, keep the rules above, so a
  * mistake here is a wrong number on the editor, not an email.
  * - A public portal's leaves a private one's checks out: planned for every subscriber, they cost so much on paper that
- *   Postgres compiles the query first (JIT), which takes longer than running it. It still asks that the portal is public.
+ *   Postgres compiles the query first (JIT), which takes longer than running it.
  * - The opted out are one set of addresses, read once, which each subscriber is looked up in; optedOutSql's OR compares
  *   every subscriber with everyone opted out. No NULL in it (someone with no SSO address): NOT IN would be true of nobody.
  * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 opted out of one project, at its
@@ -181,7 +181,7 @@ const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsen
  */
 const countChecks = (projectId: string, isPublic: boolean, readers: boolean) => ({
   reads: isPublic
-    ? Prisma.sql`EXISTS (SELECT 1 FROM "project" rp WHERE rp."id" = ${projectId} AND rp."portalAccess" = 'PUBLIC')`
+    ? Prisma.sql`TRUE`
     : readsPortalSql(projectId, Prisma.raw(`s."email"`), readers),
   notOptedOut: Prisma.sql`lower(s."email") NOT IN (
     SELECT a."address" FROM "email_opt_out" o
