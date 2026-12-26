@@ -341,6 +341,17 @@ describe("what was kept, while the server is asked", () => {
     expect(posts("/conversations/12/messages")).toEqual([expect.objectContaining({ body: "A fix is on its way.", seen: since.createdAt })]);
   });
 
+  it("keeps the messages being read in place as newer ones come in with the server's answer", async () => {
+    keepIt();
+    const fetches = hold();
+    await render(<ConversationRoute />);
+    const place = () => screen.getByTestId("messages").props.maintainVisibleContentPosition;
+    expect(place()).toBeUndefined();
+    await fireEvent(screen.getByTestId("messages"), "scrollBeginDrag");
+    await act(async () => fetches[0]!.resolve(conversation([message({}), message({ id: "m2", body: "It stopped again." })])));
+    expect(place()).toBeTruthy();
+  });
+
   it("keeps what's written when the server says the AI has it: Take over comes first", async () => {
     keepIt();
     const fetches = hold();
@@ -366,7 +377,8 @@ describe("what was kept, while the server is asked", () => {
     await act(async () => fetches[1]!.resolve(conversation([message({}), first])));
   });
 
-  it("says it's offline once a fetch has waited in vain, though a newer one has started; replies are kept to send then, as ever", async () => {
+  it("says it's offline once a fetch has waited in vain, though a newer one has started, and asks again; replies can be sent then, as ever", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-25T10:00:00Z") });
     keepIt();
     const fetches = hold();
     await render(<ConversationRoute />);
@@ -376,7 +388,10 @@ describe("what was kept, while the server is asked", () => {
     expect(screen.getByText(/^Offline · updated/)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Reply"), "A fix is on its way.");
     expect(canSend()).toBe(true);
-    await act(async () => fetches[1]!.resolve(conversation([message({ body: "From the server." })])));
+    await act(async () => fetches[1]!.reject(new ApiError(408, "unreachable", NETWORK)));
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(fetches).toHaveLength(3);
+    await act(async () => fetches[2]!.resolve(conversation([message({ body: "From the server." })])));
     expect(screen.getByText("From the server.")).toBeTruthy();
     expect(screen.queryByText(/^Offline/)).toBeNull();
   });

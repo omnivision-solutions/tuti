@@ -590,6 +590,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         </View>
       ) : (
         <FlatList
+          testID="messages"
           inverted
           data={rows}
           // An unsent reply by its first id: given a new one (an edit kept), it's the same bubble, and keeps a reader's place.
