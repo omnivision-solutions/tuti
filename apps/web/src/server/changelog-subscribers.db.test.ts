@@ -2,7 +2,7 @@ import { billingFile, configFile, startWebhookReceiver } from "@tuti/testkit";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { Prisma, prisma } from "@tuti/db";
+import { prisma } from "@tuti/db";
 import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -817,6 +817,7 @@ describe("publishing with Email subscribers", () => {
 
   test("a batch of subscribers is read without comparing each with everyone opted out, nor with everyone emailed so far", async () => {
     await confirmed();
+    const { Prisma } = await import("@tuti/db");
     // The job's own query, as it sends it.
     const queryRaw = vi.spyOn(prisma, "$queryRaw");
     await publishEntry("Dark mode");
