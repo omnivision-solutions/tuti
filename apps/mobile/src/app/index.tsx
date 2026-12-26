@@ -10,10 +10,29 @@ import { InboxRow } from "~/components/inbox-row";
 import { offerNotifications } from "~/components/notifications";
 import { onRead } from "~/lib/conversation";
 import { type Change, snoozeTime, updateConversation } from "~/lib/details";
-import { appendPage, firstRows, type InboxView, latestOnly, listInput, type Row, rowInput, type ViewName, withRow } from "~/lib/inbox";
+import { appendPage, firstRows, type InboxView, latestOnly, listInput, PAGE_SIZE, type Row, rowInput, type ViewName, withRow } from "~/lib/inbox";
 import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
 import { type LiveUpdate, openLive } from "~/lib/live";
-import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "~/lib/offline";
+import {
+  type Cached,
+  cached,
+  cacheGeneration,
+  forgetProjects,
+  inboxKey,
+  isOffline,
+  isRefused,
+  isSilent,
+  keep as remember,
+  type KeptList,
+  keptList,
+  keptViews,
+  offlineNote,
+  projectsKey,
+  useHeldPlace,
+  useMinutes,
+  useOfflineRetry,
+  viewsKey,
+} from "~/lib/offline";
 import { useClient, useSession, useTrpc } from "~/lib/session";
 import { viaTrpc } from "~/lib/trpc";
 import { type Colors, useColors } from "~/lib/theme";
@@ -26,13 +45,18 @@ type List = { for: string; rows: Row[]; next: string | null; total: number; move
 
 /**
  * Where a list came from: the server, with the cache's generation as its load started (`since`, kept for reading
- * offline unless everything was forgotten since) and when it landed (`loadedAt`); or, with no connection, the cache or
- * the list already shown (`savedAt`: when it was last loaded).
+ * offline unless everything was forgotten since) and when it landed (`loadedAt`); or the cache or, with no connection,
+ * the list already shown (`savedAt`: when it was last loaded). `waiting`: the cache's, while the server's first answer
+ * is on its way, so not said to be offline.
  */
-type Kept = { since: number; loadedAt: number; savedAt?: undefined } | { since?: undefined; loadedAt?: undefined; savedAt: number };
+type Kept = { since: number; loadedAt: number; savedAt?: undefined; waiting?: undefined } | { since?: undefined; loadedAt?: undefined; savedAt: number; waiting?: true };
 
-/** A view's list as it's kept to read offline: its first rows, up to the server's most for a page. */
-type Saved = { rows: Row[]; total: number };
+/**
+ * A kept list to show at once: no more rows than the server's first answer has, so it doesn't shrink under someone
+ * scrolling; and none for an empty one, as only the server can say a view has nothing in it.
+ */
+const copyOf = (kept: Cached<KeptList> | null, key: string): List | null =>
+  kept?.data.rows.length ? { for: key, savedAt: kept.at, waiting: true, rows: kept.data.rows.slice(0, PAGE_SIZE), next: null, total: kept.data.total, moved: 0 } : null;
 
 /** Swipes are by project and number: numbers start again in each project. */
 const swipeKey = (project: string | undefined, number: number) => `${project}#${number}`;
@@ -69,7 +93,6 @@ export default function Inbox() {
   // The views' counts, for the project they're of: another project's never show under this one's (offline, its own kept
   // counts or none).
   const [counts, setCounts] = useState<{ for: string | undefined; views: InboxView[] } | null>(null);
-  const views = counts !== null && counts.for === project ? counts.views : null;
   const [view, setView] = useState<ViewName>("open");
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
@@ -98,9 +121,24 @@ export default function Inbox() {
   const paging = useRef(false);
   // The latest load of everything: the list it shows once it's in (null if a newer one replaced it, or it failed).
   const reload = useRef<Promise<List | null>>(Promise.resolve(null));
+  // The list the latest load is of, and the last load that landed: one that waited its time out in vain says so though a
+  // newer one has started (the stream's polls start one sooner than that), unless one has landed since.
+  const latestLoad = useRef({ key: "", landed: 0 });
   // A new project, view or search starts from nothing shown.
   const key = `${project}\n${view}\n${q}`;
-  const list = loaded?.for === key ? loaded : null;
+  // What was kept of it shows at once, till the server's list takes its place.
+  const [copy, setCopy] = useState<{ for: string; list: List | null; views: InboxView[] | null } | null>(null);
+  if (session && copy?.for !== key) {
+    setCopy({ for: key, list: q ? null : copyOf(keptList(session, view), key), views: keptViews(session)?.data ?? null });
+  }
+  const list = loaded?.for === key ? loaded : copy?.for === key ? copy.list : null;
+  const views = counts?.for === project ? counts!.views : copy?.for === key ? copy.views : null;
+  // Not the teammate's project any more: nothing of it stays on the screen.
+  const leaveProject = useCallback(() => {
+    setList(null);
+    setCounts(null);
+    setCopy((now) => now && { ...now, list: null, views: null });
+  }, []);
   // The list as last drawn, for a load's answer to see.
   const shown = useRef<List | null>(null);
   useEffect(() => {
@@ -131,9 +169,14 @@ export default function Inbox() {
         (answer) => {
           setProjects(answer.projects);
           remember(projectsKey(session!), answer.projects, since, session!.owner);
-          const first = answer.projects[0];
-          if (first && !answer.projects.some((p) => p.slug === project)) {
-            void setProject(first.slug).catch((e: Error) => setError(`Couldn't open ${first.name}: ${e.message}`));
+          const theirs = (slug: string | undefined) => answer.projects.some((p) => p.slug === slug);
+          forgetProjects(session!, (slug) => !theirs(slug));
+          if (!theirs(project)) {
+            leaveProject();
+            const first = answer.projects[0];
+            if (first) {
+              void setProject(first.slug).catch((e: Error) => setError(`Couldn't open ${first.name}: ${e.message}`));
+            }
           }
         },
         (e: Error) => {
@@ -147,7 +190,7 @@ export default function Inbox() {
           }
         },
       );
-  }, [trpc, project, setProject, session]);
+  }, [trpc, project, setProject, session, leaveProject]);
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
@@ -174,6 +217,7 @@ export default function Inbox() {
         return Promise.resolve();
       }
       const mine = loads.start();
+      latestLoad.current.key = key;
       const since = cacheGeneration();
       // The counts show as they come, without waiting on the list. With no connection, the list's failure says so.
       const counts = loadCounts(mine).catch((e: unknown) => {
@@ -185,13 +229,14 @@ export default function Inbox() {
           return;
         }
         // The chips as they were last kept.
-        const kept = cached<InboxView[]>(viewsKey(session!), session!.owner)?.data;
+        const kept = keptViews(session!)?.data;
         setCounts((now) => (now?.for === session!.project || !kept ? now : { for: session!.project, views: kept }));
       });
       const rows = firstRows((input) => viaTrpc(trpc.conversations.list.query(input)), project, view, q, keep).then((page) => {
         if (loads.isLatest(mine)) {
           const fresh = { for: key, since, loadedAt: Date.now(), rows: page.conversations, next: page.nextCursor, total: page.total, moved: 0 };
           setList(fresh);
+          latestLoad.current.landed = mine;
           // Swipes it has: those answered before it started.
           if ([...swipesNow.current.values()].some((reload) => reload && reload <= mine)) {
             changeSwipes((now) => now.forEach((reload, at) => reload && reload <= mine && now.delete(at)));
@@ -211,13 +256,20 @@ export default function Inbox() {
       return Promise.all([counts, rows]).then(
         () => {},
         (e: Error) => {
-          if (!loads.isLatest(mine)) {
+          if (!loads.isLatest(mine) && !(isSilent(e) && latestLoad.current.key === key && latestLoad.current.landed < mine)) {
+            return;
+          }
+          // Not theirs any more: nothing of the project stays, on the screen or the phone.
+          if (isRefused(e)) {
+            forgetProjects(session!, (slug) => slug === project);
+            leaveProject();
+            setError(e.message);
             return;
           }
           // No connection: what's shown of the view stays (however many pages), or it's as it was last kept (a search
           // never is), saying so rather than the error.
           const showing = shown.current?.for === key;
-          const saved = !q && isOffline(e) ? cached<Saved>(inboxKey(session!, view), session!.owner) : null;
+          const saved = !q && isOffline(e) ? keptList(session!, view) : null;
           if (!q && isOffline(e) && (showing || saved)) {
             setList((now) =>
               now?.for === key
@@ -236,7 +288,7 @@ export default function Inbox() {
         },
       );
     },
-    [trpc, project, view, q, key, loads, loadCounts, changeSwipes, session, setNow],
+    [trpc, project, view, q, key, loads, loadCounts, changeSwipes, session, setNow, leaveProject],
   );
   useEffect(() => {
     void loadAll();
@@ -444,7 +496,9 @@ export default function Inbox() {
       AccessibilityInfo.announceForAccessibility(error);
     }
   }, [error]);
-  const savedAt = list?.savedAt;
+  const savedAt = list?.waiting ? undefined : list?.savedAt;
+  useOfflineRetry(savedAt !== undefined, () => void loadAll(list?.rows.length));
+  const heldPlace = useHeldPlace(!!list?.waiting);
   useEffect(() => {
     if (savedAt !== undefined && Platform.OS === "ios") {
       AccessibilityInfo.announceForAccessibility(offlineNote(savedAt));
@@ -568,7 +622,7 @@ export default function Inbox() {
   // refused.
   useEffect(() => {
     if (list?.since !== undefined && !q && session && swipes.size === 0) {
-      remember(inboxKey(session, view), { rows: list.rows.slice(0, 100), total: list.total } satisfies Saved, list.since, session.owner);
+      remember(inboxKey(session, view), { rows: list.rows.slice(0, 100), total: list.total } satisfies KeptList, list.since, session.owner);
     }
   }, [list, swipes, q, view, session]);
   const searching = !!q;
@@ -586,6 +640,7 @@ export default function Inbox() {
       onRefresh={refresh}
       onEndReached={() => void loadMore()}
       onEndReachedThreshold={0.5}
+      {...heldPlace}
       renderItem={({ item }) => (
         <InboxRow
           row={item}
@@ -628,9 +683,9 @@ export default function Inbox() {
             )
           )}
           {/* Kept from when it was last loaded: said quietly, with when. */}
-          {list?.savedAt !== undefined && (
+          {savedAt !== undefined && (
             <Text style={[styles.total, { color: colors.muted }]} accessibilityLiveRegion="polite">
-              {offlineNote(list.savedAt, now)}
+              {offlineNote(savedAt, now)}
             </Text>
           )}
           {/* A refresh that failed says so above the list it couldn't update. */}

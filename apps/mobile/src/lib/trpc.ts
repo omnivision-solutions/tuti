@@ -57,6 +57,24 @@ export const liveRequest = (session: { server: string; token: string; project?: 
   headers: { accept: "text/event-stream", authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: "mobile" },
 });
 
+/**
+ * How long a read waits for the server to start answering, then for the rest of its answer (longer: a big one on a slow
+ * line still comes), before it counts as unreachable: the phone sets no limit of its own, so one on a connection that
+ * went quiet would wait for good. Never a write: whether it arrived isn't known (a reply's Retry repeats its `requestId`).
+ */
+export const READ_LIMIT_MS = 15_000;
+const BODY_LIMIT_MS = 60_000;
+
+/** `work`, given up on (and `stop` called) once `ms` have passed. */
+const within = <T>(ms: number, work: Promise<T>, stop: () => void) =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      stop();
+      reject(new ApiError(408, "unreachable", ""));
+    }, ms);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+
 /** The router as the session's teammate. A 401 means the session is over (signed out elsewhere, expired): `onUnauthorized` signs out here too. */
 export function createTrpc(session: { server: string; token: string }, onUnauthorized: () => void, fetchFn: typeof fetch = fetch): Trpc {
   return createTRPCClient<AppRouter>({
@@ -67,12 +85,18 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
         transformer: { input: superjson, output: { serialize, deserialize: (data: SuperJSONResult) => isoDates(deserialize(data)) } },
         headers: () => ({ authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: "mobile" }),
         fetch: async (url, init) => {
+          // 408 as nothing came in time (`isSilent`), 0 as there's no connection.
+          const unreachable = (error: unknown) =>
+            new ApiError(error instanceof ApiError ? error.status : 0, "unreachable", `Couldn't reach ${hostOf(String(url))}. Check the address and your connection.`);
+          const reads = init?.method === "GET";
+          const giveUp = new AbortController();
           let response: Response;
           try {
             // No cookie jar: a session goes only where the app puts it (the bearer token).
-            response = await fetchFn(url, { ...(init as RequestInit), credentials: "omit" });
-          } catch {
-            throw new ApiError(0, "unreachable", `Couldn't reach ${hostOf(String(url))}. Check the address and your connection.`);
+            const asked = fetchFn(url, { ...(init as RequestInit), credentials: "omit", ...(reads && { signal: giveUp.signal }) });
+            response = await (reads ? within(READ_LIMIT_MS, asked, () => giveUp.abort()) : asked);
+          } catch (error) {
+            throw unreachable(error);
           }
           // Not JSON: not a Tuti server's answer (a Wi-Fi login page, a proxy, the wrong address), as the REST client says.
           if (!(response.headers.get("content-type") ?? "").includes("json")) {
@@ -81,7 +105,18 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
           if (response.status === 401) {
             onUnauthorized();
           }
-          return response;
+          if (!reads) {
+            return response;
+          }
+          return {
+            ok: response.ok,
+            status: response.status,
+            json: () =>
+              within(BODY_LIMIT_MS, response.json() as Promise<unknown>, () => giveUp.abort()).catch((error: unknown) => {
+                // Cut off halfway: unreachable too, but not an answer that isn't JSON.
+                throw error instanceof SyntaxError ? error : unreachable(error);
+              }),
+          };
         },
       }),
     ],

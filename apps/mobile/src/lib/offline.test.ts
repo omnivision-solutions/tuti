@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cached, cacheGeneration, conversationKey, forgetCached, inboxKey, keep, MOST_BYTES, MOST_KEPT, projectsKey, startCache, viewsKey } from "./offline";
+import { cached, cacheGeneration, conversationKey, forgetCached, forgetProjects, inboxKey, keep, keptConversation, keptList, keptViews, MOST_BYTES, MOST_KEPT, projectsKey, startCache, viewsKey } from "./offline";
 
 // The phone's store, kept across a relaunch (`vi.resetModules`), and a clear that can fail.
 const disk = vi.hoisted(() => ({ items: new Map<string, string>(), clearFails: false }));
@@ -9,6 +9,7 @@ vi.mock("expo-sqlite/kv-store", () => {
     getItemSync = (key: string) => disk.items.get(key) ?? null;
     setItemSync = (key: string, value: string) => void disk.items.set(key, value);
     removeItemSync = (key: string) => disk.items.delete(key);
+    getAllKeysSync = () => [...disk.items.keys()];
     clearSync = () => {
       if (disk.clearFails) {
         throw new Error("disk I/O error");
@@ -75,6 +76,45 @@ describe("what's kept to read offline", () => {
     startCache(OWNER);
     keep(inboxKey(session, "mine"), { rows: [2] }, started, OWNER);
     expect(cached(inboxKey(session, "mine"), OWNER)).toBeNull();
+  });
+
+  it("forgets only the projects that aren't theirs any more, and what a load of one on its way brings", () => {
+    const kite = { ...session, project: "kite" };
+    for (const one of [session, kite]) {
+      keep(inboxKey(one, "open"), { rows: [] }, cacheGeneration(), OWNER);
+      keep(viewsKey(one), [], cacheGeneration(), OWNER);
+      keep(conversationKey(one, 12), {}, cacheGeneration(), OWNER);
+    }
+    keep(projectsKey(session), [], cacheGeneration(), OWNER);
+    const started = cacheGeneration();
+    // Another session's answer, late: not its copies to delete.
+    forgetProjects({ ...session, owner: "owner-2" }, () => true);
+    expect(cached(inboxKey(kite, "open"), OWNER)).not.toBeNull();
+
+    forgetProjects({ ...session, owner: OWNER }, (project) => project === "kite");
+    keep(conversationKey(kite, 13), {}, started, OWNER);
+    const left = (one: typeof session) => [inboxKey(one, "open"), viewsKey(one), conversationKey(one, 12), conversationKey(one, 13)].map((key) => cached(key, OWNER) !== null);
+    expect(left(kite)).toEqual([false, false, false, false]);
+    expect(left(session)).toEqual([true, true, true, false]);
+    expect(cached(projectsKey(session), OWNER)).not.toBeNull();
+  });
+
+  it("gives a screen no copy it couldn't draw, kept by another version of the app", () => {
+    const mine = { ...session, owner: OWNER };
+    const row = { number: 1, user: { name: "Maya" }, lastMessageAt: "2026-11-25T09:00:00.000Z" };
+    const lists: [unknown, boolean][] = [[{ rows: [row] }, true], [{ rows: [{ ...row, user: undefined }] }, false], [{ rows: [{ ...row, assignee: "Olive" }] }, false], [[row], false], [null, false]];
+    for (const [data, drawn] of lists) {
+      keep(inboxKey(session, "open"), data, cacheGeneration(), OWNER);
+      expect([data, keptList(mine, "open") !== null]).toEqual([data, drawn]);
+    }
+    const message = { body: "Hi", createdAt: "2026-11-25T09:00:00.000Z", attachments: [] };
+    const conversations: [unknown, boolean][] = [[{ user: {}, messages: [message] }, true], [{ user: {}, messages: [{ ...message, attachments: undefined }] }, false], [{ messages: [message] }, false], [{ user: {} }, false]];
+    for (const [data, drawn] of conversations) {
+      keep(conversationKey(session, 12), data, cacheGeneration(), OWNER);
+      expect([data, keptConversation(mine, 12) !== null]).toEqual([data, drawn]);
+    }
+    keep(viewsKey(session), { views: [] }, cacheGeneration(), OWNER);
+    expect(keptViews(mine)).toBeNull();
   });
 
   it("reads and writes only for the session that owns it: not another's, nor one from before owners", () => {
