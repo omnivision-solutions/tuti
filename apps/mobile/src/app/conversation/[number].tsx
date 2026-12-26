@@ -77,6 +77,7 @@ import { lookAt } from "~/lib/notifications";
 import {
   cacheGeneration,
   conversationKey,
+  forgetConversation,
   forgetProjects,
   isOffline,
   isRefused,
@@ -90,6 +91,7 @@ import {
 } from "~/lib/offline";
 import { forgetChosen, useWide } from "~/lib/layout";
 import { useClient, useSession } from "~/lib/session";
+import { viaTrpc } from "~/lib/trpc";
 import { type Colors, useColors } from "~/lib/theme";
 
 type Kind = "reply" | "note";
@@ -236,9 +238,13 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           setRetrying(false);
         }
         if (newest || (isSilent(e) && landed.current < ask)) {
-          // Not theirs any more, or deleted: nothing kept of the project stays on the phone, nor a copy on the screen.
+          // Deleted, or its project isn't theirs any more: no copy of it stays, on the phone or the screen. Which of the
+          // two the server doesn't say, so it's asked for their projects: one gone takes all that's kept of it.
           if (isRefused(e)) {
-            forgetProjects(session!, (slug) => slug === session!.project);
+            forgetConversation(session!, number);
+            viaTrpc(client.trpc.account.projects.query({}))
+              .then(({ projects }) => forgetProjects(session!, (slug) => !projects.some((project) => project.slug === slug)))
+              .catch(() => {});
             if (loadedAt.current === null) {
               setConversation(null);
               setCopyFrom(null);

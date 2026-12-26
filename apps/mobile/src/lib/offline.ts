@@ -127,19 +127,23 @@ export const keptConversation = (session: Session, number: number) =>
     !!user && messages.every((message) => typeof message.body === "string" && typeof message.createdAt === "string" && Array.isArray(message.attachments)),
   );
 
-/**
- * What's kept of projects that aren't the teammate's any more (`gone`, by slug) goes: the server refused one
- * (`isRefused`), or doesn't list it. A load on its way then keeps nothing.
- */
-export function forgetProjects(session: Session, gone: (project: string) => boolean) {
+/** What's kept of projects that aren't the teammate's any more (`gone`, by slug) goes: the server refused one, or doesn't list it. */
+export const forgetProjects = (session: Session, gone: (project: string) => boolean) => forgetKept(session, gone);
+
+/** What's kept of one conversation (it, and its Activity) goes: the server refused it. */
+export const forgetConversation = (session: Session, number: number) =>
+  forgetKept(session, (project, what, which) => project === session.project && (what === "conversation" || what === "activity") && which === String(number));
+
+/** Deletes what's kept by its key's parts (the project, what it is, which one). A load on its way then keeps nothing. */
+function forgetKept(session: Session, gone: (project: string, what: string, which: string | undefined) => boolean) {
   if (!owns(session.owner)) {
     return;
   }
   try {
     const kv = store();
     const theirs = kv.getAllKeysSync().filter((key) => {
-      const [server, project, what] = key.replace(PINNED, "").split("|");
-      return what !== undefined && server === session.server && gone(project!);
+      const [server, project, what, which] = key.replace(PINNED, "").split("|");
+      return what !== undefined && server === session.server && gone(project!, what, which);
     });
     if (theirs.length === 0) {
       return;

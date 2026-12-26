@@ -379,17 +379,20 @@ describe("what was kept, while the server is asked", () => {
   });
 
   it.each([
-    ["goes, from the screen and the phone, when it's deleted or they're off the team", new ApiError(404, "NOT_FOUND", "Conversation not found."), false],
-    ["stays when the server is only down", new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502)."), true],
-  ])("%s", async (_, error, stays) => {
+    ["goes, from the screen and the phone, when it's deleted, but not the project's others", new ApiError(404, "NOT_FOUND", "There's no conversation #12."), ["acme"], false, true],
+    ["goes with all that's kept of its project when they're off the team", new ApiError(404, "NOT_FOUND", "No such project, or it isn't yours"), [], false, false],
+    ["stays when the server is only down", new ApiError(502, "not_tuti", "tuti.example.com didn't answer like a Tuti server (502)."), [], true, true],
+  ])("%s", async (_, error, projects, stays, othersStay) => {
     keepIt();
     keep(inboxKey(mockSession, "open"), { rows: [] }, cacheGeneration(), mockSession.owner);
     const fetches = hold();
+    const held = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path, init) => (path === "/projects" ? Promise.resolve({ projects: projects.map((slug) => ({ slug })) }) : held(path, init)));
     await render(<ConversationRoute />);
     await act(async () => fetches[0]!.reject(error));
     expect(screen.getByText(error.message)).toBeTruthy();
     expect(screen.queryByText("Hi! The export stops at 500 rows.") !== null).toBe(stays);
-    expect([conversationKey(mockSession, 12), inboxKey(mockSession, "open")].map((one) => cached(one, mockSession.owner) !== null)).toEqual([stays, stays]);
+    expect([conversationKey(mockSession, 12), inboxKey(mockSession, "open")].map((one) => cached(one, mockSession.owner) !== null)).toEqual([stays, othersStay]);
   });
 
   it.each([
