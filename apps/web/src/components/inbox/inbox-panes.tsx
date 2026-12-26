@@ -255,6 +255,8 @@ export async function InboxPanes({
                       // One age per row: how long they've waited for the team, or since the latest message.
                       const since = needsReply && c.waitingSince ? c.waitingSince : c.lastMessageAt;
                       const age = needsReply ? `Waiting ${longDuration(since)}` : `Latest message ${longDuration(since)} ago`;
+                      // A line of badges (or when it's back) over the subject.
+                      const tagged = (needsReply && shown !== "open") || c.priority || shown === "snoozed" || (shown === "search" && (c.handledBy === "ai" || c.status === "closed"));
                       return (
                         <ItemRow
                           key={c.number}
@@ -262,8 +264,9 @@ export async function InboxPanes({
                           // Relative: the name's link covers the whole row, so a click anywhere in it opens the conversation.
                           // Isolated: what's raised over the cover stays in the row, under the page's sticky header.
                           // A dense list: rows a little tighter than other lists', so twice as many fit. Tinted while picked
-                          // (PickConversation), more where it's the one open or under the pointer.
-                          className={cn("group/row has-[[data-pick]:checked]:bg-primary/13 has-[[data-pick]:checked]:hover:bg-primary/18 has-[[data-pick]:checked]:data-selected:bg-primary/18 inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 data-selected:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read")}
+                          // (PickConversation), more where it's the one open or under the pointer. Skipped while out of sight, as
+                          // tall as its lines make it: its name and subject, the latest message and its badges where it has them.
+                          className={cn("group/row has-[[data-pick]:checked]:bg-primary/13 has-[[data-pick]:checked]:hover:bg-primary/18 has-[[data-pick]:checked]:data-selected:bg-primary/18 inbox-row relative isolate items-start my-0.75 mx-0 rounded-xl border-0 px-2.5 py-3.75 first:mt-0.75 first:pt-3.75 last:mb-0.75 last:pb-3.75 data-selected:bg-secondary [&>div:first-child]:items-start [&>div:first-child]:gap-2.5 [&>div:last-child]:self-stretch", unread ? "inbox-unread" : "inbox-read", "skip-out-of-sight [contain-intrinsic-height:calc(2.625rem+var(--row-line,0rem)+var(--row-tags,0rem))]", line && "[--row-line:1.25rem]", tagged && "[--row-tags:1rem]")}
                           leading={
                             <PickConversation number={c.number} label={`${name}: ${c.subject}`}>
                               <Avatar className="size-7.5 text-xs">
