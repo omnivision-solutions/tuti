@@ -58,10 +58,9 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   const checkEnded = (found: string, before: string | null = null) => new Promise<void>((done) => waiting.push({ found, before, done }));
   /** What the live region says once a check has ended: its result and when it ended. */
   const endedSaying = (result: string) => new RegExp(`^${result}\\. Checked at \\d\\d:\\d\\d:\\d\\d UTC$`);
-  // The project's live stream refreshes the page once as it opens: after that, only the page's own re-reads can show the check ended.
-  const streamRefresh = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/reporting/broken-links") && "rsc" in request.headers());
+  // The live stream never opens (opening, it may refresh the page): only the page's own re-reads can show the check ended.
+  await owner.route("**/api/live?*", () => {});
   await owner.goto(`/app/${slug}/reporting/broken-links`);
-  await (await streamRefresh).response();
   await expect(owner.getByRole("status")).toHaveText("Checking…");
   await expect(owner.getByRole("button", { name: "Check now" })).toBeDisabled();
   let ended = checkEnded("Not checked yet");

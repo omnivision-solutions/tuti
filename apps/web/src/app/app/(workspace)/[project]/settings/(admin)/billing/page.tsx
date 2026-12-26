@@ -5,6 +5,7 @@ import { boardLimit, creditsEnabled, creditsPerTopupDollar, defaultPlanKey, effe
 
 import { BuyCredits } from "@/components/buy-credits";
 import { ManagePlan, UnassignLicense, UpgradePlans } from "@/components/plan-picker";
+import { RefreshFor } from "@/components/refresh-for";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { UsageMonths } from "@/components/usage-months";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -94,6 +95,8 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
       // A server that sells no plans (BILLING_CONFIG unset) shows none: only what the project used.
       description={plansEnabled() ? "Your plan, and what this project uses each month." : "What this project uses each month."}
     >
+      {/* Stripe tells of a plan's month's credits apart from the plan, often just after it has sent the person back. */}
+      {(paid || subscribed || badgeBought) && <RefreshFor ms={15_000} />}
       {(paid || subscribed) && (
         <Alert>
           <AlertDescription>

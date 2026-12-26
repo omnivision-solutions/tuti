@@ -1,12 +1,14 @@
 import { INBOX_CHANNEL as CHANNEL, listen, type Prisma, prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
+import { randomUUID } from "node:crypto";
 
 /**
  * Live updates for the support inbox (docs/plan.md, Support inbox, "Live"): a change commits with a
  * Postgres NOTIFY naming the project, the conversation and whose it is, never its content. Each app
  * instance keeps one LISTEN connection and passes each change only to the streams allowed to see it;
  * a stream's client then fetches what changed through the usual actions, so access is checked in
- * one place. NOTIFY reaches only those already listening, so a stream that (re)opens fetches anew.
+ * one place. NOTIFY reaches only those already listening, so a stream that (re)opens fetches anew,
+ * unless it's told that what its page was rendered from has been changed by nothing since (heardUntil).
  */
 
 export type InboxChange = {
@@ -39,7 +41,14 @@ type Subscriber = { wants: (change: InboxChange) => boolean; changed: (change?: 
 // One listener and one set of streams per instance: this module is in many of the server's bundles, each with its own copy
 // (and kept across hot reloads in dev). `open` ends each open stream.
 const state = globalThis as unknown as {
-  tutiInbox?: { subscribers: Set<Subscriber>; open: Set<() => void>; stop: (() => Promise<void>) | null; listening: Promise<void> | null };
+  tutiInbox?: {
+    subscribers: Set<Subscriber>;
+    open: Set<() => void>;
+    stop: (() => Promise<void>) | null;
+    listening: Promise<void> | null;
+    /** The last changes heard, oldest first, each under a random mark; first, the start of listening (no change). Null while not listening. */
+    heard?: { mark: string; change?: InboxChange }[] | null;
+  };
 };
 const inbox = (state.tutiInbox ??= { subscribers: new Set(), open: new Set(), stop: null, listening: null });
 inbox.open ??= new Set(); // One a dev server kept from before it had `open`.
@@ -53,12 +62,35 @@ function tell(subscriber: Subscriber, change?: InboxChange) {
   }
 }
 
+/** How many changes `heard` keeps, the whole server's: far more than come between a page's render and its stream. */
+const HEARD = 1000;
+
+/**
+ * Where the instance's listener is now: the mark of the last thing it heard, or undefined while it isn't listening. Taken
+ * before a page's first read (server/trpc/server.ts) and handed back as its stream opens (inboxStream's `heard`): a change
+ * is heard only once it's committed, so the page's reads have every change up to the mark. No clocks, and it says nothing
+ * of how much was heard.
+ */
+export const heardUntil = () => inbox.heard?.at(-1)?.mark;
+
+/**
+ * Whether nothing `wants` lets through was heard since `mark`. False when that's unknown: another instance's mark, one from
+ * before the listener (re)started, or too old.
+ */
+function nothingSince(mark: string | null | undefined, wants: Subscriber["wants"]) {
+  const at = inbox.heard?.findIndex((heard) => heard.mark === mark) ?? -1;
+  return at >= 0 && !inbox.heard!.slice(at + 1).some(({ change }) => wants(change!));
+}
+
 function received(payload: string) {
   let change: InboxChange;
   try {
     change = JSON.parse(payload) as InboxChange;
   } catch {
     return;
+  }
+  if (inbox.heard && inbox.heard.push({ mark: randomUUID(), change }) > HEARD) {
+    inbox.heard.shift();
   }
   for (const subscriber of inbox.subscribers) {
     if (subscriber.wants(change)) {
@@ -87,7 +119,11 @@ export function listening(): Promise<void> {
     inbox.listening = new Promise((resolve) => {
       inbox.stop = listen(CHANNEL, {
         onPayload: received,
+        onDrop: () => {
+          inbox.heard = null;
+        },
         onListening: () => {
+          inbox.heard = [{ mark: randomUUID() }];
           inbox.subscribers.forEach((subscriber) => tell(subscriber));
           resolve();
         },
@@ -106,7 +142,8 @@ export function endStreams() {
 }
 
 /**
- * A Server-Sent Events response: `ready` once open (fetch the current state), `change` when there's
+ * A Server-Sent Events response: `ready` once open (fetch the current state; with `{ "current": true }`, what was read after
+ * `heard`, a heardUntil, still is), `change` when there's
  * something new (`{ "conversation": <number> }` for one conversation, `{}` when it could be anything, `arrival`'s for someone who came online), and a comment every KEEPALIVE_MS, when `stillAllowed` is checked again (the stream
  * ends once it's false: signed out, token expired, taken off the team). Ends when the client goes.
  */
@@ -116,8 +153,9 @@ export function inboxStream(
     wants,
     stillAllowed,
     arrival = () => [{}],
+    heard,
     headers = {},
-  }: { wants: Subscriber["wants"]; stillAllowed: () => Promise<boolean>; arrival?: (online: number[]) => object[]; headers?: Record<string, string> },
+  }: { wants: Subscriber["wants"]; stillAllowed: () => Promise<boolean>; arrival?: (online: number[]) => object[]; heard?: string | null; headers?: Record<string, string> },
 ): Response {
   const encoder = new TextEncoder();
   let cleanup = () => {};
@@ -155,7 +193,8 @@ export function inboxStream(
       };
       inbox.open.add(cleanup);
       request.signal.addEventListener("abort", cleanup);
-      send("retry: 3000\nevent: ready\ndata: {}\n\n");
+      // Subscribed above, so a change from here on is sent: none falls between.
+      send(`retry: 3000\nevent: ready\ndata: ${nothingSince(heard, wants) ? '{"current":true}' : "{}"}\n\n`);
     },
     cancel() {
       cleanup();

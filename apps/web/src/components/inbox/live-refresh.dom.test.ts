@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 const refresh = vi.fn();
 const router = { refresh };
@@ -13,33 +13,83 @@ const { LiveRefresh } = await import("./live-refresh");
 /** The page's stream (/api/live), whose events the test sends: happy-dom has no EventSource. */
 class Stream extends EventTarget {
   static open: Stream;
-  constructor() {
+  constructor(readonly url: string) {
     super();
     Stream.open = this;
   }
   close() {}
 }
 
-test("someone coming online refreshes only the pages that show it, one opened after too; any other change refreshes every page", async () => {
+beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("EventSource", Stream);
-  const root = createRoot(document.body.appendChild(document.createElement("div")));
-  onTestFinished(async () => {
-    await act(async () => root.unmount());
+  onTestFinished(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+});
+
+/** How many refreshes the page made since last asked, once what the stream sent has had its moment. */
+async function refreshed() {
+  await vi.advanceTimersByTimeAsync(200);
+  const { length } = refresh.mock.calls;
+  refresh.mockClear();
+  return length;
+}
+
+test("a page the server just sent isn't refreshed as its stream opens when it missed nothing; it is when it may have, and whenever the stream opens again", async () => {
+  /** Opens a page read at "m1": sent by the server, or brought by the router (a link, Back). */
+  const page = async (from: "server" | "router") => {
+    const [element, container] = [h(LiveRefresh, { projectSlug: "acme", heard: "m1" }), document.body.appendChild(document.createElement("div"))];
+    const root = await act(async () => {
+      if (from === "server") {
+        return hydrateRoot(container, element);
+      }
+      const made = createRoot(container);
+      made.render(element);
+      return made;
+    });
+    onTestFinished(() => act(async () => root.unmount()));
+  };
+  const opens = (data: object) => Stream.open.dispatchEvent(new MessageEvent("ready", { data: JSON.stringify(data) }));
+
+  await page("server");
+  expect(Stream.open.url).toBe("/api/live?project=acme&heard=m1");
+  opens({ current: true });
+  expect(await refreshed()).toBe(0);
+  // Dropped, and open again.
+  Stream.open.dispatchEvent(new Event("error"));
+  opens({ current: true });
+  expect(await refreshed()).toBe(1);
+
+  // Missed something, or a server that can't tell (the previous release's says the same).
+  await page("server");
+  opens({});
+  expect(await refreshed()).toBe(1);
+
+  // Failed at first: open only later.
+  await page("server");
+  Stream.open.dispatchEvent(new Event("error"));
+  opens({ current: true });
+  expect(await refreshed()).toBe(1);
+
+  // The router's page may be from before its layout: today's refresh.
+  await page("router");
+  expect(Stream.open.url).toBe("/api/live?project=acme");
+  opens({ current: true });
+  expect(await refreshed()).toBe(1);
+});
+
+test("someone coming online refreshes only the pages that show it, one opened after too; any other change refreshes every page", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  onTestFinished(() => act(async () => root.unmount()));
   const go = async (to: string) => {
     path = to;
     await act(async () => root.render(h(LiveRefresh, { projectSlug: "acme" })));
   };
-  /** How many refreshes the page made since last asked, once the changes sent have had their moment. */
   const refreshes = async (...changes: object[]) => {
     changes.forEach((data) => Stream.open.dispatchEvent(new MessageEvent("change", { data: JSON.stringify(data) })));
-    await vi.advanceTimersByTimeAsync(200);
-    const { length } = refresh.mock.calls;
-    refresh.mockClear();
-    return length;
+    return refreshed();
   };
 
   await go("/app/acme/inbox");

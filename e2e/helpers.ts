@@ -282,6 +282,16 @@ export async function replaceText(editor: Locator, text: string) {
 }
 
 /**
+ * Lets a held live stream (/api/live) open as one whose page may have missed something, so it refreshes the page: a page
+ * that missed no Inbox change isn't refreshed (LiveRefresh), whatever else the test changed meanwhile.
+ */
+export async function openRefreshing(route: Route) {
+  const url = new URL(route.request().url());
+  url.searchParams.delete("heard");
+  await route.fallback({ url: url.href });
+}
+
+/**
  * Holds the page's navigations and refreshes (router.refresh: an RSC request, not a prefetch) to addresses `what` matches,
  * until the function it returns is called.
  */

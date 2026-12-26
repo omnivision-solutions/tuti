@@ -6,6 +6,7 @@ import { cache } from "react";
 
 import { languageFrom } from "@/lib/language-addresses";
 
+import { heardUntil } from "../live";
 import { type Operation, OperationError } from "../operations/define";
 import { getSession } from "../session";
 import { fromWidgetPanel, readerCookie, readerCookies, sessionContext, type TrpcContext } from "./context";
@@ -64,6 +65,13 @@ export async function callOperation(
 }
 
 /**
+ * Where this server's live listener was before the request's first read (heardUntil): whichever of its layouts, page and
+ * metadata reads first takes it, in pageContext, since they render side by side; the project's layout hands it to the
+ * page's live stream (LiveRefresh).
+ */
+export const heardBefore = cache(heardUntil);
+
+/**
  * What a server-rendered page reads through: the router in process, as the request's cookie session (read once per
  * request, however many procedures the page calls), with the reader's cookies and, on a portal page, its language. Not signed in: the sign-in page (`signIn`,
  * the page's own); not allowed or not found: a 404. No same-site check here: a page opened from a bookmark or an email's link loads.
@@ -74,6 +82,7 @@ export async function callOperation(
  * the portal's tRPC client does (checked as for it).
  */
 async function pageContext(): Promise<TrpcContext> {
+  heardBefore();
   const said = await headers();
   const { language } = languageFrom(said);
   const session = await getSession();
