@@ -1,6 +1,6 @@
 "use client";
 
-import { UPLOAD_IMAGE_TYPES } from "@tuti/content";
+import { UPLOAD_IMAGE_TYPES } from "@tuti/content/media";
 import { CameraIcon, GridIcon, ImageIcon, MoveUpRightIcon, SquareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

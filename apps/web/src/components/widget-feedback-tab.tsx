@@ -9,6 +9,7 @@ import { ChevronDownIcon, FunnelIcon, ListFilterIcon, SearchIcon } from "lucide-
 import { EmptyState } from "@/components/empty-state";
 import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
+import { loadEditor } from "@/components/rich-editor-on-demand";
 import { usePortalHref } from "@/components/portal-base";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { STATUS_ICONS, STATUS_TEXT, StatusLabel } from "@/components/post-status-badge";
@@ -562,6 +563,8 @@ export function WidgetFeedback({
   const { signedIn, error, known, pending, token, viewer, guest, setGuests, widgetGuest, sentGuest, as, identity, vote } = useWidgetVoter(projectSlug, portalSignedIn, initialGuests);
   const link = usePortalHref();
   const client = useTRPCClient();
+  // Where people write: the editor's there by the time they've opened a form (a failure is left to the form's own load, which tries again).
+  useEffect(() => void loadEditor().catch(() => {}), []);
   const identityNow = useRef(identity);
   useEffect(() => {
     identityNow.current = identity;
