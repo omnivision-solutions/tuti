@@ -17,9 +17,12 @@
 @custom-variant launcher (:root:has([data-app-widget]) &);
 /* On phones, where the app's tab bar is at the bottom of the screen (AppTabBar, on a part's own page). */
 @custom-variant tabbar (:root:has([data-tab-bar]) &);
-/* On the public portal's pages (PortalTop marks them) and the widget's panel (`data-portal-look`): its own look for shared
-   controls, the admin's untouched (docs/design.md → Portals). */
-@custom-variant portal (:root:has([data-portal-top], [data-portal-look]) &);
+/* On the public portal's pages and in the widget's panel (`data-portal-look`, on the element in the body that holds each):
+   its own look for shared controls, the admin's untouched (docs/design.md → Portals). For that element, what's in it, and
+   what's after it in the body (its dialogs and menus). Not `:root:has(…) &`: once Chromium has looked at a rule like that for
+   one element, met or not, it restyles the whole page on each key typed and each menu opened, until a reload.
+   (`:root:has(…)` styling the root itself, as the tokens below, costs nothing.) */
+@custom-variant portal (&:is(:root :is([data-portal-look], [data-portal-look] ~ :where(body > *)), :root :is([data-portal-look], [data-portal-look] ~ :where(body > *)) *));
 /* In the app on phones, where a page's actions are a menu from the top bar (PageActions). */
 @custom-variant phonebar {
   @media (width < 48rem) {
@@ -391,8 +394,8 @@
 /* In the app's light look the main colour is the text's own ink, so a link in it (whatever underlines on hover:
    Button's and Badge's link variants, a line's own link) is underlined at rest: nothing else tells it from the text
    around it for someone who can't hover. Not one that's off: it isn't a link then. In dark it is lime, a colour apart
-   (colours.test.ts). */
-:root:not(.dark):has([data-slot="sidebar-wrapper"]) .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]),
+   (colours.test.ts). In the shell, or after it in the body (dialogs, menus, toasts: see `portal`, above). */
+:root:not(.dark) :is([data-slot="sidebar-wrapper"], [data-slot="sidebar-wrapper"] ~ :where(body > *)) .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]),
 [data-app-look].light .text-primary.hover\:underline:not(:disabled, [data-disabled], [aria-disabled="true"]) {
   text-decoration-line: underline;
   text-underline-offset: 4px;
@@ -403,12 +406,12 @@
    while it isn't focused: one that stays in reach (focusableWhenDisabled: Send while a file uploads) keeps the focus
    ring, which is drawn with them. By its variant, not its slot: a button that opens a menu or has a tooltip carries
    that part's slot (Send's "More ways to send"). Menu items have a variant too, and aren't buttons. */
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
+:is(:root [data-slot="sidebar-wrapper"], :root [data-slot="sidebar-wrapper"] ~ :where(body > *), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
   background-color: var(--muted);
   color: var(--muted-foreground);
   opacity: 0.6;
 }
-:is(:root:has([data-slot="sidebar-wrapper"]), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
+:is(:root [data-slot="sidebar-wrapper"], :root [data-slot="sidebar-wrapper"] ~ :where(body > *), [data-app-look]) button[data-variant="default"]:is(:disabled, [aria-disabled="true"]):not(:focus-visible) {
   border-color: transparent;
   box-shadow: none;
 }
@@ -554,7 +557,8 @@
     scroll-margin-top: calc(var(--roadmap-sticky-height, 6rem) + 0.5rem);
   }
   /* The portal's hairlines (between rows, under the header): the lighter divider. Controls keep their edge (`border-input`). */
-  :root:has([data-portal-top], [data-portal-look]) * {
+  :root :is([data-portal-look], [data-portal-look] ~ :where(body > *)),
+  :root :is([data-portal-look], [data-portal-look] ~ :where(body > *)) * {
     border-color: var(--divider);
   }
   /* The marketing site's sticky 64px header: focus and anchor targets clear it. */
@@ -898,6 +902,15 @@
   .compact-text :where(blockquote) :where(.rich-steps > li)::before {
     @apply bg-card;
   }
+}
+/* Code changes' bars at the bottom of the screen, clear of Tuti's chat launcher: the `launcher` variant's room (24) as a
+   token the root sets, since they show on laptops too, where the variant would cost what `portal` says. Outside the layers,
+   so it wins over the bar's own padding, which stays where there's no launcher. */
+:root:has([data-app-widget]) {
+  --launcher-room: calc(var(--spacing) * 24);
+}
+.clear-of-launcher {
+  padding-right: var(--launcher-room, revert-layer);
 }
 /*
  * Pinned actions on phones (PageActions) hide while text is being typed: the keyboard is up, and the caret could sit

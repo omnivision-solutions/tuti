@@ -245,7 +245,7 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
       aria-label="Main"
       data-tab-bar
       data-one-open
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-around gap-1 bg-sidebar px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden [:root:has([data-pinned-actions],[data-hides-tab-bar])_&]:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 flex justify-around gap-1 bg-sidebar px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden max-md:[:root:has([data-pinned-actions],[data-hides-tab-bar])_&]:hidden"
     >
       {bar.tabs.map((item) => (
         <ItemLink
