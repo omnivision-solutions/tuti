@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { handlers, webhookDelivery } from "@tuti/jobs";
 import { startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -185,6 +185,23 @@ test("deliveries whose job never started are queued again, so none is lost", asy
   expect(await handlers.resubmitWebhookDeliveries({}, log)).toEqual({ found: 1, queued: 1 });
   expect(received.map((r) => r.headers["tuti-event-id"])).toEqual(["evt_lost"]);
   expect(await handlers.resubmitWebhookDeliveries({}, log)).toEqual({ found: 0, queued: 0 });
+});
+
+test("copies queued for a delivery that waited long: the first to run sends it, its retries too, and the others leave a failing endpoint alone", async () => {
+  await createWebhook(project.slug, receiverUrl, ["post.created"]);
+  const webhook = await prisma.webhook.findFirstOrThrow({ where: { projectId: project.id } });
+  const { id: deliveryId } = await prisma.webhookDelivery.create({ data: { webhookId: webhook.id, eventId: "evt_waited", event: "post.created", payload: {} } });
+  const log = { info: () => {}, warn: () => {} };
+  const copy = { deliveryId, resubmitted: true };
+  receiver.status = 500;
+  await expect(webhookDelivery(copy, log)).rejects.toThrow("Answered 500");
+  await expect(webhookDelivery(copy, log, { firstTry: false })).rejects.toThrow("Answered 500");
+  expect(received).toHaveLength(2);
+  expect(await webhookDelivery(copy, log)).toEqual({ skipped: true });
+  expect(received).toHaveLength(2);
+  // Its own job, whose first try was cut off after it was sent, still goes on.
+  receiver.status = 200;
+  expect(await webhookDelivery({ deliveryId }, log)).toMatchObject({ delivered: true });
 });
 
 test("a project has up to 10 webhooks: an 11th is refused (409) and not added", async () => {

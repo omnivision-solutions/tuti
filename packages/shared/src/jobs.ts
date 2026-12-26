@@ -138,11 +138,12 @@ export const jobs = {
   /** Sends one webhook delivery; retried with backoff for about a day (at-least-once). */
   webhookDelivery: {
     name: "webhook-delivery",
-    input: z.object({ deliveryId: z.string() }),
+    // `resubmitted`: a copy webhook-resubmit queued, for a delivery whose own job may only be waiting its turn.
+    input: z.object({ deliveryId: z.string(), resubmitted: z.boolean().optional() }),
     retries: 8,
     // Hatchet waits factor^n seconds before retry n, capped: 5s, 25s, 2m, 10m, 52m, 4.3h, 8h, 8h ≈ 21h in all.
     backoff: { factor: 5, maxSeconds: 8 * 60 * 60 },
-    // One run per delivery at a time: webhook-resubmit queues copies of one still waiting its turn, and a copy finds it sent.
+    // One run per delivery at a time: a copy waits for the delivery's own job, and finds it tried.
     concurrencyKey: "input.deliveryId",
   },
   /** Queues deliveries again whose job never started (e.g. queueing failed), so none is lost. */
@@ -283,6 +284,9 @@ export const jobs = {
   postShipped: {
     name: "post-shipped",
     input: z.object({ postId: z.string() }),
+    // One run per post at a time: shipped-emails-resubmit queues copies of one that waits or is still sending, and a copy
+    // finds nobody left to email.
+    concurrencyKey: "input.postId",
     retries: 5,
     // 5s, 25s, 2m, 10m, then an hour: rides out a mail provider's outage.
     backoff: { factor: 5, maxSeconds: 60 * 60 },
@@ -302,6 +306,8 @@ export const jobs = {
   replyEmailed: {
     name: "reply-emailed",
     input: z.object({ commentId: z.string() }),
+    // One run per reply at a time, as post-shipped.
+    concurrencyKey: "input.commentId",
     retries: 5,
     // As post-shipped: rides out a mail provider's outage.
     backoff: { factor: 5, maxSeconds: 60 * 60 },
