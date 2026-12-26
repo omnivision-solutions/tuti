@@ -65,6 +65,8 @@ export async function whenNotBusy(model: string, giveUpAt: number, ask: () => Pr
     } catch (error) {
       const busyFor = providerBusyFor(error);
       if (busyFor === undefined) {
+        // Not a refusal: its count starts again.
+        requests.refusingSince = undefined;
         throw error;
       }
       refused = error;

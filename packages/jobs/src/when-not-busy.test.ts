@@ -134,6 +134,23 @@ test("a model that names a wait isn't taken for one that refuses everything whil
   expect(await Promise.all(answers)).toEqual(["fine", "fine"]);
 });
 
+test("a refusal, then another failure: a page refused a while later still waits", async () => {
+  const { whenNotBusy, busy } = await load();
+  const { asked, ask } = provider();
+  const giveUpAt = Date.now() + 5 * 60_000;
+  const failed = whenNotBusy("a", giveUpAt, ask).catch((error: Error) => error.message);
+  asked[0]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[1]!.refuse(new Error("timed out"));
+  expect(await failed).toBe("timed out");
+  await vi.advanceTimersByTimeAsync(40_000);
+  const later = whenNotBusy("a", giveUpAt, ask);
+  asked[2]!.refuse(busy("1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  asked[3]!.answer("fine");
+  expect(await later).toBe("fine");
+});
+
 test("room that comes past the run's time isn't taken", async () => {
   const { whenNotBusy, busy } = await load();
   const { asked, ask } = provider();
