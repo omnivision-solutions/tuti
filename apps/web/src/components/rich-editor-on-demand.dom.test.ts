@@ -24,7 +24,7 @@ const { ScreenshotAttach } = await import("./screenshot-attach");
 
 const initial = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Works for me" }] }] };
 
-test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long); after three tries it offers to read the page again (the file may be gone since a deploy), a typed title kept, but not while the form holds more; the editor comes once it can", async () => {
+test("while its editor's script can't be fetched a form stays, sending the text it was opened with, its box naming the field that's coming (seen once it takes long); after three tries it offers to read the page again (the file may be gone since a deploy), a typed title kept, the browser asking first while the form holds more; the editor comes once it can", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
   const form = document.body.appendChild(document.createElement("form"));
@@ -66,24 +66,32 @@ test("while its editor's script can't be fetched a form stays, sending the text 
   await later(1);
   expect(fetched).toHaveBeenCalledTimes(tries + 2);
   expect(box().says).toBe("Comment…Try again");
-  // Reading the page again would lose a guest's name, or a screenshot.
-  const name = form.querySelector<HTMLInputElement>("[name=guestName]")!;
-  const type = (value: string) => act(async () => ((name.value = value), void name.dispatchEvent(new Event("input", { bubbles: true }))));
-  await type("Ada");
-  expect(box().says).toBe("Comment…");
-  await type("");
-  expect(box().says).toBe("Comment…Try again");
-  await show({ blob: new Blob(), url: "blob:shot" });
-  await act(async () => {});
-  expect(box().says).toBe("Comment…");
-  await show(null);
-  await act(async () => {});
-  await act(async () => form.querySelector<HTMLButtonElement>("[role=status] button")!.click());
+  /** Try again pressed, then the page being left, as its reload does: whether the browser is told to ask first. */
+  const press = () => act(async () => form.querySelector<HTMLButtonElement>("[role=status] button")!.click());
+  const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(asks()).toBe(false);
+  await press();
   expect(reload).toHaveBeenCalledOnce();
   expect(new URL(window.location.href).searchParams.get("title")).toBe("Export & import");
+  expect(asks()).toBe(false);
+  // Reading the page again would lose a guest's name, or a screenshot: asked at each press, and never for leaving otherwise.
+  const name = form.querySelector<HTMLInputElement>("[name=guestName]")!;
+  name.value = "Ada";
+  for (let pressed = 0; pressed < 2; pressed++) {
+    await press();
+    expect([asks(), asks()]).toEqual([true, false]);
+    expect(box().says).toBe("Comment…Try again");
+  }
+  name.value = "";
+  await show({ blob: new Blob(), url: "blob:shot" });
+  await press();
+  expect(asks()).toBe(true);
+  await press();
   online = true;
   await later(8000);
   expect(new FormData(form).getAll("content")).toEqual(["the editor's"]);
+  // Gone with its button.
+  expect(asks()).toBe(false);
   await act(async () => root.unmount());
   vi.useRealTimers();
 });

@@ -71,29 +71,27 @@ const SHOWN_AFTER_MS = 1000;
 /**
  * The field to come, by its name ("Comment…"): for screen readers from the start, for everyone once it takes long. After a few
  * failed fetches with a way on: a page left open since before a deploy asks for a file that's gone, and only the page read
- * again knows the new one. Not offered while the form holds more than reading it again would keep: it can be sent as it is.
+ * again knows the new one.
  */
 function OnItsWay({ label, bare }: { label?: string; bare?: boolean }) {
   const t = useTranslations("widget");
   const failing = useSyncExternalStore(subscribe, () => failures >= SAID_AFTER, () => false);
   const [late, setLate] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
+  // Try again pressed on a form with more in it than reading the page again keeps: the browser asks first, in its own words.
+  // Listening from when the button's there, as Chromium asks only for a press that came after; for that press alone.
+  const ask = useRef(false);
   useEffect(() => {
-    const form = root.current?.closest("form");
-    if (!failing || !form) {
+    if (!failing) {
       return;
     }
-    const look = () => setMore(holdsMore(form));
-    look();
-    form.addEventListener("input", look);
-    // A screenshot comes and goes without a word to the form.
-    const observer = new MutationObserver(look);
-    observer.observe(form, { childList: true, subtree: true });
-    return () => {
-      form.removeEventListener("input", look);
-      observer.disconnect();
+    const leaving = (event: BeforeUnloadEvent) => {
+      if (ask.current) {
+        ask.current = false;
+        event.preventDefault();
+      }
     };
+    window.addEventListener("beforeunload", leaving);
+    return () => window.removeEventListener("beforeunload", leaving);
   }, [failing]);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), SHOWN_AFTER_MS);
@@ -101,14 +99,22 @@ function OnItsWay({ label, bare }: { label?: string; bare?: boolean }) {
   }, []);
   return (
     <div
-      ref={root}
       role="status"
       // Where the field's own first line will be, in its size: nothing moves as it comes.
       className={cn("flex items-center gap-1.5 text-[0.875rem] text-muted-foreground", bare ? "min-h-[1.375rem]" : "min-h-9 px-2.5", !late && !failing && "sr-only")}
     >
       {label}…
-      {failing && !more && (
-        <Button type="button" variant="ghost" size="sm" className="h-[1.375rem] px-1.5 text-foreground" onClick={(event) => readAgain(event.currentTarget.form)}>
+      {failing && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-[1.375rem] px-1.5 text-foreground"
+          onClick={({ currentTarget: { form } }) => {
+            ask.current = !!form && holdsMore(form);
+            readAgain(form);
+          }}
+        >
           {t("tryAgainButton")}
         </Button>
       )}
