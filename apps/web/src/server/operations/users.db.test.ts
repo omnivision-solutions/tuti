@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { Prisma, prisma } from "@tuti/db";
-import { moveProjectTextCompanies } from "@tuti/jobs";
+import { moveProjectTextCompanies, syncUsers } from "@tuti/jobs";
 import { SignJWT } from "jose";
+import pg from "pg";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
@@ -98,6 +99,32 @@ test("one sync changing something different of each user leaves each with only t
     select: { company: { select: { name: true } }, user: { select: { ssoIdentity: { select: { externalId: true } } } } },
   });
   expect(members.map((member) => `${member.user.ssoIdentity!.externalId} at ${member.company.name}`).sort()).toEqual(["kept at Acme", "made-up at Initech", "named at Acme", "new at Globex"]);
+});
+
+test("a sync's statements don't grow with the people in it: as many for 50 known ones as for 2", async () => {
+  const people = Array.from({ length: 50 }, (_, i) => `u-${i}`);
+  await sync(people.map((id, i) => ({ id, email: `e2e-${id}@example.com`, properties: { company: `Company ${i}` } })));
+  const statements = async (count: number, round: string) => {
+    const query = vi.spyOn(pg.Client.prototype, "query");
+    try {
+      // Names, addresses, properties, and a company each, new to the project.
+      await sync(people.slice(0, count).map((id) => ({ id, name: `${id} ${round}`, email: `e2e-${id}-${round}@example.com`, properties: { round, company: `${id} ${round}` } })));
+      return query.mock.calls.length;
+    } finally {
+      query.mockRestore();
+    }
+  };
+  expect(await statements(50, "second")).toBe(await statements(2, "first"));
+});
+
+test("a property a token names __proto__ is dropped from a first sign-in and from a later one", async () => {
+  // As a token's claims are parsed: a key of its own, which an object literal wouldn't have.
+  const token = { externalId: "user-1", properties: JSON.parse('{ "__proto__": "x", "plan": "pro" }') as Record<string, string> };
+  for (const signIn of ["first", "later"]) {
+    await syncUsers(project.id, [token]);
+    const [saved] = await prisma.$queryRaw<{ properties: string }[]>`SELECT attributes::text AS properties FROM sso_identity WHERE "projectId" = ${project.id}`;
+    expect([signIn, saved!.properties]).toEqual([signIn, '{"plan": "pro"}']);
+  }
 });
 
 test("all or nothing: a user past 50 properties, a bad value or the same id twice refuses the whole sync", async () => {
