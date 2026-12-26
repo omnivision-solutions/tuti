@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { STICKY_PANE_HEADER } from "@/components/pane";
 import { STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
+import { type MoveEmails, useStatusMenu } from "@/components/post-status-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,10 +30,10 @@ import { mergeExposure } from "@/lib/visibility-labels";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 
 /**
- * A post as the selection keeps it: enough to name it and pick which one stays in a merge (`sample`: sample content),
- * and how many moving it to each status emails (none for a status left out).
+ * A post as the selection keeps it: enough to name it, move it and pick which one stays in a merge (`sample`: sample
+ * content).
  */
-type Picked = { id: string; number: number; title: string; voteCount: number; emails: Partial<Record<PostStatus, number>>; sample: boolean; visibility?: PostVisibility; authorId?: string };
+type Picked = { id: string; number: number; title: string; status: PostStatus; voteCount: number; sample: boolean; visibility?: PostVisibility; authorId?: string };
 
 const Selection = createContext<{
   picked: Picked[];
@@ -192,6 +193,29 @@ export function VoteBox({ count }: { count: number }) {
 
 const STATUSES = Object.keys(STATUS_LABELS) as PostStatus[];
 
+/** The bar's Set status: a status chosen goes to `onPick` with who moving the picked posts emails (useStatusMenu). */
+function SetStatusMenu({ projectSlug, onPick }: { projectSlug: string; onPick: (status: PostStatus, emails: MoveEmails) => void }) {
+  const { picked, pending } = useSelection();
+  const { menu, held, pick } = useStatusMenu(projectSlug, picked, onPick);
+  return (
+    <DropdownMenu {...menu}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled aria-label="Set status" />}>
+        <span className="@max-md:hidden">Set status</span>
+        <span className="@md:hidden">Status</span>
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-auto min-w-40">
+        {STATUSES.map((status) => (
+          <DropdownMenuItem key={status} disabled={held} onClick={() => pick(status)}>
+            <StatusDot status={status} />
+            {STATUS_LABELS[status]}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * What can be done to the picked posts, once some are: Set status (Completed asks first: it emails their
  * voters; Planned and In progress too, when moving any of them there emails someone), Move to board, Merge (into the one kept, the most voted for by default), Clear. Each post is done
@@ -212,6 +236,8 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   // Set status asking first (it emails people), and about which status (kept while the question closes).
   const [askOpen, setAskOpen] = useState(false);
   const [asking, setAsking] = useState<PostStatus>("COMPLETED");
+  // Who each picked post's moves email, as read when Set status opened.
+  const [emails, setEmails] = useState<MoveEmails>(new Map());
   const [merging, setMerging] = useState(false);
   const [keep, setKeep] = useState<string | null>(null);
   // A view change can clear the picks while a question is open. Discard it before another selection can show it again.
@@ -258,8 +284,8 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   }
   const count = `${picked.length} ${picked.length === 1 ? "post" : "posts"}`;
   // Who moving them to a status emails, at most (one person asking for two is counted twice).
-  const emailing = (status: PostStatus) => picked.reduce((sum, post) => sum + (post.emails[status] ?? 0), 0);
-  const asked = emailing(asking);
+  const emailing = (status: PostStatus, emails: MoveEmails) => picked.reduce((sum, post) => sum + (emails.get(post.number)?.emails[status] ?? 0), 0);
+  const asked = emailing(asking, emails);
   const people = asked === 1 ? "1 person" : `${asked} people`;
 
   // A few at a time (a merge: one), all of them one save in the page's order (useInOrder, with a post's own menu): what
@@ -301,21 +327,17 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
       className="@container relative z-20 flex h-15 min-w-0 items-center gap-2 self-start rounded-t-2xl bg-card px-3 text-sm [grid-area:1/1] @min-[48rem]/app:px-5">
       <span className="shrink-0 font-medium">{picked.length} selected</span>
       <div ref={actionsRef} className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-md:-m-1 @max-md:flex-nowrap @max-md:gap-1.5 @max-md:overflow-x-auto @max-md:p-1 [scrollbar-width:none] *:scroll-mx-12", FADE_AT_MORE)}>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled aria-label="Set status" />}>
-            <span className="@max-md:hidden">Set status</span>
-            <span className="@md:hidden">Status</span>
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-auto min-w-40">
-            {STATUSES.map((status) => (
-              <DropdownMenuItem key={status} onClick={() => (status === "COMPLETED" || emailing(status) ? (setAsking(status), setAskOpen(true)) : setStatus(status))}>
-                <StatusDot status={status} />
-                {STATUS_LABELS[status]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <SetStatusMenu
+          projectSlug={projectSlug}
+          onPick={(status, emails) => {
+            if (status !== "COMPLETED" && !emailing(status, emails)) {
+              return setStatus(status);
+            }
+            setEmails(emails);
+            setAsking(status);
+            setAskOpen(true);
+          }}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled aria-label="Move to board" />}>
             <span className="@max-md:hidden">Move to board</span>
