@@ -10,13 +10,15 @@ test("with every database connection in use, the built worker's transaction wait
   vi.stubEnv("TUTI_TRANSACTION_WAIT_MS", (tsup as { env: Record<string, string> }).env.TUTI_TRANSACTION_WAIT_MS);
   vi.resetModules();
   const { prisma } = await import("@tuti/db");
+  let free = false;
   let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
+  const released = new Promise<void>((resolve) => (release = () => (free = true, resolve())));
   // The pool's 10 connections, each held by a transaction.
   const holding = Array.from({ length: 10 }, () => new Promise<void>((held) => void prisma.$transaction(async () => (held(), released), { timeout: 60_000 })));
   await Promise.all(holding);
-  const waiting = prisma.$transaction(async (tx) => tx.$queryRaw`SELECT 1 AS one`);
+  // Whether one had been given back when it got its own (false: the pool had more than these).
+  const waiting = prisma.$transaction(async () => free);
   setTimeout(release, PRISMAS_WAIT_MS + 500);
-  await expect(waiting).resolves.toEqual([{ one: 1 }]);
+  await expect(waiting).resolves.toBe(true);
   await prisma.$disconnect();
 });
