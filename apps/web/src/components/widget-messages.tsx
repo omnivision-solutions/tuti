@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { CheckIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
 import { z } from "zod";
@@ -115,7 +116,7 @@ export function WidgetMessages({
   projectSlug,
   projectName,
   portalSignedIn,
-  portalReader = null,
+  portalReader,
   conversation,
   newMessage,
 }: {
@@ -123,8 +124,8 @@ export function WidgetMessages({
   /** Who a conversation nobody's answered yet is with. */
   projectName: string;
   portalSignedIn: boolean;
-  /** Their account's id, signed in on the portal itself. */
-  portalReader?: string | null;
+  /** Their account's id, signed in on the portal itself: without it, what they send shows only once it's saved (`owner`). */
+  portalReader: string | null;
   /** A conversation to open first (a new message sent, or an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
   newMessage?: ReactNode;
@@ -1246,11 +1247,14 @@ function Conversation({
         setError(result.error);
         return;
       }
-      setError(undefined);
-      setOpened(result);
-      if (sentKey !== null) {
-        sentStore.arrived(sentKey, result.messages, asked);
-      }
+      // In one render: a message of theirs gives way to its copy in the element it's in, never gone in between.
+      flushSync(() => {
+        setError(undefined);
+        setOpened(result);
+        if (sentKey !== null) {
+          sentStore.arrived(sentKey, result.messages, asked);
+        }
+      });
       // Shown, so seen: the page's count goes down.
       const listed = await widgetConversations(projectSlug, auth);
       if (isLatest() && !("error" in listed)) {
