@@ -26,7 +26,7 @@ await step("1 fresh sign-in, no project chosen", async () => {
   const t = Date.now(); say("opened", ad("open", ID, "--relaunch").split("\n").slice(0, 12).join(" | ").slice(0, 600)); shot("signed-out");
   const tree = () => ad("snapshot", "-i"); const field = (name) => tree().split("\n").find((l) => l.includes(`"${name}"`) && l.includes("[editable]"))?.match(/@e\d+/)?.[0];
   for (let i = 0; i < 4 && !field("Server address"); i++) { ad("press", 'role=button label="Self-hosted server"'); await wait(1500); }
-  ad("fill", field("Server address"), "http://localhost:7800"); ad("fill", field("Email"), "e2e-olive@example.com"); ad("fill", field("Password"), "made-up-password"); shot("filled"); ad("press", 'role=button label="Sign in"');
+  ad("fill", field("Server address"), "http://localhost:7800"); ad("fill", field("Email"), "e2e-olive@example.com"); shot("filled"); ad("keyboard", "enter"); await wait(800); ad("type", "made-up-password"); shot("password"); ad("keyboard", "enter"); if (!(await until(t, fresh("inbox"), 6000))) { ad("press", field("Sign in") ?? 'text="Sign in to Tuti"'); await wait(800); const f = field("Password"); if (f) ad("fill", f, "made-up-password"); ad("keyboard", "enter"); await wait(800); ad("press", 'role=button label="Sign in"'); }
   if (!(await until(t, fresh("inbox")))) { shot("not-in"); say("tree", tree()); writeFileSync("out/log.jsonl", (await log()).map((l) => JSON.stringify(l)).join("\n")); process.exit(1); } say("in", "yes"); await wait(1500); shot("signed-in"); ad("alert", "dismiss"); await wait(500); shot("inbox"); await show(t, "inbox");
 });
 if (on("2")) await step("2 cold starts with a copy", async () => {
