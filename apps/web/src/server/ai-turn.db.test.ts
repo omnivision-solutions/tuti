@@ -393,8 +393,13 @@ test("asking for a person hands it over with a summary for the team, told by ema
   await reply("A person please");
   expect((await state()).due).toBe(true);
   model.decide({ person: 0.95, reply: 0.9 }, "A person please");
-  model.reply("They want to talk to a person about exporting.", undefined, "askedBefore");
+  // The team has it, and is told, before the summary is asked for.
+  let before: unknown;
+  model.reply("They want to talk to a person about exporting.", async () => {
+    before = [(await state()).handledBy, await told()];
+  }, "askedBefore");
   expect(await turn()).toBe("handed_over");
+  expect(before).toEqual(["TEAM", ["conversation.created", "conversation.message_created", "conversation.handed_over user_asked"]]);
   expect(await state()).toEqual({
     handledBy: "TEAM",
     due: false,
@@ -720,7 +725,6 @@ test("a second message while the first turn writes: one answer, to both, and no 
   await mail("hi");
   // The first turn finds nothing in the docs for "hi" and would hand over; the second message arrives meanwhile.
   model.decide({ person: 0.05, reply: 0.9 }, '"hi"', () => reply(QUESTION));
-  model.reply("They said hi.", undefined, "askedBefore");
   expect(await turn()).toBe("dropped");
   expect(await handovers()).toEqual([]);
   expect((await state()).handledBy).toBe("AI");
@@ -763,14 +767,13 @@ test("a turn still writing when the team took over, replied and handed back post
 
 test("a turn still writing when the team took over, replied and handed back doesn't hand it over again", async () => {
   const { turn, state, handovers } = await answeredByTeamMeanwhile(0.95);
-  model.reply("They want a person.", undefined, "askedBefore");
   expect(await turn()).toBe("dropped");
   expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "TEAM: Settings → Export, Sam."] });
   expect(await handovers()).toEqual([]);
 });
 
 test("a turn still writing when the team took over, replied and handed back doesn't hand it over from the handover's fallback either", async () => {
-  // The handover's own transaction fails: the next one once the team's acts are done (the summary asks none).
+  // The handover's own transaction fails: the next one once the team's acts are done (the summary is written only once it's theirs).
   let armed = false;
   let failed = 0;
   const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
@@ -785,7 +788,6 @@ test("a turn still writing when the team took over, replied and handed back does
   const { turn, state, handovers } = await answeredByTeamMeanwhile(0.95, () => {
     armed = true;
   });
-  model.reply("They want a person.", undefined, "askedBefore");
   expect(await turn()).toBe("dropped");
   transactions.mockRestore();
   expect(failed).toBe(1);
@@ -837,7 +839,6 @@ test("a workflow that keeps it with the AI when the user asks for a person: no h
   await turn();
   await reply("Can I talk to a human?");
   model.decide({ person: 0.95, reply: 0.9 }, "talk to a human");
-  model.reply("They want a human.", undefined, "askedBefore");
   expect(await turn()).toBe("kept");
   expect(await handovers()).toEqual([]);
   expect(await state()).toEqual({
@@ -862,12 +863,11 @@ test("a handover that fails and falls back still counts the AI's conversation as
   const failure = new Error("connection reset");
   const transactions = vi.spyOn(prisma, "$transaction").mockImplementationOnce((() => Promise.reject(failure)) as never);
   expect(await turn()).toBe("handed_over");
-  // It was the fallback: the forced failure happened, then the fallback's own transaction, and the thread has no summary
-  // note, which only the normal path writes.
-  expect(transactions.mock.results).toHaveLength(2);
+  // It was the fallback: the forced failure happened, then the fallback's own transaction, then the summary's note.
+  expect(transactions.mock.results).toHaveLength(3);
   await expect(transactions.mock.results[0]!.value).rejects.toBe(failure);
   transactions.mockRestore();
-  expect((await state()).thread.filter((line) => line.includes("Summary:"))).toEqual([]);
+  expect((await state()).thread.at(-1)).toBe("note AI: Summary: They want a person.");
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
   expect(await handovers()).toEqual(["user_asked"]);
   expect(await prisma.docsQuestion.findMany({ where: { projectId }, select: { escalatedAt: true } })).toEqual([{ escalatedAt: expect.any(Date) }]);

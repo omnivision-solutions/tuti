@@ -169,10 +169,14 @@ test("a first message in Messages starts a conversation the AI has: answered in 
     [true, "Export only makes CSV."],
   ]);
 
-  // Ask a person: the team's, for "the user asked", with the AI's summary of the latest question and answer as a note.
-  model.reply("They want to export as JSON.", undefined, FOLLOW_UP);
+  // Ask a person: the team's, for "the user asked", without waiting for a model (none is scripted yet).
+  const asked = model.requests.length;
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
+  expect(model.requests).toHaveLength(asked);
+  // Then the AI's summary of the latest question and answer, as a note.
+  model.reply("They want to export as JSON.", undefined, FOLLOW_UP);
+  await later.at(-1)!();
   const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation()).id, kind: "handed_over" }, select: { details: true } });
   expect(events.map((e) => e.details)).toEqual([{ reason: "user_asked" }]);
   expect(await prisma.conversationMessage.findFirst({ where: { conversationId: (await conversation()).id, note: true }, select: { body: true } })).toEqual({
@@ -418,7 +422,6 @@ test("a message that needs no reply ends the turn with none, and the open thread
   }
   // Ask a person is still there: a first "hi" isn't left with nowhere to go. Pressed, it hands over with its summary.
   expect(await opened()).toMatchObject({ withAi: true, answering: false, askPerson: true, messages: [{ body: "Thanks!" }] });
-  model.reply("They said thanks.", undefined, "Thanks!");
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
 });
@@ -452,7 +455,6 @@ test("Ask a person on one closed with no reply after the AI's answer opens it fo
   await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { lastMessageAt: days } });
   expect(await handlers.closeAnswered({}, { info: () => {}, warn: () => {} })).toEqual({ closed: 1 });
 
-  model.reply("They want to export.", undefined, QUESTION);
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM", status: "OPEN", waitingSince: expect.any(Date) });
   expect((await call(listConversations, team, { view: "open" })).conversations.map((c) => c.number)).toEqual([1]);
@@ -461,9 +463,17 @@ test("Ask a person on one closed with no reply after the AI's answer opens it fo
     { kind: "handed_over", actor: "workflow", details: { reason: "user_asked" } },
     { kind: "status", actor: "user", details: { status: "open" } },
   ]);
+
+  // The team replies and closes it before the summary is written: the note is added all the same, and it stays closed.
+  await call(replyToConversation, team, { number: 1, body: "Settings → Export, Sam.", close: true });
+  const closed = await conversation();
+  model.reply("They want to export.", undefined, QUESTION);
+  await later.at(-1)!();
+  expect(await prisma.conversationMessage.findFirst({ where: { conversationId: closed.id }, orderBy: { createdAt: "desc" }, select: { body: true, note: true } })).toEqual({ body: "Summary: They want to export.", note: true });
+  expect(await conversation()).toEqual(closed);
 });
 
-test("kept with the AI by a workflow, Ask a person is gone, and pressing it again asks no model for a summary", async () => {
+test("kept with the AI by a workflow, Ask a person is gone, and no press asks a model for a summary", async () => {
   const { project, team, auth, conversation, turn, opened } = await setup();
   await call(createWorkflow, team, { name: "Everyone stays with the AI", trigger: "about_to_hand_over", conditions: [], actions: [{ kind: "dont_hand_over" }] });
   actAs(null);
@@ -471,13 +481,12 @@ test("kept with the AI by a workflow, Ask a person is gone, and pressing it agai
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   await turn();
-  model.reply("They want to export.", undefined, QUESTION);
+  const due = later.length;
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "AI" });
   expect(await opened()).toMatchObject({ withAi: true, askPerson: false });
-  const asked = model.requests.length;
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
-  expect(model.requests).toHaveLength(asked);
+  expect(later).toHaveLength(due);
   // Its claim let go: a press now isn't told the AI is answering.
   expect(await conversation()).toMatchObject({ pathDueAt: null });
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
@@ -489,15 +498,16 @@ test("Ask a person pressed twice at once hands it over once, paying for one summ
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   await turn();
-  const asked = model.requests.length;
-  model.reply("They want to export.", undefined, QUESTION);
+  const due = later.length;
   // One hands it over; the other finds it claimed (said so) or already the team's.
   const results = await Promise.all([widgetAskPerson(project.slug, auth, 1), widgetAskPerson(project.slug, auth, 1)]);
   expect(results).toContainEqual({});
   for (const result of results) {
     expect([{}, { error: "The AI is answering. Try again in a moment." }]).toContainEqual(result);
   }
-  expect(model.requests).toHaveLength(asked + 1);
+  expect(later).toHaveLength(due + 1);
+  model.reply("They want to export.", undefined, QUESTION);
+  await later.at(-1)!();
   const { id, handledBy, pathDueAt } = await conversation();
   expect({ handledBy, pathDueAt }).toEqual({ handledBy: "TEAM", pathDueAt: null });
   expect(await prisma.conversationEvent.count({ where: { conversationId: id, kind: "handed_over" } })).toBe(1);

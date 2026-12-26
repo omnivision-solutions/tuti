@@ -15,7 +15,7 @@ import { notifyInbox } from "./live";
 import { OperationError } from "./operations/define";
 import { assistantSettings, offLimitsTopic } from "./operations/assistant";
 import { answerTurn, askLimit, clipAnswer, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
-import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
+import { addSummary, summaryAfter, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
 
 /**
  * The AI's turn in a conversation it has (docs/plan.md, Inbox automation, "The AI's turn", W12): once the request that
@@ -24,7 +24,7 @@ import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
  * as docs.ask answers (the gate, off-limits topics, sources, credits; a `docs_question` row, source INBOX). It hands
  * over (W11's handOver, so "About to go to a person" runs) when the user asks for a person, the docs can't answer, on an
  * off-limits topic, when it fails or the AI is unavailable, past the automated replies' cap, and when it still hasn't
- * answered 10 minutes on; a handover leaves the team a note with its summary.
+ * answered 10 minutes on; a handover leaves the team a note with its summary, written once they have it.
  *
  * `conversation.pathDueAt` says a turn is due (set where the message is written to the AI, cleared when the turn is
  * done); the inbox-due job runs one left behind. While a translation of the user's messages is still coming, the turn
@@ -464,10 +464,10 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   }
   const { question, asked, images, earlier } = turnsOf(messages);
   const handTo = async (reason: HandoverReason, summary = true): Promise<TurnOutcome> => {
-    const note = summary
-      ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null })
-      : null;
-    const handed = await handOverAndTell(projectId, { id: conversationId, number: conversation.number }, latest.id, reason, { onlyFromAi: true, onlyIfLatest: true, note });
+    const handed = await handOverAndTell(projectId, { id: conversationId, number: conversation.number }, latest.id, reason, { onlyFromAi: true, onlyIfLatest: true });
+    if (summary && handed?.handedOver) {
+      await addSummary(projectId, conversationId, latest.channel, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null });
+    }
     return handed === null ? "dropped" : handed.handedOver ? "handed_over" : "kept";
   };
   if (Date.now() - latest.createdAt.getTime() > AI_TURN_GIVE_UP_MS) {
@@ -597,15 +597,15 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
 
 /**
  * "Ask a person" under the AI's answers in the widget's Messages (W13): the conversation the AI has is handed over for
- * "the user asked", for the user's latest message, with the AI's summary as a note for the team (as its turn's handovers
- * have), then the team is told. False where the AI doesn't have it (handed over already, the team's, in Spam); "busy"
- * while the AI is writing or another press is handing it over.
+ * "the user asked", for the user's latest message, and the team is told; the AI's summary follows as a note for the team
+ * (as after its turn's handovers), so whoever pressed never waits for it. False where the AI doesn't have it (handed over
+ * already, the team's, in Spam); "busy" while the AI is writing or another press is handing it over.
  */
 export async function askPerson(projectId: string, conversation: { id: string; number: number }): Promise<boolean | "busy"> {
-  // Claimed first, as a turn is (`pathDueAt` leased; never over a running turn's lease), so presses at once pay for one
-  // summary: the others find it claimed. The handover clears the lease; one left by a crash lasts only the summary's wait,
-  // past the turns' window (a turn can't take it meanwhile).
-  const lease = new Date(Date.now() + AI_TURN_DUE_MS + SUMMARY_TIMEOUT_MS + 10_000);
+  // Claimed first, as a turn is (`pathDueAt` leased; never over a running turn's lease), so of presses at once one hands it
+  // over: the others find it claimed. The handover clears the lease; one left by a crash lasts a little past the turns'
+  // window (a turn can't take it meanwhile).
+  const lease = new Date(Date.now() + AI_TURN_DUE_MS + 20_000);
   const { count } = await prisma.conversation.updateMany({
     where: {
       id: conversation.id,
@@ -639,9 +639,12 @@ export async function askPerson(projectId: string, conversation: { id: string; n
   const { question, earlier } = turnsOf(messages);
   const last = question ? { question, answer: null } : earlier.at(-1)!;
   const before = question ? earlier : earlier.slice(0, -1);
-  const note = await summarize(projectId, { question: last.question, askedBefore: before.map((t) => t.question), answer: last.answer, notHelpful: false, note: null });
-  const handed = await handOverAndTell(projectId, conversation, latest.id, "user_asked", { onlyFromAi: true, note });
-  return !!handed?.handedOver;
+  const handed = await handOverAndTell(projectId, conversation, latest.id, "user_asked", { onlyFromAi: true });
+  if (!handed?.handedOver) {
+    return false;
+  }
+  await summaryAfter(projectId, conversation.id, latest.channel, { question: last.question, askedBefore: before.map((t) => t.question), answer: last.answer, notHelpful: false, note: null });
+  return true;
 }
 
 /**
