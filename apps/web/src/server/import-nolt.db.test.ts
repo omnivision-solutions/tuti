@@ -34,7 +34,7 @@ beforeEach(async () => {
     vi.stubEnv(name, value);
   }
   // Two to a page, so every list (and a post's comments) takes several.
-  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 2, listedVotes: "given" });
+  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 2, listedVotes: "given", onRequest: undefined });
   owner = await signUp("Olive Owner");
   project = await createProject(owner);
   actAs(owner);
@@ -194,25 +194,57 @@ test("the board's list is read once for all the pages that bring its posts and c
   expect(lists()).toBe(4);
 });
 
-test("a board whose list takes longer than a page may read for comes across: the next try goes on from where it got to", async () => {
+/** Each time the fake answers with this row, `ms` have gone by (while `when`), by the test's clock. */
+function takes(row: Record<string, unknown>, field: string, ms: number, when = () => true) {
+  const value = row[field];
+  Object.defineProperty(row, field, {
+    enumerable: true,
+    get: () => {
+      if (when()) {
+        vi.setSystemTime(Date.now() + ms);
+      }
+      return value;
+    },
+  });
+}
+/** A minute and a half for each of the list's three pages, where a page of the import has three minutes: two of them. */
+function slowList() {
   vi.useFakeTimers({ toFake: ["Date"] });
+  fake.fixtures.posts.filter((_, i) => i % 2 === 0).forEach((post) => takes(post, "title", 90_000));
+  fake.requests.length = 0;
+}
+
+test("a board whose list takes longer than a page may read for comes across: the next try goes on from where it got to", async () => {
+  slowList();
   // A page is never tried again after a failure: reading on isn't one.
   IMPORT_WAITS.ms = [];
-  // A minute and a half for each of its three pages (each has one of these), where a page of the import has three minutes.
-  for (const post of fake.fixtures.posts.filter((_, i) => i % 2 === 0)) {
-    const { title } = post;
-    Object.defineProperty(post, "title", {
-      enumerable: true,
-      get: () => {
-        vi.setSystemTime(Date.now() + 90_000);
-        return title;
-      },
-    });
-  }
-  fake.requests.length = 0;
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
   expect(lists()).toBe(4);
+});
+
+test("a list begun too late in a run is read whole in the next, which reads on for as long as it needs", async () => {
+  slowList();
+  // The people, read by the import (the start's check has read them once), leave the run a minute for the list.
+  fake.fixtures.users[0] = { ...fake.fixtures.users[0] };
+  takes(fake.fixtures.users[0]!, "name", 9 * 60_000, () => fake.requests.filter((request) => request.startsWith("NoltUsers")).length === 2);
+  // One try to spare, which the run that ends among the list takes.
+  IMPORT_WAITS.ms = [0];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  // The start's check, two pages, then all three from the first.
+  expect(lists()).toBe(6);
+});
+
+test("a list no run can read whole ends the import, after as many runs as a page has tries", async () => {
+  slowList();
+  // Over before the list's third page.
+  IMPORT_RUN.ms = 0;
+  IMPORT_WAITS.ms = [0, 0];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "failed", error: expect.stringContaining("It kept stopping at the same place"), counts: { contacts: { imported: 3 } } });
+  // The start's check, then two pages in each of three runs.
+  expect(lists()).toBe(7);
 });
 
 const votesOf = async () =>
@@ -268,6 +300,26 @@ test.each([
   expect(done).toMatchObject({ state: "done", error: null, counts: { votes: { imported: 6 }, comments: { imported: 3 } } });
   expect(await votesOf()).toEqual(VOTES);
   expect(lists()).toBe(requests);
+});
+
+test.each([
+  // With its votes: two and a half minutes, more than a page of the import may read for, and the run's over then.
+  { board: "too long to read with them", run: 0, withVotes: 25_000, without: 0 },
+  // Two minutes without votes, the run's whole time; the first page's are 25 seconds more.
+  { board: "that only just fits without them", run: 120_000, withVotes: 45_000, without: 20_000 },
+])("where Nolt is slow to give votes with the list, a board $board comes across all the same", async ({ run, withVotes, without }) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // Six pages of posts, and no try to spare.
+  fake.pageSize = 1;
+  IMPORT_RUN.ms = run;
+  IMPORT_WAITS.ms = [];
+  fake.onRequest = (query) => {
+    if (query.startsWith("query NoltPosts")) {
+      vi.setSystemTime(Date.now() + (query.includes("votes(") ? withVotes : without));
+    }
+  };
+  expect(await importParts(["contacts", "feedback"])).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
+  expect(await votesOf()).toEqual(VOTES);
 });
 
 test("an SSO user whose id is an address and someone who only typed that address are two people, each with their own posts", async () => {
