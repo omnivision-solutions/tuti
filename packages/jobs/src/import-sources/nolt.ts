@@ -51,11 +51,12 @@ function failure(httpStatus: number, body: GraphqlBody | null): NoltError {
 /**
  * A client for one API key. What fails for a while (429, 5xx, no answer) is tried again, after Retry-After or 0.5s
  * doubling up to 8s; nothing starts, nor waits to be tried again, past `deadline` (epoch ms). `wait` is how it sleeps.
- * `once`: only a rate limit is tried again, for a query there's another way without.
+ * `once`: only a rate limit is tried again, for a query there's another way without; `took` is then how long its answer
+ * took (ms), without the waits before it.
  */
 export function nolt(key: string, deadline: number, wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))) {
   const url = process.env.NOLT_API_URL || NOLT_URL;
-  return async function query<T>(operation: string, text: string, variables: Record<string, unknown> = {}, once = false): Promise<T> {
+  return async function query<T>(operation: string, text: string, variables: Record<string, unknown> = {}, once?: { took: number }): Promise<T> {
     let last: NoltError | null = null;
     for (let attempt = 0; ; attempt++) {
       const pace = nextAt - Date.now();
@@ -68,6 +69,7 @@ export function nolt(key: string, deadline: number, wait = (ms: number) => new P
       }
       let response: Response | null = null;
       let body: GraphqlBody | null = null;
+      const sent = Date.now();
       try {
         response = await fetch(url, {
           method: "POST",
@@ -76,6 +78,9 @@ export function nolt(key: string, deadline: number, wait = (ms: number) => new P
           signal: AbortSignal.timeout(Math.max(0, Math.min(TIMEOUT_MS, deadline - Date.now()))),
         });
         body = (await response.json().catch(() => null)) as GraphqlBody | null;
+        if (once) {
+          once.took = Date.now() - sent;
+        }
         if (response.ok && body?.data && !body.errors?.length) {
           return body.data as T;
         }
@@ -226,7 +231,7 @@ export const noltSource: ImportSourceDefinition = {
       return list.posts;
     }
     const newList = () => ({ posts: [] as NoltPost[], cursor: null as string | null, whole: false });
-    /** `votes`: each post's first votes are asked for with the list, till Nolt refuses that, answers without them or has been too long about it (`slower`: ms past its pace). */
+    /** `votes`: each post's first votes are asked for with the list, till Nolt refuses that, answers without them or has been too long answering (`slower`: ms past its pace; not the waits for its turn or a rate limit). */
     const postsList = () => keep("posts", async () => ({ ...newList(), votes: true, slower: 0 }));
     type PostsList = Awaited<ReturnType<typeof postsList>>;
 
@@ -235,20 +240,20 @@ export const noltSource: ImportSourceDefinition = {
       if (list.posts.length > 0 && deadline - Date.now() < AFTER_LIST_MS) {
         throw new StillReading();
       }
-      const ask = (votes: boolean) => query<{ posts: Paged<NoltPost> }>("NoltPosts", votes ? POSTS_AND_VOTES : POSTS, { cursor: list.cursor }, votes);
+      const ask = (votes?: { took: number }) => query<{ posts: Paged<NoltPost> }>("NoltPosts", votes ? POSTS_AND_VOTES : POSTS, { cursor: list.cursor }, votes);
       // Whether Nolt gives votes in a list isn't known: whatever is wrong with asking for them here (a field it doesn't
       // have, a query too large or too slow), the list is asked for again without them.
-      const began = Date.now();
+      const answer = { took: 0 };
       const both =
         list.votes &&
-        (await ask(true).catch((error: unknown) => {
+        (await ask(answer).catch((error: unknown) => {
           if (error instanceof NoltError && error.status !== 429) {
             return null;
           }
           throw error;
         }));
-      list.slower += Math.max(0, Date.now() - began - interval());
-      const { posts: page } = both || (await ask(false));
+      list.slower += Math.max(0, answer.took - interval());
+      const { posts: page } = both || (await ask());
       const posts = present(page.nodes);
       list.votes = Boolean(both) && list.slower < VOTES_SLOWER_MS && (posts.length === 0 || posts.some((post) => post.votes));
       list.posts.push(...posts);

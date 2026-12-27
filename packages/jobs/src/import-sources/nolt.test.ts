@@ -14,6 +14,7 @@ beforeAll(async () => {
 });
 afterAll(() => fake.close());
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   resetNoltPace();
   NOLT_PAGE.commentRequests = 30;
@@ -82,22 +83,62 @@ test("someone who joins Nolt after a run read its users is still found on a late
   expect(fake.requests.filter((request) => request.startsWith("NoltUsers"))).toHaveLength(2);
 });
 
-test("a rate limit on the list asked for votes is waited out, never taken for Nolt refusing them there", async () => {
+/** Waits of half a minute or more pass at once, moving the test's clock, which stands still otherwise. */
+function skipLongWaits() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => {
+    if (ms < 30_000) {
+      return real(run, ms);
+    }
+    vi.setSystemTime(Date.now() + ms);
+    return real(run, 0);
+  }) as typeof setTimeout);
+}
+
+test("a rate limit on the list asked for votes is waited out, never taken for Nolt refusing them there or being slow", async () => {
+  skipLongWaits();
+  // Three pages of posts.
+  fake.pageSize = 2;
   const keep = keeper();
   const page = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, keep }).read;
   // As many times as it's asked in a row, then once.
   let limited = 5;
+  let without = 0;
   fake.onRequest = (query) => {
-    if (query.startsWith("query NoltPosts") && query.includes("votes(") && limited-- > 0) {
-      fake.failNext(429, 1, { "Retry-After": "0.001" });
+    if (query.startsWith("query NoltPosts")) {
+      without += query.includes("votes(") ? 0 : 1;
+      if (limited-- > 0) {
+        fake.failNext(429, 1, { "Retry-After": "45" });
+      }
     }
   };
   await expect(page().posts!(null)).rejects.toMatchObject({ status: 429 });
   limited = 1;
   await page().posts!(null);
-  // CSV export's came with the list: only the most voted, Dark mode, is asked for by itself, to compare.
+  // CSV export's came with the list: it's only asked for by itself once, to compare.
   expect((await page().voters!("np2", null))?.items.map((voter) => voter.name)).toEqual(["Tobias Quill", "Olive Owner"]);
-  expect(fake.requests.filter((request) => request.startsWith("NoltVotes"))).toEqual(['NoltVotes {"id":"np1","cursor":null}']);
+  expect(fake.requests.filter((request) => request.startsWith("NoltVotes"))).toEqual(['NoltVotes {"id":"np2","cursor":null}']);
+  expect(without).toBe(0);
+});
+
+test("the list's wait for its turn, among other Nolt imports' requests, isn't Nolt being slow to give votes", async () => {
+  skipLongWaits();
+  fake.pageSize = 2;
+  const others: Promise<unknown>[] = [];
+  const votesToo: boolean[] = [];
+  fake.onRequest = (query) => {
+    if (query.startsWith("query NoltPosts")) {
+      votesToo.push(query.includes("votes("));
+      // Others take the next 45 turns, a second each.
+      vi.stubEnv("NOLT_REQUEST_INTERVAL_MS", "1000");
+      others.push(...Array.from({ length: 45 }, () => board()));
+      vi.stubEnv("NOLT_REQUEST_INTERVAL_MS", "0");
+    }
+  };
+  await noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity }).read.posts!(null);
+  await Promise.all(others);
+  expect(votesToo).toEqual([true, true, true]);
 });
 
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {
