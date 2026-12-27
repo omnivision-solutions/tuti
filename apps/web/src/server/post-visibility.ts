@@ -52,7 +52,9 @@ export function visiblePostsSql(viewer: PostViewer): Prisma.Sql {
   const seen = viewer.userId
     ? Prisma.sql`((p.visibility = 'PUBLIC' AND p."heldAt" IS NULL) OR (p.visibility IN ('PUBLIC', 'PRIVATE') AND p."authorId" = ${viewer.userId}))`
     : Prisma.sql`(p.visibility = 'PUBLIC' AND p."heldAt" IS NULL)`;
-  return Prisma.sql`(${seen} AND NOT EXISTS (SELECT 1 FROM board off_board WHERE off_board.id = p."boardId" AND off_board.off))`;
+  // Asked as "on a board that's on", never "on none that's off": for that, where a server's posts are on few boards, Postgres expects
+  // no post to be left, and plans the rest of the query for one (Trending went through the week's votes again for each post).
+  return Prisma.sql`(${seen} AND EXISTS (SELECT 1 FROM board on_board WHERE on_board.id = p."boardId" AND NOT on_board.off))`;
 }
 
 /** Whether `viewer` may see this post (visiblePosts's rule, for one already read). */
