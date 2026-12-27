@@ -290,8 +290,8 @@ export const noltSource: ImportSourceDefinition = {
           await readOn(list);
         }
         if (!list.whole) {
-          // Read again from its start by whatever needs the posts: not on from here, minutes later.
-          Object.assign(list, newList());
+          // Read again from its start by the comments: not on from here, minutes later, nor for votes.
+          Object.assign(list, newList(), { votes: false });
         }
         return come ? wholeVotes(list) : new Map<string, NoltVotes>();
       });

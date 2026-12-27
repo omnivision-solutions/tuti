@@ -163,6 +163,16 @@ test("a page of votes begun before asks for them post by post, and never for the
   expect(fake.requests).toEqual(['NoltVotes {"id":"np2","cursor":null}']);
 });
 
+test("a list that shows no votes on its first page is read for them no further, nor for the comments after", async () => {
+  // Its newest posts have none.
+  fake.pageSize = 2;
+  const asked = listsAsked(() => null);
+  const { read } = noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity });
+  await read.voters!("np2", null);
+  await read.comments!(null);
+  expect(asked).toEqual(["votes", "plain", "plain", "plain"]);
+});
+
 test("the list's wait for its turn, among other Nolt imports' requests, isn't Nolt being slow to give votes", async () => {
   skipLongWaits();
   fake.pageSize = 2;
