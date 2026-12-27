@@ -76,7 +76,9 @@ them on failed jobs, stale backups and failed restore drills.
    alone cannot install pgvector. Run `pg_restore --exit-on-error --no-owner --no-acl --no-comments`
    as the restore role against that target. Skipping comments avoids changing the administrator's
    extension comments. Reapply the intended ownership, grants and any required comments before
-   starting the app. Restore the matching object versions.
+   starting the app. A dump also leaves out the app role's own settings: run
+   `ALTER ROLE <role> IN DATABASE <database> SET jit = off;` (docs/self-hosting.md says why).
+   Restore the matching object versions.
 3. Compare migration history, per-project record counts, memberships, object references and
    sampled file checksums against the backup record. With `JOBS_DRIVER=inline`, set
    `AUTOPILOT_TIMER=off` before starting the matching web image to disable scheduled jobs
