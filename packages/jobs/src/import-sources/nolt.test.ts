@@ -77,6 +77,9 @@ test("someone who joins Nolt after a run read its users is still found on a late
   expect(await page().contact!("sso:app-new")).toBeNull();
   fake.fixtures.users.push({ ssoId: "app-new", name: "New Here", email: "e2e-nolt-new@example.com", image: null });
   expect(await page().contact!("sso:app-new")).toMatchObject({ name: "New Here" });
+  // Someone there from the start needs no more reads: the first page's, and the one that found who joined.
+  expect(await page().contact!("sso:app-mira")).toMatchObject({ name: "Mira Fenwick" });
+  expect(fake.requests.filter((request) => request.startsWith("NoltUsers"))).toHaveLength(2);
 });
 
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {

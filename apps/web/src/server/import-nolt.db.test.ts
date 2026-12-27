@@ -192,6 +192,9 @@ test("the board's list is read once for all the pages that bring its posts and c
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
   // The start's check, then its three pages.
   expect(lists()).toBe(4);
+  // Every page of posts needs the board and its statuses: once, and the start's check of the key by its board.
+  expect(fake.requests.filter((request) => request.startsWith("NoltBoard"))).toHaveLength(2);
+  expect(fake.requests.filter((request) => request.startsWith("NoltStatuses"))).toHaveLength(1);
 });
 
 /** Each time the fake answers with this row, `ms` have gone by (while `when`), by the test's clock. */
