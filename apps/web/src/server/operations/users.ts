@@ -87,31 +87,38 @@ export async function userAccounts(identity: { userId: string; email: string | n
   return [identity.userId, ...others.map((user) => user.id)];
 }
 
-/** A conversation (`c`) is theirs: with one of their accounts, or started by email from their address, verified. */
-const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" IS NULL AND c."emailVerified" AND c.email = s.email))`;
+/**
+ * A conversation (`c`) is theirs: with one of their accounts, or started by email in this project from their address, verified.
+ * This project as `s`'s: given as a value, Postgres may read all of the project's conversations rather than the address's.
+ */
+const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."projectId" = s."projectId" AND c.email = s.email AND c."userId" IS NULL AND c."emailVerified"))`;
 
 /**
  * A user's activity, as SQL over their identity `s` and accounts `who` (accountsOf). Last seen is the latest of their
  * time in the widget, their posts, votes and comments, and their messages in conversations: what Tuti sees of them.
- * The project is a value, never `s."projectId"`: from a column Postgres can't tell which project it is, and reads all its
- * votes again for each user.
+ * Each count reads the person's own rows, in every project, and only then keeps this project's: in a FILTER, or past an
+ * `OFFSET 0`, which Postgres plans apart. In one WHERE with the person, Postgres may read by the project instead: all of its
+ * votes for each person, where it expects few of them (a project newer than its statistics) or looks for the newest.
  * ponytail: worked out per user, for every user an activity sort matches; keep a summary per user if projects outgrow it.
  */
 const activitySql = (projectId: string, shown: Prisma.Sql) => ({
   // Held posts (heldAt) aren't counted.
-  posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = ${projectId} AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
+  posts: Prisma.sql`(SELECT count(*) FILTER (WHERE p."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)
+    FROM post p WHERE p."authorId" = ANY(who.ids))::int`,
   // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
-  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM vote v JOIN post p ON p.id = v."postId"
-    WHERE v."projectId" = ${projectId} AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = ${projectId} AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
+  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM (SELECT "postId", "projectId" FROM vote WHERE "userId" = ANY(who.ids) OFFSET 0) v
+    CROSS JOIN LATERAL (SELECT 1 FROM post p WHERE p.id = v."postId" AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL OFFSET 0) others
+    WHERE v."projectId" = ${projectId})::int`,
+  conversations: Prisma.sql`(SELECT count(*) FILTER (WHERE c."projectId" = ${projectId} AND NOT c.spam AND ${shown}) FROM conversation c WHERE ${theirConversation})::int`,
   lastSeen: Prisma.sql`GREATEST(
     (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = ${projectId} AND w.who = ANY(who.ids)),
-    (SELECT max(p."createdAt") FROM post p WHERE p."projectId" = ${projectId} AND p."authorId" = ANY(who.ids)),
-    (SELECT max(v."createdAt") FROM vote v WHERE v."projectId" = ${projectId} AND v."userId" = ANY(who.ids)),
-    (SELECT max(m."createdAt") FROM comment m WHERE m."projectId" = ${projectId} AND m."authorId" = ANY(who.ids)),
-    (SELECT max(cm."createdAt") FROM conversation_message cm JOIN conversation c ON c.id = cm."conversationId"
-      -- Their own messages: not someone else's on the email (in Cc), who has an address of their own.
-      WHERE c."projectId" = ${projectId} AND ${theirConversation} AND cm.author = 'USER' AND cm."fromAddress" IS NULL))`,
+    (SELECT max(p."createdAt") FILTER (WHERE p."projectId" = ${projectId}) FROM post p WHERE p."authorId" = ANY(who.ids)),
+    (SELECT max(v."createdAt") FILTER (WHERE v."projectId" = ${projectId}) FROM vote v WHERE v."userId" = ANY(who.ids)),
+    (SELECT max(m."createdAt") FILTER (WHERE m."projectId" = ${projectId}) FROM comment m WHERE m."authorId" = ANY(who.ids)),
+    -- Each of their conversations' newest message, looked up. Their own messages: not someone else's on the email (in Cc), who has
+    -- an address of their own.
+    (SELECT max((SELECT max(cm."createdAt") FROM conversation_message cm WHERE cm."conversationId" = c.id AND cm.author = 'USER' AND cm."fromAddress" IS NULL))
+      FROM (SELECT c.id, c."projectId" FROM conversation c WHERE ${theirConversation} OFFSET 0) c WHERE c."projectId" = ${projectId}))`,
 });
 
 const userSelect = {
