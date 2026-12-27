@@ -1,6 +1,7 @@
 import { FAKE_NOLT_KEY, type NoltFake, noltFixtures, startNoltFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { keeper } from "./keep";
 import { nolt, NOLT_PAGE, NoltError, noltSource, resetNoltPace } from "./nolt";
 
 let fake: NoltFake;
@@ -68,6 +69,14 @@ test("looking up several unknown people reads Nolt's users once", async () => {
   await read.contact!("unknown-1");
   await read.contact!("unknown-2");
   expect(fake.requests.filter((request) => request.startsWith("NoltUsers"))).toHaveLength(1);
+});
+
+test("someone who joins Nolt after a run read its users is still found on a later page of it", async () => {
+  const keep = keeper();
+  const page = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, keep }).read;
+  expect(await page().contact!("sso:app-new")).toBeNull();
+  fake.fixtures.users.push({ ssoId: "app-new", name: "New Here", email: "e2e-nolt-new@example.com", image: null });
+  expect(await page().contact!("sso:app-new")).toMatchObject({ name: "New Here" });
 });
 
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {
