@@ -17,6 +17,7 @@ export async function gatherMissingStatistics(log: JobLogger) {
   const missing = await prisma.$queryRaw<{ table: string }[]>`
     SELECT c.oid::regclass::text AS "table" FROM pg_class c
     WHERE c.relkind = 'r' AND c.relnamespace = current_schema()::regnamespace AND pg_relation_size(c.oid) >= ${LARGE_BYTES}
+      AND c.reltuples <> 0 -- known to be empty (its rows deleted, its file still large): it never has any. Unknown is -1.
       AND NOT EXISTS (SELECT 1 FROM pg_stats s WHERE s.schemaname = current_schema() AND s.tablename = c.relname)
     ORDER BY pg_relation_size(c.oid) DESC`;
   if (missing.length === 0) {
