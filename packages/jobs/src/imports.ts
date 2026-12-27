@@ -315,13 +315,17 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
   const until = Date.now() + IMPORT_RUN.ms;
   const keep = keeper();
   for (;;) {
-    const { more, result } = await importPage(importId, log, keep);
+    const { more, result, reading } = await importPage(importId, log, keep);
     if (!more) {
       return result;
     }
     if (stop() || Date.now() >= until) {
       await continueImport(importId, log);
       return result;
+    }
+    if (reading) {
+      // Not a try gone wrong. The run's last one stays counted: a list no run can finish ends the import.
+      await prisma.dataImport.updateMany({ where: { id: importId, state: "RUNNING", tries: { gt: 0 } }, data: { tries: { decrement: 1 } } });
     }
   }
 }
@@ -331,10 +335,10 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
  * saved together under the project's lock and a claim (the step and cursor it read), so a duplicate run of the same
  * page saves nothing; its records are remembered (ImportedRecord), so nothing comes across twice. The last page ends
  * it, done, and one that fails for good fails it; either way its key is cleared. One whose failure may pass leaves it
- * running, to be tried again after a wait. `more`: it saved, and a page follows (or its
- * source's list is still being read: StillReading).
+ * running, to be tried again after a wait. `more`: it saved, and a page follows (or, `reading`,
+ * its source's list needs more than a page's time: StillReading).
  */
-async function importPage(importId: string, log: JobLogger, keep: Keep): Promise<{ result: JobResult; more: boolean }> {
+async function importPage(importId: string, log: JobLogger, keep: Keep): Promise<{ result: JobResult; more: boolean; reading?: boolean }> {
   const ended = (result: JobResult) => ({ result, more: false });
   // A source this worker doesn't have (it's the release before the web that started the import, mid-deploy): its
   // client can't read the row (the enum value is unknown to it), so the source is read as text first, and the import
@@ -436,8 +440,8 @@ async function importPage(importId: string, log: JobLogger, keep: Keep): Promise
     });
   } catch (error) {
     if (error instanceof StillReading) {
-      // Begun again at once, in this run, which has what was read so far. Counted as a try, so a list no run can finish ends.
-      return { result: { step: row.step }, more: true };
+      // Begun again at once, in this run, which has what was read so far.
+      return { result: { step: row.step }, more: true, reading: true };
     }
     const wait = waitBefore(row, error);
     log.warn(`Import ${importId}: ${row.step} failed (${String(error)})${wait === null ? "" : `; tried again in ${Math.round(wait / 1000)}s`}`);
