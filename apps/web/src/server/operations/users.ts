@@ -107,11 +107,14 @@ const activitySql = (projectId: string, shown: Prisma.Sql) => ({
   lastSeen: Prisma.sql`GREATEST(
     (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = ${projectId} AND w.who = ANY(who.ids)),
     (SELECT max(p."createdAt") FROM post p WHERE p."projectId" = ${projectId} AND p."authorId" = ANY(who.ids)),
-    (SELECT max(v."createdAt") FROM vote v WHERE v."projectId" = ${projectId} AND v."userId" = ANY(who.ids)),
+    -- The project in a FILTER, over their own votes: in the WHERE, Postgres reads the project's votes, the newest first, until it
+    -- meets one of theirs, so all of them for someone who never voted.
+    (SELECT max(v."createdAt") FILTER (WHERE v."projectId" = ${projectId}) FROM vote v WHERE v."userId" = ANY(who.ids)),
     (SELECT max(m."createdAt") FROM comment m WHERE m."projectId" = ${projectId} AND m."authorId" = ANY(who.ids)),
-    (SELECT max(cm."createdAt") FROM conversation_message cm JOIN conversation c ON c.id = cm."conversationId"
-      -- Their own messages: not someone else's on the email (in Cc), who has an address of their own.
-      WHERE c."projectId" = ${projectId} AND ${theirConversation} AND cm.author = 'USER' AND cm."fromAddress" IS NULL))`,
+    -- Each of their conversations' newest, never a join, which can read the whole message table. Their own messages: not someone
+    -- else's on the email (in Cc), who has an address of their own.
+    (SELECT max((SELECT max(cm."createdAt") FROM conversation_message cm WHERE cm."conversationId" = c.id AND cm.author = 'USER' AND cm."fromAddress" IS NULL))
+      FROM conversation c WHERE c."projectId" = ${projectId} AND ${theirConversation}))`,
 });
 
 const userSelect = {

@@ -260,7 +260,7 @@ test("someone who signs in to the portal another way, with a user's address veri
   await prisma.user.update({ where: { id: portal.id }, data: { emailVerified: true, name: "Ada L" } });
   expect((await list()).users[0]!.activity).toEqual({ posts: 1, votes: 1, conversations: 0, lastSeenAt: new Date("2026-10-06") });
   // An email from their address (verified) started a conversation before they were a user: theirs. Someone else
-  // on the email (in Cc), writing later, doesn't make them seen then.
+  // on the email (in Cc), writing later, doesn't make them seen then, nor does the team's reply.
   await prisma.conversation.create({
     data: {
       projectId,
@@ -273,6 +273,7 @@ test("someone who signs in to the portal another way, with a user's address veri
         create: [
           { projectId, author: "USER", channel: "EMAIL", body: "Hi", createdAt: new Date("2026-10-07") },
           { projectId, author: "USER", channel: "EMAIL", body: "Me too", fromAddress: "e2e-cc@example.com", createdAt: new Date("2026-10-09") },
+          { projectId, author: "TEAM", authorId: owner.id, channel: "EMAIL", body: "On it", createdAt: new Date("2026-10-10") },
         ],
       },
     },
@@ -311,6 +312,30 @@ test("what someone did in another project isn't counted here, though they're a u
   }
   await prisma.widgetPresence.create({ data: { projectId, who: portal.id, lastSeenAt: at(6) } });
   expect(await seen()).toEqual([nothing, { posts: 1, votes: 1, conversations: 2, lastSeenAt: at(6) }]);
+});
+
+test("last seen is read from each person's own votes, never from all of the project's", async () => {
+  await sync(Array.from({ length: 40 }, (_, i) => ({ id: `user-${i}` })));
+  const voters = (await prisma.ssoIdentity.findMany({ where: { projectId: project.id }, select: { userId: true } })).slice(0, 20);
+  const posts = await prisma.post.createManyAndReturn({
+    data: Array.from({ length: 20 }, (_, i) => ({ projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: i + 1, title: `Idea ${i}` })),
+    select: { id: true },
+  });
+  await prisma.vote.createMany({ data: posts.flatMap((post) => voters.map(({ userId }) => ({ projectId: project.id, postId: post.id, userId }))) });
+  // The sort's own query, as it's sent.
+  const queryRaw = vi.spyOn(prisma, "$queryRaw");
+  await list({ sort: "lastSeen" });
+  const [strings, ...values] = queryRaw.mock.calls.find(([query]) => "raw" in query && query.join("").includes("OVER ()"))! as [TemplateStringsArray, ...unknown[]];
+  queryRaw.mockRestore();
+  await prisma.$executeRaw`ANALYZE`;
+  const [, rows] = await prisma.$transaction([
+    // On so few rows Postgres would read every table whole: told not to, unless it has no other way.
+    prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+    prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN ${Prisma.sql(strings, ...values)}`,
+  ]);
+  const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+  expect(plan).toContain("vote_userId_idx");
+  expect(plan).not.toContain("vote_projectId_createdAt_idx");
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {
