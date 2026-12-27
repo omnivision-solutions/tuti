@@ -182,15 +182,18 @@ export type WorkflowAction = z.output<typeof workflowAction>;
 /**
  * What each action is: which triggers offer it, and whether it's a marking one (the next workflow still runs) or a
  * deciding one (it ends its trigger's list for that message). `did`: what the conversation's Activity says it did, after
- * the workflow's name. server/inbox-path.ts has what each does.
+ * the workflow's name. `signedOut`: it gives the visitor nothing, so a workflow of only such actions may take a signed-out
+ * visitor's groups from the address they typed (anyone can type anyone's: one that marks priority or reaches a person
+ * would hand that to whoever types a member's address). server/inbox-path.ts has what each does.
  */
-export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: string; triggers: readonly WorkflowTrigger[]; deciding: boolean; did: string }> = {
+export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: string; triggers: readonly WorkflowTrigger[]; deciding: boolean; did: string; signedOut: boolean }> = {
   mark_priority: {
     label: "Mark priority",
     hint: "Marks the conversation priority. The next workflow still runs.",
     triggers: ["conversation_started", "user_replied"],
     deciding: false,
     did: "marked this priority",
+    signedOut: false,
   },
   straight_to_person: {
     label: "Straight to a person",
@@ -198,6 +201,7 @@ export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: stri
     triggers: ["conversation_started", "user_replied"],
     deciding: true,
     did: "sent it straight to a person",
+    signedOut: false,
   },
   reply_text: {
     label: "Reply with set text",
@@ -205,6 +209,7 @@ export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: stri
     triggers: ["about_to_hand_over"],
     deciding: false,
     did: "replied",
+    signedOut: true,
   },
   dont_hand_over: {
     label: "Don't hand over",
@@ -212,6 +217,7 @@ export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: stri
     triggers: ["about_to_hand_over"],
     deciding: true,
     did: "kept it with the AI",
+    signedOut: true,
   },
 };
 
@@ -222,14 +228,24 @@ export const workflowActions = z.array(workflowAction).min(1, "A workflow needs 
 export const actionsFor = (trigger: WorkflowTrigger) =>
   (Object.keys(ACTIONS) as WorkflowAction["kind"][]).filter((kind) => ACTIONS[kind].triggers.includes(trigger));
 
+/** Whether a workflow doing these may include signed-out visitors (ACTIONS' `signedOut`). */
+export const signedOutAllowed = (actions: readonly WorkflowAction["kind"][]) => actions.every((kind) => ACTIONS[kind].signedOut);
+
 /**
  * A workflow's conditions and actions as stored, or null when something in them can't be read or isn't its trigger's (a
  * later release's kind, while a deploy overlaps the two): such a workflow doesn't run, rather than run in part.
+ * `signedOut` only where its actions allow it.
  */
-export function storedWorkflow(workflow: { trigger: string; conditions: unknown; actions: unknown }): { conditions: WorkflowCondition[]; actions: WorkflowAction[] } | null {
+export function storedWorkflow(workflow: { trigger: string; conditions: unknown; actions: unknown; signedOut?: boolean }): {
+  conditions: WorkflowCondition[];
+  actions: WorkflowAction[];
+  signedOut: boolean;
+} | null {
   const conditions = workflowConditions.safeParse(workflow.conditions).data;
   const actions = workflowActions.safeParse(workflow.actions).data;
   const offered = TRIGGER_KEYS.includes(workflow.trigger as WorkflowTrigger) ? actionsFor(workflow.trigger as WorkflowTrigger) : [];
-  return conditions && actions?.every((action) => offered.includes(action.kind)) ? { conditions, actions } : null;
+  return conditions && actions?.every((action) => offered.includes(action.kind))
+    ? { conditions, actions, signedOut: !!workflow.signedOut && signedOutAllowed(actions.map((action) => action.kind)) }
+    : null;
 }
 

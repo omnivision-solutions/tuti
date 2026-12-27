@@ -183,3 +183,17 @@ test("a set reply given without `translate` (an editor from before, still open; 
   expect((await call(getWorkflow, admin, { id: hold.id })).actions).toEqual([reply("Hi", false)]);
   expect((await call(listWorkflows, admin, {})).workflows.find((w) => w.id === hold.id)!.actions).toEqual([reply("Hi", false)]);
 });
+
+test("signed-out visitors can be included only in a workflow whose actions give them nothing, whatever the change", async () => {
+  const { admin } = await setup();
+  const vip = [{ kind: "in_group" as const, group: "vip" }];
+  const refusal = { status: 400, message: "Signed-out visitors can't be included in a workflow that does Mark priority: anyone can type a member's address" };
+  await expect(call(createWorkflow, admin, { name: "VIPs first", trigger: "conversation_started", conditions: vip, actions: [{ kind: "mark_priority" }], signedOut: true })).rejects.toMatchObject(refusal);
+  const kept = await call(createWorkflow, admin, { name: "VIPs self-serve", trigger: "about_to_hand_over", conditions: vip, actions: [{ kind: "dont_hand_over" }], signedOut: true });
+  expect(kept.signedOut).toBe(true);
+  // Moved to a trigger whose actions give something: refused while it includes them; not once it doesn't.
+  const move = { id: kept.id, trigger: "conversation_started" as const, actions: [{ kind: "mark_priority" as const }] };
+  await expect(call(updateWorkflow, admin, move)).rejects.toMatchObject(refusal);
+  expect(await call(updateWorkflow, admin, { ...move, signedOut: false })).toMatchObject({ trigger: "conversation_started", signedOut: false });
+  await expect(call(updateWorkflow, admin, { id: kept.id, signedOut: true })).rejects.toMatchObject(refusal);
+});

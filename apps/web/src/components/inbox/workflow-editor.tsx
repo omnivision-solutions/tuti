@@ -29,6 +29,7 @@ import {
   MAX_WORKFLOW_CONDITIONS,
   MAX_WORKFLOW_NAME,
   MAX_WORKFLOW_REPLY,
+  signedOutAllowed,
   TRIGGER_HINTS,
   TRIGGER_KEYS,
   TRIGGERS,
@@ -43,9 +44,19 @@ import { useWorkflowSave } from "@/components/inbox/workflows";
  * `reply`: Reply with set text's text; `translate`: sent in the user's language (a new set reply added here starts with it
  * on where the server has AI: with Translate conversations off it then waits for that to be turned on; one removed and
  * added back is as saved). Always sent as it is: the API takes one left out as off (an editor from before, still open).
+ * `signedOut`: Include signed-out visitors, sent off where it isn't offered.
  */
-type Draft = { name: string; trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction["kind"][]; reply: string; translate: boolean; enabled: boolean };
-const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled"] as const;
+type Draft = {
+  name: string;
+  trigger: WorkflowTrigger;
+  conditions: WorkflowCondition[];
+  actions: WorkflowAction["kind"][];
+  reply: string;
+  translate: boolean;
+  enabled: boolean;
+  signedOut: boolean;
+};
+const FIELDS = ["name", "trigger", "conditions", "actions", "reply", "translate", "enabled", "signedOut"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const PROPERTIES = [{ value: "in_group", label: "User in group" }, ...MATCH_FIELDS.map((field) => ({ value: field, label: SPAM_RULE_FIELDS[field] }))];
@@ -114,6 +125,9 @@ export function WorkflowEditor({
   const offered = actionsFor(draft.trigger);
   const actions = draft.actions.filter((kind) => offered.includes(kind));
   const { conditions } = draft;
+  // Include signed-out visitors: only where a group condition reads it, the trigger offers actions that give them
+  // nothing, and none of the others is picked.
+  const signedOutOffered = conditions.some((condition) => condition.kind === "in_group") && offered.some((kind) => ACTIONS[kind].signedOut) && signedOutAllowed(actions);
   // What's wrong with each condition: a group deleted (through the release before, which didn't refuse it, or while this
   // page was open: the server refuses it too) always; the rest once a save was tried.
   const conditionProblems = conditions.map((condition) => {
@@ -172,6 +186,7 @@ export function WorkflowEditor({
       conditions: conditions.map((condition) => (condition.kind === "match" ? { ...condition, value: condition.value.trim() } : condition)),
       actions,
       reply: draft.reply.trim(),
+      signedOut: signedOutOffered && draft.signedOut,
     };
     startSaving(async () => {
       // Only what changed here (all of it for a new one): what's left out stays as stored, a teammate's change too.
@@ -179,7 +194,15 @@ export function WorkflowEditor({
       const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply, translate: sent.translate } : { kind }));
       const result = await send((client) =>
         id === null
-          ? client.workflows.create.mutate({ project: projectSlug, name: sent.name, trigger: sent.trigger, conditions: sent.conditions, actions: workflowActions, enabled: sent.enabled })
+          ? client.workflows.create.mutate({
+              project: projectSlug,
+              name: sent.name,
+              trigger: sent.trigger,
+              conditions: sent.conditions,
+              actions: workflowActions,
+              enabled: sent.enabled,
+              signedOut: sent.signedOut,
+            })
           : client.workflows.update.mutate({
               project: projectSlug,
               id,
@@ -188,6 +211,7 @@ export function WorkflowEditor({
               ...(changed("conditions") && { conditions: sent.conditions }),
               ...((changed("actions") || changed("reply") || changed("translate")) && { actions: workflowActions }),
               ...(changed("enabled") && { enabled: sent.enabled }),
+              ...(changed("signedOut") && { signedOut: sent.signedOut }),
             }),
       );
       if (result.error) {
@@ -334,6 +358,23 @@ export function WorkflowEditor({
                   <PlusIcon aria-hidden /> Add condition
                 </Button>
                 {atLimit && <FieldError id="workflow-conditions-limit">Up to {MAX_WORKFLOW_CONDITIONS} conditions</FieldError>}
+                {signedOutOffered && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label className="w-fit cursor-pointer font-normal">
+                      <Switch
+                        id="workflow-signed-out"
+                        aria-readonly={locked || undefined}
+                        aria-describedby="workflow-signed-out-note"
+                        checked={draft.signedOut}
+                        onChange={(event) => set({ signedOut: event.currentTarget.checked })}
+                      />
+                      Include signed-out visitors
+                    </Label>
+                    <p id="workflow-signed-out-note" className="text-sm text-muted-foreground">
+                      By the email they type, which isn&apos;t verified.
+                    </p>
+                  </div>
+                )}
               </>
             )}
           </SettingBlock>

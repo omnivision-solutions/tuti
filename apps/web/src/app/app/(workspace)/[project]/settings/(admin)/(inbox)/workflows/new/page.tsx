@@ -17,7 +17,7 @@ export default async function NewWorkflowPage(props: PageProps<"/app/[project]/s
     <WorkflowEditor
       projectSlug={slug}
       id={null}
-      workflow={{ name: "", trigger: TRIGGER_KEYS.find((key) => key === trigger) ?? TRIGGER_KEYS[0], conditions: [], actions: [], reply: "", translate: false, enabled: true }}
+      workflow={{ name: "", trigger: TRIGGER_KEYS.find((key) => key === trigger) ?? TRIGGER_KEYS[0], conditions: [], actions: [], reply: "", translate: false, enabled: true, signedOut: false }}
       groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
       translation={{ ai: aiEnabled(), on: support.translate, credits: creditsEnabled() }}
     />

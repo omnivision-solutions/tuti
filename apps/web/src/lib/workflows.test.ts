@@ -15,8 +15,11 @@ test("every action says which triggers offer it, and each trigger offers one", (
 
 test("a stored workflow is read whole, or not at all", () => {
   const stored = { trigger: "user_replied", conditions: [{ kind: "in_group", group: "vip" }], actions: [{ kind: "mark_priority" }] };
-  expect(storedWorkflow(stored)).toEqual({ conditions: stored.conditions, actions: stored.actions });
-  expect(storedWorkflow({ ...stored, conditions: [] })).toEqual({ conditions: [], actions: stored.actions });
+  expect(storedWorkflow(stored)).toEqual({ conditions: stored.conditions, actions: stored.actions, signedOut: false });
+  expect(storedWorkflow({ ...stored, conditions: [] })).toEqual({ conditions: [], actions: stored.actions, signedOut: false });
+  // Signed-out visitors only with actions that give them nothing, whatever a row says.
+  expect(storedWorkflow({ ...stored, signedOut: true })?.signedOut).toBe(false);
+  expect(storedWorkflow({ trigger: "about_to_hand_over", conditions: stored.conditions, actions: [{ kind: "reply_text", text: "Hi" }, { kind: "dont_hand_over" }], signedOut: true })?.signedOut).toBe(true);
   // A trigger, a condition or an action from a later release; no action at all.
   expect(storedWorkflow({ ...stored, trigger: "handover" })).toBeNull();
   expect(storedWorkflow({ ...stored, conditions: [{ kind: "channel", channel: "email" }] })).toBeNull();

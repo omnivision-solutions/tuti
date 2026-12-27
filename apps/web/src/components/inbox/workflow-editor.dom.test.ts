@@ -26,7 +26,7 @@ const TRANSLATES = { ai: true, on: true, credits: false };
 async function editor(conditions: WorkflowCondition[], groups: Record<string, string>, id: string | null = "w1", translation = TRANSLATES) {
   const box = document.createElement("div");
   document.body.append(box);
-  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", translate: false, enabled: true };
+  const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", translate: false, enabled: true, signedOut: false };
   await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id, workflow, groups, translation })));
   return box;
 }
@@ -132,7 +132,7 @@ test("the set reply's translate switch says when it can't translate, and what it
   const note = async (translation: typeof TRANSLATES, translate = false) => {
     const box = document.createElement("div");
     document.body.append(box);
-    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true };
+    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true, signedOut: false };
     await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation })));
     const toggle = box.querySelector<HTMLInputElement>("#workflow-reply-translate")!;
     const text = box.querySelector("#workflow-reply-translate-note")?.textContent ?? null;
@@ -144,7 +144,7 @@ test("the set reply's translate switch says when it can't translate, and what it
   // Pressing it there changes nothing; one saved on turns off, and stays focusable (aria-disabled, never disabled).
   const box = document.createElement("div");
   document.body.append(box);
-  const reply = (translate: boolean) => ({ name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true });
+  const reply = (translate: boolean) => ({ name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate, enabled: true, signedOut: false });
   const root = createRoot(box);
   await act(async () => root.render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow: reply(false), groups: {}, translation: { ai: false, on: true, credits: false } })));
   await click(box.querySelector("#workflow-reply-translate")!);
@@ -171,7 +171,7 @@ test("the set reply's translate switch says when it can't translate, and what it
 test("a set reply added starts translated where the server has AI, and one turned off is saved off", async () => {
   const added = async (translation: typeof TRANSLATES) => {
     const box = document.body.appendChild(document.createElement("div"));
-    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: [], reply: "Hi", translate: false, enabled: true };
+    const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: [], reply: "Hi", translate: false, enabled: true, signedOut: false };
     await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: null, workflow, groups: {}, translation })));
     await click(box.querySelector("#workflow-add-action")!);
     await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
@@ -195,7 +195,7 @@ test("a set reply added starts translated where the server has AI, and one turne
 
 test("a set reply added and removed again leaves nothing to save", async () => {
   const box = document.body.appendChild(document.createElement("div"));
-  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["dont_hand_over" as const], reply: "", translate: false, enabled: true };
+  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["dont_hand_over" as const], reply: "", translate: false, enabled: true, signedOut: false };
   await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation: TRANSLATES })));
   await click(box.querySelector("#workflow-add-action")!);
   await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reply with set text")!);
@@ -206,7 +206,7 @@ test("a set reply added and removed again leaves nothing to save", async () => {
 
 test("a saved set reply removed and added back is as it was saved: its switch off stays off", async () => {
   const box = document.body.appendChild(document.createElement("div"));
-  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate: false, enabled: true };
+  const workflow = { name: "Hold", trigger: "about_to_hand_over" as const, conditions: [], actions: ["reply_text" as const], reply: "Hi", translate: false, enabled: true, signedOut: false };
   await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups: {}, translation: TRANSLATES })));
   await click(box.querySelector("#workflow-remove-reply_text")!);
   await click(box.querySelector("#workflow-add-action")!);

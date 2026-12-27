@@ -1639,6 +1639,9 @@ model Workflow {
   conditions Json     @default("[]")
   /// What it does, in order (@/lib/workflows WorkflowAction[]).
   actions    Json     @default("[]")
+  /// Its group conditions also take a signed-out visitor by the address they typed: only for actions that give them
+  /// nothing (@/lib/workflows ACTIONS' `signedOut`), as anyone can type a member's address.
+  signedOut  Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

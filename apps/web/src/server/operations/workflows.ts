@@ -47,7 +47,7 @@ const fields = {
     .meta({ examples: ["conversation_started"] }),
   conditions: workflowConditions
     .describe(
-      "Who it's for, checked each time it runs, all of which must match (up to 10), or none for everyone: the conversation's person is in a reader group (`in_group`), or one of its texts matches (`match`: the sender, the subject, the user's message, the addresses its first email was sent to). Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none",
+      "Who it's for, checked each time it runs, all of which must match (up to 10), or none for everyone: the conversation's person is in a reader group (`in_group`), or one of its texts matches (`match`: the sender, the subject, the user's message, the addresses its first email was sent to). Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none, unless `signedOut`",
     )
     .meta({ examples: [[{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }]] }),
   actions: workflowActions
@@ -56,6 +56,12 @@ const fields = {
     )
     .meta({ examples: [[{ kind: "mark_priority" }]] }),
   enabled: z.boolean().describe("Whether it's on: one that's off never runs").meta({ examples: [true] }),
+  signedOut: z
+    .boolean()
+    .describe(
+      `Whether its \`in_group\` conditions also take a conversation with no user (a signed-out visitor, an address alone) by its address, which nobody verified: the groups of your app's user with that address. Only where every action is ${(Object.keys(ACTIONS) as WorkflowAction["kind"][]).filter((kind) => ACTIONS[kind].signedOut).map((kind) => `\`${kind}\``).join(" or ")}, which give whoever typed the address nothing; off unless set`,
+    )
+    .meta({ examples: [true] }),
 };
 
 const workflowOutput = z
@@ -65,6 +71,7 @@ const workflowOutput = z
     trigger: z.enum(TRIGGER_KEYS).describe("When it runs: `conversation_started` (a user's first message), `user_replied` (every later one) or `about_to_hand_over` (each time it would go to the team)").meta({ examples: ["conversation_started"] }),
     position: z.number().int().describe("Its place in its trigger's list, 0 first: the list runs top to bottom").meta({ examples: [0] }),
     enabled: fields.enabled,
+    signedOut: fields.signedOut,
     conditions: z
       .array(workflowConditionOutput)
       .describe("Who it's for, all of which must match: the conversation's person is in a reader group, or one of its texts matches; none for everyone")
@@ -76,7 +83,7 @@ const workflowOutput = z
   })
   .meta({ id: "Workflow", description: "A workflow: when its trigger's moment comes for a conversation whose person its conditions match, its actions run" });
 
-const select = { id: true, name: true, trigger: true, position: true, enabled: true, conditions: true, actions: true } satisfies Prisma.WorkflowSelect;
+const select = { id: true, name: true, trigger: true, position: true, enabled: true, signedOut: true, conditions: true, actions: true } satisfies Prisma.WorkflowSelect;
 type Row = Prisma.WorkflowGetPayload<{ select: typeof select }>;
 
 type View = Omit<Row, "trigger" | "conditions" | "actions"> & { trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: WorkflowAction[] };
@@ -93,7 +100,7 @@ function view(row: Row): View | null {
   }
   // A set reply stored without `translate` is sent as written: it says so.
   const actions = stored.actions.map((action) => (action.kind === "reply_text" ? { ...action, translate: action.translate ?? false } : action));
-  return { ...row, trigger: row.trigger as WorkflowTrigger, conditions: stored.conditions, actions };
+  return { ...row, trigger: row.trigger as WorkflowTrigger, conditions: stored.conditions, actions, signedOut: stored.signedOut };
 }
 
 
@@ -122,15 +129,24 @@ async function renumber(tx: Prisma.TransactionClient, ids: string[]) {
 }
 
 /**
- * Refuses what a workflow can't be made of: an action its trigger doesn't offer, a group the project doesn't have. Only
+ * Refuses what a workflow can't be made of: an action its trigger doesn't offer, a group the project doesn't have,
+ * signed-out visitors with an action that gives them something (`signedOut` and `allActions`: what it will be). Only
  * of what it's given: a change that leaves the conditions as they are isn't refused for them.
  * Call it with the project locked: groups.delete locks it too, so a group is here or the workflow isn't saved for it.
  */
-async function check(tx: Prisma.TransactionClient, projectId: string, workflow: { id?: string; trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[] }) {
+async function check(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  workflow: { id?: string; trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[]; signedOut: boolean; allActions: WorkflowAction[] },
+) {
   const offered = actionsFor(workflow.trigger);
   const other = workflow.actions?.find((action) => !offered.includes(action.kind));
   if (other) {
     throw new OperationError(400, "invalid_input", `“${TRIGGERS[workflow.trigger]}” doesn't offer ${ACTIONS[other.kind].label}`);
+  }
+  const giving = workflow.signedOut && workflow.allActions.find((action) => !ACTIONS[action.kind].signedOut);
+  if (giving) {
+    throw new OperationError(400, "invalid_input", `Signed-out visitors can't be included in a workflow that does ${ACTIONS[giving.kind].label}: anyone can type a member's address`);
   }
   const keys = (workflow.conditions ?? []).flatMap((condition) => (condition.kind === "in_group" ? [condition.group] : []));
   const groups = await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } });
@@ -225,6 +241,7 @@ export const createWorkflow = defineOperation({
     conditions: fields.conditions.default([]),
     actions: fields.actions,
     enabled: fields.enabled.default(true).describe("Whether it's on (the default): one that's off never runs"),
+    signedOut: fields.signedOut.optional(),
   }),
   example: { name: "Enterprise first", trigger: "conversation_started", conditions: [{ kind: "in_group", group: "enterprise" }], actions: [{ kind: "mark_priority" }] },
   output: workflowOutput.describe("The new workflow"),
@@ -232,7 +249,7 @@ export const createWorkflow = defineOperation({
     // Under the project's lock: workflows made at once get places one after the other.
     prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
-      await check(tx, projectId, input);
+      await check(tx, projectId, { ...input, signedOut: !!input.signedOut, allActions: input.actions });
       const count = await tx.workflow.count({ where: { projectId, trigger: input.trigger } });
       full(count, input.trigger);
       const created = await tx.workflow.create({ data: { projectId, ...input, position: count }, select: { id: true } });
@@ -257,6 +274,7 @@ export const updateWorkflow = defineOperation({
     conditions: fields.conditions.optional().describe("All of its conditions, in place of those it has (see workflows.create); none for everyone"),
     actions: fields.actions.optional().describe("All of its actions, in place of those it has (see workflows.create)"),
     enabled: fields.enabled.optional(),
+    signedOut: fields.signedOut.optional(),
   }),
   example: { enabled: false },
   output: workflowOutput.describe("The workflow as it is now"),
@@ -268,7 +286,14 @@ export const updateWorkflow = defineOperation({
       const moved = trigger !== current.trigger;
       // What changes is checked, the actions it keeps against another trigger too. Not the conditions it keeps: one
       // whose group is gone (deleted through the release before, which doesn't refuse that) can still be turned off.
-      await check(tx, projectId, { id, trigger, conditions: input.conditions, actions: input.actions ?? (moved ? current.actions : undefined) });
+      await check(tx, projectId, {
+        id,
+        trigger,
+        conditions: input.conditions,
+        actions: input.actions ?? (moved ? current.actions : undefined),
+        signedOut: input.signedOut ?? current.signedOut,
+        allActions: input.actions ?? current.actions,
+      });
       const last = moved ? await tx.workflow.count({ where: { projectId, trigger } }) : current.position;
       if (moved) {
         full(last, trigger);
