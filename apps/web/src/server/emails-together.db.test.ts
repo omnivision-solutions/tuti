@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { type SmtpFake, startSmtpFake } from "@tuti/testkit/smtp";
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { createComment, createPost } from "@/server/operations/create";
 import { replyToConversation } from "@/server/operations/conversations";
@@ -19,7 +19,12 @@ const DOMAIN = "tuti.email";
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 
+// The clock the queue goes by, moved on before each test: a refusal has every list go one at a time for a minute.
+beforeAll(() => void vi.useFakeTimers({ toFake: ["performance"] }));
+afterAll(() => void vi.useRealTimers());
+
 beforeEach(async () => {
+  vi.advanceTimersByTime(5 * 60_000);
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", DOMAIN);
   vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
   owner = await signUp("Owner");
@@ -92,7 +97,7 @@ describe.each([
     });
   });
 
-  // The first is held until another connection has been tried, and refused.
+  // The first is held until another connection was refused.
   test("a mail server that takes one connection at a time still gets every email, once", () =>
-    sendingTo((server) => vi.waitUntil(() => server.connections > 1, { timeout: 5000 }).then(() => {}), 1));
+    sendingTo((server) => server.turnedAway, 1));
 });

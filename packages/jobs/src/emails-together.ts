@@ -1,59 +1,96 @@
-import { setTimeout as wait } from "node:timers/promises";
-
 import { prisma } from "@tuti/db";
 import { config, DEFAULT_PER_SECOND, plansEnabled, projectEmailSender } from "@tuti/shared";
 
 import { perSecond } from "./email-provider";
+import { lessShare } from "./send-limits";
 
 /**
- * Lists of emails sent one by one (the team's replies, a post's followers), a few at once over Tuti's own SMTP: one after
- * another, each waited for the whole exchange of the one before. What a list always had it keeps: its next email starts as
- * soon as none of its own is on its way. Any beside it are extra, and only while the mail server has room.
+ * Lists of emails sent one by one (the team's replies, a post's followers), a few at once over Tuti's own SMTP. Every list
+ * in this process takes its turns in one queue, first come, first served. A list waits for one turn at a time, so lists take
+ * turns: a customer's reply is never behind all of a popular post's voters.
  */
 
-/** This process's emails begun and not ended, at most, before a list begins one beside its own. */
+/** Emails going at once. */
 const TOGETHER = 8;
-/** One refused is asked again within this of its start, or not at all: well inside its claim (10 minutes), so no other run has it. */
-const ASK_AGAIN_MS = 60_000;
-/** A changelog's emails are going out while one took its slot this lately: they have the server's rate, so lists add nothing. */
+/** After a refusal, how long they go one at a time: as long as one refused may be asked again, well inside its claim (10 minutes). */
+const REFUSED_MS = 60_000;
+/** While a changelog's emails go out, which have the server's rate (one took its slot this lately), they go one at a time too. */
 const ANNOUNCING_MS = 10_000;
 
-/** Sends one email, asking again where it was refused for being beside others (`gently`, below). */
+/** Sends one email, once more where the server refused it for being beside others. */
 export type Gently = <R>(email: () => Promise<R>) => Promise<R>;
 
-// Every list's in this process: the mail server sees them all.
+const waiting: ((alone: boolean) => void)[] = [];
 let going = 0;
-/** When the latest of them were begun (a thousand at most), for the server's rate. On a clock nobody sets back, as every time here. */
+let oneAtATimeUntil = -Infinity;
+/**
+ * When the latest turns began, for the server's rate. On a clock nobody sets back, as every time here.
+ * ponytail: each worker counts its own; where several run, count them in the database, as send-limits.ts does.
+ */
 let begunAt: number[] = [];
-/** Emails being sent (not still being prepared), and how many ever were. */
-const sending = new Set<Promise<unknown>>();
-let sent = 0;
-/** Refused ones waiting to be asked again, and the last one's turn. */
-let asking = 0;
-let lastAsked: Promise<unknown> = Promise.resolve();
-let announcing = { readAt: -Infinity, now: Promise.resolve(false) };
+let announcingReadAt = -Infinity;
+let timer: NodeJS.Timeout | undefined;
 
-/** Whether a list may begin an email beside its others, `atOnce` going at most. */
-async function roomBeside(atOnce: number): Promise<boolean> {
-  const rate = perSecond(config().email.smtp?.perSecond ?? DEFAULT_PER_SECOND);
-  begunAt = begunAt.filter((at) => at > performance.now() - rate.ms);
-  if (asking > 0 || going >= atOnce || begunAt.length >= rate.max) {
-    return false;
+/** Milliseconds till another may begin, unless one ends first. The only one is never held: one after another is how they always went. */
+function held(): number {
+  const now = performance.now();
+  // Less the share left for other mail (sign-in links), as a changelog's.
+  const { smtp } = config().email;
+  const rate = lessShare(perSecond(smtp?.perSecond ?? DEFAULT_PER_SECOND), smtp?.otherMailShare ?? 0.1);
+  begunAt = begunAt.slice(-rate.max);
+  if (going === 0) {
+    return 0;
   }
-  if (performance.now() - announcing.readAt > 1000) {
-    const since = new Date(Date.now() - ANNOUNCING_MS);
-    announcing = { readAt: performance.now(), now: prisma.changelogEmail.findFirst({ where: { slotAt: { gt: since } }, select: { entryId: true } }).then(Boolean, () => true) };
+  if (now < oneAtATimeUntil) {
+    return oneAtATimeUntil - now;
   }
-  return !(await announcing.now);
+  if (going >= TOGETHER) {
+    return Infinity;
+  }
+  return begunAt.length < rate.max ? 0 : Math.max(0, begunAt[0]! + rate.ms - now);
 }
 
-function begin<R>(email: () => Promise<R>): Promise<R> {
-  sent++;
-  const one = email();
-  sending.add(one);
-  const ended = () => void sending.delete(one);
-  one.then(ended, ended);
-  return one;
+function next() {
+  clearTimeout(timer);
+  while (waiting.length > 0) {
+    const ms = held();
+    if (ms > 0) {
+      timer = ms === Infinity ? undefined : setTimeout(next, ms);
+      return;
+    }
+    going++;
+    begunAt.push(performance.now());
+    waiting.shift()!(performance.now() < oneAtATimeUntil);
+  }
+}
+
+/** Waits for a turn. True: nothing else goes beside it. */
+async function turn(): Promise<boolean> {
+  if (performance.now() - announcingReadAt > 1000) {
+    announcingReadAt = performance.now();
+    const slotAt = { gt: new Date(Date.now() - ANNOUNCING_MS) };
+    if (await prisma.changelogEmail.findFirst({ where: { slotAt }, select: { entryId: true } }).then(Boolean, () => true)) {
+      oneAtATimeUntil = Math.max(oneAtATimeUntil, performance.now() + ANNOUNCING_MS);
+    }
+  }
+  return new Promise((begin) => {
+    waiting.push(begin);
+    next();
+  });
+}
+
+function end() {
+  going--;
+  next();
+}
+
+/**
+ * Whether the server said it doesn't have the email, for now (4xx), as those that take few connections or emails at once do.
+ * Not one refused for its address (at RCPT TO, or 450 for the whole email) or by a server going down (421 for it).
+ */
+function refusedForNow(error: unknown): boolean {
+  const { responseCode = 0, command } = error as { responseCode?: number; command?: string };
+  return responseCode >= 400 && responseCode < 500 && command !== "RCPT TO" && !(command === "DATA" && (responseCode === 450 || responseCode === 421));
 }
 
 /**
@@ -64,67 +101,54 @@ function begin<R>(email: () => Promise<R>): Promise<R> {
  */
 export async function emailsTogether<T>(list: T[], each: (item: T, send: (email: (gently: Gently) => Promise<void>) => Promise<void>) => Promise<"stop" | void>): Promise<void> {
   const together = !projectEmailSender() && !plansEnabled();
-  let atOnce = TOGETHER;
-  /**
-   * Servers that take few connections or emails at once refuse the rest for now (4xx: they don't have it), which going one by
-   * one never met. One refused so beside others is asked once more by itself, after them, and the list has half as many going
-   * from then on. Not one refused for its address (at RCPT TO, or 450 for the whole email) or by a server
-   * going down (421 for it), nor one whose fate isn't known (no answer): those fail, as ever.
-   */
-  const gently: Gently = async (email) => {
-    const startedAt = performance.now();
-    const others = sending.size > 0;
-    const nth = sent + 1;
-    try {
-      return await begin(email);
-    } catch (error) {
-      const { responseCode = 0, command } = error as { responseCode?: number; command?: string };
-      const notOurs = command === "RCPT TO" || (command === "DATA" && (responseCode === 450 || responseCode === 421));
-      if (!together || !(others || sent > nth) || responseCode < 400 || responseCode >= 500 || notOurs) {
-        throw error;
-      }
-      atOnce = Math.max(1, atOnce >> 1);
-      asking++;
-      const again = lastAsked.then(async () => {
-        const left = () => ASK_AGAIN_MS - (performance.now() - startedAt);
-        if (left() > 0) {
-          await Promise.race([Promise.allSettled([...sending]), wait(left(), undefined, { ref: false })]);
-        }
-        if (left() <= 0) {
-          throw error;
-        }
-        return begin(email);
-      });
-      lastAsked = again.catch(() => {});
-      return again.finally(() => asking--);
-    }
-  };
-
-  const mine = new Set<Promise<void>>();
+  const sent: Promise<void>[] = [];
   const broken: unknown[] = [];
-  const send = (email: (gently: Gently) => Promise<void>) => {
-    going++;
-    begunAt = [...begunAt.slice(-999), performance.now()];
-    const one = email(gently)
-      .catch((error: unknown) => void broken.push(error))
-      .finally(() => {
-        going--;
-        mine.delete(one);
-      });
-    mine.add(one);
-    return one;
-  };
   try {
     for (const item of list) {
-      while (mine.size > 0 && !(together && (await roomBeside(atOnce)))) {
-        await Promise.race([...mine, ...(together ? [wait(10)] : [])]);
+      const alone = together ? await turn() : true;
+      const startedAt = performance.now();
+      const gently: Gently = async (email) => {
+        try {
+          return await email();
+        } catch (error) {
+          if (alone || !refusedForNow(error)) {
+            throw error;
+          }
+          // Asked again with nothing beside it, whichever list the others are of; too late, another run may have its claim.
+          oneAtATimeUntil = performance.now() + REFUSED_MS;
+          end();
+          await turn();
+          if (performance.now() - startedAt >= REFUSED_MS) {
+            throw error;
+          }
+          return email();
+        }
+      };
+      let handed = false;
+      const send = (email: (gently: Gently) => Promise<void>) => {
+        handed = true;
+        const one = email(gently)
+          .catch((error: unknown) => void broken.push(error))
+          .finally(() => together && end());
+        sent.push(one);
+        return one;
+      };
+      try {
+        if (broken.length > 0 || (await each(item, send)) === "stop") {
+          break;
+        }
+      } finally {
+        // Nobody to email after all.
+        if (together && !handed) {
+          end();
+        }
       }
-      if (broken.length > 0 || (await each(item, send)) === "stop") {
-        break;
+      if (!together) {
+        await sent.at(-1);
       }
     }
   } finally {
-    await Promise.all(mine);
+    await Promise.all(sent);
   }
   if (broken.length > 0) {
     throw broken[0];

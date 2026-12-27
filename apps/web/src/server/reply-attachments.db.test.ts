@@ -106,21 +106,14 @@ test("replies with files are emailed one at a time, as each email holds its file
     await replyInConversation(project.slug, 1, "Here it is.", false, [await upload(project.slug, name, Buffer.from(name))]);
   }
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes'`;
-  let now = 0;
-  let peak = 0;
-  const server = await startSmtpFake({
-    onEmail: async () => {
-      peak = Math.max(peak, ++now);
-      // Long enough for the other to come, were it on its way.
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      now--;
-    },
-  });
+  // Taken on by when each email arrives: beside another, the second is claimed as the first is, long before that one's sent.
+  const claimed: number[] = [];
+  const server = await startSmtpFake({ onEmail: async () => void claimed.push(await prisma.conversationMessage.count({ where: { emailClaimedAt: { not: null } } })) });
   onTestFinished(() => server.close());
   vi.stubEnv("SMTP_PORT", String(server.port));
   await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
   expect(server.emails.flatMap((email) => email.attachments.map(({ filename }) => filename)).sort()).toEqual(["a.pdf", "b.pdf"]);
-  expect(peak).toBe(1);
+  expect(claimed).toEqual([1, 1]);
 });
 
 test("someone in the widget sees the team's files with the reply", async () => {

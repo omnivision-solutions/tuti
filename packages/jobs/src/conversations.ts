@@ -285,12 +285,7 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
     ORDER BY "turn", "first"
     LIMIT 100`;
   let sent = 0;
-  // One with files at a time: its email holds them all in memory.
-  let withFiles = Promise.resolve();
   await emailsTogether(due, async ({ conversationId, projectId, files }, send) => {
-    if (files) {
-      await withFiles;
-    }
     // A send that then doesn't happen keeps its slot in the daily cap (it errs low), not in the month's count.
     const claimed = await claimProjectEmail(projectId, now);
     if (!claimed) {
@@ -303,8 +298,9 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
         await releaseProjectEmail(projectId, claimed);
       }
     });
+    // Its email holds them all in memory: nobody after it is taken till it's gone.
     if (files) {
-      withFiles = email;
+      await email;
     }
   });
   return { emails: sent };

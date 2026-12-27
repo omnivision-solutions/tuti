@@ -38,6 +38,8 @@ export type SmtpFake = {
   answerNext(address: string, answer: string): void;
   /** Connections opened to it so far. */
   connections: number;
+  /** Once it has refused a connection for being over `atMost`. */
+  turnedAway: Promise<void>;
   /** Cuts every open connection, without a word. */
   cut(): void;
   /** Stops it, its open connections too (the app keeps them a while). */
@@ -56,6 +58,7 @@ SMTPConnection.prototype.init = function (
   this._setListeners(() => {
     const { maxClients = Infinity } = this._server.options;
     if (this._server.connections.size > maxClients) {
+      this._server.emit("turnedAway");
       this.send(421, "Too many connections");
       return;
     }
@@ -142,6 +145,7 @@ export async function startSmtpFake({
     },
   });
   fakeServers.add(server);
+  const turnedAway = new Promise<void>((resolve) => server.once("turnedAway", resolve));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.server.address() as AddressInfo;
   let connections = 0;
@@ -158,6 +162,7 @@ export async function startSmtpFake({
     get connections() {
       return connections;
     },
+    turnedAway,
     cut,
     async latestTo(address) {
       for (let i = 0; i < 50; i++) {

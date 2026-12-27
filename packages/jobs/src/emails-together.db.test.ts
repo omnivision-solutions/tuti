@@ -7,177 +7,230 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { emailsTogether } from "./emails-together";
 
-/** When a list's emails go beside each other, and when one after another; the lists themselves: apps/web/src/server/emails-together.db.test.ts. */
+/** Which of the lists' emails go beside each other, and which wait; the lists themselves: apps/web/src/server/emails-together.db.test.ts. */
 
 const ses = await startSesFake();
 afterAll(() => ses.close());
-// Its clock stands still but for what a test moves it by, and each test is minutes after the one before (it remembers seconds).
-beforeAll(() => void vi.useFakeTimers({ toFake: ["performance"] }));
+// The clock and its timers stand still but for what a test moves them by, so what hasn't begun once nothing is left to run won't.
+beforeAll(() => void vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] }));
 afterAll(() => void vi.useRealTimers());
-const later = (ms: number) => vi.advanceTimersByTime(ms);
-beforeEach(() => {
-  later(5 * 60_000);
-  // A mail server quick enough that its rate doesn't hold these up.
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1000 } } }));
-});
-/** Waits for it on the real clock (vi.waitUntil moves the other one). */
+/** Moves the clock, and lets everything that can run then run. */
+const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** Waits for what a database read holds up, the clock standing still: moved while one's on its way, its driver would give up on it. */
 async function until(done: () => boolean) {
   while (!done()) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setImmediate(resolve));
   }
 }
-afterEach(() => void vi.unstubAllEnvs());
+/** A list of nobody: it only has the queue read whether a changelog's emails are going out, which it then knows for a second. */
+const readAnnouncing = () => emailsTogether([0], async () => {});
 
-/** Emails that count how many go at once: each held until `until` do, or for a moment, long enough for others to start. */
-function counted(until?: number) {
-  let now = 0;
-  let peak = 0;
-  let go = () => {};
-  const full = new Promise<void>((resolve) => (go = resolve));
-  const email = async () => {
-    peak = Math.max(peak, ++now);
-    if (now === until) go();
-    await (until ? full : new Promise((resolve) => setTimeout(resolve, 300)));
-    now--;
-  };
-  return { email, peak: () => peak, going: () => now };
-}
+beforeEach(async () => {
+  // A mail server quick enough that its rate doesn't hold these up.
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 1000 } } }));
+  // What the test before left behind (a refusal's minute, say) is over.
+  await later(5 * 60_000);
+  await readAnnouncing();
+});
+/** The test's lists, and what ends their emails that are on their way. */
+const lists: Promise<unknown>[] = [];
+const ends = new Map<string, (error?: Error) => void>();
+afterEach(async () => {
+  // After a failed test, what it left on its way would keep the next ones waiting.
+  let left = true;
+  void Promise.all(lists.splice(0)).then(() => (left = false));
+  await until(() => (ends.forEach((end) => end()), !left));
+  ends.clear();
+  vi.unstubAllEnvs();
+});
 
-/** Sends a list of `count` of them, counted from when they're begun (what's read before one is sent included): the most there were at once. */
-async function most(count: number, until?: number) {
-  const { email, peak } = counted(until);
-  await emailsTogether(Array.from({ length: count }), async (_, send) => {
-    void send(async (gently) => {
-      await email();
-      await gently(async () => {});
+/** Emails that end when told to: `asked` has each time one was, in order; `end` ends its latest, with an error if given one. */
+function mail() {
+  const asked: string[] = [];
+  const email = (name: string) => () =>
+    new Promise<void>((resolve, reject) => {
+      asked.push(name);
+      ends.set(name, (error) => (error ? reject(error) : resolve()));
     });
-  });
-  return peak();
+  return {
+    asked,
+    /** A list of them, and how it ended. */
+    list: (...names: string[]) => {
+      const done = emailsTogether(names, async (name, send) => void send((gently) => gently(email(name))));
+      const ended = done.then(
+        () => "sent",
+        (error: Error) => error.message,
+      );
+      lists.push(ended);
+      return ended;
+    },
+    end: async (name: string, error?: Error) => {
+      ends.get(name)!(error);
+      await later(0);
+    },
+  };
 }
 
 const refusal = (command: string, responseCode?: number) => Object.assign(new Error("refused"), { command, responseCode });
+const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 
-test("while a changelog's emails go out, which have the server's rate, a list's go one after another; then eight at once", async () => {
+test("eight go at once, whichever lists they're of, lists taking turns; one ending lets the next begin", async () => {
+  const { asked, list, end } = mail();
+  const voters = list(...numbers(1, 12));
+  await later(0);
+  expect(asked).toEqual(numbers(1, 8));
+  // A customer's replies: behind the one voter whose turn is next, not behind the rest.
+  const replies = list("a", "b");
+  await later(0);
+  for (const name of numbers(1, 4)) {
+    await end(name);
+  }
+  expect(asked).toEqual([...numbers(1, 8), "9", "a", "10", "b"]);
+  for (const name of [...numbers(5, 10), "a", "b"]) {
+    await end(name);
+  }
+  await end("11");
+  await end("12");
+  expect(await Promise.all([voters, replies])).toEqual(["sent", "sent"]);
+});
+
+test("beside others they begin at the server's rate, less the share left for other mail; one after another as quickly as they end", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 3 } } }));
+  // Past the second of the turn before each test.
+  await later(1000);
+  const { asked, list, end } = mail();
+  const done = list(...numbers(1, 6));
+  await later(0);
+  expect(asked).toEqual(["1", "2"]);
+  await later(999);
+  expect(asked).toEqual(["1", "2"]);
+  await later(1);
+  await until(() => asked.length >= 4);
+  await later(0);
+  expect(asked).toEqual(["1", "2", "3", "4"]);
+  // None left going: the next needn't wait for the second to pass.
+  for (const name of numbers(1, 6)) {
+    await end(name);
+  }
+  expect(await done).toBe("sent");
+});
+
+test("while a changelog's emails go out, which have the server's rate, they go one at a time; then together again", async () => {
   const project = await prisma.project.create({ data: { slug: `together-${randomUUID()}`, name: "Together" } });
   const { id: entryId } = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "News" } });
   const { id: subscriberId } = await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: `e2e-${randomUUID()}@example.com` } });
-  await prisma.changelogEmail.create({ data: { entryId, subscriberId, slotAt: new Date() } });
-  expect(await most(3)).toBe(1);
+  // Ahead of the real clock, which the queue reads it by.
+  await prisma.changelogEmail.create({ data: { entryId, subscriberId, slotAt: new Date(Date.now() + 60_000) } });
+  await later(2000);
+  await readAnnouncing();
+  const { asked, list, end } = mail();
+  const done = [list("1", "2", "3"), list("a")];
+  await later(0);
+  expect(asked).toEqual(["1"]);
+  await end("1");
+  expect(asked).toEqual(["1", "a"]);
   await prisma.changelogEmail.deleteMany({ where: { entryId } });
-  later(2000);
-  expect(await most(20, 8)).toBe(8);
+  await later(10_000);
+  await until(() => asked.length === 4);
+  expect(asked).toEqual(["1", "a", "2", "3"]);
+  for (const name of ["a", "2", "3"]) {
+    await end(name);
+  }
+  expect(await Promise.all(done)).toEqual(["sent", "sent"]);
 });
 
 test.each([
   ["through a provider's API", () => ses.env],
   ["where plans are sold, as a failed one's place in the month goes to the next", () => ({ BILLING_CONFIG: billingFile() })],
-])("%s, one after another", async (_, env) => {
+])("%s, a list goes one after another, and none is asked again", async (_, env) => {
   Object.entries(env()).forEach(([name, value]) => vi.stubEnv(name, value));
-  expect(await most(3)).toBe(1);
+  const { asked, list, end } = mail();
+  const done = list("1", "2");
+  await later(0);
+  expect(asked).toEqual(["1"]);
+  await end("1", refusal("CONN", 421));
+  expect(await done).toBe("refused");
+  expect(asked).toEqual(["1"]);
 });
 
-test("beside others they begin at the server's rate", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ email: { smtp: { perSecond: 2 } } }));
-  const { email, going } = counted(4);
-  const list = emailsTogether([1, 2, 3, 4], async (_, send) => void send(email));
-  await until(() => going() === 2);
-  // Long enough for a third to begin, were it let.
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  expect(going()).toBe(2);
-  later(1001);
-  await list;
+test("one refused for now is asked again with nothing beside it, whichever list the others are of, and once; they go one at a time for a minute", async () => {
+  const { asked, list, end } = mail();
+  const post = list("1", "refused", "3");
+  await later(0);
+  await end("refused", refusal("CONN", 421));
+  // Another list, with none of its own going: it waits like the rest.
+  const other = list("a", "b");
+  await later(0);
+  await end("1");
+  expect(asked).toEqual(["1", "refused", "3"]);
+  await end("3");
+  expect(asked).toEqual(["1", "refused", "3", "refused"]);
+  // Refused by itself too: it fails, and only it.
+  await end("refused", refusal("CONN", 421));
+  expect(asked.slice(4)).toEqual(["a"]);
+  await end("a");
+  // Nothing was beside this one: its refusal isn't for that.
+  await end("b", refusal("CONN", 421));
+  expect(asked.slice(4)).toEqual(["a", "b"]);
+  expect(await Promise.all([post, other])).toEqual(["refused", "refused"]);
+
+  const after = list("4", "5");
+  await later(0);
+  expect(asked.slice(6)).toEqual(["4"]);
+  await later(60_000);
+  expect(asked.slice(6)).toEqual(["4", "5"]);
+  await end("4");
+  await end("5");
+  expect(await after).toBe("sent");
 });
 
-test("a list that breaks takes on nobody else, and ends only once those on their way have", async () => {
+test.each([
+  ["for its address", refusal("RCPT TO", 451)],
+  ["as its mailbox isn't there", refusal("DATA", 450)],
+  ["for good", refusal("DATA", 554)],
+  ["by a server going down", refusal("DATA", 421)],
+  ["without an answer, so its fate isn't known", refusal("CONN")],
+])("one refused %s isn't asked again, and the others go on", async (_, error) => {
+  const { asked, list, end } = mail();
+  const done = list("1", "refused", "3");
+  await later(0);
+  await end("refused", error);
+  await end("1");
+  await end("3");
+  expect(await done).toBe("refused");
+  expect(asked).toEqual(["1", "refused", "3"]);
+});
+
+test("one whose turn comes more than a minute after it began isn't asked again: another run may have it by then", async () => {
+  const { asked, list, end } = mail();
+  const done = list("stuck", "refused");
+  await later(0);
+  await end("refused", refusal("CONN", 421));
+  await later(60_000);
+  await end("stuck");
+  expect(await done).toBe("refused");
+  expect(asked).toEqual(["stuck", "refused"]);
+});
+
+test("a list that breaks takes on nobody else, ends only once those on their way have, and gives its turn back", async () => {
+  const { asked, list, end } = mail();
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
   const ended: number[] = [];
-  let broke = () => {};
-  const broken = new Promise<void>((resolve) => (broke = resolve));
-  const list = emailsTogether([1, 2, 3, 4], async (n, send) => {
+  const broken = emailsTogether([1, 2, 3, 4], async (n, send) => {
     if (n === 3) {
-      broke();
       throw new Error("the post changed");
     }
-    void send(async () => {
-      await broken;
-      ended.push(n);
-    });
-  });
-  await expect(list).rejects.toThrow("the post changed");
-  expect(ended).toEqual([1, 2]);
-});
-
-test("one refused for now beside others is asked again after them, once; one refused for its address or by a server going down, or whose fate isn't known, isn't", async () => {
-  const errors: Record<string, Error> = {
-    full: refusal("CONN", 421),
-    address: refusal("RCPT TO", 451),
-    mailbox: refusal("DATA", 450),
-    down: refusal("DATA", 421),
-    unknown: refusal("CONN"),
-    never: refusal("DATA", 432),
-  };
-  const log: string[] = [];
-  let begun = () => {};
-  const all = new Promise<void>((resolve) => (begun = resolve));
-  const failed: string[] = [];
-  await emailsTogether(["slow", ...Object.keys(errors)], async (name, send) => {
-    void send(async (gently) => {
-      await gently(async () => {
-        log.push(name);
-        if (log.length === 7) begun();
-        await all;
-        if (name === "slow") {
-          // Till the others were refused.
-          await until(() => failed.length === 4);
-          log.push("slow ended");
-        } else if (name !== "full" || log.length === 7) {
-          throw errors[name]!;
-        }
-      }).catch(() => void failed.push(name));
-    });
-  });
-  expect(log).toEqual(["slow", "full", "address", "mailbox", "down", "unknown", "never", "slow ended", "full", "never"]);
-  expect(failed).toEqual(["address", "mailbox", "down", "unknown", "never"]);
-});
-
-test("after a refusal the list has no more than half as many going at once", async () => {
-  const first = counted(8);
-  const rest = counted();
-  await emailsTogether(Array.from({ length: 20 }, (_, i) => i), async (i, send) => {
-    let asked = false;
-    void send((gently) =>
-      gently(async () => {
-        if (i >= 8) {
-          return rest.email();
-        }
-        if (asked) {
-          return;
-        }
-        asked = true;
-        await first.email();
-        if (i === 7) {
-          throw refusal("CONN", 421);
-        }
-      }),
-    );
-  });
-  expect(first.peak()).toBe(8);
-  expect(rest.peak()).toBeLessThanOrEqual(4);
-});
-
-test("one refused more than a minute after it started isn't asked again: another run may have it by the time it went", async () => {
-  let asked = 0;
-  const list = emailsTogether([1, 2], async (n, send) => {
-    void send((gently) =>
-      gently(async () => {
-        asked++;
-        await until(() => asked === 2);
-        if (n === 2) {
-          later(61_000);
-          throw refusal("CONN", 421);
-        }
-      }),
-    );
-  });
-  await expect(list).rejects.toThrow("refused");
-  expect(asked).toBe(2);
+    void send(() => held.then(() => void ended.push(n)));
+  }).catch((error: Error) => [error.message, ...ended]);
+  await later(0);
+  go();
+  expect(await broken).toEqual(["the post changed", 1, 2]);
+  const others = list(...numbers(1, 8));
+  await later(0);
+  expect(asked).toHaveLength(8);
+  for (const name of numbers(1, 8)) {
+    await end(name);
+  }
+  expect(await others).toBe("sent");
 });
