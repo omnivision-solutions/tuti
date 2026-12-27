@@ -174,6 +174,7 @@ overrides:
 patchedDependencies:
   expo-notifications: 521e0f297796ce551b517a1d44bc1e92fcab923cbfdc9d1d678e5a9f93f93afb
   next: 894a164528bf3588ae12272f27dea64272c757d96f51637dab2d425b8983b82e
+  next-themes: aa4c33f6aa58c87a78f54a073224d97fc040ae3e3117b739791be03b032db17a
 
 importers:
 
@@ -459,7 +460,7 @@ importers:
         version: 4.16.1(@swc/helpers@0.5.23)(@types/react@19.3.0)(next@16.4.5(patch_hash=894a164528bf3588ae12272f27dea64272c757d96f51637dab2d425b8983b82e)(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.64.1)(@types/node@22.20.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)
       next-themes:
         specifier: ^0.4.6
-        version: 0.4.6(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 0.4.6(patch_hash=aa4c33f6aa58c87a78f54a073224d97fc040ae3e3117b739791be03b032db17a)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -18935,7 +18936,7 @@ snapshots:
     transitivePeerDependencies:
       - '@swc/helpers'
 
-  next-themes@0.4.6(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  next-themes@0.4.6(patch_hash=aa4c33f6aa58c87a78f54a073224d97fc040ae3e3117b739791be03b032db17a)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)

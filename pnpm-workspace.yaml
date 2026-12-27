@@ -68,3 +68,7 @@ patchedDependencies:
   # portal's files, the API's spec. The others stay as they are: a compressed size could hint at private words beside a
   # stranger's. Next 16.5 fixes the array, which compresses them all: apps/web/src/route-compression.test.ts fails then.
   next: patches/next.patch
+  # As each page's React starts, next-themes sets the theme its script already set, adding and removing a style tag twice to
+  # turn transitions off: Safari restyles the whole page for each. Patched, it changes nothing when <html> already has the
+  # theme's class and colour scheme (apps/web/src/components/theme-provider.dom.test.ts).
+  next-themes: patches/next-themes.patch
