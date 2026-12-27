@@ -157,7 +157,8 @@ test.each([["Close"], ["Not snoozed", "In 3 hours"]])("%s: the next one opens as
   expect(router.refresh).not.toHaveBeenCalled();
   await page([2, 3], 2);
   expect(router.refresh).toHaveBeenCalledOnce();
-  // With nothing on its way, as ever.
+  // With nothing on its way, and rested, as ever.
+  await act(async () => vi.advanceTimersByTime(2_000));
   await changed();
   expect(router.refresh).toHaveBeenCalledTimes(2);
 });
@@ -184,14 +185,17 @@ test("a Close whose save hangs doesn't stop the live refresh: not once they've o
   await page([1, 2, 3], 2);
   await changed();
   expect(router.refresh).toHaveBeenCalledOnce();
-  // Another, and they stay.
+  // Another, and they stay. (While the first hangs, React shows no refresh, so no other is asked for: it's answered.)
+  await act(async () => answer({}));
+  await act(async () => vi.advanceTimersByTime(2_000));
+  router.refresh.mockClear();
   await press("Close");
   await changed();
-  expect(router.refresh).toHaveBeenCalledOnce();
+  expect(router.refresh).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(4_000));
-  expect(router.refresh).toHaveBeenCalledTimes(2);
-  // React keeps every transition waiting for them, the next test's too.
-  await act(async () => [answer, save.answer].forEach((answer) => answer({})));
+  expect(router.refresh).toHaveBeenCalledOnce();
+  // React keeps every transition waiting for it, the next test's too.
+  await act(async () => save.answer({}));
 });
 
 test("a next one that never comes doesn't stop the live refresh either", async () => {
