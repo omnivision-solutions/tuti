@@ -184,7 +184,8 @@ export type WorkflowAction = z.output<typeof workflowAction>;
  * deciding one (it ends its trigger's list for that message). `did`: what the conversation's Activity says it did, after
  * the workflow's name. `signedOut`: it gives the visitor nothing, so a workflow of only such actions may take a signed-out
  * visitor's groups from the address they typed (anyone can type anyone's: one that marks priority or reaches a person
- * would hand that to whoever types a member's address). server/inbox-path.ts has what each does.
+ * would hand that to whoever types a member's address). What they get still tells them whether the address is in the
+ * group, as the editor says. server/inbox-path.ts has what each does.
  */
 export const ACTIONS: Record<WorkflowAction["kind"], { label: string; hint: string; triggers: readonly WorkflowTrigger[]; deciding: boolean; did: string; signedOut: boolean }> = {
   mark_priority: {

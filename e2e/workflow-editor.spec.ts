@@ -320,7 +320,7 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   await expect(signedOut).toHaveCount(0);
   await owner.getByRole("radiogroup", { name: "If" }).getByText("Conditions").click();
   await expect(owner.getByRole("combobox", { name: "Condition 1 group" })).toContainText("Self support");
-  await expect(owner.getByText("By the email they type, which isn't verified.")).toBeVisible();
+  await expect(owner.getByText("By the email they type, so anyone can check who's in the group.")).toBeVisible();
   await signedOut.check();
   await checkpoint(owner, "signed-out-visitors");
   await save.click();
@@ -329,6 +329,12 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   expect(((await api(`/workflows/${id}`, undefined, "GET")) as unknown as { signedOut: boolean }).signedOut).toBe(true);
   await owner.reload();
   await expect(signedOut).toBeChecked();
+  // For everyone again: with no group to read, it's saved off.
+  await owner.getByRole("radiogroup", { name: "If" }).getByText("Everyone").click();
+  await expect(signedOut).toHaveCount(0);
+  await save.click();
+  await expect(owner.getByText("Saved Say hello")).toBeVisible();
+  expect(((await api(`/workflows/${id}`, undefined, "GET")) as unknown as { signedOut: boolean }).signedOut).toBe(false);
 
   // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
   // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.

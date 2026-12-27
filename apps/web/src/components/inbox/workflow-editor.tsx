@@ -371,7 +371,7 @@ export function WorkflowEditor({
                       Include signed-out visitors
                     </Label>
                     <p id="workflow-signed-out-note" className="text-sm text-muted-foreground">
-                      By the email they type, which isn&apos;t verified.
+                      By the email they type, so anyone can check who&apos;s in the group.
                     </p>
                   </div>
                 )}

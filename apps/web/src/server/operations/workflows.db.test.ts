@@ -196,4 +196,10 @@ test("signed-out visitors can be included only in a workflow whose actions give 
   await expect(call(updateWorkflow, admin, move)).rejects.toMatchObject(refusal);
   expect(await call(updateWorkflow, admin, { ...move, signedOut: false })).toMatchObject({ trigger: "conversation_started", signedOut: false });
   await expect(call(updateWorkflow, admin, { id: kept.id, signedOut: true })).rejects.toMatchObject(refusal);
+
+  // A row still saying so for actions that don't allow it (the release before, which doesn't know it, changed them):
+  // moved back to actions that do, it doesn't include them again unasked.
+  await prisma.workflow.update({ where: { id: kept.id }, data: { signedOut: true } });
+  expect(await call(getWorkflow, admin, { id: kept.id })).toMatchObject({ signedOut: false });
+  expect(await call(updateWorkflow, admin, { id: kept.id, trigger: "about_to_hand_over", actions: [{ kind: "dont_hand_over" }] })).toMatchObject({ signedOut: false });
 });

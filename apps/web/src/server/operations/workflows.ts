@@ -59,7 +59,7 @@ const fields = {
   signedOut: z
     .boolean()
     .describe(
-      `Whether its \`in_group\` conditions also take a conversation with no user (a signed-out visitor, an address alone) by its address, which nobody verified: the groups of your app's user with that address. Only where every action is ${(Object.keys(ACTIONS) as WorkflowAction["kind"][]).filter((kind) => ACTIONS[kind].signedOut).map((kind) => `\`${kind}\``).join(" or ")}, which give whoever typed the address nothing; off unless set`,
+      `Whether its \`in_group\` conditions also take a conversation with no user (a signed-out visitor, an address alone) by its address, which nobody verified: the groups of your app's user with that address. Only where every action is ${(Object.keys(ACTIONS) as WorkflowAction["kind"][]).filter((kind) => ACTIONS[kind].signedOut).map((kind) => `\`${kind}\``).join(" or ")}, which give whoever typed the address nothing but whether it's in the group (what they get tells them); off unless set`,
     )
     .meta({ examples: [true] }),
 };
@@ -298,7 +298,9 @@ export const updateWorkflow = defineOperation({
       if (moved) {
         full(last, trigger);
       }
-      await tx.workflow.update({ where: { id }, data: { ...input, position: last } });
+      // Signed-out visitors as it reads now, written each time: a row the release before changed may still say so for
+      // actions that don't allow it, which would come back with actions that do.
+      await tx.workflow.update({ where: { id }, data: { ...input, signedOut: input.signedOut ?? current.signedOut, position: last } });
       if (moved) {
         // The list it left closes up.
         await renumber(tx, (await listOf(tx, projectId, current.trigger)).map((row) => row.id));
