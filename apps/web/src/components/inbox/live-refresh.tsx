@@ -1,15 +1,26 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore, useTransition } from "react";
 
 /** How often the page refreshes where a live stream can't stay open. */
 const POLL_MS = 10_000;
+/**
+ * After a refresh the page rests as long as the refresh took, within these: every open tab reads its whole page for each,
+ * and the slower the server, the more room it leaves the others.
+ */
+const REST_MS = 2_000;
+const REST_MAX_MS = 10_000;
+/** A refresh unanswered this long is lost: the next needn't wait for it. */
+const LOST_MS = 60_000;
 
 const neverChanges = () => () => {};
 
+/** The number of the conversation a page has open; NaN with none. */
+const openOn = (path: string) => Number(/\/inbox\/(\d+)$/.exec(path)?.[1]);
+
 /** Whether a page shows that people came online: a conversation of theirs ("Online"), or the Users list ("Last seen"). */
-const showsArrival = (path: string, online: Set<number>) => path.endsWith("/users") || online.has(Number(/\/inbox\/(\d+)$/.exec(path)?.[1]));
+const showsArrival = (path: string, online: Set<number>) => path.endsWith("/users") || online.has(openOn(path));
 
 /**
  * Keeps the project's pages current with its support inbox (/api/live): a change refreshes the page's
@@ -19,6 +30,11 @@ const showsArrival = (path: string, online: Set<number>) => path.endsWith("/user
  * listener was before the page was read: server/live.ts). Someone coming online
  * (`online`: their conversations' numbers) refreshes only a page that shows it. Where the stream keeps
  * failing, it refreshes every 10 seconds instead.
+ *
+ * A change after a quiet spell shows at once; those during a refresh or the rest after it make one more, as the rest
+ * ends (at once, for the open conversation's own). Never two at a time: React shows only the last one asked for, so with
+ * changes coming faster than answers, none would show. A hidden tab, whose title still counts the open conversations,
+ * rests REST_MAX_MS, and refreshes as it's seen again if it missed any.
  */
 export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard?: string }) {
   const router = useRouter();
@@ -27,16 +43,47 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
   const loaded = useRef(hydrating ? heard : undefined);
   const path = usePathname();
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // By performance.now(). What the page missed: from when, and whether it can't wait for the rest.
+  const missed = useRef<{ since: number; urgent: boolean }>(null);
+  // The last refresh: when it began, when it's in (LOST_MS after that, until it is), and the rest after it.
+  const last = useRef({ began: 0, over: -Infinity, rest: 0 });
+  // From a refresh being asked for until its page is shown.
+  const [refreshing, startRefresh] = useTransition();
   // Who came online since the last refresh, by their conversations: a page opened after (Back shows it as it was) may show it.
   const arrived = useRef<Set<number>>(null);
-  // Several changes at once make one refresh.
-  const refresh = useEffectEvent(() => {
+  // Sets the next refresh's time, anew whenever anything it hangs on changes. Several changes at once make one refresh.
+  const plan = useEffectEvent(() => {
     clearTimeout(soon.current);
+    if (!missed.current) {
+      return;
+    }
+    const { since, urgent } = missed.current;
+    const { over, rest } = last.current;
+    const at = Math.max(since + 200, over + (urgent ? 0 : document.visibilityState === "hidden" ? REST_MAX_MS : rest));
     soon.current = setTimeout(() => {
+      missed.current = null;
       arrived.current = null;
-      router.refresh();
-    }, 200);
+      const began = performance.now();
+      last.current = { began, over: began + LOST_MS, rest: 0 };
+      startRefresh(() => router.refresh());
+    }, at - performance.now());
   });
+  const refresh = useEffectEvent((urgent = false) => {
+    missed.current = { since: missed.current?.since ?? performance.now(), urgent: urgent || !!missed.current?.urgent };
+    plan();
+  });
+  const refreshed = useEffectEvent(() => {
+    const { began } = last.current;
+    const over = performance.now();
+    last.current = { began, over, rest: Math.min(REST_MAX_MS, Math.max(REST_MS, over - began)) };
+    plan();
+  });
+  useEffect(() => {
+    if (!refreshing && last.current.began) {
+      refreshed();
+    }
+  }, [refreshing]);
+  const changed = useEffectEvent((conversation?: number) => refresh(conversation === openOn(path)));
   const refreshIfShown = useEffectEvent(() => {
     if (arrived.current && showsArrival(path, arrived.current)) {
       refresh();
@@ -54,13 +101,15 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
       polling = undefined;
       const { current } = JSON.parse(event.data) as { current?: boolean };
       if (!since || !current) {
-        refresh();
+        // A refresh on its way may have gone with the connection: not waited for.
+        last.current.over = -Infinity;
+        refresh(true);
       }
     });
     source.addEventListener("change", (event) => {
-      const { online } = JSON.parse(event.data) as { online?: number[] };
+      const { online, conversation } = JSON.parse(event.data) as { online?: number[]; conversation?: number };
       if (!online) {
-        return refresh();
+        return changed(conversation);
       }
       arrived.current = new Set([...(arrived.current ?? []), ...online]);
       refreshIfShown();
@@ -69,9 +118,17 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
       since = undefined;
       polling ??= setInterval(() => router.refresh(), POLL_MS);
     });
+    const seen = () => {
+      if (document.visibilityState === "visible" && missed.current) {
+        refresh(true);
+      }
+    };
+    document.addEventListener("visibilitychange", seen);
     return () => {
       source.close();
+      document.removeEventListener("visibilitychange", seen);
       clearTimeout(soon.current);
+      missed.current = null;
       clearInterval(polling);
     };
   }, [projectSlug, router]);
