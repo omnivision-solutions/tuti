@@ -203,6 +203,11 @@ test("however slow the server, one refresh at a time, and a rest of 10 seconds a
   expect(reads()).toBe(3);
   await after(1);
   expect(reads()).toBe(4);
+  // Nor is it forgotten with no change since: what it was to show was never seen.
+  await after(59_999);
+  expect(reads()).toBe(4);
+  await after(201);
+  expect(reads()).toBe(5);
 });
 
 test("the open conversation's own change doesn't wait for the rest; another's does", async () => {
@@ -232,8 +237,8 @@ test("a stream open again refreshes at once, whatever became of the refresh befo
   expect(reads()).toBe(2);
 });
 
-test("a hidden tab refreshes at most every 10 seconds, and as it's seen again if it missed a change", async () => {
-  const { after, answer, change, reads } = await openPage("/app/acme/inbox");
+test("a hidden tab refreshes at most every 10 seconds, its open conversation's changes too, and as it's seen again if it missed a change", async () => {
+  const { after, answer, change, reads } = await openPage("/app/acme/inbox/2");
   let state = "hidden";
   const visibility = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => state as DocumentVisibilityState);
   onTestFinished(() => visibility.mockRestore());
@@ -260,6 +265,16 @@ test("a hidden tab refreshes at most every 10 seconds, and as it's seen again if
   show("visible");
   await after(60_000);
   expect(reads()).toBe(3);
+  // Hidden while it rests: from then on, the longer rest.
+  change(1);
+  await after(200);
+  await answer();
+  change(1);
+  show("hidden");
+  await after(9999);
+  expect(reads()).toBe(4);
+  await after(1);
+  expect(reads()).toBe(5);
 });
 
 test("a page left while it rests isn't refreshed for what it missed", async () => {

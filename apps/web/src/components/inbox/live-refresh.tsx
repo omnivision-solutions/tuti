@@ -11,7 +11,7 @@ const POLL_MS = 10_000;
  */
 const REST_MS = 2_000;
 const REST_MAX_MS = 10_000;
-/** A refresh unanswered this long is lost: the next needn't wait for it. */
+/** A refresh unanswered this long is lost: it's asked again. */
 const LOST_MS = 60_000;
 
 const neverChanges = () => () => {};
@@ -32,7 +32,7 @@ const showsArrival = (path: string, online: Set<number>) => path.endsWith("/user
  * failing, it refreshes every 10 seconds instead.
  *
  * A change after a quiet spell shows at once; those during a refresh or the rest after it make one more, as the rest
- * ends (at once, for the open conversation's own). Never two at a time: React shows only the last one asked for, so with
+ * ends (at once, for the open conversation's own on a tab that's seen). Never two at a time: React shows only the last one asked for, so with
  * changes coming faster than answers, none would show. A hidden tab, whose title still counts the open conversations,
  * rests REST_MAX_MS, and refreshes as it's seen again if it missed any.
  */
@@ -59,13 +59,15 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
     }
     const { since, urgent } = missed.current;
     const { over, rest } = last.current;
-    const at = Math.max(since + 200, over + (urgent ? 0 : document.visibilityState === "hidden" ? REST_MAX_MS : rest));
+    const at = Math.max(since + 200, over + (document.visibilityState === "hidden" ? REST_MAX_MS : urgent ? 0 : rest));
     soon.current = setTimeout(() => {
       missed.current = null;
       arrived.current = null;
       const began = performance.now();
       last.current = { began, over: began + LOST_MS, rest: 0 };
       startRefresh(() => router.refresh());
+      // Never answered, with no change since to plan the next: asked again. (Its answer clears this: refreshed.)
+      soon.current = setTimeout(() => refresh(), LOST_MS);
     }, at - performance.now());
   });
   const refresh = useEffectEvent((urgent = false) => {
@@ -118,9 +120,10 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
       since = undefined;
       polling ??= setInterval(() => router.refresh(), POLL_MS);
     });
+    // What it missed: at once as the tab is seen again, and only after the longer rest once it's hidden.
     const seen = () => {
-      if (document.visibilityState === "visible" && missed.current) {
-        refresh(true);
+      if (missed.current) {
+        refresh(document.visibilityState === "visible");
       }
     };
     document.addEventListener("visibilitychange", seen);
