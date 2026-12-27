@@ -1422,6 +1422,23 @@ test("a set reply with Translate goes in the user's language, translated once pe
   expect(model.requests).toHaveLength(asked + 1);
 });
 
+test("a set reply with Translate for a group that includes signed-out visitors goes translated to one who gave a member's address", async () => {
+  const { project, team } = await setup();
+  await prisma.readerGroup.create({ data: { projectId: project.id, key: "vip", name: "VIP", conditions: [{ property: "plan", op: "is", value: "vip" }] } });
+  await upsertProjectUser(project.id, "vip-1", { name: "Kai", email: "e2e-kai-1@example.com", properties: { plan: "vip" } });
+  // An address alone, no user: the one the group's member has. Started before the workflow, so its language is known.
+  const conversation = await germanConversation(team, 1);
+  await call(createWorkflow, team, {
+    name: "VIPs self-serve",
+    trigger: "about_to_hand_over",
+    conditions: [{ kind: "in_group", group: "vip" }],
+    actions: [{ kind: "reply_text", text: HELLO, translate: true }],
+    signedOut: true,
+  });
+  model.reply(translated(HELLO_DE));
+  expect(await setReply(project.id, conversation)).toEqual({ body: HELLO_DE, teamText: HELLO, language: "de" });
+});
+
 test("a set reply the model gives back as it was goes as written, and is kept so: not asked again", async () => {
   const { project, team } = await setup();
   const [first, second] = [await germanConversation(team, 1), await germanConversation(team, 2)];

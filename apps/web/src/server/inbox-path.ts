@@ -222,23 +222,40 @@ async function textsOf(tx: Prisma.TransactionClient, projectId: string, conversa
 }
 
 /**
+ * The groups of a conversation's person, each looked up once, as a workflow reads them: their own, or, for a workflow
+ * that includes signed-out visitors (`signedOut`), with no user, those of the address they gave, which nobody verified.
+ */
+function groupsReader(tx: Prisma.TransactionClient, projectId: string, person: { userId: string | null; email: string | null }) {
+  let own: ReturnType<typeof groupsOf> | undefined;
+  let typed: ReturnType<typeof groupsOf> | undefined;
+  return (signedOut: boolean) => (signedOut && !person.userId && person.email ? (typed ??= groupsOf(tx, projectId, null, person.email)) : (own ??= groupsOf(tx, projectId, person.userId)));
+}
+
+/**
  * A trigger's list, top to bottom, in the transaction that holds the conversation: the workflows that are on and all of
  * whose conditions match now (its person's groups, its texts for the user's message `messageId`). A marking action lets
  * the next workflow run; a deciding one ends the list. Returns every workflow it checked, what each did or the first
  * condition that didn't match, for the run's Activity row.
  */
-async function runList(tx: Prisma.TransactionClient, projectId: string, messageId: string, userId: string | null, trigger: WorkflowTrigger, held: Held): Promise<Checked> {
+async function runList(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  messageId: string,
+  person: { userId: string | null; email: string | null },
+  trigger: WorkflowTrigger,
+  held: Held,
+): Promise<Checked> {
   const rows = await tx.workflow.findMany({
     where: { projectId, trigger, enabled: true },
     orderBy: [{ position: "asc" }, { id: "asc" }],
-    select: { name: true, trigger: true, conditions: true, actions: true },
+    select: { name: true, trigger: true, conditions: true, actions: true, signedOut: true },
   });
   const workflows = rows.flatMap((row) => {
     const stored = storedWorkflow(row);
     return stored ? [{ name: row.name, ...stored }] : [];
   });
   // Each asked once, and only when a workflow's conditions read it.
-  let groups: Awaited<ReturnType<typeof groupsOf>> | undefined;
+  const groupsFor = groupsReader(tx, projectId, person);
   let matches: ((condition: SpamRule) => boolean) | undefined;
   const needs = new Set(workflows.flatMap((workflow) => workflow.conditions.flatMap((condition) => (condition.kind === "match" ? [condition.field] : []))));
   const checked: Checked = [];
@@ -246,8 +263,7 @@ async function runList(tx: Prisma.TransactionClient, projectId: string, messageI
     let unmatched: { notIn: string } | { unmet: string } | undefined;
     for (const condition of workflow.conditions) {
       if (condition.kind === "in_group") {
-        groups ??= await groupsOf(tx, projectId, userId);
-        const group = groups.get(condition.group);
+        const group = (await groupsFor(workflow.signedOut)).get(condition.group);
         if (!group?.in) {
           unmatched = { notIn: group?.name ?? condition.group };
         }
@@ -317,14 +333,14 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
     const rows = await prisma.workflow.findMany({
       where: { projectId, trigger: "about_to_hand_over", enabled: true },
       orderBy: [{ position: "asc" }, { id: "asc" }],
-      select: { trigger: true, conditions: true, actions: true },
+      select: { trigger: true, conditions: true, actions: true, signedOut: true },
     });
     const workflows = rows.flatMap((row) => storedWorkflow(row) ?? []);
     if (!workflows.some((workflow) => workflow.actions.some((action) => action.kind === "reply_text" && action.translate))) {
       return undefined;
     }
     const [conversation, message, replied] = await Promise.all([
-      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true, userId: true } }),
+      prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { handledBy: true, language: true, userId: true, email: true } }),
       prisma.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { pageLanguage: true } }),
       prisma.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
     ]);
@@ -335,15 +351,14 @@ async function setReplyTranslations(projectId: string, conversationId: string, m
     // conditions match and that replies, unless a deciding one comes first. Only that one, if it translates, waits on the
     // message's translation or has its own; the transaction reads it all again and decides.
     const needs = new Set(workflows.flatMap((workflow) => workflow.conditions.flatMap((condition) => (condition.kind === "match" ? [condition.field] : []))));
-    let groups: Awaited<ReturnType<typeof groupsOf>> | undefined;
+    const groupsFor = groupsReader(prisma, projectId, conversation);
     let matches: ((condition: SpamRule) => boolean) | undefined;
     let text: string | undefined;
     for (const workflow of workflows) {
       let matched = true;
       for (const condition of workflow.conditions) {
         if (condition.kind === "in_group") {
-          groups ??= await groupsOf(prisma, projectId, conversation.userId);
-          matched = !!groups.get(condition.group)?.in;
+          matched = !!(await groupsFor(workflow.signedOut)).get(condition.group)?.in;
         } else {
           matches ??= spamRuleMatcher(await textsOf(prisma, projectId, conversationId, messageId, needs));
           matched = matches(condition);
@@ -482,7 +497,7 @@ export async function handOver(
       const current = conversation.language;
       const fresh = translations && current ? new Map([...translations].filter(([, translation]) => sameLanguage(translation.language, current))) : translations;
       const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0, translations: fresh };
-      const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation.userId, "about_to_hand_over", held);
+      const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation, "about_to_hand_over", held);
       if (held.reply !== undefined) {
         const { channel } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true } });
         // After the conversation's latest, as addMessage times messages. It answers nobody on the team's side: the
@@ -661,7 +676,7 @@ async function workflowsIn(tx: Prisma.TransactionClient, projectId: string, conv
     return { priority: conversation.priority };
   }
   const held: Held = { id: conversationId, priority: conversation.priority };
-  const checked = await runList(tx, projectId, messageId, conversation.userId, trigger, held);
+  const checked = await runList(tx, projectId, messageId, conversation, trigger, held);
   // A trigger with no workflow to check (none on, or none this release can read) ran nothing to tell of.
   if (checked.length > 0) {
     await logEvents(tx, conversationId, [{ kind: "workflows_ran", actor: "workflow", details: { trigger, workflows: checked } }]);

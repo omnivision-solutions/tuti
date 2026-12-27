@@ -96,6 +96,8 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await expect(main.getByText("Add an action: a workflow needs one")).toHaveCount(0);
   await expect(actionsList.getByRole("listitem")).toHaveText([/^1Mark priority/]);
+  // Marking priority gives something: anyone could type a member's address, so signed-out visitors can't be included.
+  await expect(main.getByRole("switch", { name: "Include signed-out visitors" })).toHaveCount(0);
   // An action is added once. The menu opens a frame after the press, while the one just closed can still be fading out
   // (its item disabled too): it's open once the button says so.
   await owner.getByRole("button", { name: "Add action" }).click();
@@ -266,8 +268,9 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
 });
 
-test("an owner changes only the text of a saved workflow's set reply, then has it translated, and each is saved", async ({ browser }) => {
+test("an owner changes only the text of a saved workflow's set reply, then has it translated, then includes signed-out visitors for a group, and each is saved", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -309,6 +312,29 @@ test("an owner changes only the text of a saved workflow's set reply, then has i
   expect(translated.actions).toEqual([{ kind: "reply_text", text: written, translate: true }, { kind: "dont_hand_over" }]);
   await owner.reload();
   await expect(translate).toBeChecked();
+
+  // For a group: signed-out visitors can be included, by the address they type (they get only the set reply), saved.
+  await api("/groups", { name: "Self support", conditions: [{ property: "plan", op: "is", value: "ltd" }] });
+  await owner.reload();
+  const signedOut = owner.getByRole("switch", { name: "Include signed-out visitors" });
+  await expect(signedOut).toHaveCount(0);
+  await owner.getByRole("radiogroup", { name: "If" }).getByText("Conditions").click();
+  await expect(owner.getByRole("combobox", { name: "Condition 1 group" })).toContainText("Self support");
+  await expect(owner.getByText("By the email they type, so anyone can check who's in the group.")).toBeVisible();
+  await signedOut.check();
+  await checkpoint(owner, "signed-out-visitors");
+  await save.click();
+  await expect(owner.getByText("Saved Say hello")).toBeVisible();
+  await expect(save).toBeDisabled();
+  expect(((await api(`/workflows/${id}`, undefined, "GET")) as unknown as { signedOut: boolean }).signedOut).toBe(true);
+  await owner.reload();
+  await expect(signedOut).toBeChecked();
+  // For everyone again: with no group to read, it's saved off.
+  await owner.getByRole("radiogroup", { name: "If" }).getByText("Everyone").click();
+  await expect(signedOut).toHaveCount(0);
+  await save.click();
+  await expect(owner.getByText("Saved Say hello")).toBeVisible();
+  expect(((await api(`/workflows/${id}`, undefined, "GET")) as unknown as { signedOut: boolean }).signedOut).toBe(false);
 
   // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
   // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.

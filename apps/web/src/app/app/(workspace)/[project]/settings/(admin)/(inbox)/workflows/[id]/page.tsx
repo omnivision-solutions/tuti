@@ -33,6 +33,7 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
         reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
         translate: stored.actions.find((action) => action.kind === "reply_text")?.translate ?? false,
         enabled: stored.enabled,
+        signedOut: stored.signedOut,
       }}
       groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
       translation={{ ai: aiEnabled(), on: support.translate, credits: creditsEnabled() }}
