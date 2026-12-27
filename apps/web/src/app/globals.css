@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
+/* The toasts' own (Sonner), which its script would add after the page shows (patches/sonner.patch). */
+@import "sonner/dist/styles.css";
 
 /* Where no layout sets them: the app's pages set both (app/layout.tsx), portals and the widget theirs (portalFontStyle). */
 :root {

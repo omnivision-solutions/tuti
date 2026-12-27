@@ -175,6 +175,7 @@ patchedDependencies:
   expo-notifications: 521e0f297796ce551b517a1d44bc1e92fcab923cbfdc9d1d678e5a9f93f93afb
   next: 894a164528bf3588ae12272f27dea64272c757d96f51637dab2d425b8983b82e
   next-themes: aa4c33f6aa58c87a78f54a073224d97fc040ae3e3117b739791be03b032db17a
+  sonner: 5483e34336446070a2e88b9636fc0da5705dff9a079fcab87595463f0641b26e
 
 importers:
 
@@ -478,7 +479,7 @@ importers:
         version: 4.23.0(supports-color@7.2.0)
       sonner:
         specifier: ^2.0.8
-        version: 2.0.8(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 2.0.8(patch_hash=5483e34336446070a2e88b9636fc0da5705dff9a079fcab87595463f0641b26e)(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       superjson:
         specifier: ^2.2.7
         version: 2.2.7
@@ -20483,7 +20484,7 @@ snapshots:
       ip-address: 10.7.6
       smart-buffer: 4.2.0
 
-  sonner@2.0.8(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  sonner@2.0.8(patch_hash=5483e34336446070a2e88b9636fc0da5705dff9a079fcab87595463f0641b26e)(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)

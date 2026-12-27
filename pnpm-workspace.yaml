@@ -72,3 +72,6 @@ patchedDependencies:
   # turn transitions off: Safari restyles the whole page for each. Patched, it changes nothing when <html> already has the
   # theme's class and colour scheme (apps/web/src/components/theme-provider.dom.test.ts).
   next-themes: patches/next-themes.patch
+  # Sonner puts its CSS on the page from its script, after the page shows, and Safari restyles the whole page for it.
+  # Patched, it doesn't: globals.css imports the same CSS from the package (apps/web/src/components/ui/sonner.dom.test.ts).
+  sonner: patches/sonner.patch
