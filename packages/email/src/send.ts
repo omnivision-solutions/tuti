@@ -1,5 +1,5 @@
 import { render } from "@react-email/render";
-import nodemailer, { type Transporter } from "nodemailer";
+import nodemailer, { type SendMailOptions } from "nodemailer";
 import type { ReactElement } from "react";
 import { log } from "@tuti/shared";
 
@@ -21,11 +21,56 @@ export type EmailParts = {
  */
 export type RawSend = (raw: Buffer, to: string[], parts: EmailParts) => Promise<string>;
 
+/** Connections kept for the next emails, at most: at 150 ms a round trip, ten carry the ten emails a second announcements send. */
+const KEPT = 10;
+/** How long one waits for the next email. Servers hang up on idle ones, Amazon SES after about 10 seconds, some shared ones allow only a few: so not long. */
+const KEEP_MS = 5_000;
+
 /** Tuti's own SMTP: SMTP_HOST, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD. */
-function smtp(): Transporter {
+function smtpOptions() {
   const port = Number(process.env.SMTP_PORT || 587);
   const username = process.env.SMTP_USERNAME;
-  return nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: username ? { user: username, pass: process.env.SMTP_PASSWORD } : undefined });
+  return { host: process.env.SMTP_HOST, port, secure: port === 465, auth: username ? { user: username, pass: process.env.SMTP_PASSWORD } : undefined };
+}
+
+/** The kept connections to a server under a sign-in: another of either gets its own. */
+function keptConnections(options: ReturnType<typeof smtpOptions>) {
+  return nodemailer.createTransport({ ...options, pool: true, maxConnections: KEPT, idleTimeout: KEEP_MS });
+}
+let kept: { settings: string; connections: ReturnType<typeof keptConnections> } | undefined;
+/** Emails on their way over kept connections. */
+let sending = 0;
+
+/**
+ * Sends over a kept connection: a new one costs seven more round trips (TCP, the greeting, EHLO, STARTTLS, TLS, EHLO again,
+ * signing in). No email waits for one: past KEPT at once, each opens its own. An email goes again by itself only if the server
+ * can't have it: Nodemailer sends it over another connection when a kept one turns out dead before any of its text went, and a
+ * refusal for now at MAIL FROM (451 as an idle one ends, or too many messages over it) is asked again on a new one. Any other
+ * failure is the caller's, as its fate may not be known.
+ */
+async function sendOverSmtp(mail: SendMailOptions): Promise<{ response?: string }> {
+  const options = smtpOptions();
+  const own = () => nodemailer.createTransport(options).sendMail(mail);
+  if (sending >= KEPT) {
+    return own();
+  }
+  const settings = JSON.stringify(options);
+  if (kept?.settings !== settings) {
+    kept?.connections.close();
+    kept = { settings, connections: keptConnections(options) };
+  }
+  sending++;
+  try {
+    return await kept.connections.sendMail(mail);
+  } catch (error) {
+    const { command, responseCode = 0 } = error as { command?: string; responseCode?: number };
+    if (command === "MAIL FROM" && responseCode >= 400 && responseCode < 500) {
+      return await own();
+    }
+    throw error;
+  } finally {
+    sending--;
+  }
 }
 
 /** Whether emails really go out (without SMTP_HOST they're only logged). */
@@ -97,8 +142,7 @@ export async function sendEmail({
     // Its Message-ID as composed (ours, or the one Nodemailer made), so its events find it whoever composes it again.
     return send(message, envelope.to, { from: mail.from, subject, html, text, replyTo, headers: { ...headers, "Message-ID": id }, attachments: mail.attachments });
   }
-  const info = (await smtp().sendMail(mail)) as { response?: string };
-  return info.response ?? null;
+  return (await sendOverSmtp(mail)).response ?? null;
 }
 
 /** An email's HTML and plain text, rendered as sendEmail renders them (a provider's bulk send takes them once for many). */
