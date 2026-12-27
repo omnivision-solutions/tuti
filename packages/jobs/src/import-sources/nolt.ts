@@ -51,10 +51,12 @@ function failure(httpStatus: number, body: GraphqlBody | null): NoltError {
 /**
  * A client for one API key. What fails for a while (429, 5xx, no answer) is tried again, after Retry-After or 0.5s
  * doubling up to 8s; nothing starts, nor waits to be tried again, past `deadline` (epoch ms). `wait` is how it sleeps.
+ * `extra`: for a query there's another way without, which may cost `left` ms more than that. Only a rate limit is tried
+ * again, once, if it asks for less; `took` is then what its answer and that wait took, not the wait for its turn.
  */
 export function nolt(key: string, deadline: number, wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))) {
   const url = process.env.NOLT_API_URL || NOLT_URL;
-  return async function query<T>(operation: string, text: string, variables: Record<string, unknown> = {}): Promise<T> {
+  return async function query<T>(operation: string, text: string, variables: Record<string, unknown> = {}, extra?: { took: number; left: number }): Promise<T> {
     let last: NoltError | null = null;
     for (let attempt = 0; ; attempt++) {
       const pace = nextAt - Date.now();
@@ -67,6 +69,7 @@ export function nolt(key: string, deadline: number, wait = (ms: number) => new P
       }
       let response: Response | null = null;
       let body: GraphqlBody | null = null;
+      const sent = Date.now();
       try {
         response = await fetch(url, {
           method: "POST",
@@ -75,6 +78,9 @@ export function nolt(key: string, deadline: number, wait = (ms: number) => new P
           signal: AbortSignal.timeout(Math.max(0, Math.min(TIMEOUT_MS, deadline - Date.now()))),
         });
         body = (await response.json().catch(() => null)) as GraphqlBody | null;
+        if (extra) {
+          extra.took += Date.now() - sent;
+        }
         if (response.ok && body?.data && !body.errors?.length) {
           return body.data as T;
         }
@@ -83,10 +89,13 @@ export function nolt(key: string, deadline: number, wait = (ms: number) => new P
         response = null;
       }
       const error = response ? failure(response.status, body) : new NoltError(0, UNREACHABLE);
-      if ((error.status === 0 || error.status === 429 || error.status >= 500) && attempt < RETRIES) {
+      if ((error.status === 429 || (!extra && (error.status === 0 || error.status >= 500))) && attempt < (extra ? 1 : RETRIES)) {
         const after = Number(response?.headers.get("retry-after"));
         const ms = after > 0 ? Math.min(after * 1000, MAX_WAIT_MS) : Math.min(500 * 2 ** attempt, 8_000);
-        if (Date.now() + ms < deadline) {
+        if (Date.now() + ms < deadline && (!extra || ms < extra.left)) {
+          if (extra) {
+            extra.took += ms;
+          }
           last = error;
           await wait(ms);
           continue;
@@ -109,6 +118,7 @@ type NoltComment = {
   user?: NoltUser | null;
 };
 type Paged<T> = { nodes: (T | null)[]; hasMore: boolean; cursor?: string | null };
+type NoltVotes = Paged<{ type?: string | null; user?: NoltUser | null }>;
 type NoltPost = {
   id: string;
   title?: string | null;
@@ -117,14 +127,20 @@ type NoltPost = {
   dateCompleted?: string | null;
   moderationStatus?: string | null;
   comments: Paged<NoltComment>;
+  /** Its first votes, when the list was asked for them and gave them. */
+  votes?: NoltVotes | null;
 };
 type NoltStatus = { id: string; name: string; type: string };
 
 const USER = "ssoId name email image";
 const COMMENT = `id text type dateCreated moderationStatus files { url } user { ${USER} }`;
-const POSTS = `query NoltPosts($cursor: String) { posts(cursor: $cursor, limit: 50, sort: NEWEST) { nodes { id title statusId dateCreated dateCompleted moderationStatus comments { nodes { ${COMMENT} } hasMore cursor } } hasMore cursor } }`;
+const FIRST_VOTES = `nodes { type user { ${USER} } } hasMore cursor`;
+const postsQuery = (more = "") =>
+  `query NoltPosts($cursor: String) { posts(cursor: $cursor, limit: 50, sort: NEWEST) { nodes { id title statusId dateCreated dateCompleted moderationStatus comments { nodes { ${COMMENT} } hasMore cursor }${more} } hasMore cursor } }`;
+const POSTS = postsQuery();
+const POSTS_AND_VOTES = postsQuery(` votes(limit: 50) { ${FIRST_VOTES} }`);
 const COMMENTS = `query NoltComments($id: String!, $cursor: String) { post(id: $id) { comments(cursor: $cursor) { nodes { ${COMMENT} } hasMore cursor } } }`;
-const VOTES = `query NoltVotes($id: String!, $cursor: String) { post(id: $id) { votes(cursor: $cursor, limit: 50) { nodes { type user { ${USER} } } hasMore cursor } } }`;
+const VOTES = `query NoltVotes($id: String!, $cursor: String) { post(id: $id) { votes(cursor: $cursor, limit: 50) { ${FIRST_VOTES} } } }`;
 
 /** A post Nolt no longer has (deleted since its list was read) reads as null. */
 const unlessGone = <T>(read: Promise<{ post: T | null }>): Promise<{ post: T | null }> =>
@@ -179,6 +195,8 @@ function statusName(statusId: string | null | undefined, statuses: Map<string, N
 
 /** A comments page asks for at most `commentRequests` posts' further comments (past their first chunk), at one a second. */
 export const NOLT_PAGE = { commentRequests: 30 };
+/** How much longer than Nolt's pace a list asked for votes may take in a run, a rate limit's wait included, before the rest is asked for without. */
+const VOTES_SLOWER_MS = 60_000;
 /** What reading the posts' list leaves of a page's time (imports.ts PAGE_READ_MS), for what the page reads after it. */
 const AFTER_LIST_MS = 60_000;
 
@@ -189,7 +207,7 @@ export const noltSource: ImportSourceDefinition = {
   name: "Nolt",
   credential: "key",
   status: (error) => (error instanceof NoltError ? error.status : null),
-  connect: (key, { deadline, keep = keeper() }) => {
+  connect: (key, { deadline, keep = keeper(), again = false }) => {
     const query = nolt(key, deadline);
     const board = () => query<{ board: { id: string; name: string } }>("NoltBoard", "query NoltBoard { board { id name } }");
     // The key's one board: its posts carry its id.
@@ -204,22 +222,79 @@ export const noltSource: ImportSourceDefinition = {
      * list that takes longer than a page may goes on in the run's next try. ponytail: a run reads some 25,000 posts at
      * most; bring them newest first, by Nolt's own cursor, for a bigger board.
      */
-    async function allPosts() {
-      const list = await keep("posts", async () => ({ posts: [] as NoltPost[], cursor: null as string | null, whole: false }));
+    async function allPosts(votes = true) {
+      const list = await postsList(votes);
       while (!list.whole) {
-        if (list.posts.length > 0 && deadline - Date.now() < AFTER_LIST_MS) {
-          throw new StillReading();
-        }
-        const { posts: page } = await query<{ posts: Paged<NoltPost> }>("NoltPosts", POSTS, { cursor: list.cursor });
-        list.posts.push(...present(page.nodes));
-        list.whole = !page.hasMore || !page.cursor || page.cursor === list.cursor;
-        list.cursor = page.cursor ?? null;
-        if (list.whole) {
-          list.posts.sort((a, b) => a.dateCreated.localeCompare(b.dateCreated) || a.id.localeCompare(b.id));
-        }
+        await readOn(list);
       }
       return list.posts;
     }
+    const newList = () => ({ posts: [] as NoltPost[], cursor: null as string | null, whole: false });
+    /**
+     * `votes`: each post's first votes are asked for with the list, till that fails in any way, comes without them or has
+     * taken too long (`slower`: ms past the pace). Never for a page begun before: whatever went wrong, it's then read as if
+     * Nolt had no votes there. Nor for a run that begins among the comments, past the votes (`votes` false).
+     */
+    const postsList = (votes = true) => keep("posts", async () => ({ ...newList(), votes: votes && !again, slower: 0 }));
+    type PostsList = Awaited<ReturnType<typeof postsList>>;
+
+    /** Reads the list's next page. */
+    async function readOn(list: PostsList) {
+      if (list.posts.length > 0 && deadline - Date.now() < AFTER_LIST_MS) {
+        throw new StillReading();
+      }
+      const ask = (votes?: { took: number; left: number }) => query<{ posts: Paged<NoltPost> }>("NoltPosts", votes ? POSTS_AND_VOTES : POSTS, { cursor: list.cursor }, votes);
+      // Whether Nolt gives votes in a list isn't known: whatever is wrong with asking for them here (a field it doesn't
+      // have, a query too large or too slow), the list is asked for again without them.
+      const extra = { took: 0, left: VOTES_SLOWER_MS - list.slower };
+      const both = list.votes && (await ask(extra).then((body) => (Array.isArray(body.posts?.nodes) ? body : null), () => null));
+      list.slower += Math.max(0, extra.took - interval());
+      const { posts: page } = both || (await ask());
+      const posts = present(page.nodes);
+      list.votes = Boolean(both) && list.slower < VOTES_SLOWER_MS && (posts.length === 0 || posts.some((post) => post.votes));
+      list.posts.push(...posts);
+      list.whole = !page.hasMore || !page.cursor || page.cursor === list.cursor;
+      list.cursor = page.cursor ?? null;
+      if (list.whole) {
+        list.posts.sort((a, b) => a.dateCreated.localeCompare(b.dateCreated) || a.id.localeCompare(b.id));
+      }
+    }
+
+    const votesOf = (id: string, cursor: string | null) => unlessGone(query<{ post: { votes: NoltVotes | null } | null }>("NoltVotes", VOTES, { id, cursor }));
+    /**
+     * The votes the list gave, by post, those known to be all of a post's (the others are asked for by themselves,
+     * from their first). Not one's with more to follow. Nor one's with as many as any has: were the list cut off there without
+     * saying so, only those with fewer would be whole. And none at all unless the most voted has the same asked for by itself.
+     */
+    async function wholeVotes(list: PostsList): Promise<Map<string, NoltVotes>> {
+      const given = list.posts.flatMap((post) => (Array.isArray(post.votes?.nodes) && !post.votes.hasMore ? [[post.id, post.votes] as const] : []));
+      const same = (a: NoltVotes, b: NoltVotes) => {
+        const [one, other] = [a, b].map(({ nodes }) => JSON.stringify(nodes.map((vote) => `${vote?.type} ${vote?.user && idOf(vote.user)}`).sort()));
+        return one === other;
+      };
+      const top = given.reduce((most, [, { nodes }]) => Math.max(most, nodes.length), 0);
+      const most = given.find(([, { nodes }]) => top > 0 && nodes.length === top);
+      const alone = most && (await votesOf(most[0], null)).post?.votes;
+      return new Map(alone && !alone.hasMore && same(alone, most[1]) ? [...given.filter(([, { nodes }]) => nodes.length < top), most] : []);
+    }
+    /** The run's: one that begins among the votes reads the list for them, once its first page has shown they come with it. */
+    const listedVotes = () =>
+      keep("votes", async () => {
+        const list = await postsList();
+        let come = true;
+        if (list.votes && !list.whole && list.posts.length === 0) {
+          await readOn(list);
+          come = (await wholeVotes(list)).size > 0;
+        }
+        while (come && list.votes && !list.whole) {
+          await readOn(list);
+        }
+        if (!list.whole) {
+          // Read again from its start by the comments: not on from here, minutes later, nor for votes.
+          Object.assign(list, newList(), { votes: false });
+        }
+        return come ? wholeVotes(list) : new Map<string, NoltVotes>();
+      });
 
     return {
       checkCredential: board,
@@ -274,7 +349,8 @@ export const noltSource: ImportSourceDefinition = {
           return { items, next: null };
         },
         voters: async (postId, cursor) => {
-          const { post } = await unlessGone(query<{ post: { votes: Paged<{ type?: string | null; user?: NoltUser | null }> | null } | null }>("NoltVotes", VOTES, { id: postId, cursor }));
+          const listed = cursor ? undefined : (await listedVotes()).get(postId);
+          const { post } = listed ? { post: { votes: listed } } : await votesOf(postId, cursor);
           if (!post) {
             return null;
           }
@@ -292,7 +368,7 @@ export const noltSource: ImportSourceDefinition = {
          * before it moves nothing: one deleted itself, from the next after it.
          */
         comments: async (cursor): Promise<Page<FeaturebaseComment>> => {
-          const posts = await allPosts();
+          const posts = await allPosts(false);
           const after = cursor ? { date: cursor.slice(0, cursor.indexOf("|")), id: cursor.slice(cursor.indexOf("|") + 1) } : null;
           const from = after ? posts.findIndex((post) => post.id === after.id || post.dateCreated.localeCompare(after.date) > 0 || (post.dateCreated === after.date && post.id.localeCompare(after.id) > 0)) : 0;
           if (from < 0) {

@@ -89,6 +89,15 @@ export type NoltFake = {
   pageSize: number;
   /** Posts still listed but deleted since: asking for one by its id answers "Post not found". */
   gone: Set<string>;
+  /**
+   * What a list of posts asked for each one's votes answers: them (a page of them, as a post's own); an error (`refused`:
+   * no such field there; `too complex`: a limit on the query, said its own way; `rate limited`: each time, as a limit on what a query costs may;
+   * `broken`: an answer that isn't JSON); no list (`null`); the posts without them; none for
+   * every post; or, as if that were all, only each one's first, all but its last, or without who voted. Which of them Nolt does isn't known.
+   */
+  listedVotes: "given" | "refused" | "too complex" | "rate limited" | "broken" | "null" | "left out" | "empty" | "cut off at one" | "without the last" | "without voters";
+  /** Called with each request's query, before it's answered: tests fail one, or move the clock on, there. */
+  onRequest?: (query: string) => void;
   /** Requests made, as `NoltPosts {"cursor":null}`. */
   requests: string[];
   /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), a GraphQL error. */
@@ -114,8 +123,9 @@ export async function startNoltFake(): Promise<NoltFake> {
     let text = "";
     req.on("data", (chunk: Buffer) => (text += chunk));
     req.on("end", () => {
-      const { operationName, variables = {} } = JSON.parse(text || "{}") as { operationName?: string; variables?: Row };
+      const { operationName, query = "", variables = {} } = JSON.parse(text || "{}") as { operationName?: string; query?: string; variables?: Row };
       fake.requests.push(`${operationName} ${JSON.stringify(variables)}`);
+      fake.onRequest?.(query);
       if (failing) {
         const { status, headers } = failing;
         failing = --failing.times > 0 ? failing : undefined;
@@ -132,7 +142,27 @@ export async function startNoltFake(): Promise<NoltFake> {
       };
       const { fixtures } = fake;
       const found = fake.gone.has(String(variables.id)) ? undefined : fixtures.posts.find((row) => row.id === variables.id);
-      const listed = ({ comments, votes: _, ...row }: NoltFixtures["posts"][number]) => ({ ...row, comments: paged(comments, null) });
+      const votesToo = operationName === "NoltPosts" && query.includes("votes(");
+      const listed = ({ comments, votes, ...row }: NoltFixtures["posts"][number]) => ({
+        ...row,
+        comments: paged(comments, null),
+        ...(votesToo && fake.listedVotes !== "left out" && { votes: paged(fake.listedVotes === "empty" ? [] : fake.listedVotes === "cut off at one" ? votes.slice(0, 1) : fake.listedVotes === "without the last" ? votes.slice(0, -1) : fake.listedVotes === "without voters" ? votes.map((vote) => ({ ...vote, user: null })) : votes, null) }),
+      });
+      if (votesToo && fake.listedVotes === "refused") {
+        return send(400, { errors: [{ message: 'Cannot query field "votes" on type "ListedPost".', extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }] });
+      }
+      if (votesToo && fake.listedVotes === "rate limited") {
+        return res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "0.001" }).end(JSON.stringify({ errors: [{ message: "Too many requests", extensions: { code: "RATE_LIMIT_EXCEEDED" } }] }));
+      }
+      if (votesToo && fake.listedVotes === "broken") {
+        return res.writeHead(200, { "Content-Type": "application/json" }).end('{"data":{"posts":{"nodes":[');
+      }
+      if (votesToo && fake.listedVotes === "null") {
+        return send(200, { data: { posts: null } });
+      }
+      if (votesToo && fake.listedVotes === "too complex") {
+        return send(200, { data: null, errors: [{ message: "Query is too complex", extensions: { code: "QUERY_TOO_COMPLEX" } }] });
+      }
       const missing = () => send(200, { data: { post: null }, errors: [{ message: "Post not found", path: ["post"] }] });
       switch (operationName) {
         case "NoltBoard":
@@ -162,6 +192,7 @@ export async function startNoltFake(): Promise<NoltFake> {
     fixtures: noltFixtures(),
     pageSize: 50,
     gone: new Set(),
+    listedVotes: "given",
     requests: [],
     failNext: (status, times = 1, headers = {}) => void (failing = { status, times, headers }),
     close: () => new Promise((resolve) => server.close(() => resolve())),
