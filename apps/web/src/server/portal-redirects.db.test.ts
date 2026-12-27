@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { NextRequest } from "next/server";
-import { beforeEach, expect, test } from "vitest";
+import pg from "pg";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { proxy } from "@/proxy";
 import { call } from "@/test/call";
@@ -145,6 +146,24 @@ test("every kind of help center page hides its own rule and no other, in one lis
   expect(Object.fromEntries(redirects.map((r) => [r.from, "hidden" in r]))).toEqual(rules);
   const served = await Promise.all(Object.keys(rules).map(async (from) => [from, (await where(from)) === "served"]));
   expect(Object.fromEntries(served)).toEqual(rules);
+});
+
+test("the list's queries don't grow with its rules: as many for 20 as for 2", async () => {
+  const add = (names: string[]) => prisma.portalRedirect.createMany({ data: names.map((name) => ({ projectId: project.id, from: `/help/${name}`, to: "/feedback" })) });
+  const queries = async () => {
+    const sent = vi.spyOn(pg.Client.prototype, "query");
+    try {
+      await call(listRedirects, as(), {});
+      return sent.mock.calls.length;
+    } finally {
+      sent.mockRestore();
+    }
+  };
+  await add(["old-0", "old-1"]);
+  const few = await queries();
+  expect(few).toBeGreaterThan(0);
+  await add(Array.from({ length: 18 }, (_, i) => `older-${i}`));
+  expect(await queries()).toBe(few);
 });
 
 test("deleting one gives the old address back at once", async () => {
