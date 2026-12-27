@@ -1,4 +1,4 @@
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 import { simpleParser } from "mailparser";
 import { SMTPServer } from "smtp-server";
@@ -32,13 +32,20 @@ export type SmtpFake = {
    * it, a server-side refusal); `permanently`, the address itself (550 at RCPT TO, as for one that doesn't exist).
    */
   refuseNext(address: string, options?: { permanently?: boolean; code?: number }): void;
+  /** Refuses the next email at MAIL FROM, for now (451): as a server ending an idle session does, or one that takes no more over it. */
+  refuseSender(): void;
   /** Answers the next email to `address` with `250 <answer>` (e.g. Amazon SES's "Ok <its message id>"). */
   answerNext(address: string, answer: string): void;
+  /** Connections opened to it so far. */
+  connections: number;
+  /** Cuts every open connection, without a word. */
+  cut(): void;
+  /** Stops it, its open connections too (the app keeps them a while). */
   close(): Promise<void>;
 };
 
-// smtp-server waits a fixed 100 ms before greeting each connection, to catch clients that talk too soon. The app
-// opens a connection per email, so that wait was most of each email's time in tests: the fake greets at once.
+// smtp-server waits a fixed 100 ms before greeting each connection, to catch clients that talk too soon. That wait was
+// most of an email's time in tests: the fake greets at once.
 // Only the fake's own servers: any other SMTPServer in the process (the worker's receiver) keeps upstream's init.
 const fakeServers = new WeakSet<SMTPServer>();
 const upstreamInit = SMTPConnection.prototype.init;
@@ -60,14 +67,22 @@ export async function startSmtpFake({
   const emails: CapturedEmail[] = [];
   // The address refused next: its message with a code, or (`recipient`) the address itself.
   const refusing = new Map<string, number | "recipient">();
+  let refusingSender = false;
   const answers = new Map<string, string>();
+  const sockets = new Set<Socket>();
   const server = new SMTPServer({
+    closeTimeout: 1,
     authOptional: true,
     // Any login is let in (and kept with the email).
     allowInsecureAuth: true,
     onAuth: (auth, _session, callback) => callback(null, { user: auth.username }),
     disableReverseLookup: true,
     disabledCommands: ["STARTTLS"],
+    onMailFrom(_address, _session, callback) {
+      const refused = refusingSender;
+      refusingSender = false;
+      callback(refused ? Object.assign(new Error("Timeout waiting for data from client"), { responseCode: 451 }) : undefined);
+    },
     onRcptTo(address, _session, callback) {
       if (refusing.get(address.address) === "recipient") {
         refusing.delete(address.address);
@@ -115,11 +130,21 @@ export async function startSmtpFake({
   fakeServers.add(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.server.address() as AddressInfo;
+  let connections = 0;
+  server.server.on("connection", (socket: Socket) => {
+    connections++;
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
 
   return {
     host: "127.0.0.1",
     port,
     emails,
+    get connections() {
+      return connections;
+    },
+    cut: () => sockets.forEach((socket) => socket.destroy()),
     async latestTo(address) {
       for (let i = 0; i < 50; i++) {
         const found = emails.findLast((e) => e.to.includes(address));
@@ -131,6 +156,7 @@ export async function startSmtpFake({
       throw new Error(`No email to ${address} arrived`);
     },
     refuseNext: (address, options) => void refusing.set(address, options?.permanently ? "recipient" : (options?.code ?? 450)),
+    refuseSender: () => void (refusingSender = true),
     answerNext: (address, answer) => void answers.set(address, answer),
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
