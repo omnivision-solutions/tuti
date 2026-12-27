@@ -5,7 +5,7 @@ import { firstLine, sharedWord } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
 import { type ProjectUse, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
-import { autopilotTargets, emailedOnCompletion, emailedOnMove } from "@/server/operations/code-changes";
+import { emailedOnCompletion, emailedOnMove, waitingTargets } from "@/server/operations/code-changes";
 import { awake, teamSubjects } from "@/server/operations/conversations";
 import { portalAddress } from "@/server/custom-domains";
 import type { HomeKind } from "@/server/operations/home";
@@ -116,7 +116,7 @@ export async function homeOverview(projectId: string, slug: string) {
     prisma.duplicateSuggestion.findMany({ where: duplicate, orderBy: { createdAt: "desc" }, take: TITLES, select: { post: { select: { title: true } } } }),
     prisma.duplicateSuggestion.count({ where: duplicate }),
     // Tuti AI's To review (posts and articles, the sidebar's count too), ordered below.
-    autopilotTargets(projectId),
+    waitingTargets(projectId),
     // The queries that found nothing in the last 30 days and weren't dismissed since: the most searched first, as
     // Reporting → Searches lists them (the page its row opens).
     prisma.$queryRaw<{ query: string }[]>`SELECT query FROM (${failedSearchesSql(projectId, month)}) s ORDER BY count DESC, query LIMIT ${TITLES}`,
