@@ -808,29 +808,47 @@ const filledTab = {
 } satisfies Prisma.DocsTabWhereInput;
 
 /**
- * Whether `/help/<slug>` is one of the help center's pages, whoever's reading: a served article's (by any of its slugs, or an
- * old one), or a tab's, collection's or API reference's with something to read (an empty one, or a draft reference, has none).
- * ponytail: seven indexed lookups; only asked where a team's rule is saved from the address.
+ * Which of `slugs` are the help center's pages (`/help/<slug>`), whoever's reading: a served article's (by any of its slugs, or
+ * an old one), or a tab's, collection's or API reference's with something to read (an empty one, or a draft reference, has none).
+ * Seven indexed lookups however many are asked about; only where a team's rule is saved from such an address.
  */
-export async function isHelpCenterSlug(projectSlug: string, slug: string): Promise<boolean> {
+export async function helpCenterSlugs(projectSlug: string, slugs: string[]): Promise<Set<string | null>> {
+  if (slugs.length === 0) {
+    return new Set();
+  }
   const project = { slug: projectSlug };
   const article = { project, ...servedArticle };
-  const select = { id: true };
-  const found = await Promise.all([
-    prisma.article.findFirst({ where: { ...article, slug }, select }),
-    prisma.docsRedirect.findFirst({ where: { project, slug, OR: [{ article: servedArticle }, { collection: filledCollection }, { tab: filledTab }] }, select }),
-    prisma.articleTranslation.findFirst({ where: { slug, article }, select }),
-    prisma.articleOldSlug.findFirst({ where: { slug, article }, select }),
-    prisma.docsTab.findFirst({ where: { project, slug, ...filledTab }, select }),
-    prisma.collection.findFirst({ where: { project, slug, ...filledCollection }, select }),
-    isShownReference(projectSlug, slug),
+  const slug = { in: slugs };
+  const select = { slug: true };
+  const [references, ...found] = await Promise.all([
+    shownReferences(projectSlug, slugs),
+    prisma.article.findMany({ where: { ...article, slug }, select }),
+    prisma.docsRedirect.findMany({ where: { project, slug, OR: [{ article: servedArticle }, { collection: filledCollection }, { tab: filledTab }] }, select }),
+    prisma.articleTranslation.findMany({ where: { slug, article }, select }),
+    prisma.articleOldSlug.findMany({ where: { slug, article }, select }),
+    prisma.docsTab.findMany({ where: { project, slug, ...filledTab }, select }),
+    prisma.collection.findMany({ where: { project, slug, ...filledCollection }, select }),
   ]);
-  return found.some(Boolean);
+  return new Set([...references, ...found.flat().map((page) => page.slug)]);
 }
 
-/** Whether API reference `slug` has pages (its own and its operations'): published, with an operation shown. */
+/** Whether `/help/<slug>` is one of the help center's pages (helpCenterSlugs). */
+export async function isHelpCenterSlug(projectSlug: string, slug: string): Promise<boolean> {
+  return (await helpCenterSlugs(projectSlug, [slug])).size > 0;
+}
+
+/** Which of `slugs` are API references with pages (their own and their operations'): published, with an operation shown. */
+export async function shownReferences(projectSlug: string, slugs: string[]): Promise<Set<string>> {
+  if (slugs.length === 0) {
+    return new Set();
+  }
+  const found = await prisma.apiReference.findMany({ where: { project: { slug: projectSlug }, slug: { in: slugs }, ...shownReference }, select: { slug: true } });
+  return new Set(found.map((reference) => reference.slug));
+}
+
+/** Whether API reference `slug` has pages (shownReferences). */
 export async function isShownReference(projectSlug: string, slug: string): Promise<boolean> {
-  return Boolean(await prisma.apiReference.findFirst({ where: { project: { slug: projectSlug }, slug, ...shownReference }, select: { id: true } }));
+  return (await shownReferences(projectSlug, [slug])).size > 0;
 }
 
 /** Where an article that had `slug` is now (its current slug), for its .md and the widget: as movedPage. */

@@ -8,7 +8,7 @@ import { portalUrl } from "@/lib/hosts";
 import { splitLanguage } from "@/lib/language-addresses";
 
 import { portalAddress } from "../custom-domains";
-import { isHelpCenterSlug, isShownReference } from "../docs-queries";
+import { helpCenterSlugs, shownReferences } from "../docs-queries";
 import { portalLanguages } from "../portal-language";
 import { forgetRedirects } from "../portal-redirects";
 import { projectSlug } from "./read";
@@ -19,16 +19,34 @@ import { defineOperation, OperationError } from "./define";
 const view = { id: true, from: true, to: true } as const;
 
 /**
- * Whether a rule from `from` is hidden: one of the help center's pages is there (since it moved to /help), so the proxy
- * serves the page and never follows the rule. As the proxy reads it: under a live language's prefix, the path without it
- * (/de/help/billing: /help/billing's page).
+ * Which of the rules' addresses (`from`) are hidden: one of the help center's pages is there (since it moved to /help), so the
+ * proxy serves the page and never follows the rule. As the proxy reads it: under a live language's prefix, the path without it
+ * (/de/help/billing: /help/billing's page). Every slug the rules name is looked up at once, whatever their number.
  */
-async function hiddenRules(projectId: string): Promise<(from: string) => Promise<boolean>> {
+async function hiddenRules(projectId: string): Promise<(rules: string[]) => Promise<Set<string>>> {
   const [slug, languages] = await Promise.all([projectSlug(projectId), portalLanguages(projectId)]);
-  return (from) => {
-    const split = splitLanguage(from);
-    const path = split && languages.live.includes(split.code) ? split.path : from;
-    return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
+  return async (rules) => {
+    const decide = (isPage: (name: string) => boolean, isReference: (name: string) => boolean) =>
+      Promise.all(
+        rules.map((from) => {
+          const split = splitLanguage(from);
+          const path = split && languages.live.includes(split.code) ? split.path : from;
+          return helpCenterPage(path, async (name) => isPage(name), async (name) => isReference(name));
+        }),
+      );
+    // First only to hear which slugs they ask about, then with the answers.
+    const pages = new Set<string>();
+    const references = new Set<string>();
+    await decide(
+      (name) => !pages.add(name),
+      (name) => !references.add(name),
+    );
+    const [found, shown] = await Promise.all([helpCenterSlugs(slug, [...pages]), shownReferences(slug, [...references])]);
+    const hidden = await decide(
+      (name) => found.has(name),
+      (name) => shown.has(name),
+    );
+    return new Set(rules.filter((_, index) => hidden[index]));
   };
 }
 
@@ -81,17 +99,13 @@ export const listRedirects = defineOperation({
     })
     .describe("The portal's redirects"),
   run: async ({ projectId }) => {
-    const [rows, imported, page] = await Promise.all([
+    const [rows, imported, hiddenOf] = await Promise.all([
       prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
       prisma.importedRedirect.count({ where: { projectId } }),
       hiddenRules(projectId),
     ]);
-    // One rule at a time (each check is a few queries at once), so up to 200 rules don't queue past the connection pool.
-    // ponytail: a rule's checks one after another; batch the slugs if a page with many /help rules gets slow.
-    const redirects = [];
-    for (const redirect of rows) {
-      redirects.push((await page(redirect.from)) ? { ...redirect, hidden: true as const } : redirect);
-    }
+    const hidden = await hiddenOf(rows.map((redirect) => redirect.from));
+    const redirects = rows.map((redirect) => (hidden.has(redirect.from) ? { ...redirect, hidden: true as const } : redirect));
     return { redirects, imported };
   },
 });
@@ -155,10 +169,9 @@ export const createRedirect = defineOperation({
       if (rules.some((rule) => destinationKey(atHelp(rule.to)) === from.from)) {
         throw new OperationError(400, "invalid_input", chain);
       }
-      const chained = target ? rules.filter((rule) => rule.from === target) : [];
-      const hidden = chained.length > 0 ? await hiddenRules(projectId) : async () => true;
-      for (const rule of chained) {
-        if (!(await hidden(rule.from))) {
+      if (target && rules.some((rule) => rule.from === target)) {
+        const hiddenOf = await hiddenRules(projectId);
+        if (!(await hiddenOf([target])).has(target)) {
           throw new OperationError(400, "invalid_input", chain);
         }
       }
