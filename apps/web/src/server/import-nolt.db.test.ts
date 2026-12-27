@@ -238,7 +238,7 @@ test("votes that come with the list of posts aren't asked for post by post: only
   expect(fake.requests.filter((request) => request.startsWith("NoltVotes")).map((request) => (JSON.parse(request.slice("NoltVotes ".length)) as { id: string }).id)).toEqual(["np2", "np1", "np1", "np1"]);
 });
 
-test.each(["refused", "too complex", "left out", "empty"] as const)("where a list of posts asked for their votes is %s, they're asked for post by post, none missed", async (listedVotes) => {
+test.each(["refused", "too complex", "left out", "empty", "fewer"] as const)("where a list of posts asked for their votes answers with them %s, they're asked for post by post, none missed", async (listedVotes) => {
   fake.listedVotes = listedVotes;
   fake.requests.length = 0;
   const done = await importParts(["contacts", "feedback"]);

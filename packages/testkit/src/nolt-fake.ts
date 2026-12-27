@@ -91,10 +91,10 @@ export type NoltFake = {
   gone: Set<string>;
   /**
    * What a list of posts asked for each one's votes answers: them (a page of them, as a post's own); an error (`refused`:
-   * no such field there; `too complex`: a limit on the query, said its own way); the posts without them; or none for
-   * every post. Nolt doesn't document which.
+   * no such field there; `too complex`: a limit on the query, said its own way); the posts without them; none for
+   * every post; or only each one's first, as if that were all (`fewer`). Which of them Nolt does isn't known.
    */
-  listedVotes: "given" | "refused" | "too complex" | "left out" | "empty";
+  listedVotes: "given" | "refused" | "too complex" | "left out" | "empty" | "fewer";
   /** Requests made, as `NoltPosts {"cursor":null}`. */
   requests: string[];
   /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), a GraphQL error. */
@@ -142,7 +142,7 @@ export async function startNoltFake(): Promise<NoltFake> {
       const listed = ({ comments, votes, ...row }: NoltFixtures["posts"][number]) => ({
         ...row,
         comments: paged(comments, null),
-        ...(votesToo && fake.listedVotes !== "left out" && { votes: paged(fake.listedVotes === "empty" ? [] : votes, null) }),
+        ...(votesToo && fake.listedVotes !== "left out" && { votes: paged(fake.listedVotes === "empty" ? [] : fake.listedVotes === "fewer" ? votes.slice(0, 1) : votes, null) }),
       });
       if (votesToo && fake.listedVotes === "refused") {
         return send(400, { errors: [{ message: 'Cannot query field "votes" on type "ListedPost".', extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }] });
