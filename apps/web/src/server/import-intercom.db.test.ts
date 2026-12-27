@@ -87,6 +87,8 @@ test("the help center comes across: collections in their tree and order, article
   const emailed = mailbox.emails.length;
   const done = await run(["docs"]);
   expect(done).toMatchObject({ state: "done", counts: { collections: { imported: 3, leftOut: {} }, articles: { imported: 3, leftOut: {} }, privateDrafts: { imported: 1, leftOut: {} } } });
+  // The start's check, then its admins once for all the pages that look up who wrote an article.
+  expect(fake.requests.filter((request) => request.startsWith("GET /admins"))).toHaveLength(2);
 
   const collections = await prisma.collection.findMany({
     where: { projectId: project.id },

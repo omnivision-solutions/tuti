@@ -181,9 +181,8 @@ export const ferndeskSource: ImportSourceDefinition = {
   },
   connect: (key, { deadline, projectId, keep = keeper() }) => {
     const api = ferndesk(key, { deadline });
-    const allSections = () => keep("sections", () => api.all<FerndeskSection>("/sections"));
     const allCollections = () => keep("collections", () => api.all<FerndeskCollection>("/collections"));
-    const allChangelogs = () => keep("changelogs", () => api.all<FerndeskChangelog>("/changelogs"));
+    const allChangelogs = () => api.all<FerndeskChangelog>("/changelogs");
     /**
      * The help center without its changelogs: Ferndesk lists each changelog as a collection too, its entries as
      * articles, and the section it sits in as any (the Changelog part brings them). A section with nothing else in it,
@@ -193,7 +192,7 @@ export const ferndeskSource: ImportSourceDefinition = {
      */
     const helpCenter = () =>
       keep("help center", async () => {
-        const [sections, all, logs] = await Promise.all([allSections(), allCollections(), allChangelogs()]);
+        const [sections, all, logs] = await Promise.all([api.all<FerndeskSection>("/sections"), allCollections(), allChangelogs()]);
         const ids = new Set(logs.map((log) => log.id));
         const home = sections.find((s) => s.isDefault)?.id ?? null;
         const shared = (s: FerndeskSection) => !logs.some((log) => (log.sectionId ?? home) === s.id) || all.some((c) => (c.sectionId ?? home) === s.id && !ids.has(c.id));

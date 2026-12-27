@@ -187,6 +187,15 @@ test("a help center whose other section is its changelog is its own section's co
   expect(done.counts).toMatchObject({ collections: { imported: 3, leftOut: {} }, articles: { imported: 3, leftOut: {} } });
   // Every article read once to see which sections are only a changelog's, not again for each page.
   expect(fake.requests.filter((request) => /\/articles\?.*status=all/.test(request) && !request.includes("format=html") && !request.includes("page_size=1&"))).toHaveLength(1);
+  // Nor what they're sorted by, its language or its teammates: the start's checks (all but the teammates'), then once each.
+  const reads = (list: string) => fake.requests.filter((request) => request.split("?")[0] === `GET /v1/${list}`).length;
+  expect(["sections", "collections", "changelogs", "articles/languages", "teammates"].map((list) => [list, reads(list)])).toEqual([
+    ["sections", 2],
+    ["collections", 2],
+    ["changelogs", 2],
+    ["articles/languages", 2],
+    ["teammates", 1],
+  ]);
   expect((await collections()).map((c) => [c.name, c.parent?.name ?? null])).toEqual([
     ["Billing", null],
     ["Getting started", null],
