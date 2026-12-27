@@ -10,6 +10,7 @@ import { mediaStorage } from "@tuti/shared/storage";
 
 import { enqueue, enqueueAll, type JobLogger, type JobResult } from "./index";
 import { cappedProjects, claimProjectEmail, monthCappedProjects, releaseProjectEmail, tellEmailLimit } from "./email-limits";
+import { emailsTogether, type Gently } from "./emails-together";
 import { BOUNCED_ADDRESS, emailBlocks } from "./email-blocks";
 import { sendsFrom, stepsAtSender } from "./email-domains";
 import { emailProvider } from "./email-provider";
@@ -261,9 +262,10 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
   // project's backlog can't hold up everyone else's replies. Mirrors `unsent` (sendReplies' claim checks it again).
   // Read through conversation_message_unsent_idx, which has the same conditions. num_nonnulls, not three IS NULLs: Postgres
   // takes those for independent, expects a large part of all messages to match and, on a large table, reads all of it.
-  const due = await prisma.$queryRaw<{ conversationId: string; projectId: string }[]>`
-    SELECT "conversationId", "projectId" FROM (
+  const due = await prisma.$queryRaw<{ conversationId: string; projectId: string; files: boolean }[]>`
+    SELECT "conversationId", "projectId", "files" FROM (
       SELECT m."conversationId", m."projectId", min(m."createdAt") AS "first",
+        bool_or(EXISTS (SELECT 1 FROM "conversation_attachment" a WHERE a."messageId" = m."id")) AS "files",
         row_number() OVER (PARTITION BY m."projectId" ORDER BY min(m."createdAt")) AS "turn"
       FROM "conversation_message" m
       JOIN "conversation" c ON c."id" = m."conversationId"
@@ -283,18 +285,24 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
     ORDER BY "turn", "first"
     LIMIT 100`;
   let sent = 0;
-  for (const { conversationId, projectId } of due) {
+  await emailsTogether(due, async ({ conversationId, projectId, files }, send) => {
     // A send that then doesn't happen keeps its slot in the daily cap (it errs low), not in the month's count.
     const claimed = await claimProjectEmail(projectId, now);
     if (!claimed) {
-      continue;
+      return;
     }
-    if (await sendReplies(conversationId, domain, now, log)) {
-      sent++;
-    } else {
-      await releaseProjectEmail(projectId, claimed);
+    const email = send(async (gently) => {
+      if (await sendReplies(conversationId, domain, now, log, gently)) {
+        sent++;
+      } else {
+        await releaseProjectEmail(projectId, claimed);
+      }
+    });
+    // Its email holds them all in memory: nobody after it is taken till it's gone.
+    if (files) {
+      await email;
     }
-  }
+  });
   return { emails: sent };
 }
 
@@ -344,7 +352,7 @@ export async function replyRecipient(conversationId: string, { sending = false }
   return refused ? { error: refused } : { to, subdomain };
 }
 
-async function sendReplies(conversationId: string, domain: string, now: Date, log: JobLogger): Promise<boolean> {
+async function sendReplies(conversationId: string, domain: string, now: Date, log: JobLogger, gently: Gently): Promise<boolean> {
   const claimedAt = new Date();
   const { count } = await prisma.conversationMessage.updateMany({ where: { conversationId, ...unsent(now) }, data: { emailClaimedAt: claimedAt } });
   if (count === 0) {
@@ -434,7 +442,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
     }
     const attachments = await Promise.all(files.map(async (f) => ({ filename: f.filename, contentType: f.contentType, content: await storage!.get(f.key) })));
     const [sending, brand] = await Promise.all([provider.sending(conversation.projectId, domain, teamDomain?.domain, "reply"), emailBrand(conversation.projectId)]);
-    response = await sendEmail({
+    response = await gently(() => sendEmail({
       to,
       from,
       send: sending.send,
@@ -454,7 +462,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
         // whose teamText is the team's translation of it.
         messages: messages.map((m) => ({ name: nameOf(m) ?? conversation.project.name, body: m.body, original: (teamTextIsOriginal(m) && m.teamText) || undefined })),
       }),
-    });
+    }));
   } catch (error) {
     log.warn(`Emailing replies in a conversation failed: ${String(error)}`);
     await prisma.$transaction([

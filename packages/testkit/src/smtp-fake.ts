@@ -38,6 +38,8 @@ export type SmtpFake = {
   answerNext(address: string, answer: string): void;
   /** Connections opened to it so far. */
   connections: number;
+  /** Once it has refused a connection for being over `atMost`. */
+  turnedAway: Promise<void>;
   /** Cuts every open connection, without a word. */
   cut(): void;
   /** Stops it, its open connections too (the app keeps them a while). */
@@ -53,17 +55,26 @@ SMTPConnection.prototype.init = function (
   this: SMTPConnection & { _server: SMTPServer; _setListeners(ready: () => void): void },
 ) {
   if (!fakeServers.has(this._server)) return upstreamInit.call(this);
-  this._setListeners(() => this.connectionReady());
+  this._setListeners(() => {
+    const { maxClients = Infinity } = this._server.options;
+    if (this._server.connections.size > maxClients) {
+      this._server.emit("turnedAway");
+      this.send(421, "Too many connections");
+      return;
+    }
+    this.connectionReady();
+  });
 };
 
 /**
  * A local SMTP server that keeps what it receives, for tests (SMTP_HOST / SMTP_PORT).
  * `onEmail` sees each email as it arrives (e.g. to share it with other processes);
- * the server answers once it's done, and refuses the email if it throws.
+ * the server answers once it's done, and refuses the email if it throws. `atMost`: connections it takes at once, refusing more.
  */
 export async function startSmtpFake({
   onEmail,
-}: { onEmail?: (email: CapturedEmail) => void | Promise<void> } = {}): Promise<SmtpFake> {
+  atMost,
+}: { onEmail?: (email: CapturedEmail) => void | Promise<void>; atMost?: number } = {}): Promise<SmtpFake> {
   const emails: CapturedEmail[] = [];
   // The address refused next: its message with a code, or (`recipient`) the address itself.
   const refusing = new Map<string, number | "recipient">();
@@ -73,6 +84,7 @@ export async function startSmtpFake({
   const cut = () => sockets.forEach((socket) => socket.destroy());
   const server = new SMTPServer({
     closeTimeout: 1,
+    maxClients: atMost,
     authOptional: true,
     // Any login is let in (and kept with the email).
     allowInsecureAuth: true,
@@ -133,6 +145,7 @@ export async function startSmtpFake({
     },
   });
   fakeServers.add(server);
+  const turnedAway = new Promise<void>((resolve) => server.once("turnedAway", resolve));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.server.address() as AddressInfo;
   let connections = 0;
@@ -149,6 +162,7 @@ export async function startSmtpFake({
     get connections() {
       return connections;
     },
+    turnedAway,
     cut,
     async latestTo(address) {
       for (let i = 0; i < 50; i++) {

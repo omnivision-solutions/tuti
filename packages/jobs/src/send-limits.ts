@@ -104,7 +104,7 @@ export async function changelogWindows(now: number): Promise<LimitWindow[]> {
 }
 
 /** A window less the share left for other mail: under one email, one in as much longer a window. */
-function lessShare(window: SendWindow, share: number): SendWindow {
+export function lessShare(window: SendWindow, share: number): SendWindow {
   const max = window.max * (1 - share);
   // None at all (an SES account whose sending is paused reports a day of 0): always full.
   if (max <= 0) {

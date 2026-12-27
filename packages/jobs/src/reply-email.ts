@@ -4,6 +4,7 @@ import { replyEmail, sendEmail } from "@tuti/email";
 import { type JobInput, plansEnabled } from "@tuti/shared";
 
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
+import { emailsTogether } from "./emails-together";
 import { portalPostUrl } from "./events";
 import { enqueueAll, type JobLogger, type JobResult } from "./index";
 import { lastingMediaUrls } from "./lasting-media";
@@ -172,13 +173,13 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
   let emailed = 0;
   let failed = 0;
   let held = false;
-  for (const { id, address, unsubscribeToken, language: chosen } of people) {
+  await emailsTogether(people, async ({ id, address, unsubscribeToken, language: chosen }, send) => {
     const { language, prefix } = emailLanguage(chosen);
     const base = `${origin}${prefix}` as PortalAddress;
     // Claimed before sending, so a retry or a second run doesn't email them twice.
     const claimedAt = await claim(commentId, id, emailedAs(post));
     if (!claimedAt) {
-      continue;
+      return;
     }
     // A new project's daily cap, the month's limit (and a pause since the run began): past it, they're let go and wait.
     const now = new Date();
@@ -186,41 +187,43 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
     if (!claimed) {
       await prisma.replyEmail.deleteMany({ where: { commentId, userId: id, claimedAt } });
       held = true;
-      break;
+      return "stop";
     }
     const token = encodeURIComponent(unsubscribeToken);
-    const error = await whileClaimed([commentId], id, claimedAt, () =>
-      sendEmail({
-        to: address,
-        ...replyEmail({
-          ...brand,
-          authorName: comment.author.name,
-          postTitle: post.title,
-          votes: post.voteCount,
-          // A Team only board isn't on the portal: its post's page doesn't name it, nor does the email.
-          board: post.board.postVisibility === "TEAM" ? undefined : post.board.name,
-          status: post.status,
-          text,
-          doc,
-          mediaUrls,
-          postUrl: portalPostUrl(base, post),
-          unsubscribeUrl: `${base}/unsubscribe?token=${token}`,
-          language,
-          teamLanguage: emailLanguage(null).language,
-        }),
-        ...sender,
-        // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
-        headers: { "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-      }),
-    );
-    if (error) {
-      failed++;
-      await releaseProjectEmail(projectId, claimed);
-      log.warn(`couldn't email reply ${commentId} to a voter: ${error.message}`);
-      continue;
-    }
-    emailed++;
-  }
+    void send(async (gently) => {
+      const error = await whileClaimed([commentId], id, claimedAt, () =>
+        gently(() => sendEmail({
+          to: address,
+          ...replyEmail({
+            ...brand,
+            authorName: comment.author.name,
+            postTitle: post.title,
+            votes: post.voteCount,
+            // A Team only board isn't on the portal: its post's page doesn't name it, nor does the email.
+            board: post.board.postVisibility === "TEAM" ? undefined : post.board.name,
+            status: post.status,
+            text,
+            doc,
+            mediaUrls,
+            postUrl: portalPostUrl(base, post),
+            unsubscribeUrl: `${base}/unsubscribe?token=${token}`,
+            language,
+            teamLanguage: emailLanguage(null).language,
+          }),
+          ...sender,
+          // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
+          headers: { "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        })),
+      );
+      if (error) {
+        failed++;
+        await releaseProjectEmail(projectId, claimed);
+        log.warn(`couldn't email reply ${commentId} to a voter: ${error.message}`);
+        return;
+      }
+      emailed++;
+    });
+  });
   if (failed > 0) {
     // Held for a month (dueAgain), the safety nets would take it every run, for good: due from now instead, so it's retried
     // like any other failure, within their look-back.
