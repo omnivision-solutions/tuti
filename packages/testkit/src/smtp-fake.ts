@@ -32,8 +32,8 @@ export type SmtpFake = {
    * it, a server-side refusal); `permanently`, the address itself (550 at RCPT TO, as for one that doesn't exist).
    */
   refuseNext(address: string, options?: { permanently?: boolean; code?: number }): void;
-  /** Refuses the next email at MAIL FROM, for now (451): as a server ending an idle session does, or one that takes no more over it. */
-  refuseSender(): void;
+  /** At the next email's MAIL FROM: refuses it for now (451), as a server ending an idle session or taking no more over it does, or cuts every connection. */
+  failNextSender(how: "refuse" | "cut"): void;
   /** Answers the next email to `address` with `250 <answer>` (e.g. Amazon SES's "Ok <its message id>"). */
   answerNext(address: string, answer: string): void;
   /** Connections opened to it so far. */
@@ -67,9 +67,10 @@ export async function startSmtpFake({
   const emails: CapturedEmail[] = [];
   // The address refused next: its message with a code, or (`recipient`) the address itself.
   const refusing = new Map<string, number | "recipient">();
-  let refusingSender = false;
+  let senderFails: "refuse" | "cut" | undefined;
   const answers = new Map<string, string>();
   const sockets = new Set<Socket>();
+  const cut = () => sockets.forEach((socket) => socket.destroy());
   const server = new SMTPServer({
     closeTimeout: 1,
     authOptional: true,
@@ -79,9 +80,13 @@ export async function startSmtpFake({
     disableReverseLookup: true,
     disabledCommands: ["STARTTLS"],
     onMailFrom(_address, _session, callback) {
-      const refused = refusingSender;
-      refusingSender = false;
-      callback(refused ? Object.assign(new Error("Timeout waiting for data from client"), { responseCode: 451 }) : undefined);
+      const how = senderFails;
+      senderFails = undefined;
+      if (how === "cut") {
+        cut();
+        return;
+      }
+      callback(how === "refuse" ? Object.assign(new Error("Timeout waiting for data from client"), { responseCode: 451 }) : undefined);
     },
     onRcptTo(address, _session, callback) {
       if (refusing.get(address.address) === "recipient") {
@@ -144,7 +149,7 @@ export async function startSmtpFake({
     get connections() {
       return connections;
     },
-    cut: () => sockets.forEach((socket) => socket.destroy()),
+    cut,
     async latestTo(address) {
       for (let i = 0; i < 50; i++) {
         const found = emails.findLast((e) => e.to.includes(address));
@@ -156,7 +161,7 @@ export async function startSmtpFake({
       throw new Error(`No email to ${address} arrived`);
     },
     refuseNext: (address, options) => void refusing.set(address, options?.permanently ? "recipient" : (options?.code ?? 450)),
-    refuseSender: () => void (refusingSender = true),
+    failNextSender: (how) => void (senderFails = how),
     answerNext: (address, answer) => void answers.set(address, answer),
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };

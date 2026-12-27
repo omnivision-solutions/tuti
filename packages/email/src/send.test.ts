@@ -43,9 +43,9 @@ describe("over SMTP", () => {
     expect(server.connections).toBe(1);
   });
 
-  test("a kept connection the server dropped is replaced, and the email goes once", async () => {
+  test("an email over a kept connection found dead goes over another, once", async () => {
     await send("first");
-    server.cut();
+    server.failNextSender("cut");
     await send("second");
     expect(got()).toEqual(["first", "second"]);
     expect(server.connections).toBe(2);
@@ -62,7 +62,7 @@ describe("over SMTP", () => {
 
   test("an email the server won't start over a kept connection is asked again on a new one", async () => {
     await send("first");
-    server.refuseSender();
+    server.failNextSender("refuse");
     await send("second");
     expect(got()).toEqual(["first", "second"]);
     expect(server.connections).toBe(2);
