@@ -1166,12 +1166,12 @@ test("a teammate's edit saved as the email checks the article: its one click pin
   const one = await landArticleEdit(project.id, article.id, 910, () => sectionsDoc(["Light", "Pick Light or Dark in Settings."]));
   await queueAutopilotNotices(one.codeChangeId!);
   // Right after the email's check for a teammate's edit (none), a teammate saves one.
-  const find = prisma.article.findUnique.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
+  const find = prisma.article.findMany.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
   let saved = false;
-  vi.spyOn(prisma.article, "findUnique").mockImplementation((async (...args: unknown[]) => {
+  vi.spyOn(prisma.article, "findMany").mockImplementation((async (...args: unknown[]) => {
     const found = await find(...args);
-    const query = args[0] as { where?: { id?: string }; select?: { changes?: unknown } };
-    if (!saved && query.where?.id === article.id && query.select?.changes) {
+    const query = args[0] as { where?: { id?: { in?: string[] } }; select?: { changes?: unknown } };
+    if (!saved && query.where?.id?.in?.includes(article.id) && query.select?.changes) {
       saved = true;
       await call(updateArticle, team(), { slug: created.slug, title: "Change the theme, our way" });
     }
