@@ -22,7 +22,7 @@ export async function register() {
     void fillChangelogSlugs(log).catch((error: unknown) => log.error("Setting changelog entries' slugs failed", { error }));
     // Projects whose mail names keep the old address once the new one is on (Email providers, EP7): named each start.
     void logOldFormProjects().catch((error: unknown) => log.error("Listing projects on the old email address failed", { error }));
-    // Large tables Postgres has no statistics for (it was moved to a newer version): not awaited, the start never waits on it.
+    // Statistics Postgres lacks (it was moved to a newer version): not awaited, the start never waits on it.
     void gatherMissingStatistics(log).catch((error: unknown) => log.error("Gathering Postgres's missing statistics failed", { error }));
   }
   // Without Hatchet (jobs inline), nothing runs on a schedule: the server applies Autopilot's due updates itself, every minute,
