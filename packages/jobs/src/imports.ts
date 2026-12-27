@@ -213,7 +213,7 @@ export function importJob(row: DataImport, { small = false, keep = keeper() }: {
   const counts = structuredClone(row.counts ?? {}) as ImportCounts;
   const source = IMPORT_SOURCES[row.source];
   const bigPages = !small && source.credential === "file";
-  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages, keep });
+  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages, keep, again: row.tries > 0 });
   return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, keep, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts, bigPages };
 }
 

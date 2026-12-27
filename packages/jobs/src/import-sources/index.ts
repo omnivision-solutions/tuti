@@ -120,8 +120,10 @@ export type ImportSourceDefinition = {
    * Reading stops past `deadline` (ms since the epoch). `state`: what its `find` kept on the import (none yet, or a
    * check). `projectId`: the project it imports into (none for the start's check). `bigPages`: a file's (ImportJob).
    * `keep`: for what it reads whole, so the run's next pages don't read it again (none: this connection's alone).
+   * `again`: the page was begun before and never saved (it failed, or its run ended first): a source that reads in a way
+   * that may not work reads it the sure way.
    */
-  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string; bigPages?: boolean; keep?: Keep }) => ImportConnection;
+  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string; bigPages?: boolean; keep?: Keep; again?: boolean }) => ImportConnection;
   /** A source's error's HTTP status (0: unreachable), null for any other error. */
   status: (error: unknown) => number | null;
   /**
