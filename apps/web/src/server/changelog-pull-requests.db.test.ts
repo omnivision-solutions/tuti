@@ -481,20 +481,22 @@ test("GitHub is asked about five at once, and what's listed and added keeps its 
 });
 
 test("GitHub refusing one (a rate limit) is said, and no more are asked", async () => {
-  const { held } = await sevenHeld();
+  const { repos, held } = await sevenHeld();
   const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
   const listed = expect(call(listMissingChanges, team(), {})).rejects.toMatchObject({ status: 502, code: "github_failed" });
   await vi.waitFor(() => expect(held).toHaveLength(5), { timeout: 2000 });
   held[1]!.answer(403);
   await listed;
+  // The other four answered, and the list read again: its seven requests are all that came.
+  const after: string[] = [];
+  github.beforeAnswering(({ path }) => {
+    if (path.endsWith("/pulls")) {
+      after.push(path);
+    }
+  });
   held.forEach((read) => read.answer());
-  // Another reading starts and gets its five: none of the first one's last two came before them.
-  const again = call(listMissingChanges, team(), {});
-  await vi.waitFor(() => expect(held).toHaveLength(10), { timeout: 2000 });
-  expect(held.slice(5).map((read) => read.repo)).not.toContain(`${repo}-f`);
-  github.beforeAnswering(null);
-  held.forEach((read) => read.answer());
-  expect((await again).pullRequests).toHaveLength(7);
+  expect((await call(listMissingChanges, team(), {})).pullRequests).toHaveLength(7);
+  expect(after.sort()).toEqual(repos.map((repo) => `/repos/${repo}/pulls`).sort());
   warn.mockRestore();
 });
 
