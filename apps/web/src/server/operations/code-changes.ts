@@ -698,11 +698,11 @@ const titleOf = (row: { post: { title: string } | null; article: { title: string
   row.post?.title ?? row.article?.title ?? ((row.payload ?? {}) as { title?: string }).title ?? "";
 
 /**
- * What the Reviewed list and "How it's doing" read of decided updates' payloads, by id: never the article texts in them
+ * What the lists and "How it's doing" read of updates' payloads, by id: never the article texts in them
  * (an older edit's `undo.live` too). One pass over each payload (`->` for each field would unpack it again each time);
  * one that isn't an object has none.
  */
-async function decidedPayloads(ids: string[]): Promise<Map<string, Prisma.JsonValue>> {
+async function listedPayloads(ids: string[]): Promise<Map<string, Prisma.JsonValue>> {
   if (ids.length === 0) {
     return new Map();
   }
@@ -715,13 +715,8 @@ async function decidedPayloads(ids: string[]): Promise<Map<string, Prisma.JsonVa
   return new Map(rows.map((row) => [row.id, row.payload]));
 }
 
-/**
- * Code changes' list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
- * with updates waiting for the team or going out by themselves, the ones that reach the most people first (a post's
- * author, voters, commenters and subscribers; an article's views in 30 days). `decided`: those whose updates were all
- * decided, the latest first. ponytail: the latest 100 decided; page when teams need older ones.
- */
-export async function autopilotTargets(projectId: string, { decided = false } = {}) {
+/** The updates waiting on each post and article (`decided`: of those whose updates were all decided), by its review's path. */
+async function updatesByTarget(projectId: string, decided: boolean) {
   const rows = await prisma.codeChangeAction.findMany({
     where: { ...inReview, ...ofProject(projectId), status: { in: decided ? DECIDED : WAITS } },
     orderBy: decided ? [{ decidedAt: "desc" }, { id: "asc" }] : [{ dueAt: "asc" }, { id: "asc" }],
@@ -734,8 +729,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       createdAt: true,
       dueAt: true,
       waitReason: true,
-      // Decided, hundreds of whole article texts: decidedPayloads reads the few fields shown.
-      payload: !decided,
+      // Not the payload, hundreds of whole article texts: listedPayloads reads the few fields shown.
       postId: true,
       articleId: true,
       decidedAt: true,
@@ -763,15 +757,19 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       groups.set(path, [...(groups.get(path) ?? []), row]);
     }
   }
-  const listed = [...groups].slice(0, decided ? 100 : undefined);
-  const [reach, views, picks, payloads] = await Promise.all([
+  return [...groups].slice(0, decided ? 100 : undefined);
+}
+
+/** Those posts and articles as every list shows them, in its order, by product. */
+async function targetViews(listed: Awaited<ReturnType<typeof updatesByTarget>>, decided: boolean) {
+  const [reach, views, payloads] = await Promise.all([
     postsReach([...new Set(listed.flatMap(([, mine]) => (mine[0]!.postId ? [mine[0]!.postId] : [])))]),
     articlesViews([...new Set(listed.flatMap(([, mine]) => (mine[0]!.articleId && !mine[0]!.postId ? [mine[0]!.articleId] : [])))]),
-    decided ? new Map<string, WaitingUpdates>() : groupWaiting(projectId, { id: { in: rows.map((row) => row.id) } }, reviewPath),
-    decided ? decidedPayloads(listed.flatMap(([, group]) => group.map((row) => row.id))) : null,
+    // Waiting, only a new article's (its title).
+    listedPayloads(listed.flatMap(([, group]) => group.filter((row) => decided || (!row.post && !row.article)).map((row) => row.id))),
   ]);
   const targets = listed.map(([path, group]) => {
-    const mine = payloads ? group.map((row) => ({ ...row, payload: payloads.get(row.id) ?? null })) : group;
+    const mine = group.map((row) => ({ ...row, payload: payloads.get(row.id) ?? null }));
     const first = mine[0]!;
     const scheduled = mine.filter((row) => row.status === "SCHEDULED");
     return {
@@ -818,14 +816,31 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       /** Updates going out by themselves (Publish now, Stop), and when the first goes. */
       scheduled: scheduled.map((row) => row.id),
       nextDueAt: scheduled[0]?.dueAt?.toISOString() ?? null,
-      /** How sure Tuti AI is of those waiting, on average, and what approving it from the list approves. */
-      sure: picks.get(path)?.sure ?? null,
-      likely: picks.get(path)?.likely ?? [],
     };
   });
   // Waiting: the ones that reach the most first (ties, the oldest update first). Decided: the latest first, as read.
   const ordered = decided ? targets : targets.map((target, i) => ({ target, i })).sort((a, b) => b.target.reach - a.target.reach || a.i - b.i).map(({ target }) => target);
   return { feedback: ordered.filter((target) => target.section === "feedback"), helpCenter: ordered.filter((target) => target.section === "help_center") };
+}
+
+/** What waits, as Home shows it: To review without what approving each would do, which takes reading every update in full. */
+export const waitingTargets = async (projectId: string) => targetViews(await updatesByTarget(projectId, false), false);
+
+/**
+ * Code changes' list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
+ * with updates waiting for the team or going out by themselves, the ones that reach the most people first (a post's
+ * author, voters, commenters and subscribers; an article's views in 30 days). `decided`: those whose updates were all
+ * decided, the latest first. ponytail: the latest 100 decided; page when teams need older ones.
+ */
+export async function autopilotTargets(projectId: string, { decided = false } = {}) {
+  const listed = await updatesByTarget(projectId, decided);
+  const [{ feedback, helpCenter }, picks] = await Promise.all([
+    targetViews(listed, decided),
+    decided ? new Map<string, WaitingUpdates>() : groupWaiting(projectId, { id: { in: listed.flatMap(([, group]) => group.map((row) => row.id)) } }, reviewPath),
+  ]);
+  /** How sure Tuti AI is of those waiting, on average, and what approving it from the list approves. */
+  const picked = (target: (typeof feedback)[number]) => ({ ...target, sure: picks.get(target.path)?.sure ?? null, likely: picks.get(target.path)?.likely ?? [] });
+  return { feedback: feedback.map(picked), helpCenter: helpCenter.map(picked) };
 }
 
 /**
@@ -1085,7 +1100,7 @@ export async function autopilotRecord(projectId: string): Promise<{ kept: number
     take: 200,
     select: { id: true, kind: true, status: true },
   });
-  const payloads = await decidedPayloads(recent.map((action) => action.id));
+  const payloads = await listedPayloads(recent.map((action) => action.id));
   const known = recent.flatMap((action) => {
     const payload = (payloads.get(action.id) ?? {}) as { edited?: boolean; undo?: Undo; auto?: boolean };
     // What isn't counted when kept isn't counted when undone either.

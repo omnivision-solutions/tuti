@@ -1,5 +1,6 @@
 import { type CodeChangeActionKind, type CodeChangeActionStatus, prisma } from "@tuti/db";
 import { postVersion } from "@tuti/jobs";
+import pg from "pg";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { homeOverview } from "@/server/home";
@@ -321,6 +322,29 @@ test("one count of what waits: the sidebar, Home's lanes and To review count pos
   // the rest to review, in To review's order.
   expect(home.scheduled!.updates).toEqual([expect.objectContaining({ title: "Recurring events", href: `/app/${project.slug}/code-changes/feedback/${recurring.id}`, ids: [expect.any(String)], emails: 0, posts: 0 })]);
   expect(review).toMatchObject({ count: 2, titles: ["Dark mode", "Change the theme"] });
+});
+
+test("Home names a new article and an edited one waiting for review without reading the text of either", async () => {
+  const one = await pullRequest(1, 1);
+  const text = "Open Settings, then Appearance, and pick Dark.";
+  await update(one.id, "NEW_ARTICLE", {}, "PENDING", { payload: { title: "Use the dark theme", body: text } });
+  await update(one.id, "ARTICLE_EDIT", { articleId: (await article("Change the theme")).id }, "PENDING", { payload: { before: "Pick Light in Settings.", body: text } });
+  // What Postgres answers while Home reads: every waiting update's text made Home slower with each one nobody reviewed.
+  const answers: unknown[] = [];
+  const query = pg.Pool.prototype.query as (...args: unknown[]) => Promise<pg.QueryResult>;
+  const spy = vi.spyOn(pg.Pool.prototype, "query").mockImplementation(async function (this: pg.Pool, ...args: unknown[]) {
+    const result = await query.apply(this, args);
+    answers.push(result.rows);
+    return result;
+  } as typeof pg.Pool.prototype.query);
+  try {
+    const home = await homeOverview(project.id, project.slug);
+    expect(home.next.find((row) => row.key === "review")?.titles.sort()).toEqual(["Change the theme", "Use the dark theme"]);
+  } finally {
+    spy.mockRestore();
+  }
+  const read = JSON.stringify(answers);
+  expect([read.includes("Use the dark theme"), read.includes(text)]).toEqual([true, false]);
 });
 
 test("Home's Autopilot rows keep To review's order when a sample post leads a board", async () => {
