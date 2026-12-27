@@ -7,6 +7,7 @@ import { z } from "zod";
 import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
 import { forgetCustomDomain, portalAddress } from "@/server/custom-domains";
+import { withLockRetries } from "@/server/lock-retries";
 import { actorPostViewer, visibleComments } from "@/server/post-visibility";
 import { cancelSubscription, getSubscription } from "@/server/stripe";
 
@@ -278,7 +279,9 @@ export const deleteProject = defineOperation({
         throw new OperationError(502, "billing_failed", "Ending the project's plan failed, so nothing was deleted. Try again in a moment.");
       }
     }
-    const gone = await prisma.$transaction(
+    // Run again if Postgres aborts it for its locks: a teammate being taken off holds their conversations as it waits for
+    // the project (team.remove), and this takes them the other way round.
+    const gone = await withLockRetries(() => prisma.$transaction(
       async (tx) => {
         // Slack's locks first, as adding Slack takes them before the project's row: an install meanwhile either lands
         // first, so its token is the one revoked below, or waits and finds the project gone.
@@ -318,7 +321,7 @@ export const deleteProject = defineOperation({
       },
       // ponytail: one transaction however big the project; batches if a huge one ever outlasts this.
       { timeout: 120_000 },
-    );
+    ));
     // Its custom domain's hostname at Cloudflare (as removing the domain does), its email domain at SES and its Slack token
     // (as Remove does). A failure is only logged: the project is gone either way.
     if (gone?.customDomain) {

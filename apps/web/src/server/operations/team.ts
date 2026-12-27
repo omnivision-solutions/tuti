@@ -289,7 +289,8 @@ async function removeFromTeam(
   };
   // Unassigned before the project is locked, not under it: thousands take seconds, while every other save in the project
   // would wait. One transaction still, so a refusal or a crash leaves them assigned to someone on the team. What locks the
-  // project first and then these conversations (deleting it, an import's page) can deadlock with it: it runs again.
+  // project first and then these conversations (deleting it, an import's page) can deadlock with it: Postgres aborts
+  // either, and each of them runs again.
   await withLockRetries(() =>
     underLock(projectId, remove, async (tx) => {
       await check(tx);
