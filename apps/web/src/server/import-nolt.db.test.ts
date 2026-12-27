@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { FEEDBACK_PAGE, IMPORT_WAITS, importsSettled, NOLT_PAGE, resetNoltPace } from "@tuti/jobs";
+import { FEEDBACK_PAGE, IMPORT_RUN, IMPORT_WAITS, importsSettled, NOLT_PAGE, resetNoltPace } from "@tuti/jobs";
 import { FAKE_NOLT_KEY, type NoltFake, noltFixtures, type S3Fake, startNoltFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -20,10 +20,11 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startNoltFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
-const limits = { feedback: { ...FEEDBACK_PAGE }, waits: { ...IMPORT_WAITS } };
+const limits = { feedback: { ...FEEDBACK_PAGE }, run: { ...IMPORT_RUN }, waits: { ...IMPORT_WAITS } };
 afterEach(() => {
   NOLT_PAGE.commentRequests = 30;
   Object.assign(FEEDBACK_PAGE, limits.feedback);
+  Object.assign(IMPORT_RUN, limits.run);
   Object.assign(IMPORT_WAITS, limits.waits);
   vi.useRealTimers();
   resetNoltPace();
@@ -33,7 +34,7 @@ beforeEach(async () => {
     vi.stubEnv(name, value);
   }
   // Two to a page, so every list (and a post's comments) takes several.
-  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 2 });
+  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 2, listedVotes: "given" });
   owner = await signUp("Olive Owner");
   project = await createProject(owner);
   actAs(owner);
@@ -212,6 +213,48 @@ test("a board whose list takes longer than a page may read for comes across: the
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
   expect(lists()).toBe(4);
+});
+
+const votesOf = async () =>
+  (
+    await prisma.vote.findMany({ where: { projectId: project.id }, orderBy: [{ post: { number: "asc" } }, { user: { name: "asc" } }], select: { post: { select: { title: true } }, user: { select: { name: true } } } })
+  ).map((vote) => [vote.post.title, vote.user.name]);
+/** CSV export has two votes, a page's; Dark mode five, over three. */
+const VOTES = [
+  ["Dark mode", "Mira Fenwick"],
+  ["Dark mode", "Tobias Quill"],
+  ["CSV export", "Olive Owner"],
+  ["CSV export", "Tobias Quill"],
+  ["Keyboard shortcuts", "Juno Park"],
+  ["Quarterly planning", "Olive Owner"],
+];
+
+test("votes that come with the list of posts aren't asked for post by post: only those of one with more than a page of them", async () => {
+  fake.requests.length = 0;
+  await importParts(["contacts", "feedback"]);
+  expect(await votesOf()).toEqual(VOTES);
+  expect(lists()).toBe(4);
+  // CSV export's once, to see that the list says the same, then Dark mode's three pages.
+  expect(fake.requests.filter((request) => request.startsWith("NoltVotes")).map((request) => (JSON.parse(request.slice("NoltVotes ".length)) as { id: string }).id)).toEqual(["np2", "np1", "np1", "np1"]);
+});
+
+test.each(["refused", "too complex", "left out", "empty"] as const)("where a list of posts asked for their votes is %s, they're asked for post by post, none missed", async (listedVotes) => {
+  fake.listedVotes = listedVotes;
+  fake.requests.length = 0;
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
+  expect(await votesOf()).toEqual(VOTES);
+  // One request for the votes too, refused, and never again in the run.
+  expect(lists()).toBe(listedVotes === "refused" || listedVotes === "too complex" ? 5 : 4);
+});
+
+test.each(["given", "refused"] as const)("a run that begins among the votes brings the rest of them, with the list or (%s) without", async (listedVotes) => {
+  fake.listedVotes = listedVotes;
+  // Each page a run of its own.
+  IMPORT_RUN.ms = 0;
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { votes: { imported: 6 }, comments: { imported: 3 } } });
+  expect(await votesOf()).toEqual(VOTES);
 });
 
 test("an SSO user whose id is an address and someone who only typed that address are two people, each with their own posts", async () => {

@@ -89,6 +89,12 @@ export type NoltFake = {
   pageSize: number;
   /** Posts still listed but deleted since: asking for one by its id answers "Post not found". */
   gone: Set<string>;
+  /**
+   * What a list of posts asked for each one's votes answers: them (a page of them, as a post's own); an error (`refused`:
+   * no such field there; `too complex`: a limit on the query, said its own way); the posts without them; or none for
+   * every post. Nolt doesn't document which.
+   */
+  listedVotes: "given" | "refused" | "too complex" | "left out" | "empty";
   /** Requests made, as `NoltPosts {"cursor":null}`. */
   requests: string[];
   /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), a GraphQL error. */
@@ -114,7 +120,7 @@ export async function startNoltFake(): Promise<NoltFake> {
     let text = "";
     req.on("data", (chunk: Buffer) => (text += chunk));
     req.on("end", () => {
-      const { operationName, variables = {} } = JSON.parse(text || "{}") as { operationName?: string; variables?: Row };
+      const { operationName, query = "", variables = {} } = JSON.parse(text || "{}") as { operationName?: string; query?: string; variables?: Row };
       fake.requests.push(`${operationName} ${JSON.stringify(variables)}`);
       if (failing) {
         const { status, headers } = failing;
@@ -132,7 +138,18 @@ export async function startNoltFake(): Promise<NoltFake> {
       };
       const { fixtures } = fake;
       const found = fake.gone.has(String(variables.id)) ? undefined : fixtures.posts.find((row) => row.id === variables.id);
-      const listed = ({ comments, votes: _, ...row }: NoltFixtures["posts"][number]) => ({ ...row, comments: paged(comments, null) });
+      const votesToo = operationName === "NoltPosts" && query.includes("votes(");
+      const listed = ({ comments, votes, ...row }: NoltFixtures["posts"][number]) => ({
+        ...row,
+        comments: paged(comments, null),
+        ...(votesToo && fake.listedVotes !== "left out" && { votes: paged(fake.listedVotes === "empty" ? [] : votes, null) }),
+      });
+      if (votesToo && fake.listedVotes === "refused") {
+        return send(400, { errors: [{ message: 'Cannot query field "votes" on type "ListedPost".', extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }] });
+      }
+      if (votesToo && fake.listedVotes === "too complex") {
+        return send(200, { data: null, errors: [{ message: "Query is too complex", extensions: { code: "QUERY_TOO_COMPLEX" } }] });
+      }
       const missing = () => send(200, { data: { post: null }, errors: [{ message: "Post not found", path: ["post"] }] });
       switch (operationName) {
         case "NoltBoard":
@@ -162,6 +179,7 @@ export async function startNoltFake(): Promise<NoltFake> {
     fixtures: noltFixtures(),
     pageSize: 50,
     gone: new Set(),
+    listedVotes: "given",
     requests: [],
     failNext: (status, times = 1, headers = {}) => void (failing = { status, times, headers }),
     close: () => new Promise((resolve) => server.close(() => resolve())),
