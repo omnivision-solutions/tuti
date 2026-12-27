@@ -5,7 +5,8 @@ import { afterEach, expect, test, vi } from "vitest";
 const { handlers } = vi.hoisted(() => ({ handlers: new Proxy({} as Record<string, ReturnType<typeof vi.fn>>, { get: (all, key: string) => (all[key] ??= vi.fn(async () => ({}))) }) }));
 const failLostExports = vi.hoisted(() => vi.fn(async () => 0));
 const logOldFormProjects = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("@tuti/jobs", () => ({ handlers, failLostExports, logOldFormProjects, fillChangelogSlugs: vi.fn(async () => 0), fillSourceHashes: vi.fn(async () => 0), sendAutopilotDigests: vi.fn(), sendAutopilotEmails: vi.fn() }));
+const gatherMissingStatistics = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@tuti/jobs", () => ({ handlers, failLostExports, gatherMissingStatistics, logOldFormProjects, fillChangelogSlugs: vi.fn(async () => 0), fillSourceHashes: vi.fn(async () => 0), sendAutopilotDigests: vi.fn(), sendAutopilotEmails: vi.fn() }));
 vi.mock("@/server/operations/code-changes", () => ({ runDueAutopilot: vi.fn(async () => {}) }));
 vi.mock("@/server/spam-models", () => ({ runDueInbox: vi.fn(async () => {}) }));
 vi.mock("@tuti/shared", async (original) => ({ ...(await original<object>()), assertEnv: vi.fn(), checkConfig: vi.fn(), billingConfig: vi.fn(), checkAiProvider: vi.fn(async () => {}) }));
@@ -74,4 +75,14 @@ test("each start names in the log the projects whose mail names keep the old add
   logOldFormProjects.mockRejectedValueOnce(new Error("database down"));
   await expect(register()).resolves.toBeUndefined();
   expect(logOldFormProjects).toHaveBeenCalledTimes(1);
+});
+
+test("each start has Postgres gather the statistics it lacks, and still starts when it won't", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("JOBS_DRIVER", "inline");
+  vi.stubEnv("AUTOPILOT_TIMER", "");
+  gatherMissingStatistics.mockClear();
+  gatherMissingStatistics.mockRejectedValueOnce(new Error("permission denied"));
+  await expect(register()).resolves.toBeUndefined();
+  expect(gatherMissingStatistics).toHaveBeenCalledTimes(1);
 });
