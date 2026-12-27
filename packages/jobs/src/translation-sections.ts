@@ -197,20 +197,23 @@ export function editedSections(base: Section[], edited: Doc, source: SourceSecti
   const blocks = sections(edited.content ?? []);
   const used = new Set<number>();
   const take = (i: number) => (i === -1 || used.has(i) ? undefined : (used.add(i), base[i]));
-  const matched = blocks.map((section) => {
-    const same = base.findIndex((was, i) => !used.has(i) && sameSection(was.blocks, section));
-    return same === -1 ? undefined : take(same);
-  });
+  // The base's texts are worked out once a pass, not again for every section of the edit ("": taken already).
+  const textsLeft = (textOf: (blocks: Block[]) => string) => base.map((was, i) => (used.has(i) ? "" : textOf(was.blocks)));
+  const takeFirst = (texts: string[], text: string) => take(texts.findIndex((other, i) => other === text && !used.has(i)));
+  const texts = textsLeft(canonicalBlocks);
+  const matched = blocks.map((section) => takeFirst(texts, canonicalBlocks(section)));
+  const headings = textsLeft(headingOf);
   matched.forEach((was, n) => {
     if (was) return;
     const heading = headingOf(blocks[n]!);
-    matched[n] = heading ? take(base.findIndex((other, i) => !used.has(i) && headingOf(other.blocks) === heading)) : undefined;
+    matched[n] = heading ? takeFirst(headings, heading) : undefined;
   });
   // Else the same text under its heading (the heading reworded).
+  const bodies = textsLeft(bodyOf);
   matched.forEach((was, n) => {
     if (was) return;
     const body = bodyOf(blocks[n]!);
-    matched[n] = body ? take(base.findIndex((other, i) => !used.has(i) && bodyOf(other.blocks) === body)) : undefined;
+    matched[n] = body ? takeFirst(bodies, body) : undefined;
   });
   // The intro (the one section with no heading, before the first) is the base's intro, however it was edited.
   if (blocks[0] && !headingOf(blocks[0]) && !matched[0] && base[0] && !headingOf(base[0].blocks)) {

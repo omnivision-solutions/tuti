@@ -166,6 +166,27 @@ test("a section added next to one rewritten (heading and text) never takes its p
   expect(texts(docOfSections(next))).toEqual(["Einleitung", "Einrichtung", "Installieren", "FAQ", "Fragen", "Zahlung", "Per Karte"]);
 });
 
+test("sections that repeat a heading or a whole text, moved in one save, each stay one of their own: the same text first, then the first heading left", () => {
+  const source = sourceSections(doc(["Example", "One"], ["Example", "Two"], ["Example", "Three"], ["Tip", "Save often"], ["Tip", "Save often"], ["End", "Bye"]));
+  const de = doc(["Beispiel", "Eins"], ["Beispiel", "Zwei"], ["Beispiel", "Drei"], ["Tipp", "Oft speichern"], ["Tipp", "Oft speichern"], ["Ende", "Bis bald"]);
+  const { sections: edited, removed } = editedSections(
+    versionSections(de, [], source),
+    doc(["Tipp", "Oft speichern"], ["Beispiel", "Neu"], ["Beispiel", "Eins"], ["Beispiel", "Auch neu"], ["Frage", "Antwort"], ["Schluss", "Bis bald"], ["Tipp", "Oft speichern"], ["Tipp", "Oft speichern"]),
+    source,
+  );
+  expect(edited.map(({ meta }) => [meta.key?.replace("\u001f", " ") ?? null, !!meta.own])).toEqual([
+    ["Tip 0", false],
+    ["Example 1", true],
+    ["Example 0", false],
+    ["Example 2", true],
+    [null, true],
+    ["End 0", true],
+    ["Tip 1", false],
+    [null, true],
+  ]);
+  expect(removed).toEqual([]);
+});
+
 test("a source intro added under the team's section at the top goes first: the text splits back into its sections", () => {
   const v1 = doc(["Setup", "Install it"], ["Billing", "Pay by card"]);
   const source = sourceSections(v1);
