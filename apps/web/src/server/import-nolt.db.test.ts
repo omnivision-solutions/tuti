@@ -194,13 +194,13 @@ test("the board's list is read once for all the pages that bring its posts and c
 
 test("a board whose list takes longer than a page may read for comes across: the next try goes on from where it got to", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  // A minute for each page of the list (each has one of these), where a page of the import has three for everything.
+  // A minute and a half for each of its three pages (each has one of these), where a page of the import has three minutes.
   for (const post of fake.fixtures.posts.filter((_, i) => i % 2 === 0)) {
     const { title } = post;
     Object.defineProperty(post, "title", {
       enumerable: true,
       get: () => {
-        vi.setSystemTime(Date.now() + 60_000);
+        vi.setSystemTime(Date.now() + 90_000);
         return title;
       },
     });
