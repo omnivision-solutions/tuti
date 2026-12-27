@@ -238,9 +238,9 @@ test("votes that come with the list of posts aren't asked for post by post: only
   expect(fake.requests.filter((request) => request.startsWith("NoltVotes")).map((request) => (JSON.parse(request.slice("NoltVotes ".length)) as { id: string }).id)).toEqual(["np2", "np1", "np1", "np1"]);
 });
 
-test.each(["refused", "too complex", "left out", "empty", "fewer"] as const)("where a list of posts asked for their votes answers with them %s, they're asked for post by post, none missed", async (listedVotes) => {
+test.each(["refused", "too complex", "left out", "empty", "cut off at one", "without the last"] as const)("where a list of posts asked for their votes answers with them %s, none is missed", async (listedVotes) => {
   fake.listedVotes = listedVotes;
-  // Dark mode's only vote but its author's: where each comes with one, that's right of it, and not of CSV export.
+  // Dark mode's only vote but its author's: cut off at one, the list is right of it, and not of CSV export's two.
   fake.fixtures.posts[0]!.votes = fake.fixtures.posts[0]!.votes.slice(1, 2);
   fake.requests.length = 0;
   const done = await importParts(["contacts", "feedback"]);
