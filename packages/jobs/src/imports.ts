@@ -134,8 +134,6 @@ const PAGE_READ_MS = 3 * 60_000;
  * Tests shorten it.
  */
 export const IMPORT_RUN = { ms: 10 * 60_000 };
-/** How much longer a run goes on while its source's list is still being read: what reading it with more than the list may cost (nolt.ts VOTES_SLOWER_MS). */
-const LIST_GRACE_MS = 60_000;
 const AGAIN = "Start it again to go on: what came across already is skipped.";
 /** Why records an earlier import (or an earlier try of this one) brought aren't brought again, as the summary says it. */
 export const ALREADY_HERE = "already brought across earlier";
@@ -215,7 +213,7 @@ export function importJob(row: DataImport, { small = false, keep = keeper() }: {
   const counts = structuredClone(row.counts ?? {}) as ImportCounts;
   const source = IMPORT_SOURCES[row.source];
   const bigPages = !small && source.credential === "file";
-  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages, keep });
+  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages, keep, again: row.tries > 0 });
   return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, keep, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts, bigPages };
 }
 
@@ -321,7 +319,7 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
     if (!more) {
       return result;
     }
-    if (stop() || Date.now() >= until + (reading ? LIST_GRACE_MS : 0)) {
+    if (stop() || Date.now() >= until) {
       await continueImport(importId, log);
       return result;
     }

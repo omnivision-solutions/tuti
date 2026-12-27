@@ -273,7 +273,7 @@ test("votes that come with the list of posts aren't asked for post by post: only
   expect(fake.requests.filter((request) => request.startsWith("NoltVotes")).map((request) => (JSON.parse(request.slice("NoltVotes ".length)) as { id: string }).id)).toEqual(["np2", "np1", "np1", "np1"]);
 });
 
-test.each(["refused", "too complex", "left out", "empty", "cut off at one", "without the last"] as const)("where a list of posts asked for their votes answers with them %s, none is missed", async (listedVotes) => {
+test.each(["refused", "too complex", "rate limited", "broken", "left out", "empty", "cut off at one", "without the last", "without voters"] as const)("where a list of posts asked for their votes answers with them %s, none is missed", async (listedVotes) => {
   fake.listedVotes = listedVotes;
   // Dark mode's only vote but its author's: cut off at one, the list is right of it, and not of CSV export's two.
   fake.fixtures.posts[0]!.votes = fake.fixtures.posts[0]!.votes.slice(1, 2);
@@ -281,8 +281,20 @@ test.each(["refused", "too complex", "left out", "empty", "cut off at one", "wit
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
   expect(await votesOf()).toEqual(VOTES);
-  // One request for the votes too, refused, and never again in the run.
-  expect(lists()).toBe(listedVotes === "refused" || listedVotes === "too complex" ? 5 : 4);
+  // One request for the votes too, refused (a rate limit is tried again, once), and never again in the run.
+  const failed = { refused: 1, "too complex": 1, "rate limited": 2, broken: 1 } as Partial<Record<typeof listedVotes, number>>;
+  expect(lists()).toBe(4 + (failed[listedVotes] ?? 0));
+});
+
+test("a page that failed is read without votes in the list, whatever was wrong with them", async () => {
+  // No list where there should be one: nothing Nolt says is wrong, so the page fails.
+  fake.listedVotes = "null";
+  IMPORT_WAITS.ms = [0];
+  expect(await importParts(["contacts", "feedback"])).toMatchObject({ state: "running" });
+  // Looking at it goes on with it, its wait over.
+  await importsSettled();
+  expect((await call(getImport, asOwner(), {})).import).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
+  expect(await votesOf()).toEqual(VOTES);
 });
 
 test.each([
@@ -306,16 +318,16 @@ test.each([
 });
 
 test.each([
-  // With its votes: two and a half minutes, more than a page of the import may read for, and the run's over then.
-  { board: "too long to read with them", run: 0, withVotes: 25_000, without: 0 },
-  // Two minutes without votes, the run's whole time; the first page's are 25 seconds more.
-  { board: "that only just fits without them", run: 120_000, withVotes: 45_000, without: 20_000 },
-])("where Nolt is slow to give votes with the list, a board $board comes across all the same", async ({ run, withVotes, without }) => {
+  // With its votes: two and a half minutes, more than a page of the import may read for, and the run's over then. No try to spare.
+  { board: "too long to read with them", run: 0, waits: [], withVotes: 25_000, without: 0 },
+  // Two minutes without votes, the run's whole time: the run that asks for them ends first, and the next doesn't ask.
+  { board: "that only just fits without them", run: 120_000, waits: [0], withVotes: 45_000, without: 20_000 },
+])("where Nolt is slow to give votes with the list, a board $board comes across all the same", async ({ run, waits, withVotes, without }) => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  // Six pages of posts, and no try to spare.
+  // Six pages of posts.
   fake.pageSize = 1;
   IMPORT_RUN.ms = run;
-  IMPORT_WAITS.ms = [];
+  IMPORT_WAITS.ms = waits;
   fake.onRequest = (query) => {
     if (query.startsWith("query NoltPosts")) {
       vi.setSystemTime(Date.now() + (query.includes("votes(") ? withVotes : without));

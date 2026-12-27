@@ -96,30 +96,71 @@ function skipLongWaits() {
   }) as typeof setTimeout);
 }
 
-test("a rate limit on the list asked for votes is waited out, never taken for Nolt refusing them there or being slow", async () => {
-  skipLongWaits();
-  // Three pages of posts.
-  fake.pageSize = 2;
-  const keep = keeper();
-  const page = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, keep }).read;
-  // As many times as it's asked in a row, then once.
-  let limited = 5;
-  let without = 0;
+/** How each list of posts was asked for, with votes or without; `refuse`: how long Nolt asks to be left (null: it answers). */
+function listsAsked(refuse: (votes: boolean) => string | null) {
+  const asked: ("votes" | "plain")[] = [];
   fake.onRequest = (query) => {
     if (query.startsWith("query NoltPosts")) {
-      without += query.includes("votes(") ? 0 : 1;
-      if (limited-- > 0) {
-        fake.failNext(429, 1, { "Retry-After": "45" });
+      const votes = query.includes("votes(");
+      asked.push(votes ? "votes" : "plain");
+      const after = refuse(votes);
+      if (after) {
+        fake.failNext(429, 1, { "Retry-After": after });
       }
     }
   };
-  await expect(page().posts!(null)).rejects.toMatchObject({ status: 429 });
-  limited = 1;
-  await page().posts!(null);
+  return asked;
+}
+
+test("a brief rate limit on the list asked for votes is waited out, and the votes still come with it", async () => {
+  skipLongWaits();
+  // Three pages of posts.
+  fake.pageSize = 2;
+  let limited = true;
+  const asked = listsAsked(() => (limited ? ((limited = false), "45") : null));
+  const { read } = noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity });
+  await read.posts!(null);
+  expect(asked).toEqual(["votes", "votes", "votes", "votes"]);
   // CSV export's came with the list: it's only asked for by itself once, to compare.
-  expect((await page().voters!("np2", null))?.items.map((voter) => voter.name)).toEqual(["Tobias Quill", "Olive Owner"]);
+  expect((await read.voters!("np2", null))?.items.map((voter) => voter.name)).toEqual(["Tobias Quill", "Olive Owner"]);
   expect(fake.requests.filter((request) => request.startsWith("NoltVotes"))).toEqual(['NoltVotes {"id":"np2","cursor":null}']);
-  expect(without).toBe(0);
+});
+
+test.each([
+  ["0.001", ["votes", "votes", "plain", "plain", "plain"]],
+  ["30", ["votes", "votes", "plain", "plain", "plain"]],
+  // Longer than the votes may cost: not waited for.
+  ["60", ["votes", "plain", "plain", "plain"]],
+])("a rate limit on nothing but the votes (Retry-After %s) leaves the page time for the list without them", async (after, expected) => {
+  skipLongWaits();
+  fake.pageSize = 2;
+  const asked = listsAsked((votes) => (votes ? after : null));
+  await noltSource.connect(FAKE_NOLT_KEY, { deadline: Date.now() + 180_000 }).read.posts!(null);
+  expect(asked).toEqual(expected);
+});
+
+test.each(["30", "60"])("a rate limit on everything for nearly two minutes (Retry-After %s) is waited out in one page, as without votes", async (after) => {
+  skipLongWaits();
+  const over = Date.now() + 115_000;
+  listsAsked(() => (Date.now() < over ? after : null));
+  const { items } = await noltSource.connect(FAKE_NOLT_KEY, { deadline: Date.now() + 180_000 }).read.posts!(null);
+  expect(items).toHaveLength(6);
+});
+
+test("rate limits on some of the list's pages don't add up: past a minute, the rest is asked for without votes", async () => {
+  skipLongWaits();
+  fake.pageSize = 1;
+  // Each page's votes are refused once, then given.
+  let refused = false;
+  const asked = listsAsked((votes) => ((refused = votes && !refused), refused ? "35" : null));
+  await noltSource.connect(FAKE_NOLT_KEY, { deadline: Date.now() + 180_000 }).read.posts!(null);
+  expect(asked).toEqual(["votes", "votes", "votes", "plain", "plain", "plain", "plain", "plain"]);
+});
+
+test("a page of votes begun before asks for them post by post, and never for the list", async () => {
+  const { read } = noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, again: true });
+  expect((await read.voters!("np2", null))?.items).toHaveLength(2);
+  expect(fake.requests).toEqual(['NoltVotes {"id":"np2","cursor":null}']);
 });
 
 test("the list's wait for its turn, among other Nolt imports' requests, isn't Nolt being slow to give votes", async () => {
