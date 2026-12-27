@@ -19,6 +19,7 @@ import {
   ferndesk,
 } from "../ferndesk";
 import type { ImportSourceDefinition } from "./index";
+import { keeper } from "./keep";
 
 /**
  * Ferndesk (docs/plan.md, Import from Ferndesk): its team (its helpdesk's teammates), its help center, its changelogs,
@@ -178,14 +179,11 @@ export const ferndeskSource: ImportSourceDefinition = {
     const ref = shortIdOf(path);
     return ref ? { ref } : null;
   },
-  connect: (key, { deadline, projectId }) => {
+  connect: (key, { deadline, projectId, keep = keeper() }) => {
     const api = ferndesk(key, { deadline });
-    let sections: Promise<FerndeskSection[]> | undefined;
-    const allSections = () => (sections ??= api.all<FerndeskSection>("/sections"));
-    let collections: Promise<FerndeskCollection[]> | undefined;
-    const allCollections = () => (collections ??= api.all<FerndeskCollection>("/collections"));
-    let changelogs: Promise<FerndeskChangelog[]> | undefined;
-    const allChangelogs = () => (changelogs ??= api.all<FerndeskChangelog>("/changelogs"));
+    const allSections = () => keep("sections", () => api.all<FerndeskSection>("/sections"));
+    const allCollections = () => keep("collections", () => api.all<FerndeskCollection>("/collections"));
+    const allChangelogs = () => keep("changelogs", () => api.all<FerndeskChangelog>("/changelogs"));
     /**
      * The help center without its changelogs: Ferndesk lists each changelog as a collection too, its entries as
      * articles, and the section it sits in as any (the Changelog part brings them). A section with nothing else in it,
@@ -193,14 +191,14 @@ export const ferndeskSource: ImportSourceDefinition = {
      * Sections come as top-level collections with more than one, or when an earlier import made one (before changelogs
      * were left out, a changelog's own section counted): what's new goes into the collections it made.
      */
-    let help: Promise<{ sections: FerndeskSection[]; tops: boolean; changelogs: Set<string> }> | undefined;
     const helpCenter = () =>
-      (help ??= Promise.all([allSections(), allCollections(), allChangelogs()]).then(async ([sections, all, logs]) => {
+      keep("help center", async () => {
+        const [sections, all, logs] = await Promise.all([allSections(), allCollections(), allChangelogs()]);
         const ids = new Set(logs.map((log) => log.id));
         const home = sections.find((s) => s.isDefault)?.id ?? null;
         const shared = (s: FerndeskSection) => !logs.some((log) => (log.sectionId ?? home) === s.id) || all.some((c) => (c.sectionId ?? home) === s.id && !ids.has(c.id));
         const candidates = sections.filter((s) => !shared(s));
-        // ponytail: whether one has articles outside a collection takes reading every article, once per connection, so
+        // ponytail: whether one has articles outside a collection takes reading every article, once in a run, so
         // only when there's a section to drop; ask Ferndesk for a section filter if help centers grow to thousands.
         const loose = candidates.length ? new Set((await api.all<FerndeskArticle>("/articles", { status: "all" })).filter((a) => !a.collectionId).map((a) => a.sectionId ?? home)) : new Set();
         const kept = sections.filter((s) => shared(s) || loose.has(s.id));
@@ -209,10 +207,8 @@ export const ferndeskSource: ImportSourceDefinition = {
             ? await prisma.importedRecord.count({ where: { projectId, source: "FERNDESK", kind: "collection", externalId: { in: kept.map((s) => s.id) } } })
             : 0;
         return { sections: kept, tops: kept.length > 1 || made > 0, changelogs: ids };
-      }));
-    let entries: Promise<FerndeskEntry[]> | undefined;
-    let language: Promise<string> | undefined;
-    const defaultLanguage = () => (language ??= api.get<{ default: string }>("/articles/languages").then((body) => body.default));
+      });
+    const defaultLanguage = () => keep("language", () => api.get<{ default: string }>("/articles/languages").then((body) => body.default));
     const articleOf = (a: FerndeskArticle, layout: { sections: FerndeskSection[]; tops: boolean }): FeaturebaseArticle => ({
       id: a.id,
       parentId: parentOf(a, a.collectionId, layout),
@@ -296,13 +292,13 @@ export const ferndeskSource: ImportSourceDefinition = {
           return { items: items.filter((a) => !a.collectionId || !layout.changelogs.has(a.collectionId)).map((a) => articleOf(a, layout)), next };
         },
         changelog: async (cursor, limit) => {
-          // ponytail: Ferndesk lists entries newest first, a changelog at a time, so each connection reads them all and
+          // ponytail: Ferndesk lists entries newest first, a changelog at a time, so a run reads them all once and
           // takes its slice oldest first; read them by date range if changelogs grow to thousands.
-          const all = await (entries ??= allChangelogs().then(async (logs) =>
-            (await Promise.all(logs.map((log) => api.all<FerndeskEntry>(`/changelogs/${encodeURIComponent(log.id)}/entries`, { status: "all", format: "html" }))))
+          const all = await keep("entries", async () =>
+            (await Promise.all((await allChangelogs()).map((log) => api.all<FerndeskEntry>(`/changelogs/${encodeURIComponent(log.id)}/entries`, { status: "all", format: "html" }))))
               .flat()
               .sort((a, b) => Date.parse(entryDate(a)) - Date.parse(entryDate(b)) || a.id.localeCompare(b.id)),
-          ));
+          );
           const from = Number(cursor ?? 0);
           return { items: all.slice(from, from + limit).map(entryOf), next: from + limit < all.length ? String(from + limit) : null };
         },

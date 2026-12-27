@@ -13,6 +13,7 @@ import { avatarsPage, feedbackSteps } from "./import-feedback";
 import { conversationsPage } from "./import-inbox";
 import { teamPage } from "./import-team";
 import { type ImportCompany, type ImportPart, IMPORT_SOURCES, type ImportReaders } from "./import-sources";
+import { type Keep, keeper, StillReading } from "./import-sources/keep";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { lockConflict } from "./lock-retries";
 import { isUniqueViolation, placeholderEmail, syncUsersIn, type UserDetails } from "./project-users";
@@ -37,6 +38,8 @@ export type ImportJob = {
   source: ImportSource;
   startedById: string | null;
   read: ImportReaders;
+  /** Keeps what was read whole for the run's next pages. */
+  keep: Keep;
   counts: ImportCounts;
   /** Whether articles and changelog entries published in the source come published (DataImport.publishArticles), else as drafts. */
   publishArticles: boolean;
@@ -202,16 +205,16 @@ export async function resumeImports(log: JobLogger): Promise<JobResult> {
   return { resumed: due.length };
 }
 
-/** A page's work for an import (null: it isn't running, or its key is gone); `small`: a file's in small pages too. */
-export function importJob(row: DataImport, { small = false } = {}): ImportJob | null {
+/** A page's work for an import (null: it isn't running, or its key is gone); `small`: a file's in small pages too; `keep`: the run's (none: this page's alone). */
+export function importJob(row: DataImport, { small = false, keep = keeper() }: { small?: boolean; keep?: Keep } = {}): ImportJob | null {
   if (row.state !== "RUNNING" || !row.apiKey) {
     return null;
   }
   const counts = structuredClone(row.counts ?? {}) as ImportCounts;
   const source = IMPORT_SOURCES[row.source];
   const bigPages = !small && source.credential === "file";
-  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages });
-  return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts, bigPages };
+  const { read } = source.connect(openValue(IMPORT_KEY, row.apiKey), { deadline: Date.now() + PAGE_READ_MS, state: row.sourceState ?? undefined, projectId: row.projectId, bigPages, keep });
+  return { id: row.id, projectId: row.projectId, source: row.source, startedById: row.startedById, read, keep, counts, publishArticles: row.publishArticles, publicPosts: row.publicPosts, bigPages };
 }
 
 /** What an import's API key is sealed for while it's kept (sealValue: encrypted at rest). */
@@ -310,8 +313,9 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
     return { skipped: true };
   }
   const until = Date.now() + IMPORT_RUN.ms;
+  const keep = keeper();
   for (;;) {
-    const { more, result } = await importPage(importId, log);
+    const { more, result } = await importPage(importId, log, keep);
     if (!more) {
       return result;
     }
@@ -327,9 +331,10 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
  * saved together under the project's lock and a claim (the step and cursor it read), so a duplicate run of the same
  * page saves nothing; its records are remembered (ImportedRecord), so nothing comes across twice. The last page ends
  * it, done, and one that fails for good fails it; either way its key is cleared. One whose failure may pass leaves it
- * running, to be tried again after a wait. `more`: it saved, and a page follows.
+ * running, to be tried again after a wait. `more`: it saved, and a page follows (or its
+ * source's list is still being read: StillReading).
  */
-async function importPage(importId: string, log: JobLogger): Promise<{ result: JobResult; more: boolean }> {
+async function importPage(importId: string, log: JobLogger, keep: Keep): Promise<{ result: JobResult; more: boolean }> {
   const ended = (result: JobResult) => ({ result, more: false });
   // A source this worker doesn't have (it's the release before the web that started the import, mid-deploy): its
   // client can't read the row (the enum value is unknown to it), so the source is read as text first, and the import
@@ -344,7 +349,7 @@ async function importPage(importId: string, log: JobLogger): Promise<{ result: J
   const row = await prisma.dataImport.findUnique({ where: { id: importId } });
   let job: ImportJob | null;
   try {
-    job = row && importJob(row);
+    job = row && importJob(row, { keep });
   } catch {
     // The key can't be opened: this worker hasn't the web app's BETTER_AUTH_SECRET (a self-hosted worker set up apart).
     await prisma.dataImport.updateMany({
@@ -422,7 +427,7 @@ async function importPage(importId: string, log: JobLogger): Promise<{ result: J
     };
     saved = await bring(job).catch((error: unknown) => {
       // A row the database refuses fails its page: brought again as small pages, so it holds back no more rows than theirs.
-      const small = job.bigPages && importJob(row, { small: true });
+      const small = job.bigPages && importJob(row, { small: true, keep });
       if (!small) {
         throw error;
       }
@@ -430,6 +435,10 @@ async function importPage(importId: string, log: JobLogger): Promise<{ result: J
       return bring(small);
     });
   } catch (error) {
+    if (error instanceof StillReading) {
+      // Begun again at once, in this run, which has what was read so far. Counted as a try, so a list no run can finish ends.
+      return { result: { step: row.step }, more: true };
+    }
     const wait = waitBefore(row, error);
     log.warn(`Import ${importId}: ${row.step} failed (${String(error)})${wait === null ? "" : `; tried again in ${Math.round(wait / 1000)}s`}`);
     if (wait !== null) {
@@ -686,9 +695,9 @@ export async function contactUsers(job: ImportJob, contactIds: string[]): Promis
   };
 }
 
-/** Reads the source's admins once for the job, before a page's transaction that looks them up (adminMember). */
+/** Reads the source's admins once for the run, before a page's transaction that looks them up (adminMember). */
 export async function loadAdmins(job: ImportJob): Promise<void> {
-  job.admins ??= new Map((await job.read.admins!()).map((admin) => [admin.id, admin]));
+  job.admins ??= new Map((await job.keep("admins", job.read.admins!)).map((admin) => [admin.id, admin]));
 }
 
 /**

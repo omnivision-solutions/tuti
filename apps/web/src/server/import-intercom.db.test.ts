@@ -58,8 +58,8 @@ test("a token Intercom refuses is refused, nothing started; Intercom has no Feed
 
 test("Contacts come across as users, page after page: their app's id or intercom:<id>, details, custom attributes and company; again, nothing twice", async () => {
   fake.pageSize = 2;
-  // A company Intercom deleted since (404) is left out, never failing the page.
-  fake.fixtures.contacts[2]!.companies = { data: [{ type: "company", id: "c-gone" }] };
+  // A company Intercom deleted since (404) is left out, never failing the page; one of its people is on each page.
+  fake.fixtures.contacts[1]!.companies = fake.fixtures.contacts[2]!.companies = { data: [{ type: "company", id: "c-gone" }] };
   // Someone here already has the lead's address: a lead's address proves nothing, so the lead isn't them.
   const signedIn = await upsertProjectUser(project.id, "signed-in-leo", { name: "Leo", email: "e2e-leo-intercom@example.com" });
   const done = await run(["contacts"]);
@@ -74,7 +74,7 @@ test("Contacts come across as users, page after page: their app's id or intercom
   const lead = await prisma.importedRecord.findMany({ where: { projectId: project.id, kind: "lead" }, select: { externalId: true, localId: true } });
   expect(lead).toEqual([{ externalId: "6650000000000000000000a2", localId: expect.any(String) }]);
   expect(lead[0]!.localId).not.toBe(signedIn);
-  // The company read once, by its id; the token at each region's address isn't tried (INTERCOM_API_URL).
+  // Each company read once, by its id, whichever pages its people are on; the token at each region's address isn't tried (INTERCOM_API_URL).
   expect(fake.requests.filter((r) => r.startsWith("GET /companies/"))).toEqual(["GET /companies/c-1", "GET /companies/c-gone"]);
 
   const again = await run(["contacts"]);

@@ -73,11 +73,12 @@ test("looking up several unknown people reads Nolt's users once", async () => {
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {
   fake.pageSize = 1;
   NOLT_PAGE.commentRequests = 1;
-  const { read } = noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity });
-  const first = await read.comments!(null);
+  // Each a run's, which reads the list again.
+  const readers = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity }).read;
+  const first = await readers().comments!(null);
   // Dark mode, done, is deleted: the next page still starts at CSV export, not one post past it.
   fake.fixtures.posts.splice(0, 1);
-  expect((await read.comments!(first.next)).items.map((comment) => comment.id)).toEqual(["nc6", "nc7"]);
+  expect((await readers().comments!(first.next)).items.map((comment) => comment.id)).toEqual(["nc6", "nc7"]);
 });
 
 test("a post deleted while its further comments are read keeps what was read and fails nothing", async () => {

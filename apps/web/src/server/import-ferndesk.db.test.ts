@@ -185,6 +185,8 @@ test("a help center whose other section is its changelog is its own section's co
   fake.fixtures.articles = fake.fixtures.articles.filter((a) => a.id !== "art_keys");
   const done = await importParts(["docs"], { publishArticles: true });
   expect(done.counts).toMatchObject({ collections: { imported: 3, leftOut: {} }, articles: { imported: 3, leftOut: {} } });
+  // Every article read once to see which sections are only a changelog's, not again for each page.
+  expect(fake.requests.filter((request) => /\/articles\?.*status=all/.test(request) && !request.includes("format=html") && !request.includes("page_size=1&"))).toHaveLength(1);
   expect((await collections()).map((c) => [c.name, c.parent?.name ?? null])).toEqual([
     ["Billing", null],
     ["Getting started", null],
@@ -261,6 +263,8 @@ test("the changelog comes across: entries oldest first, a page at a time, publis
   const done = await importParts(["changelog"], { publishArticles: true });
   expect(done).toMatchObject({ state: "done", counts: { changelogEntries: { imported: 3, leftOut: {} }, changelogImages: { imported: 1, leftOut: {} } } });
   expect(importSummary(done)).toBe("3 changelog entries, 1 image in the changelog brought across.");
+  // The start's check, then each of the list's three pages once, not again for each page brought.
+  expect(fake.requests.filter((request) => request.includes("/entries?"))).toHaveLength(4);
   expect(await entries()).toEqual([
     // Shown on the day before it went live: that day.
     { title: "Exports", body: "Exports take half the time.", tags: ["IMPROVED", "FIXED"], publishedAt: new Date("2024-04-02T00:00:00.000Z"), subscribersEmailedAt: null },

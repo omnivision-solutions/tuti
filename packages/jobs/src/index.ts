@@ -61,7 +61,7 @@ export { markdownToContent } from "./markdown-content";
 export { type ImportPart, IMPORT_SOURCES, type ImportSourceDefinition } from "./import-sources";
 export { crawlBudget, crawlPace, SiteError } from "./import-sources/website";
 export { FEEDBACK_PAGE } from "./import-feedback";
-export { NOLT_PAGE } from "./import-sources/nolt";
+export { NOLT_PAGE, resetNoltPace } from "./import-sources/nolt";
 export { CSV_FIELDS, CSV_KINDS, CSV_PAGE, csvFile, CsvError, type CsvImportState, type CsvKind, type CsvMapping, csvMappingOf, mappingProblem, rowsProblem } from "./import-sources/csv";
 export { cutImportedQuotes } from "./import-inbox";
 export { GUEST_NAME, isUniqueViolation, placeholderEmail, syncUsers, syncUsersIn, TooManyProperties, upsertProjectUser, type UserDetails } from "./project-users";

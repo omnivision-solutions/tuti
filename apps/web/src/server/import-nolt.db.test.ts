@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { importsSettled, NOLT_PAGE } from "@tuti/jobs";
+import { FEEDBACK_PAGE, importsSettled, NOLT_PAGE, resetNoltPace } from "@tuti/jobs";
 import { FAKE_NOLT_KEY, type NoltFake, noltFixtures, type S3Fake, startNoltFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -20,7 +20,13 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startNoltFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
-afterEach(() => void (NOLT_PAGE.commentRequests = 30));
+const limits = { ...FEEDBACK_PAGE };
+afterEach(() => {
+  NOLT_PAGE.commentRequests = 30;
+  Object.assign(FEEDBACK_PAGE, limits);
+  vi.useRealTimers();
+  resetNoltPace();
+});
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
     vi.stubEnv(name, value);
@@ -172,6 +178,37 @@ test("comments over several pages, each a request's worth, all come and the impo
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { comments: { imported: 3, leftOut: { "waiting for moderation": 1 } } } });
   expect(await prisma.comment.count({ where: { post: { projectId: project.id } } })).toBe(3);
+});
+
+const lists = () => fake.requests.filter((request) => request.startsWith("NoltPosts")).length;
+
+test("the board's list is read once for all the pages that bring its posts and comments", async () => {
+  FEEDBACK_PAGE.posts = 1;
+  NOLT_PAGE.commentRequests = 1;
+  fake.requests.length = 0;
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  // The start's check, then its three pages.
+  expect(lists()).toBe(4);
+});
+
+test("a board whose list takes longer than a page may read for comes across: the next try goes on from where it got to", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // A minute for each page of the list (each has one of these), where a page of the import has three for everything.
+  for (const post of fake.fixtures.posts.filter((_, i) => i % 2 === 0)) {
+    const { title } = post;
+    Object.defineProperty(post, "title", {
+      enumerable: true,
+      get: () => {
+        vi.setSystemTime(Date.now() + 60_000);
+        return title;
+      },
+    });
+  }
+  fake.requests.length = 0;
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  expect(lists()).toBe(4);
 });
 
 test("an SSO user whose id is an address and someone who only typed that address are two people, each with their own posts", async () => {

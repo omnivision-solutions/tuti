@@ -6,6 +6,7 @@ import { Marked, type Tokens } from "marked";
 import type { ArticleVersion, FeaturebaseAdmin, FeaturebaseArticle, FeaturebaseAuthor, FeaturebaseBoard, FeaturebaseChangelog, FeaturebaseCollection, FeaturebaseComment, FeaturebaseContact, FeaturebaseConversation, FeaturebasePart, FeaturebasePartAuthor, FeaturebasePost, FeaturebaseVoter, Page } from "../featurebase";
 import { textHtml } from "./canny";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
+import { keeper } from "./keep";
 import { retryAfterMs } from "./website";
 
 /**
@@ -431,7 +432,7 @@ export const userjotSource: ImportSourceDefinition = {
   credential: "key",
   status: (error) => (error instanceof UserjotError ? error.status : null),
   docsLink: userjotDocsLink,
-  connect: (token, { deadline }) => {
+  connect: (token, { deadline, keep = keeper() }) => {
     const get = userjot(token, deadline);
     /** A whole list, every page of it. */
     const all = async <K extends string, T>(path: string, key: K, query: Query = {}): Promise<T[]> => {
@@ -724,11 +725,11 @@ export const userjotSource: ImportSourceDefinition = {
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
         },
         changelog: async (cursor, limit) => {
-          // ponytail: its list promises no order, so every entry is read on each page and sorted oldest first (by
+          // ponytail: its list promises no order, so every entry is read once in a run and sorted oldest first (by
           // publish_at); read them by date if a changelog grows to thousands.
           const order = (a: [string, string], b: [string, string]) => Date.parse(a[0]) - Date.parse(b[0]) || a[1].localeCompare(b[1]);
           const keyOf = (entry: UserjotChangelog): [string, string] => [entry.publish_at, entry.id];
-          const entries = (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort((a, b) => order(keyOf(a), keyOf(b)));
+          const entries = await keep("entries", async () => (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort((a, b) => order(keyOf(a), keyOf(b))));
           // The cursor is the last entry read (its date and id): those after it, so one deleted since skips none.
           // ponytail: one not yet brought that the team re-dates to before the cursor mid-import is missed (importing
           // again brings it); hand back what sorts before the cursor on the last page if that ever matters.
