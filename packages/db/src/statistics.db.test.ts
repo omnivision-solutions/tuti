@@ -13,7 +13,7 @@ const factors = async () =>
     (
       await prisma.$queryRaw<{ table: string; factor: string | null }[]>`
         SELECT relname::text AS "table", (SELECT option_value FROM pg_options_to_table(reloptions) WHERE option_name = 'autovacuum_analyze_scale_factor') AS factor
-        FROM pg_class WHERE relkind = 'r' AND relnamespace = current_schema()::regnamespace AND relname <> '_prisma_migrations'`
+        FROM pg_class WHERE relkind = 'r' AND relnamespace = quote_ident(current_schema())::regnamespace AND relname <> '_prisma_migrations'`
     ).map((row) => [row.table, row.factor]),
   );
 

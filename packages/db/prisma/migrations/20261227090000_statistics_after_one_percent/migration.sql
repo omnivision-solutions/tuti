@@ -13,7 +13,7 @@ BEGIN
   END IF;
   FOR shared IN
     SELECT oid FROM pg_class
-    WHERE relkind = 'r' AND relnamespace = current_schema()::regnamespace AND relname <> '_prisma_migrations'
+    WHERE relkind = 'r' AND relnamespace = quote_ident(current_schema())::regnamespace AND relname <> '_prisma_migrations'
       AND pg_has_role(relowner, 'USAGE')
       AND NOT EXISTS (SELECT 1 FROM pg_options_to_table(reloptions) WHERE option_name = 'autovacuum_analyze_scale_factor')
     ORDER BY relname
