@@ -67,6 +67,9 @@ test("each start names in the log the projects whose mail names keep the old add
 
 test("each start has Postgres gather the statistics it lacks, and still starts when it won't", async () => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("JOBS_DRIVER", "inline");
+  vi.stubEnv("AUTOPILOT_TIMER", "");
+  gatherMissingStatistics.mockClear();
   gatherMissingStatistics.mockRejectedValueOnce(new Error("permission denied"));
   await expect(register()).resolves.toBeUndefined();
   expect(gatherMissingStatistics).toHaveBeenCalledTimes(1);
