@@ -36,7 +36,7 @@ CI runs all of them on every PR, except that a PR changing only Markdown files r
 
 - A deploy runs the previous release beside the new schema for a while: the web container applies migrations when it starts, while the old web container and the worker keep running, and self-hosters update the same way. Prisma reads every column it knows about, so each migration must keep working with the previous release's code. Add tables, nullable or defaulted columns, and enum values first; drop, rename, retype or make columns required only in a later release, once no released code uses them.
 - `packages/db/src/migrations.test.ts` fails on those statements. When one is safe (nothing released reads it any more), put a `-- Previous release: <why it's safe>` comment directly above it.
-- A migration that creates a table also runs `ALTER TABLE "<table>" SET (autovacuum_analyze_scale_factor = 0.01);` (`packages/db/src/statistics.db.test.ts` checks): every project shares the tables, and at Postgres's own 10% a new or growing project stays out of their statistics, so its pages are planned for one row.
+- A migration that creates a table also runs `ALTER TABLE "<table>" SET (autovacuum_analyze_scale_factor = 0.01);` (`packages/db/src/statistics.db.test.ts` checks): every project shares the tables, and at Postgres's own 10% a new or growing project can stay out of their statistics for months, its pages planned for one row.
 
 ## Pull requests
 

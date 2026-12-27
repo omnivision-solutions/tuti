@@ -1,9 +1,10 @@
--- Postgres refreshes a table's statistics once a tenth of it has changed. Tables here are shared by every project on the
--- server, so a project that has just come in, or grown, isn't in them until all of them together grow that much, and
--- Postgres plans its pages for one row. Now once 1% has changed: more, smaller refreshes, each a sample of the table.
+-- Postgres refreshes a table's statistics once a tenth of it has changed. Every project on the server shares these tables,
+-- so one that has just come in, or grown, isn't in them until all the projects together change that much, and where the
+-- statistics list every other project (on a server with up to about a hundred) Postgres plans its pages for one row. Now
+-- once 1% has changed: more refreshes, each a sample of the table.
 --
 -- Takes the lock a refresh itself takes (SHARE UPDATE EXCLUSIVE): reads and writes go on beside it, the previous release's
--- too. A table someone gave its own value keeps it, and so does a server set to refresh sooner than this.
+-- too. A table someone gave its own value keeps it, and so does a server set to refresh this soon or sooner.
 DO $$
 DECLARE
   shared regclass;

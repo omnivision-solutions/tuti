@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 import { prisma } from "./index";
 
 /**
- * How soon Postgres refreshes each table's statistics: 1% of it changed, not Postgres's own 10%, or a new or growing
- * project beside a bigger one isn't in them and its pages are planned for one row (many times slower).
+ * How soon Postgres refreshes each table's statistics: once 1% of it changed, not Postgres's own 10%, which leaves a new or
+ * growing project beside a bigger one out of them for long, its pages planned for one row (many times slower).
  */
 
 const factors = async () =>
