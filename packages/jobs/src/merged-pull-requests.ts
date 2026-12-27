@@ -67,8 +67,15 @@ export async function mergedPullRequests(
     return null;
   }
   const api = await installationApi(github.installationId);
-  const read = (repo: { fullName: string }, page: number) =>
-    api.get<Listed[]>(`/repos/${repo.fullName}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+  // Only what's shown of each: GitHub's own objects are many KB apiece, and every repository's first page is held at once.
+  const read = async (repo: { repoId: number; fullName: string }, page: number) => {
+    const listed = await api.get<Listed[]>(`/repos/${repo.fullName}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+    return {
+      merged: listed.map((pr) => asMerged(repo, pr)).filter((pr): pr is MergedPull => pr !== null && new Date(pr.mergedAt) >= since),
+      full: listed.length === 100,
+      last: listed.at(-1)?.updated_at,
+    };
+  };
   // Every repository's first page, a few at once: mostly all there is. The rest one repository after another, a page at a
   // time: an early date is many requests, and the installation's rate limit is shared with everything else Tuti reads
   // from GitHub.
@@ -77,11 +84,10 @@ export async function mergedPullRequests(
   let covered = since;
   for (const [i, repo] of github.included.entries()) {
     for (let page = 1; ; page++) {
-      const listed = page === 1 ? firstPages[i]! : await read(repo, page);
-      found.push(...listed.map((pr) => asMerged(repo, pr)).filter((pr): pr is MergedPull => pr !== null && new Date(pr.mergedAt) >= since));
-      const last = listed.at(-1)?.updated_at;
+      const { merged, full, last } = page === 1 ? firstPages[i]! : await read(repo, page);
+      found.push(...merged);
       // The last page, or everything from here on was last touched before the date asked for.
-      if (listed.length < 100 || last === undefined || new Date(last) < since) {
+      if (!full || last === undefined || new Date(last) < since) {
         break;
       }
       // As far as it's read: everything merged since this one's last touch has been listed.
