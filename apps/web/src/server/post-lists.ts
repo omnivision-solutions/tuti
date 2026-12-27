@@ -77,6 +77,14 @@ const groupVoters = (projectId: string, group: GroupRule) => Prisma.sql`
   UNION SELECT u.id FROM person JOIN "user" u ON u."emailVerified" AND lower(u.email) = person.email
   EXCEPT SELECT "userId" FROM team_member WHERE "projectId" = ${projectId}`;
 
+/**
+ * A post (`p`, one of the project's) someone in a reader group voted for: the group's accounts, then their votes, each worked out
+ * once, whatever Postgres expects. Told by the project or as a join, it may read the project's votes again for each post, where it
+ * expects few of them (a project newer than its statistics): `IS TRUE` keeps the posts voted for a set each post is looked up in.
+ */
+const votedForBy = (projectId: string, group: GroupRule) =>
+  Prisma.sql`(p.id IN (SELECT "postId" FROM vote WHERE "userId" = ANY(ARRAY(${groupVoters(projectId, group)})))) IS TRUE`;
+
 /** A post with a pending suggestion that it duplicates a post still listed. */
 const possibleDuplicate = Prisma.sql`EXISTS (SELECT 1 FROM duplicate_suggestion d JOIN post o ON o.id = d."originalId"
   WHERE d."postId" = p.id AND d.status = 'PENDING' AND o."duplicateOfId" IS NULL)`;
@@ -90,11 +98,7 @@ function teamPostFilter(projectId: string, { board, q, duplicatesOnly, group, ta
     ${words.length > 0 ? Prisma.sql`AND ${Prisma.join(words.map((word) => Prisma.sql`(p.title ILIKE ${word} OR p.body ILIKE ${word})`), " AND ")}` : Prisma.empty}
     ${duplicatesOnly ? Prisma.sql`AND ${possibleDuplicate}` : Prisma.empty}
     ${tags?.length ? Prisma.sql`AND EXISTS (SELECT 1 FROM post_tagging t WHERE t."postId" = p.id AND t."tagId" IN (${Prisma.join(tags)}))` : Prisma.empty}
-    ${
-      group
-        ? Prisma.sql`AND p.id IN (SELECT v."postId" FROM vote v WHERE v."projectId" = ${projectId} AND v."userId" IN (${groupVoters(projectId, group)}))`
-        : Prisma.empty
-    }`;
+    ${group ? Prisma.sql`AND ${votedForBy(projectId, group)}` : Prisma.empty}`;
 }
 
 const ORDER = {

@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { billingFile } from "@tuti/testkit";
 import pg from "pg";
 import { createElement, Fragment } from "react";
@@ -350,6 +350,51 @@ test("Who's asking: each post's voters' total of the number property the team pi
   expect((await teamPosts(project.id, parsePostFilters({ sort: "trending" }, TEAM_SORTS), { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).posts.map((p) => p.title)).toEqual(["Exports"]);
   const all = async (value: string) => (await teamPostCounts(project.id, { group: { match: "all", conditions: [{ property: "plan", op: "is", value }] } })).all;
   expect([await all("free"), await all("enterprise"), await all("pro"), await all("none")]).toEqual([1, 1, 3, 0]);
+});
+
+test("a reader group's posts are found from its people's votes, read once, in a project newer than Postgres's statistics too", async () => {
+  const owner = await signUp("Owner");
+  /** 60 posts and 40 users, half on Pro, who each voted for every post. */
+  const fill = async () => {
+    const { id: projectId, boards } = await createProject(owner);
+    const people = Array.from({ length: 40 }, (_, i) => ({ id: `${projectId}-${i}`, name: "Someone", email: `e2e-${projectId}-${i}@example.com` }));
+    await prisma.user.createMany({ data: people });
+    await prisma.ssoIdentity.createMany({ data: people.map(({ id, email }, i) => ({ projectId, externalId: id, userId: id, email, properties: { plan: i % 2 ? "pro" : "free" } })) });
+    const posts = await prisma.post.createManyAndReturn({
+      data: Array.from({ length: 60 }, (_, i) => ({ projectId, boardId: boards[0]!.id, authorId: owner.id, number: i + 1, title: `Idea ${i}` })),
+      select: { id: true },
+    });
+    await prisma.vote.createMany({ data: posts.flatMap((post) => people.map(({ id }) => ({ projectId, postId: post.id, userId: id }))) });
+    return projectId;
+  };
+  await fill();
+  // From here on Postgres knows that project alone: its own look at the tables, now and then, stays off.
+  for (const table of ["vote", "post", "sso_identity"]) {
+    await prisma.$executeRaw`ALTER TABLE ${Prisma.raw(table)} SET (autovacuum_enabled = false)`;
+  }
+  await prisma.$executeRaw`ANALYZE`;
+  const projectId = await fill();
+
+  // The list's and the tab counts' own queries, as they're sent.
+  const queryRaw = vi.spyOn(prisma, "$queryRaw");
+  const group = { match: "all" as const, conditions: [{ property: "plan", op: "is" as const, value: "pro" }] };
+  expect((await teamPosts(projectId, parsePostFilters({}), { group })).posts).toHaveLength(50);
+  expect((await teamPostCounts(projectId, { group })).all).toBe(60);
+  const sent = queryRaw.mock.calls.map(([strings, ...values]) => Prisma.sql(strings as TemplateStringsArray, ...values));
+  queryRaw.mockRestore();
+  expect(sent).toHaveLength(2);
+  for (const query of sent) {
+    const [, rows] = await prisma.$transaction([
+      // On so few rows Postgres would read every table whole: told not to, unless it has no other way.
+      prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+      prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN ${query}`,
+    ]);
+    const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+    // The votes by the group's accounts alone, and each post looked up among those voted for.
+    expect(plan.match(/\w+ on vote\b/g), plan).toHaveLength(1);
+    expect(plan).toMatch(/vote_userId_idx.*\n\s+Index Cond: \("userId" = ANY/);
+    expect(plan).toContain("hashed SubPlan");
+  }
 });
 
 test("Feedback › General's Connect GitHub step: only where the server has GitHub and Code changes and the plan has Code changes; done once connected", async () => {
