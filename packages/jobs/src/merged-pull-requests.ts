@@ -10,6 +10,28 @@ type Listed = { number: number; title: string; html_url?: string; user?: { login
 /** Pages of 100 read for one repository at most: 2,000 closed pull requests updated since the date asked for. */
 const MAX_PAGES = 20;
 
+/** Requests under way at once, of one list or one add: GitHub allows 100 but advises few, and other reads share its limits. */
+const AT_ONCE = 5;
+/** GitHub's answer for each, AT_ONCE under way, in the order given. Once one fails (a rate limit, say) no more are asked. */
+async function together<T, R>(items: T[], ask: (item: T) => Promise<R>): Promise<R[]> {
+  const answers: R[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        try {
+          answers[i] = await ask(items[i]!);
+        } catch (error) {
+          next = items.length;
+          throw error;
+        }
+      }
+    }),
+  );
+  return answers;
+}
+
 const asMerged = (repo: { repoId: number; fullName: string }, pr: Listed): MergedPull | null =>
   pr.merged_at
     ? {
@@ -45,13 +67,17 @@ export async function mergedPullRequests(
     return null;
   }
   const api = await installationApi(github.installationId);
-  // One repository after another, a page at a time: an early date is many requests, and the installation's rate limit
-  // is shared with everything else Tuti reads from GitHub.
+  const read = (repo: { fullName: string }, page: number) =>
+    api.get<Listed[]>(`/repos/${repo.fullName}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+  // Every repository's first page, a few at once: mostly all there is. The rest one repository after another, a page at a
+  // time: an early date is many requests, and the installation's rate limit is shared with everything else Tuti reads
+  // from GitHub.
+  const firstPages = await together(github.included, (repo) => read(repo, 1));
   const found: MergedPull[] = [];
   let covered = since;
-  for (const repo of github.included) {
+  for (const [i, repo] of github.included.entries()) {
     for (let page = 1; ; page++) {
-      const listed = await api.get<Listed[]>(`/repos/${repo.fullName}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+      const listed = page === 1 ? firstPages[i]! : await read(repo, page);
       found.push(...listed.map((pr) => asMerged(repo, pr)).filter((pr): pr is MergedPull => pr !== null && new Date(pr.mergedAt) >= since));
       const last = listed.at(-1)?.updated_at;
       // The last page, or everything from here on was last touched before the date asked for.
@@ -75,7 +101,7 @@ export async function mergedPullRequests(
 /**
  * These pull requests of the project's, each by repository and number, as GitHub has them, in the order asked: "unknown"
  * for a repository the project doesn't include or a number it doesn't have, "open" for one that isn't merged. Null when
- * GitHub isn't connected. One installation token for them all, read one after another (a request names up to 50).
+ * GitHub isn't connected. One installation token for them all, read a few at once (a request names up to 50).
  */
 export async function mergedPullRequestsByRef(projectId: string, refs: { repo: string; number: number }[]): Promise<(MergedPull | "unknown" | "open")[] | null> {
   const github = await connection(projectId);
@@ -83,11 +109,9 @@ export async function mergedPullRequestsByRef(projectId: string, refs: { repo: s
     return null;
   }
   const api = await installationApi(github.installationId);
-  const read: (MergedPull | "unknown" | "open")[] = [];
-  for (const { repo, number } of refs) {
+  return together(refs, async ({ repo, number }) => {
     const included = github.included.find((each) => each.fullName.toLowerCase() === repo.toLowerCase());
     const pr = included && (await api.find<Listed>(`/repos/${included.fullName}/pulls/${number}`));
-    read.push(included && pr ? (asMerged(included, pr) ?? "open") : "unknown");
-  }
-  return read;
+    return included && pr ? (asMerged(included, pr) ?? "open") : "unknown";
+  });
 }

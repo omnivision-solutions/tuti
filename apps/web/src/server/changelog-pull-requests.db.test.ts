@@ -72,6 +72,7 @@ beforeEach(async () => {
   await prisma.githubRepository.create({ data: { connectionId: installation.id, repoId, fullName: repo } });
 });
 afterEach(async () => {
+  github.beforeAnswering(null);
   // None still running into the next test.
   await addedPullRequestsAnalysed();
   vi.useRealTimers();
@@ -438,6 +439,63 @@ test("a repository with more pull requests since the date asked for than are rea
   expect(read.since).toBe(new Date(NOW.getTime() - 2000 * 3_600_000).toISOString());
   expect(read.pullRequests).toHaveLength(2000);
   expect(read.pullRequests.at(-1)!.number).toBe(101);
+});
+
+/** Six more repositories included, each with a pull request #1 merged at the same moment; and GitHub's reads of pull requests held, as they come. */
+async function sevenHeld() {
+  const repos = [repo, ...["b", "c", "d", "e", "f", "g"].map((letter) => `${repo}-${letter}`)];
+  const { id: connectionId } = await prisma.githubInstallation.findUniqueOrThrow({ where: { projectId: project.id } });
+  await prisma.githubRepository.createMany({ data: repos.slice(1).map((fullName, i) => ({ connectionId, repoId: repoId * 100 + i, fullName })) });
+  for (const fullName of repos) {
+    github.pullRequest(fullName, { number: 1, title: `In ${fullName}`, mergedAt: days(1) });
+  }
+  const held: { repo: string; answer: (status?: number) => void }[] = [];
+  github.beforeAnswering(({ path }) => {
+    const asked = /^\/repos\/([^/]+\/[^/]+)\/pulls/.exec(path)?.[1];
+    if (asked) {
+      return new Promise<number | void>((answer) => held.push({ repo: asked, answer }));
+    }
+  });
+  return { repos, held };
+}
+
+test("GitHub is asked about five at once, and what's listed and added keeps its order whichever it answers first", async () => {
+  const { repos, held } = await sevenHeld();
+  const lastFirst = async () => {
+    await vi.waitFor(() => expect(held.map((read) => read.repo).sort()).toEqual(repos.slice(0, 5)), { timeout: 2000 });
+    // Each of the last two is asked as one before it is answered.
+    for (const asked of [6, 7]) {
+      held.splice(4, 1)[0]!.answer();
+      await vi.waitFor(() => expect(held).toHaveLength(5), { timeout: 2000 });
+      expect(held.at(-1)!.repo).toBe(repos[asked - 1]);
+    }
+    held.splice(0).reverse().forEach((read) => read.answer());
+  };
+
+  const [listed] = await Promise.all([call(listMissingChanges, team(), {}), lastFirst()]);
+  expect(listed.pullRequests.map((pr) => pr.repo)).toEqual(repos);
+
+  const picked = repos.map((repo) => ({ repo, number: 1 }));
+  const [added] = await Promise.all([call(addChangelogPullRequests, team(), { pullRequests: picked }), lastFirst()]);
+  expect(added.added).toEqual(picked);
+});
+
+test("GitHub refusing one (a rate limit) is said, and no more are asked", async () => {
+  const { held } = await sevenHeld();
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+  const listed = expect(call(listMissingChanges, team(), {})).rejects.toMatchObject({ status: 502, code: "github_failed" });
+  await vi.waitFor(() => expect(held).toHaveLength(5), { timeout: 2000 });
+  held[1]!.answer(403);
+  await listed;
+  held.forEach((read) => read.answer());
+  // Another reading starts and gets its five: none of the first one's last two came before them.
+  const again = call(listMissingChanges, team(), {});
+  await vi.waitFor(() => expect(held).toHaveLength(10), { timeout: 2000 });
+  expect(held.slice(5).map((read) => read.repo)).not.toContain(`${repo}-f`);
+  github.beforeAnswering(null);
+  held.forEach((read) => read.answer());
+  expect((await again).pullRequests).toHaveLength(7);
+  warn.mockRestore();
 });
 
 test("one whose code change can't be saved is added all the same, and the rest are still analysed", async () => {

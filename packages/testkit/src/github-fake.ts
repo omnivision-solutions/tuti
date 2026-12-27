@@ -42,7 +42,7 @@ export type GithubFake = {
    * and message; null for tokens again.
    */
   answerTokens(status: number | null, answer?: { headers?: Record<string, string>; message?: string }): void;
-  /** In this process only: run before each request is answered, which waits for it (a test holding GitHub). Null: none. */
+  /** In this process only: run before each request is answered, which waits for it (a test holding GitHub); a status it gives is the answer instead (a rate limit's 403, say). Null: none. */
   beforeAnswering(hook: ((request: { method: string; path: string }) => Promise<unknown> | void) | null): void;
   /** A signed webhook delivery, as GitHub would send it. */
   webhook(event: string, payload: unknown): { body: string; headers: Record<string, string> };
@@ -118,9 +118,12 @@ export async function startGithubFake(): Promise<GithubFake> {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", async () => {
-      await hook?.({ method: req.method ?? "GET", path: new URL(req.url ?? "/", "http://fake").pathname });
+      const refused = await hook?.({ method: req.method ?? "GET", path: new URL(req.url ?? "/", "http://fake").pathname });
       const send = (status: number, body: unknown) =>
         res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      if (typeof refused === "number") {
+        return send(refused, { message: "Refused" });
+      }
       const url = new URL(req.url ?? "/", "http://fake");
       const install = installsFor.get(String(req.headers["x-forwarded-for"] ?? "")) ?? globalInstall;
       // For journeys in other processes: what the next install by one browser (its
