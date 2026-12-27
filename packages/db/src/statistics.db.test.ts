@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
@@ -24,8 +25,9 @@ test("every table's statistics are refreshed once 1% of it changed: a migration 
   expect(Object.keys(all).filter((table) => all[table] !== "0.01")).toEqual([]);
 });
 
+const sql = readFileSync(new URL("../prisma/migrations/20261227090000_statistics_after_one_percent/migration.sql", import.meta.url), "utf8");
+
 test("the migration that set it leaves a table with a value of its own alone", async () => {
-  const sql = readFileSync(new URL("../prisma/migrations/20261227090000_statistics_after_one_percent/migration.sql", import.meta.url), "utf8");
   await prisma.$executeRaw`ALTER TABLE vote SET (autovacuum_analyze_scale_factor = 0.05)`;
   await prisma.$executeRaw`ALTER TABLE post RESET (autovacuum_analyze_scale_factor)`;
 
@@ -33,4 +35,22 @@ test("the migration that set it leaves a table with a value of its own alone", a
 
   expect(await factors()).toMatchObject({ vote: "0.05", post: "0.01" });
   await prisma.$executeRaw`ALTER TABLE vote SET (autovacuum_analyze_scale_factor = 0.01)`;
+});
+
+test("a table that's another role's is passed over, never failing the migration (and the start with it)", async () => {
+  // Roles belong to the whole server, which other runs share.
+  const role = `e2e_${randomUUID().replaceAll("-", "")}`;
+  await prisma.$executeRaw`ALTER TABLE post RESET (autovacuum_analyze_scale_factor)`;
+  await prisma.$executeRaw`ALTER TABLE vote RESET (autovacuum_analyze_scale_factor)`;
+  await prisma.$executeRawUnsafe(`CREATE ROLE ${role}`);
+  const { rolname } = (await prisma.$queryRaw<[{ rolname: string }]>`SELECT current_user::text AS rolname`)[0];
+  try {
+    await prisma.$executeRawUnsafe(`ALTER TABLE post OWNER TO ${role}`);
+    // As the app's own role, which owns post alone here.
+    await prisma.$transaction([prisma.$executeRawUnsafe(`SET LOCAL ROLE ${role}`), prisma.$executeRawUnsafe(sql)]);
+    expect(await factors()).toMatchObject({ post: "0.01", vote: null });
+  } finally {
+    await prisma.$executeRawUnsafe(`ALTER TABLE post OWNER TO "${rolname}"`);
+    await prisma.$executeRawUnsafe(`DROP ROLE ${role}`);
+  }
 });
