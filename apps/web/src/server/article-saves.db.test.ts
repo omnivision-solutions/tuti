@@ -182,15 +182,14 @@ test("the newest version shown after a refused save pairs its text with a revisi
   const opened = await newest(article.id);
   await landArticleEdit(project.id, article.id, 74, rewrite("Light", "Pick Light or Dark in Settings."));
   // As the editor's refusal reads the newest version, another edit lands.
-  const find = prisma.articleRevision.findFirst.bind(prisma.articleRevision) as (...args: unknown[]) => Promise<unknown>;
+  const queryRaw = prisma.$queryRaw.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
   let landed = false;
-  vi.spyOn(prisma.articleRevision, "findFirst").mockImplementation((async (...args: unknown[]) => {
-    const query = args[0] as { where?: { articleId?: string } };
-    if (!landed && query.where?.articleId === article.id) {
+  vi.spyOn(prisma, "$queryRaw").mockImplementation((async (...args: unknown[]) => {
+    if (!landed && String(args[0]).includes("FROM article_revision")) {
       landed = true;
       await landArticleEdit(project.id, article.id, 75, rewrite("Dark", "Dark is here."));
     }
-    return find(...args);
+    return queryRaw(...args);
   }) as never);
   const form = new FormData();
   form.set("title", "Change the theme");

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { displayDoc } from "../content";
 import { collectionOptions } from "../docs-queries";
 import { mediaUrls } from "../media-urls";
-import { autopilotRecord, autopilotTargets, codeChangeDetail, codeChangeList, editedRange, type TargetReview, targetReview, waitingUpdates } from "./code-changes";
+import { autopilotRecord, autopilotTargets, codeChangeDetail, codeChangeList, editedRange, type TargetReview, targetReview, waitingTargets, waitingUpdates } from "./code-changes";
 import { actingUserId, type Context, defineOperation } from "./define";
 
 /**
@@ -48,7 +48,7 @@ export const getAutopilotList = defineOperation({
     const { projectId } = context;
     // To review in full (it's the team's queue); the rest, the latest.
     const [toReview, reviewed, queue, latest, { included }] = await Promise.all([
-      autopilotTargets(projectId),
+      waitingTargets(projectId),
       autopilotTargets(projectId, { decided: true }),
       codeChangeList(projectId, { toReview: true }),
       codeChangeList(projectId),

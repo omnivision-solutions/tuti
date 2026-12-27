@@ -363,13 +363,17 @@ export const POST_UPDATE: CodeChangeActionKind[] = ["RESOLVES", "MOVES_FORWARD"]
  * the version, which parts it's made of and which a teammate stopped (what an approval was shown: a part landing,
  * dismissed, analysed again or stopped since changes it).
  */
-export async function postUpdate(postId: string, db: Prisma.TransactionClient = prisma) {
-  const found = await db.codeChangeAction.findMany({
-    where: { postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] } },
+export const postUpdate = async (postId: string, db: Prisma.TransactionClient = prisma) => (await postUpdates([postId], db)).get(postId)!;
+
+/** postUpdate of many posts at once, by post id (one with nothing waiting too). */
+export async function postUpdates(postIds: string[], db: Prisma.TransactionClient = prisma) {
+  const all = await db.codeChangeAction.findMany({
+    where: { postId: { in: postIds }, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] } },
     // By pull request, the first merged first: one analysed again keeps its place.
     orderBy: [{ codeChange: { mergedAt: "asc" } }, { codeChangeId: "asc" }, { id: "asc" }],
     select: {
       id: true,
+      postId: true,
       kind: true,
       status: true,
       probability: true,
@@ -383,18 +387,27 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
       codeChange: { select: { id: true, repo: true, number: true, url: true, title: true } },
     },
   });
-  // A post's parts are pull requests' (only an article edit can be a Verify fix).
-  const parts = found.flatMap(({ codeChange, ...part }) => (codeChange ? [{ ...part, codeChange }] : []));
-  return {
-    parts,
-    comment: composeComment(parts),
-    /** Its comment was written over a part that's gone since (commentOutdated): it waits for the team. */
-    outdated: commentOutdated(parts),
-    completes: parts.some((part) => part.kind === "RESOLVES"),
-    // A teammate's Stop changes it too: an approval shown before it does nothing.
-    version: postVersion(parts.map((part) => (stopped(part) ? `${part.id}:stopped` : part.id))),
-    stopped: parts.some(stopped),
-  };
+  const byPost = new Map<string | null, typeof all>();
+  for (const part of all) {
+    byPost.set(part.postId, [...(byPost.get(part.postId) ?? []), part]);
+  }
+  return new Map(
+    postIds.map((postId) => {
+      // A post's parts are pull requests' (only an article edit can be a Verify fix).
+      const parts = (byPost.get(postId) ?? []).flatMap(({ codeChange, ...part }) => (codeChange ? [{ ...part, codeChange }] : []));
+      const update = {
+        parts,
+        comment: composeComment(parts),
+        /** Its comment was written over a part that's gone since (commentOutdated): it waits for the team. */
+        outdated: commentOutdated(parts),
+        completes: parts.some((part) => part.kind === "RESOLVES"),
+        // A teammate's Stop changes it too: an approval shown before it does nothing.
+        version: postVersion(parts.map((part) => (stopped(part) ? `${part.id}:stopped` : part.id))),
+        stopped: parts.some(stopped),
+      };
+      return [postId, update] as const;
+    }),
+  );
 }
 
 /**

@@ -13,10 +13,12 @@ import {
   POST_UPDATE,
   POST_COMMENT_MAX,
   postUpdate,
+  postUpdates,
   tooLong,
   COMMENT_OUTDATED,
   schedulePost,
   newestRevision,
+  newestRevisions,
   scheduleArticle,
   settleWaitingEdits,
   takeOut,
@@ -39,6 +41,7 @@ import {
   undoChangelogLine,
   visibleConversations,
   waitsBecause,
+  withTeammateEdit,
   productOffReason,
 } from "@tuti/jobs";
 import { ARTICLES_FULL_WAIT, codeChangesEnabled, log, planIncludes } from "@tuti/shared";
@@ -311,45 +314,45 @@ export async function codeChangeList(projectId: string, { waiting = false, pause
     .sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0));
 }
 
-export type WaitingUpdates = {
-  /** Each update waiting (out of date ones too), most likely first: the list's chips, each opening its first. */
-  updates: { id: string; kind: string }[];
+/** The updates waiting for the team (`where`), most likely first; ties keep one order. */
+const waitingOn = (projectId: string, where: Prisma.CodeChangeActionWhereInput) =>
+  ({ where: { ...where, ...inReview, ...ofProject(projectId), status: { in: ["PENDING", "STALE"] } }, orderBy: actionOrder }) satisfies Prisma.CodeChangeActionFindManyArgs;
+
+/** For Autopilot's Activity, each update waiting on each of the project's changes (`changeIds`; out of date ones too), by change id: its chips. */
+export async function waitingUpdates(projectId: string, changeIds: string[]): Promise<Map<string, { updates: { id: string; kind: string }[] }>> {
+  const actions = await prisma.codeChangeAction.findMany({ ...waitingOn(projectId, { codeChangeId: { in: changeIds } }), select: { id: true, codeChangeId: true, kind: true } });
+  const byChange = Map.groupBy(actions, (action) => action.codeChangeId);
+  return new Map(changeIds.map((id) => [id, { updates: (byChange.get(id) ?? []).map((action) => ({ id: action.id, kind: KINDS[action.kind] })) }]));
+}
+
+type Approvals = {
   /** How sure Tuti AI is of them on average (the changelog line isn't a guess), likely by their kinds' thresholds on average. */
   sure: { percent: number; likely: boolean } | null;
-  /** What approving the change from the list approves: those its page ticks as it opens, with how many people each emails. */
+  /** What approving it from the list approves: those its page ticks as it opens, with how many people each emails. */
   likely: { id: string; kind: string; emails?: number }[];
 };
 
-/** For Autopilot's Activity, the updates waiting on each of the project's changes (`changeIds`), by change id. */
-export async function waitingUpdates(projectId: string, changeIds: string[]): Promise<Map<string, WaitingUpdates>> {
-  const byChange = await groupWaiting(projectId, { codeChangeId: { in: changeIds } }, (action) => action.codeChangeId);
-  return new Map(changeIds.map((id) => [id, byChange.get(id) ?? { updates: [], sure: null, likely: [] }]));
-}
-
-/** The updates waiting for the team (`where`), grouped by `keyOf` (a change, a post or an article): what the list shows of each. */
-async function groupWaiting(
-  projectId: string,
-  where: Prisma.CodeChangeActionWhereInput,
-  keyOf: (action: { id: string; codeChangeId: string | null; kind: CodeChangeActionKind; postId: string | null; articleId: string | null }) => string | null,
-): Promise<Map<string, WaitingUpdates>> {
-  const actions = await prisma.codeChangeAction.findMany({
-    where: { ...where, ...inReview, ...ofProject(projectId), status: { in: ["PENDING", "STALE"] } },
-    orderBy: [{ probability: "desc" }, { kind: "desc" }, { id: "asc" }],
-    select: {
-      id: true,
-      codeChangeId: true,
-      kind: true,
-      status: true,
-      probability: true,
-      payload: true,
-      waitReason: true,
-      postId: true,
-      articleId: true,
-      post: { select: { id: true, status: true, duplicateOfId: true } },
-      article: { select: articleSelect },
-      revisions: { select: { id: true }, take: 1 },
-    },
-  });
+/** What approving each post's and article's updates waiting for the team (among `ids`) does, by its review's path. */
+async function approvalsByTarget(projectId: string, ids: string[]): Promise<Map<string, Approvals>> {
+  const [rows, payloads] = await Promise.all([
+    prisma.codeChangeAction.findMany({
+      ...waitingOn(projectId, { id: { in: ids } }),
+      select: {
+        id: true,
+        kind: true,
+        status: true,
+        probability: true,
+        waitReason: true,
+        postId: true,
+        articleId: true,
+        post: { select: { id: true, status: true, duplicateOfId: true } },
+        article: { select: { publishedAt: true } },
+        revisions: { select: { id: true }, take: 1 },
+      },
+    }),
+    listedPayloads(ids),
+  ]);
+  const actions = rows.map((row) => ({ ...row, payload: payloads.get(row.id) ?? null }));
   // As the page ticks them (actionViews' applyLikely), less one a teammate stopped (its page doesn't tick it either).
   // An article's edits once (approving one publishes them all), and none where a teammate's edit would go out with
   // them: only its page, which asks first, approves those. Nor one on a draft: only its review approves those
@@ -363,16 +366,8 @@ async function groupWaiting(
   );
   // The version each publishes, read before checking it for a teammate's edit: a save after the check moves it, and the
   // approval pinned to it does nothing.
-  const versions = new Map(await Promise.all([...new Set(sure.flatMap((action) => (action.kind === "ARTICLE_EDIT" ? [action.articleId!] : [])))].map(async (id) => [id, await newestRevision(id)] as const)));
-  const held = new Set(
-    (
-      await Promise.all(
-        [...new Set(sure.flatMap((action) => (action.kind === "ARTICLE_EDIT" && action.articleId ? [action.articleId] : [])))].map(async (id) =>
-          (await hasTeammateEdit(id)) ? [id] : [],
-        ),
-      )
-    ).flat(),
-  );
+  const versions = await newestRevisions([...new Set(sure.flatMap((action) => (action.kind === "ARTICLE_EDIT" ? [action.articleId!] : [])))]);
+  const held = await withTeammateEdit([...versions.keys()]);
   // And only when every edit waiting on it is one of them (approving publishes them all): pinned to the version listed.
   // Read again after the versions, so one that landed between the list and them (in the version, not listed) counts.
   const sureIds = new Set(sure.map((action) => action.id));
@@ -386,9 +381,7 @@ async function groupWaiting(
   );
   // A post's update once too (approving a part approves all of it), only when each part waiting is one of them: pinned
   // to its version, read before the parts are checked.
-  const posts = new Map(
-    await Promise.all([...new Set(sure.flatMap((action) => (POST_UPDATE.includes(action.kind) ? [action.postId!] : [])))].map(async (id) => [id, await postUpdate(id)] as const)),
-  );
+  const posts = await postUpdates([...new Set(sure.flatMap((action) => (POST_UPDATE.includes(action.kind) ? [action.postId!] : [])))]);
   const likely = sure.filter((action, i) =>
     action.kind === "ARTICLE_EDIT"
       ? !held.has(action.articleId!) && !unsure.has(action.articleId) && sure.findIndex((other) => other.kind === "ARTICLE_EDIT" && other.articleId === action.articleId) === i
@@ -406,21 +399,14 @@ async function groupWaiting(
     projectId,
     likely.flatMap((action) => (completes(action) && action.post && action.post.status !== "COMPLETED" && !action.post.duplicateOfId ? [action.post.id] : [])),
   );
-  const groups = new Map<string, typeof actions>();
-  for (const action of actions) {
-    const key = keyOf(action);
-    if (key !== null) {
-      groups.set(key, [...(groups.get(key) ?? []), action]);
-    }
-  }
+  const approved = new Set(likely);
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
   return new Map(
-    [...groups].map(([key, mine]) => {
+    [...Map.groupBy(actions, (action) => reviewPath(action)!)].map(([path, mine]) => {
       const guesses = mine.flatMap((action) => (action.kind === "CHANGELOG_LINE" ? [] : [{ kind: action.kind, probability: action.probability }]));
       return [
-        key,
+        path,
         {
-          updates: mine.map((action) => ({ id: action.id, kind: KINDS[action.kind] })),
           sure:
             guesses.length === 0
               ? null
@@ -429,8 +415,8 @@ async function groupWaiting(
                   percent: Math.floor(mean(guesses.map((guess) => guess.probability)) * 100 + 1e-9),
                   likely: mean(guesses.map((guess) => guess.probability)) >= mean(guesses.map((guess) => thresholds()[guess.kind].likely)),
                 },
-          likely: likely
-            .filter((action) => mine.includes(action))
+          likely: mine
+            .filter((action) => approved.has(action))
             .map((action) => ({
               id: action.id,
               // A post's part: its post's update (completing, or a progress update), for the version listed.
@@ -698,7 +684,7 @@ const titleOf = (row: { post: { title: string } | null; article: { title: string
   row.post?.title ?? row.article?.title ?? ((row.payload ?? {}) as { title?: string }).title ?? "";
 
 /**
- * What the lists and "How it's doing" read of updates' payloads, by id: never the article texts in them
+ * What the lists, approving from them and "How it's doing" read of updates' payloads, by id: never the article texts in them
  * (an older edit's `undo.live` too). One pass over each payload (`->` for each field would unpack it again each time);
  * one that isn't an object has none.
  */
@@ -710,7 +696,7 @@ async function listedPayloads(ids: string[]): Promise<Map<string, Prisma.JsonVal
     SELECT a.id, jsonb_strip_nulls(to_jsonb(p) #- CASE WHEN jsonb_typeof(p.undo) = 'object' THEN '{undo,live}'::text[] ELSE '{}' END) AS payload
     FROM code_change_action a
     CROSS JOIN LATERAL jsonb_to_record(CASE WHEN jsonb_typeof(a.payload) = 'object' THEN a.payload END)
-      AS p(title jsonb, auto jsonb, unsure jsonb, published jsonb, edited jsonb, undo jsonb)
+      AS p(title jsonb, auto jsonb, unsure jsonb, published jsonb, edited jsonb, undo jsonb, comment jsonb, "check" jsonb)
     WHERE a.id = ANY(${ids}::text[])`;
   return new Map(rows.map((row) => [row.id, row.payload]));
 }
@@ -823,11 +809,11 @@ async function targetViews(listed: Awaited<ReturnType<typeof updatesByTarget>>, 
   return { feedback: ordered.filter((target) => target.section === "feedback"), helpCenter: ordered.filter((target) => target.section === "help_center") };
 }
 
-/** What waits, as Home shows it: To review without what approving each would do, which takes reading every update in full. */
+/** What waits, as Home and the app's list show it: To review without what approving each would do (autopilotTargets), which takes reading every article's texts. */
 export const waitingTargets = async (projectId: string) => targetViews(await updatesByTarget(projectId, false), false);
 
 /**
- * Code changes' list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
+ * The API's list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
  * with updates waiting for the team or going out by themselves, the ones that reach the most people first (a post's
  * author, voters, commenters and subscribers; an article's views in 30 days). `decided`: those whose updates were all
  * decided, the latest first. ponytail: the latest 100 decided; page when teams need older ones.
@@ -836,7 +822,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
   const listed = await updatesByTarget(projectId, decided);
   const [{ feedback, helpCenter }, picks] = await Promise.all([
     targetViews(listed, decided),
-    decided ? new Map<string, WaitingUpdates>() : groupWaiting(projectId, { id: { in: listed.flatMap(([, group]) => group.map((row) => row.id)) } }, reviewPath),
+    decided ? new Map<string, Approvals>() : approvalsByTarget(projectId, listed.flatMap(([, group]) => group.map((row) => row.id))),
   ]);
   /** How sure Tuti AI is of those waiting, on average, and what approving it from the list approves. */
   const picked = (target: (typeof feedback)[number]) => ({ ...target, sure: picks.get(target.path)?.sure ?? null, likely: picks.get(target.path)?.likely ?? [] });
@@ -856,7 +842,7 @@ async function changesReaders(articleId: string) {
   return !!article && (!article.publishedAt || (!!article.changes && (article.changes.title !== article.title || !sameDoc(doc(article.changes), doc(article)))));
 }
 
-export type AutopilotTarget = Awaited<ReturnType<typeof autopilotTargets>>["feedback"][number];
+export type AutopilotTarget = Awaited<ReturnType<typeof waitingTargets>>["feedback"][number];
 
 /**
  * A post's or an article's review (`type`: feedback or articles; `id`: the post's, or the article's, or a new article's
