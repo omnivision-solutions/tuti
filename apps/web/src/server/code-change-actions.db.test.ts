@@ -15,6 +15,7 @@ import {
   getCodeChange,
   getCodeChangeTarget,
   listCodeChanges,
+  listCodeChangeTargets,
   undoCodeChangeAction,
   autopilotRecord,
   waitingUpdates,
@@ -323,10 +324,10 @@ test("dismissing, with a reason: it can't be applied after, nor dismissed twice"
   expect((await postOf(post.id)).status).toBe("PLANNED");
 });
 
-test("Autopilot's list: each change's updates waiting, how sure on average, and what approving it from the list approves", async () => {
+test("the updates waiting on each change (Activity), and on each post and article: how sure on average, and what approving it from the list approves", async () => {
   const closes = await proposal("RESOLVES", { probability: 0.9 });
   // Sure enough, but no comment to post: its page doesn't tick it.
-  await proposal("MOVES_FORWARD", { probability: 0.8 });
+  const uncommented = await proposal("MOVES_FORWARD", { probability: 0.8 });
   // A teammate stopped it: its page doesn't tick it either.
   const stopped = await proposal("MOVES_FORWARD", { probability: 0.95, comment: "Nearly there." });
   await prisma.codeChangeAction.update({ where: { id: stopped.action.id }, data: { waitReason: "Stopped by Olive Owner" } });
@@ -338,6 +339,8 @@ test("Autopilot's list: each change's updates waiting, how sure on average, and 
     data: { projectId: project.id, repoId: 1, repo: "acme/app", number: 13, url: "https://github.com/acme/app/pull/13", title: "Exports", author: "octo", mergedAt: new Date(), state: "READY" },
   });
   const draft = await prisma.codeChangeAction.create({ data: { codeChangeId: other.id, kind: "NEW_ARTICLE", probability: 0.6, payload: { title: "Export it" } } });
+  // A second pull request's part on the post whose first part a teammate stopped.
+  const second = await prisma.codeChangeAction.create({ data: { codeChangeId: other.id, kind: "MOVES_FORWARD", postId: stopped.post.id, probability: 0.8, payload: { comment: "Exports too." } } });
   // Another project's change: nothing of it.
   const elsewhere = await createProject(owner);
   const theirs = await prisma.codeChange.create({
@@ -348,16 +351,26 @@ test("Autopilot's list: each change's updates waiting, how sure on average, and 
   const lists = await waitingUpdates(project.id, [closes.change.id, other.id, theirs.id]);
   const mine = lists.get(closes.change.id)!;
   expect(mine.updates.map((update) => update.kind).sort()).toEqual(["moves_forward", "moves_forward", "resolves"]);
-  // (90 + 80 + 95) / 3 = 88%, likely: over their thresholds on average (75%).
-  expect(mine.sure).toEqual({ percent: 88, likely: true });
-  // The request it closes emails its author; approved as the post's update listed (its version).
-  expect(mine.likely).toEqual([{ id: closes.action.id, kind: "resolves", emails: 1, revision: postVersion([closes.action.id]) }]);
-  // 60%, under a new article's 80%: not sure, and nothing to approve from the list.
-  expect(lists.get(other.id)).toEqual({ updates: [{ id: draft.id, kind: "new_article" }], sure: { percent: 60, likely: false }, likely: [] });
-  expect(lists.get(theirs.id)).toEqual({ updates: [], sure: null, likely: [] });
+  expect(lists.get(other.id)).toEqual({ updates: [{ id: second.id, kind: "moves_forward" }, { id: draft.id, kind: "new_article" }] });
+  expect(lists.get(theirs.id)).toEqual({ updates: [] });
+
+  const { feedback, helpCenter } = await call(listCodeChangeTargets, team(), {});
+  const targets = new Map([...feedback, ...helpCenter].map(({ path, sure, likely }) => [path, { sure, likely }]));
+  const likely = [{ id: closes.action.id, kind: "resolves", emails: 1, revision: postVersion([closes.action.id]) }];
+  expect(targets).toEqual(
+    new Map([
+      // The request it closes emails its author; approved as the post's update listed (its version).
+      [`feedback/${closes.post.id}`, { sure: { percent: 90, likely: true }, likely }],
+      [`feedback/${uncommented.post.id}`, { sure: { percent: 80, likely: true }, likely: [] }],
+      // (95 + 80) / 2, rounded down; over their threshold (75%), but a teammate stopped a part of it.
+      [`feedback/${stopped.post.id}`, { sure: { percent: 87, likely: true }, likely: [] }],
+      // 60%, under a new article's 80%: not sure, and nothing to approve from the list.
+      [`articles/${draft.id}`, { sure: { percent: 60, likely: false }, likely: [] }],
+    ]),
+  );
 
   // Approved from the list: those, and only those.
-  expect((await call(applyCodeChangeActions, team(), { actions: mine.likely.map((update) => ({ id: update.id })) })).results.map((result) => result.status)).toEqual(["applied"]);
+  expect((await call(applyCodeChangeActions, team(), { actions: likely.map((update) => ({ id: update.id })) })).results.map((result) => result.status)).toEqual(["applied"]);
   expect((await waitingUpdates(project.id, [closes.change.id])).get(closes.change.id)!.updates.map((update) => update.kind).sort()).toEqual(["moves_forward", "moves_forward"]);
 });
 
@@ -836,12 +849,12 @@ describe("docs", () => {
     const article = await sectioned();
     const one = await landArticleEdit(project.id, article.id, 51, rewrite("Light", "Pick Light or Dark in Settings."));
     // Right after the check found no teammate's edit, a teammate saves one.
-    const find = prisma.article.findUnique.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
+    const find = prisma.article.findMany.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
     let saved = false;
-    vi.spyOn(prisma.article, "findUnique").mockImplementation((async (...args: unknown[]) => {
+    vi.spyOn(prisma.article, "findMany").mockImplementation((async (...args: unknown[]) => {
       const found = await find(...args);
-      const query = args[0] as { where?: { id?: string }; select?: { changes?: unknown } };
-      if (!saved && query.where?.id === article.id && query.select?.changes) {
+      const query = args[0] as { where?: { id?: { in?: string[] } }; select?: { changes?: unknown } };
+      if (!saved && query.where?.id?.in?.includes(article.id) && query.select?.changes) {
         saved = true;
         await call(updateArticle, team(), { slug: article.slug, title: "Change the theme, our way" });
       }

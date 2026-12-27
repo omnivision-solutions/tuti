@@ -64,8 +64,19 @@ export async function recordRevision(tx: Prisma.TransactionClient, articleId: st
 }
 
 /** The article's newest revision's id (null: none yet), as articles.update orders them. */
-export const newestRevision = async (articleId: string, db: Prisma.TransactionClient = prisma) =>
-  (await db.articleRevision.findFirst({ where: { articleId }, orderBy: newestFirst, select: { id: true } }))?.id ?? null;
+export const newestRevision = async (articleId: string, db: Prisma.TransactionClient = prisma) => (await newestRevisions([articleId], db)).get(articleId) ?? null;
+
+/** newestRevision of many articles at once, by article id. */
+export async function newestRevisions(articleIds: string[], db: Prisma.TransactionClient = prisma): Promise<Map<string, string | null>> {
+  if (articleIds.length === 0) {
+    return new Map();
+  }
+  // Each article's own newest from the index: Prisma's `take` on a relation reads every revision of all of them.
+  const rows = await db.$queryRaw<{ articleId: string; id: string | null }[]>`
+    SELECT a.id AS "articleId", (SELECT r.id FROM article_revision r WHERE r."articleId" = a.id ORDER BY r."createdAt" DESC, r.id DESC LIMIT 1) AS id
+    FROM unnest(${articleIds}::text[]) AS a(id)`;
+  return new Map(rows.map((row) => [row.articleId, row.id]));
+}
 
 /**
  * An article's revisions past its newest `kept`, but not a tagged one (nor the one it's based on) while its update is
@@ -107,35 +118,54 @@ export type TaggedEdit = { revisionId: string; actionId: string; number: number 
 export const editName = (edit: { number: number | null }) => (edit.number === null ? "Verify" : `PR #${edit.number}`);
 
 /** The article's tagged edits whose updates are in `statuses`, oldest first: one written on another always after it. */
-export async function taggedEdits(articleId: string, statuses: CodeChangeActionStatus[], db: Prisma.TransactionClient = prisma): Promise<TaggedEdit[]> {
-  const found = await db.articleRevision.findMany({
-    where: { articleId, codeChangeAction: { status: { in: statuses } } },
+export const taggedEdits = async (articleId: string, statuses: CodeChangeActionStatus[], db: Prisma.TransactionClient = prisma): Promise<TaggedEdit[]> =>
+  (await articlesTaggedEdits([articleId], statuses, db)).get(articleId) ?? [];
+
+/** taggedEdits of many articles at once, by article id (those with none left out). */
+async function articlesTaggedEdits(articleIds: string[], statuses: CodeChangeActionStatus[], db: Prisma.TransactionClient): Promise<Map<string, TaggedEdit[]>> {
+  const all = await db.articleRevision.findMany({
+    where: { articleId: { in: articleIds }, codeChangeAction: { status: { in: statuses } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, body: true, content: true, basedOnId: true, createdAt: true, codeChangeAction: { select: { id: true, codeChange: { select: { number: true } } } } },
+    select: { id: true, articleId: true, body: true, content: true, basedOnId: true, createdAt: true, codeChangeAction: { select: { id: true, codeChange: { select: { number: true } } } } },
   });
-  // By time, then by what each was written on (two saved in one millisecond, or a clock that stepped back).
-  const ids = new Set(found.map((revision) => revision.id));
-  const revisions: typeof found = [];
-  const rest = [...found];
-  while (rest.length > 0) {
-    const next = rest.findIndex((revision) => !revision.basedOnId || !ids.has(revision.basedOnId) || revisions.some((done) => done.id === revision.basedOnId));
-    revisions.push(...rest.splice(Math.max(next, 0), 1));
+  const bases = new Map(
+    (
+      await db.articleRevision.findMany({
+        where: { id: { in: all.flatMap((revision) => (revision.basedOnId ? [revision.basedOnId] : [])) } },
+        select: { id: true, body: true, content: true },
+      })
+    ).map((base) => [base.id, base]),
+  );
+  const byArticle = new Map<string, typeof all>();
+  for (const revision of all) {
+    byArticle.set(revision.articleId, [...(byArticle.get(revision.articleId) ?? []), revision]);
   }
-  const bases = await db.articleRevision.findMany({
-    where: { id: { in: revisions.flatMap((revision) => (revision.basedOnId ? [revision.basedOnId] : [])) } },
-    select: { id: true, body: true, content: true },
-  });
-  return revisions.map((revision) => {
-    const base = bases.find((b) => b.id === revision.basedOnId);
-    return {
-      revisionId: revision.id,
-      actionId: revision.codeChangeAction!.id,
-      number: revision.codeChangeAction!.codeChange?.number ?? null,
-      createdAt: revision.createdAt,
-      base: base ? docOf(base) : null,
-      doc: docOf(revision),
-    };
-  });
+  return new Map(
+    [...byArticle].map(([articleId, found]) => {
+      // By time, then by what each was written on (two saved in one millisecond, or a clock that stepped back).
+      const ids = new Set(found.map((revision) => revision.id));
+      const revisions: typeof found = [];
+      const rest = [...found];
+      while (rest.length > 0) {
+        const next = rest.findIndex((revision) => !revision.basedOnId || !ids.has(revision.basedOnId) || revisions.some((done) => done.id === revision.basedOnId));
+        revisions.push(...rest.splice(Math.max(next, 0), 1));
+      }
+      return [
+        articleId,
+        revisions.map((revision) => {
+          const base = bases.get(revision.basedOnId ?? "");
+          return {
+            revisionId: revision.id,
+            actionId: revision.codeChangeAction!.id,
+            number: revision.codeChangeAction!.codeChange?.number ?? null,
+            createdAt: revision.createdAt,
+            base: base ? docOf(base) : null,
+            doc: docOf(revision),
+          };
+        }),
+      ];
+    }),
+  );
 }
 
 /**
@@ -168,32 +198,33 @@ export function waitingSections(now: Doc, edits: TaggedEdit[]): { by: string[]; 
  * can't be told apart from one). The published version with each waiting edit applied by section, in order, must
  * be its unpublished text exactly.
  */
-export async function hasTeammateEdit(articleId: string, db: Prisma.TransactionClient = prisma): Promise<boolean> {
-  const article = await db.article.findUnique({ where: { id: articleId }, select: { ...versionSelect, publishedAt: true, changes: { select: versionSelect } } });
-  if (!article) {
-    return false;
+export const hasTeammateEdit = async (articleId: string, db: Prisma.TransactionClient = prisma): Promise<boolean> => (await withTeammateEdit([articleId], db)).has(articleId);
+
+/** Those of many articles hasTeammateEdit says yes to, read at once. */
+export async function withTeammateEdit(articleIds: string[], db: Prisma.TransactionClient = prisma): Promise<Set<string>> {
+  if (articleIds.length === 0) {
+    return new Set();
   }
-  // A draft's edits are in its own text: the team's writing since the first one landed is what its text has beyond them.
-  if (!article.publishedAt) {
-    const edits = await taggedEdits(articleId, IN_CHANGES, db);
-    let text: Doc | null = edits[0]?.base ?? null;
-    for (const edit of edits) {
+  const articles = await db.article.findMany({ where: { id: { in: articleIds } }, select: { id: true, ...versionSelect, publishedAt: true, changes: { select: versionSelect } } });
+  const renamed = (article: (typeof articles)[number]) =>
+    !!article.publishedAt && !!article.changes && (article.changes.title !== article.title || article.changes.collectionId !== article.collectionId);
+  // Published with no unpublished changes: nothing to tell apart. Renamed or moved in them: a teammate's, whatever the text.
+  const compared = articles.filter((article) => !article.publishedAt || (article.changes && !renamed(article)));
+  const edits = compared.length > 0 ? await articlesTaggedEdits(compared.map((article) => article.id), IN_CHANGES, db) : new Map<string, TaggedEdit[]>();
+  const beyondEdits = compared.filter((article) => {
+    const mine = edits.get(article.id) ?? [];
+    // A draft's edits are in its own text: the team's writing since the first one landed is what its text has beyond them.
+    if (!article.publishedAt && mine.length === 0) {
+      return false;
+    }
+    let text: Doc | null = article.publishedAt ? docOf(article) : mine[0]!.base;
+    for (const edit of mine) {
+      // One whose base is gone can't be told apart from a teammate's edit: counted as one.
       text = text && edit.base && mergeSections(edit.base, edit.doc, text);
     }
-    return edits.length > 0 && (!text || !sameDoc(text, docOf(article)));
-  }
-  if (!article.changes) {
-    return false;
-  }
-  if (article.changes.title !== article.title || article.changes.collectionId !== article.collectionId) {
-    return true;
-  }
-  let text: Doc | null = docOf(article);
-  for (const edit of await taggedEdits(articleId, IN_CHANGES, db)) {
-    // One whose base is gone can't be told apart from a teammate's edit: counted as one.
-    text = text && edit.base && mergeSections(edit.base, edit.doc, text);
-  }
-  return !text || !sameDoc(text, docOf(article.changes));
+    return !text || !sameDoc(text, docOf(article.publishedAt ? article.changes! : article));
+  });
+  return new Set([...articles.filter(renamed), ...beyondEdits].map((article) => article.id));
 }
 
 /**

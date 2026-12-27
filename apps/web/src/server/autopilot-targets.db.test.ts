@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { homeOverview } from "@/server/home";
 import { listMyProjects } from "@/server/membership";
+import { getAutopilotList } from "@/server/operations/autopilot-pages";
 import { editedRange, getCodeChangeTarget, listCodeChangeTargets, waitingUpdates } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { createArticle, publishArticle } from "@/server/operations/docs";
@@ -324,12 +325,17 @@ test("one count of what waits: the sidebar, Home's lanes and To review count pos
   expect(review).toMatchObject({ count: 2, titles: ["Dark mode", "Change the theme"] });
 });
 
-test("Home names a new article and an edited one waiting for review without reading the text of either", async () => {
+const inOrder = (targets: { title: string }[]) => targets.map((target) => target.title).sort();
+
+test.each([
+  ["Home", async () => (await homeOverview(project.id, project.slug)).next.find((row) => row.key === "review")?.titles.sort()],
+  ["Code changes' list", async () => inOrder((await call(getAutopilotList, team(), {})).toReview.helpCenter)],
+])("%s names a new article and an edited one waiting for review without reading the text of either", async (_, titles) => {
   const one = await pullRequest(1, 1);
   const text = "Open Settings, then Appearance, and pick Dark.";
   await update(one.id, "NEW_ARTICLE", {}, "PENDING", { payload: { title: "Use the dark theme", body: text } });
   await update(one.id, "ARTICLE_EDIT", { articleId: (await article("Change the theme")).id }, "PENDING", { payload: { before: "Pick Light in Settings.", body: text } });
-  // What Postgres answers while Home reads: every waiting update's text made Home slower with each one nobody reviewed.
+  // What Postgres answers meanwhile: every waiting update's text made it slower with each one nobody reviewed.
   const answers: unknown[] = [];
   const query = pg.Pool.prototype.query as (...args: unknown[]) => Promise<pg.QueryResult>;
   const spy = vi.spyOn(pg.Pool.prototype, "query").mockImplementation(async function (this: pg.Pool, ...args: unknown[]) {
@@ -338,13 +344,50 @@ test("Home names a new article and an edited one waiting for review without read
     return result;
   } as typeof pg.Pool.prototype.query);
   try {
-    const home = await homeOverview(project.id, project.slug);
-    expect(home.next.find((row) => row.key === "review")?.titles.sort()).toEqual(["Change the theme", "Use the dark theme"]);
+    expect(await titles()).toEqual(["Change the theme", "Use the dark theme"]);
   } finally {
     spy.mockRestore();
   }
   const read = JSON.stringify(answers);
   expect([read.includes("Use the dark theme"), read.includes(text)]).toEqual([true, false]);
+});
+
+test("Code changes' lists ask the database as often however many updates wait", async () => {
+  // A pull request completing a post, moving another forward, and editing a published article and a draft.
+  const merged = async (number: number) => {
+    const change = await pullRequest(number, 1);
+    await update(change.id, "RESOLVES", { postId: (await post(`Completes ${number}`)).id });
+    await update(change.id, "MOVES_FORWARD", { postId: (await post(`Moves ${number}`)).id }, "PENDING", { payload: { comment: "Soon." } });
+    const draft = await call(createArticle, team(), { title: `Draft ${number}`, body: "Pick Light in Settings." });
+    for (const id of [(await article(`Edits ${number}`)).id, (await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: draft.slug } })).id]) {
+      await landArticleEdit(project.id, id, number, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Dark too." }] }] }), { probability: 0.97 });
+    }
+  };
+  const query = pg.Client.prototype.query as (...args: unknown[]) => unknown;
+  const statements = async (read: () => Promise<unknown>) => {
+    let sent = 0;
+    const spy = vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+      sent++;
+      return query.apply(this, args);
+    } as typeof pg.Client.prototype.query);
+    try {
+      await read();
+    } finally {
+      spy.mockRestore();
+    }
+    return sent;
+  };
+  const lists = async () => [await statements(() => call(getAutopilotList, team(), {})), await statements(() => call(listCodeChangeTargets, team(), {}))];
+  await merged(1);
+  const few = await lists();
+  await merged(2);
+  await merged(3);
+  expect(await lists()).toEqual(few);
+  // Each still approved from the API's list on its own, but for the drafts' edits.
+  const { feedback, helpCenter } = await call(listCodeChangeTargets, team(), {});
+  expect(inOrder([...feedback, ...helpCenter].filter((target) => target.likely.length === 1))).toEqual(
+    ["Completes", "Edits", "Moves"].flatMap((title) => [1, 2, 3].map((number) => `${title} ${number}`)),
+  );
 });
 
 test("Home's Autopilot rows keep To review's order when a sample post leads a board", async () => {
@@ -402,37 +445,35 @@ test("approving an article from the list approves it once (one edit publishes th
   expect(await likely()).toEqual([]);
 });
 
-test("Activity doesn't offer one pull request's edit to approve while another's it isn't sure of waits on the article (approving would publish both)", async () => {
-  const read = await article("Change the theme");
-  const sure = await landArticleEdit(project.id, read.id, 77, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Dark too." }] }] }), { probability: 0.97 });
-  const likely = async () => (await waitingUpdates(project.id, [sure.codeChangeId!])).get(sure.codeChangeId!)!.likely;
-  expect(await likely()).toHaveLength(1);
-  await landArticleEdit(project.id, read.id, 78, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Maybe." }] }] }), { probability: 0.5 });
-  expect(await likely()).toEqual([]);
-});
-
 test("an edit it isn't sure of landing as the list reads an article's version keeps the list from approving it", async () => {
   const read = await article("Change the theme");
   await landArticleEdit(project.id, read.id, 75, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Dark too." }] }] }), { probability: 0.97 });
   // After the list read what waits, before it read the version: the unsure edit is in that version.
-  const findFirst = prisma.articleRevision.findFirst.bind(prisma.articleRevision) as (...args: unknown[]) => Promise<unknown>;
-  vi.spyOn(prisma.articleRevision, "findFirst").mockImplementationOnce((async (...args: unknown[]) => {
-    await landArticleEdit(project.id, read.id, 76, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Maybe." }] }] }), { probability: 0.5 });
-    return findFirst(...args);
+  const queryRaw = prisma.$queryRaw.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
+  let landed = false;
+  vi.spyOn(prisma, "$queryRaw").mockImplementation((async (...args: unknown[]) => {
+    if (!landed && String(args[0]).includes("FROM article_revision")) {
+      landed = true;
+      await landArticleEdit(project.id, read.id, 76, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Maybe." }] }] }), { probability: 0.5 });
+    }
+    return queryRaw(...args);
   }) as never);
-  expect((await call(listCodeChangeTargets, team(), { view: "waiting" })).helpCenter[0]!.likely).toEqual([]);
+  const [listed] = (await call(listCodeChangeTargets, team(), { view: "waiting" })).helpCenter;
+  vi.restoreAllMocks();
+  expect(landed).toBe(true);
+  expect(listed!.likely).toEqual([]);
 });
 
 test("the list's Approve is pinned to the version read before checking it for a teammate's edit: one saved after the check makes it do nothing", async () => {
   const read = await article("Change the theme");
   await landArticleEdit(project.id, read.id, 74, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Dark too." }] }] }), { probability: 0.97 });
   const before = (await prisma.articleRevision.findFirstOrThrow({ where: { articleId: read.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })).id;
-  const find = prisma.article.findUnique.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
+  const find = prisma.article.findMany.bind(prisma.article) as (...args: unknown[]) => Promise<unknown>;
   let saved = false;
-  vi.spyOn(prisma.article, "findUnique").mockImplementation((async (...args: unknown[]) => {
+  vi.spyOn(prisma.article, "findMany").mockImplementation((async (...args: unknown[]) => {
     const found = await find(...args);
-    const query = args[0] as { where?: { id?: string }; select?: { changes?: unknown } };
-    if (!saved && query.where?.id === read.id && query.select?.changes) {
+    const query = args[0] as { where?: { id?: { in?: string[] } }; select?: { changes?: unknown } };
+    if (!saved && query.where?.id?.in?.includes(read.id) && query.select?.changes) {
       saved = true;
       await prisma.articleChanges.update({ where: { articleId: read.id }, data: { title: "Change the theme, our way" } });
       await prisma.articleRevision.create({ data: { articleId: read.id, title: "Change the theme, our way", body: "", createdAt: new Date() } });
