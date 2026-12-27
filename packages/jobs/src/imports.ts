@@ -14,7 +14,7 @@ import { conversationsPage } from "./import-inbox";
 import { teamPage } from "./import-team";
 import { type ImportCompany, type ImportPart, IMPORT_SOURCES, type ImportReaders } from "./import-sources";
 import { enqueue, type JobLogger, type JobResult } from "./index";
-import { lockConflict } from "./lock-retries";
+import { lockConflict, withLockRetries } from "./lock-retries";
 import { isUniqueViolation, placeholderEmail, syncUsersIn, type UserDetails } from "./project-users";
 import { lockProject } from "./running-draft";
 
@@ -796,6 +796,7 @@ export async function handOverOnVerified(userId: string) {
     select: { id: true },
   });
   for (const { id: projectId } of candidates) {
-    await prisma.$transaction((tx) => handOverPlaceholders(tx, projectId, userId), { timeout: 60_000 });
+    // Run again if Postgres aborts it for its locks, as joining is (operations/joining.ts).
+    await withLockRetries(() => prisma.$transaction((tx) => handOverPlaceholders(tx, projectId, userId), { timeout: 60_000 }));
   }
 }

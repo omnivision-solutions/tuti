@@ -6,6 +6,7 @@ import { z } from "zod";
 import { canAssignRole } from "@/lib/roles";
 
 import { pendingInvitationsFor } from "../invitation-lookup";
+import { withLockRetries } from "../lock-retries";
 import { type Actor, defineOperation, OperationError } from "./define";
 
 /**
@@ -42,7 +43,9 @@ async function join(invitation: InvitationForJoining, userId: string) {
   });
   if (!existing) {
     try {
-      await prisma.$transaction(
+      // Run again if Postgres aborts it for its locks: a teammate being taken off holds their conversations, which the
+      // placeholders handed over below may still hold too, as it waits for the project (team.remove).
+      await withLockRetries(() => prisma.$transaction(
         async (tx) => {
           // The project's lock first, as inviting takes it before the invites, so the two can't deadlock:
           // room on the plan is counted under it, and two people joining at once can't both take the last place.
@@ -69,7 +72,7 @@ async function join(invitation: InvitationForJoining, userId: string) {
           // Waits for an import page's save (the project lock) and moves what the placeholder wrote: as long as the other handover path.
         },
         { timeout: 60_000 },
-      );
+      ));
     } catch (error) {
       if (error instanceof InvitationUnavailableError) {
         throw UNAVAILABLE();
