@@ -240,6 +240,8 @@ test("votes that come with the list of posts aren't asked for post by post: only
 
 test.each(["refused", "too complex", "left out", "empty", "fewer"] as const)("where a list of posts asked for their votes answers with them %s, they're asked for post by post, none missed", async (listedVotes) => {
   fake.listedVotes = listedVotes;
+  // Dark mode's only vote but its author's: where each comes with one, that's right of it, and not of CSV export.
+  fake.fixtures.posts[0]!.votes = fake.fixtures.posts[0]!.votes.slice(1, 2);
   fake.requests.length = 0;
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
@@ -248,13 +250,24 @@ test.each(["refused", "too complex", "left out", "empty", "fewer"] as const)("wh
   expect(lists()).toBe(listedVotes === "refused" || listedVotes === "too complex" ? 5 : 4);
 });
 
-test.each(["given", "refused"] as const)("a run that begins among the votes brings the rest of them, with the list or (%s) without", async (listedVotes) => {
+test.each([
+  // The start's check, then the list's three pages for the posts, for the votes and for the comments.
+  ["given", 10],
+  // Each of those runs asks once more; the votes' reads one page.
+  ["refused", 11],
+  ["empty", 8],
+] as const)("a run that begins among the votes brings the rest of them; the list, asked for votes, answers with them %s: it's read whole for them only when they come with it", async (listedVotes, requests) => {
   fake.listedVotes = listedVotes;
+  // Its author's, on the newest post: the list's first page shows whether votes come with it.
+  const newest = fake.fixtures.posts.at(-1)!;
+  newest.votes = [{ type: "UP", user: newest.comments[0]!.user }];
+  fake.requests.length = 0;
   // Each page a run of its own.
   IMPORT_RUN.ms = 0;
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { votes: { imported: 6 }, comments: { imported: 3 } } });
   expect(await votesOf()).toEqual(VOTES);
+  expect(lists()).toBe(requests);
 });
 
 test("an SSO user whose id is an address and someone who only typed that address are two people, each with their own posts", async () => {

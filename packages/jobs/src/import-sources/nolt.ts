@@ -252,26 +252,41 @@ export const noltSource: ImportSourceDefinition = {
     }
 
     const votesOf = (id: string, cursor: string | null) => unlessGone(query<{ post: { votes: NoltVotes | null } | null }>("NoltVotes", VOTES, { id, cursor }));
+    type Listed = Map<string, NoltVotes>;
+    /** Posts' votes by their id, those the list gave whole: a post with more is asked for by itself, from its first. */
+    const givenBy = (list: PostsList): Listed => new Map(list.posts.flatMap((post) => (post.votes?.nodes && !post.votes.hasMore ? [[post.id, post.votes] as const] : [])));
+    /** Whether the few most voted of them say the same asked for by themselves: a list that gives none, or fewer, isn't believed. */
+    async function believed(given: Listed) {
+      const most = [...given].filter(([, votes]) => votes.nodes.length > 0).sort(([, a], [, b]) => b.nodes.length - a.nodes.length).slice(0, 3);
+      for (const [id, { nodes }] of most) {
+        const alone = (await votesOf(id, null)).post?.votes;
+        if (!alone || alone.hasMore || alone.nodes.length !== nodes.length) {
+          return false;
+        }
+      }
+      return most.length > 0;
+    }
     /**
-     * Each post's votes by its id, those the list gave whole (a post with more is asked for by itself, from its first);
-     * none when it doesn't give them. Believed only once the most voted of them says the same asked for by itself: a list
-     * that gives fewer, or none, never leaves votes out. A run that begins among the votes reads the list for them, unless
-     * its first page says they don't come with it.
+     * The votes that came with the list, by post (none: they don't, or aren't believed). A run that begins among the votes
+     * reads the list for them, once its first page has shown they come with it.
      */
     const listedVotes = () =>
-      keep("votes", async () => {
+      keep("votes", async (): Promise<Listed> => {
         const list = await postsList();
-        while (!list.whole && list.votes) {
+        let come = true;
+        if (!list.whole && list.posts.length === 0) {
+          await readOn(list);
+          come = await believed(givenBy(list));
+        }
+        while (come && list.votes && !list.whole) {
           await readOn(list);
         }
         if (!list.whole) {
           // Read again from its start by whatever needs the posts: not on from here, minutes later.
           Object.assign(list, newList());
         }
-        const whole = new Map(list.posts.flatMap((post) => (post.votes?.nodes && !post.votes.hasMore ? [[post.id, post.votes] as const] : [])));
-        const [most] = [...whole].sort(([, a], [, b]) => b.nodes.length - a.nodes.length);
-        const alone = most && most[1].nodes.length > 0 ? (await votesOf(most[0], null)).post?.votes : null;
-        return alone && !alone.hasMore && alone.nodes.length === most![1].nodes.length ? whole : new Map<string, NoltVotes>();
+        const given = givenBy(list);
+        return come && (await believed(given)) ? given : new Map();
       });
 
     return {
