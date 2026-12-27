@@ -22,6 +22,7 @@ import { websiteSource } from "./website";
 import { frillSource } from "./frill";
 import { noltSource } from "./nolt";
 import { csvSource } from "./csv";
+import type { Keep } from "./keep";
 import { userjotSource } from "./userjot";
 
 /**
@@ -118,8 +119,9 @@ export type ImportSourceDefinition = {
   /**
    * Reading stops past `deadline` (ms since the epoch). `state`: what its `find` kept on the import (none yet, or a
    * check). `projectId`: the project it imports into (none for the start's check). `bigPages`: a file's (ImportJob).
+   * `keep`: for what it reads whole, so the run's next pages don't read it again (none: this connection's alone).
    */
-  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string; bigPages?: boolean }) => ImportConnection;
+  connect: (credential: string, options: { deadline: number; state?: unknown; projectId?: string; bigPages?: boolean; keep?: Keep }) => ImportConnection;
   /** A source's error's HTTP status (0: unreachable), null for any other error. */
   status: (error: unknown) => number | null;
   /**

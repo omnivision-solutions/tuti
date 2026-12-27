@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { CHANGELOG_PAGE, FEEDBACK_PAGE, importsSettled, portalAddress } from "@tuti/jobs";
+import { CHANGELOG_PAGE, FEEDBACK_PAGE, IMPORT_RUN, importsSettled, portalAddress } from "@tuti/jobs";
 import { randomUUID } from "node:crypto";
 import { billingFile, FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -27,10 +27,11 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startUserjotFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
-const limits = { changelog: { ...CHANGELOG_PAGE }, feedback: { ...FEEDBACK_PAGE } };
+const limits = { changelog: { ...CHANGELOG_PAGE }, feedback: { ...FEEDBACK_PAGE }, run: { ...IMPORT_RUN } };
 afterEach(() => {
   Object.assign(CHANGELOG_PAGE, limits.changelog);
   Object.assign(FEEDBACK_PAGE, limits.feedback);
+  Object.assign(IMPORT_RUN, limits.run);
   vi.useRealTimers();
   fake.onRequest = undefined;
   vi.restoreAllMocks();
@@ -212,8 +213,12 @@ test("changelog: entries oldest first, published at their dates, scheduled ones 
     { request: "req_dark", title: "Dark mode", status: "PLANNED" },
     { request: "req_crash", title: "Crash on login", status: "PLANNED" },
   ]);
+  CHANGELOG_PAGE.entries = 1;
+  fake.requests.length = 0;
   const done = await importParts(["changelog"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { changelogEntries: { imported: 3, leftOut: {} }, changelogImages: { imported: 2, leftOut: {} } } });
+  // Each of the list's two pages once, not again for each entry's.
+  expect(fake.requests.filter((request) => request.includes("/changelogs?"))).toHaveLength(2);
   const entries = await entriesOf();
   expect(entries).toEqual([
     // A draft, by someone who's left: their placeholder.
@@ -241,7 +246,9 @@ test("changelog: entries oldest first, published at their dates, scheduled ones 
 });
 
 test("changelog: an entry deleted in UserJot after its page was brought skips none of the later ones", async () => {
+  // Each page a run of its own, which reads the list again.
   CHANGELOG_PAGE.entries = 1;
+  IMPORT_RUN.ms = 0;
   // The oldest, gone from UserJot as soon as its page has read it.
   fake.onRequest = (request) => {
     if (request.startsWith("GET /v1/changelogs/cl_draft/requests")) {

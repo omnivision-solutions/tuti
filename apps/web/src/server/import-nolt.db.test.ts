@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { importsSettled, NOLT_PAGE } from "@tuti/jobs";
+import { FEEDBACK_PAGE, IMPORT_RUN, IMPORT_WAITS, importsSettled, NOLT_PAGE, resetNoltPace } from "@tuti/jobs";
 import { FAKE_NOLT_KEY, type NoltFake, noltFixtures, type S3Fake, startNoltFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -20,7 +20,15 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startNoltFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
-afterEach(() => void (NOLT_PAGE.commentRequests = 30));
+const limits = { feedback: { ...FEEDBACK_PAGE }, run: { ...IMPORT_RUN }, waits: { ...IMPORT_WAITS } };
+afterEach(() => {
+  NOLT_PAGE.commentRequests = 30;
+  Object.assign(FEEDBACK_PAGE, limits.feedback);
+  Object.assign(IMPORT_RUN, limits.run);
+  Object.assign(IMPORT_WAITS, limits.waits);
+  vi.useRealTimers();
+  resetNoltPace();
+});
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
     vi.stubEnv(name, value);
@@ -172,6 +180,74 @@ test("comments over several pages, each a request's worth, all come and the impo
   const done = await importParts(["contacts", "feedback"]);
   expect(done).toMatchObject({ state: "done", error: null, counts: { comments: { imported: 3, leftOut: { "waiting for moderation": 1 } } } });
   expect(await prisma.comment.count({ where: { post: { projectId: project.id } } })).toBe(3);
+});
+
+const lists = () => fake.requests.filter((request) => request.startsWith("NoltPosts")).length;
+
+test("the board's list is read once for all the pages that bring its posts and comments", async () => {
+  FEEDBACK_PAGE.posts = 1;
+  NOLT_PAGE.commentRequests = 1;
+  fake.requests.length = 0;
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  // The start's check, then its three pages.
+  expect(lists()).toBe(4);
+  // Every page of posts needs the board and its statuses: once, and the start's check of the key by its board.
+  expect(fake.requests.filter((request) => request.startsWith("NoltBoard"))).toHaveLength(2);
+  expect(fake.requests.filter((request) => request.startsWith("NoltStatuses"))).toHaveLength(1);
+});
+
+/** Each time the fake answers with this row, `ms` have gone by (while `when`), by the test's clock. */
+function takes(row: Record<string, unknown>, field: string, ms: number, when = () => true) {
+  const value = row[field];
+  Object.defineProperty(row, field, {
+    enumerable: true,
+    get: () => {
+      if (when()) {
+        vi.setSystemTime(Date.now() + ms);
+      }
+      return value;
+    },
+  });
+}
+/** A minute and a half for each of the list's three pages, where a page of the import has three minutes: two of them. */
+function slowList() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  fake.fixtures.posts.filter((_, i) => i % 2 === 0).forEach((post) => takes(post, "title", 90_000));
+  fake.requests.length = 0;
+}
+
+test("a board whose list takes longer than a page may read for comes across: the next try goes on from where it got to", async () => {
+  slowList();
+  // A page is never tried again after a failure: reading on isn't one.
+  IMPORT_WAITS.ms = [];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  expect(lists()).toBe(4);
+});
+
+test("a list begun too late in a run is read whole in the next, which reads on for as long as it needs", async () => {
+  slowList();
+  // The people, read by the import (the start's check has read them once), leave the run a minute for the list.
+  fake.fixtures.users[0] = { ...fake.fixtures.users[0] };
+  takes(fake.fixtures.users[0]!, "name", 9 * 60_000, () => fake.requests.filter((request) => request.startsWith("NoltUsers")).length === 2);
+  // One try to spare, which the run that ends among the list takes.
+  IMPORT_WAITS.ms = [0];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, comments: { imported: 3 } } });
+  // The start's check, two pages, then all three from the first.
+  expect(lists()).toBe(6);
+});
+
+test("a list no run can read whole ends the import, after as many runs as a page has tries", async () => {
+  slowList();
+  // Over before the list's third page.
+  IMPORT_RUN.ms = 0;
+  IMPORT_WAITS.ms = [0, 0];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "failed", error: expect.stringContaining("It kept stopping at the same place"), counts: { contacts: { imported: 3 } } });
+  // The start's check, then two pages in each of three runs.
+  expect(lists()).toBe(7);
 });
 
 test("an SSO user whose id is an address and someone who only typed that address are two people, each with their own posts", async () => {

@@ -1,6 +1,7 @@
 import { FAKE_NOLT_KEY, type NoltFake, noltFixtures, startNoltFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { keeper } from "./keep";
 import { nolt, NOLT_PAGE, NoltError, noltSource, resetNoltPace } from "./nolt";
 
 let fake: NoltFake;
@@ -70,14 +71,26 @@ test("looking up several unknown people reads Nolt's users once", async () => {
   expect(fake.requests.filter((request) => request.startsWith("NoltUsers"))).toHaveLength(1);
 });
 
+test("someone who joins Nolt after a run read its users is still found on a later page of it", async () => {
+  const keep = keeper();
+  const page = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, keep }).read;
+  expect(await page().contact!("sso:app-new")).toBeNull();
+  fake.fixtures.users.push({ ssoId: "app-new", name: "New Here", email: "e2e-nolt-new@example.com", image: null });
+  expect(await page().contact!("sso:app-new")).toMatchObject({ name: "New Here" });
+  // Someone there from the start needs no more reads: the first page's, and the one that found who joined.
+  expect(await page().contact!("sso:app-mira")).toMatchObject({ name: "Mira Fenwick" });
+  expect(fake.requests.filter((request) => request.startsWith("NoltUsers"))).toHaveLength(2);
+});
+
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {
   fake.pageSize = 1;
   NOLT_PAGE.commentRequests = 1;
-  const { read } = noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity });
-  const first = await read.comments!(null);
+  // Each a run's, which reads the list again.
+  const readers = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity }).read;
+  const first = await readers().comments!(null);
   // Dark mode, done, is deleted: the next page still starts at CSV export, not one post past it.
   fake.fixtures.posts.splice(0, 1);
-  expect((await read.comments!(first.next)).items.map((comment) => comment.id)).toEqual(["nc6", "nc7"]);
+  expect((await readers().comments!(first.next)).items.map((comment) => comment.id)).toEqual(["nc6", "nc7"]);
 });
 
 test("a post deleted while its further comments are read keeps what was read and fails nothing", async () => {

@@ -169,12 +169,15 @@ test("feedback: boards, posts with their statuses, public ETA and images, votes,
 
 test("changelog: entries in date order, a page at a time, published at their dates and drafts as drafts, types as tags, images, and the completed posts they ship; nothing emailed", async () => {
   const emailed = mailbox.emails.length;
-  // Two to a page, so Canny's list is read in slices.
+  // Two to a page, so Canny's list is brought in slices.
   CHANGELOG_PAGE.entries = 2;
+  fake.requests.length = 0;
   // A published entry linked to a post still under review: "Shipped in" would be wrong there.
   fake.fixtures.entries[1]!.posts = [{ id: "c0000000000000000000p002" }];
   const done = await importParts(["contacts", "feedback", "changelog"]);
   expect(done.counts).toMatchObject({ changelogEntries: { imported: 3, leftOut: {} }, changelogImages: { imported: 1, leftOut: {} } });
+  // The start's check, then the whole list once, not again for each page.
+  expect(fake.requests.filter((request) => request.includes("entries/list"))).toHaveLength(2);
   expect(await entriesOf()).toEqual([
     { title: "Dark mode is here", body: "Easy on the eyes at night.\nDark mode", tags: ["NEW"], publishedAt: new Date("2024-03-01T09:00:00.000Z"), coverId: null, posts: [{ post: { title: "Dark mode" } }] },
     { title: "Faster exports", body: "Exports take half the time.", tags: ["IMPROVED", "FIXED"], publishedAt: new Date("2024-03-10T09:00:00.000Z"), coverId: null, posts: [] },

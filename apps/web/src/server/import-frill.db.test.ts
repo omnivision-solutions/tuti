@@ -192,12 +192,17 @@ test("a board the team keeps to itself stays so whichever way ideas come, its po
 test("changelog: announcements in date order, a page at a time, published at their dates and drafts as drafts, categories as tags, images, and the completed ideas they ship; nothing emailed", async () => {
   const emailed = mailbox.emails.length;
   CHANGELOG_PAGE.entries = 2;
+  fake.requests.length = 0;
   // A published announcement linked to an idea still under consideration: "Shipped in" would be wrong there; and one
   // scheduled for later, as a draft.
   fake.fixtures.announcements[1]!.ideas = [{ idx: "idea_csv" }];
   fake.fixtures.announcements.unshift({ idx: "announcement_later", name: "Coming next year", content_html: "<p>Soon.</p>", is_published: true, published_at: "2099-01-01T00:00:00.000Z", categories: [], ideas: [] });
   const done = await importParts(["contacts", "feedback", "changelog"]);
   expect(done.counts).toMatchObject({ changelogEntries: { imported: 4, leftOut: {} }, changelogImages: { imported: 1, leftOut: {} } });
+  // The start's check, then each of the list's two pages once, not again for each page brought.
+  expect(fake.requests.filter((request) => request.includes("/announcements?"))).toHaveLength(3);
+  // The check, then each of the ideas' four pages once for themselves and once for their comments, though those come idea by idea.
+  expect(fake.requests.filter((request) => request.includes("/ideas?"))).toHaveLength(9);
   expect(await entriesOf()).toEqual([
     { title: "Dark mode is here", body: "Easy on the eyes at night.\nDark mode", tags: ["NEW"], publishedAt: new Date("2024-03-01T09:00:00.000Z"), posts: [{ post: { title: "Dark mode" } }] },
     { title: "Faster exports", body: "Exports take half the time.", tags: ["IMPROVED", "FIXED"], publishedAt: new Date("2024-03-10T09:00:00.000Z"), posts: [] },

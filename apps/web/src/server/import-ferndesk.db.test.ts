@@ -185,6 +185,17 @@ test("a help center whose other section is its changelog is its own section's co
   fake.fixtures.articles = fake.fixtures.articles.filter((a) => a.id !== "art_keys");
   const done = await importParts(["docs"], { publishArticles: true });
   expect(done.counts).toMatchObject({ collections: { imported: 3, leftOut: {} }, articles: { imported: 3, leftOut: {} } });
+  // Every article read once to see which sections are only a changelog's, not again for each page.
+  expect(fake.requests.filter((request) => /\/articles\?.*status=all/.test(request) && !request.includes("format=html") && !request.includes("page_size=1&"))).toHaveLength(1);
+  // Nor what they're sorted by, its language or its teammates: the start's checks (all but the teammates'), then once each.
+  const reads = (list: string) => fake.requests.filter((request) => request.split("?")[0] === `GET /v1/${list}`).length;
+  expect(["sections", "collections", "changelogs", "articles/languages", "teammates"].map((list) => [list, reads(list)])).toEqual([
+    ["sections", 2],
+    ["collections", 2],
+    ["changelogs", 2],
+    ["articles/languages", 2],
+    ["teammates", 1],
+  ]);
   expect((await collections()).map((c) => [c.name, c.parent?.name ?? null])).toEqual([
     ["Billing", null],
     ["Getting started", null],
@@ -197,10 +208,12 @@ test("a help center whose other section is its changelog is its own section's co
 test("a section a changelog shares with an article in no collection stays the help center's", async () => {
   fake.fixtures.changelogs[0]!.sectionId = "sect_api";
   fake.fixtures.sections = fake.fixtures.sections.filter((s) => s.id !== "sect_changelog");
-  await importParts(["docs"], { publishArticles: true });
+  await importParts(["changelog", "docs"], { publishArticles: true });
   expect((await collections()).filter((c) => !c.parent).map((c) => c.name)).toEqual(["Guides", "API"]);
   expect(await article("API keys")).toMatchObject({ collection: { name: "API" } });
   expect(await prisma.article.count({ where: { projectId: project.id } })).toBe(4);
+  // Both parts need the changelogs: each one's check, then once for the two.
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/changelogs?"))).toHaveLength(3);
 });
 
 test("a section a changelog shares with other collections stays the help center's, with them in it", async () => {
@@ -261,6 +274,8 @@ test("the changelog comes across: entries oldest first, a page at a time, publis
   const done = await importParts(["changelog"], { publishArticles: true });
   expect(done).toMatchObject({ state: "done", counts: { changelogEntries: { imported: 3, leftOut: {} }, changelogImages: { imported: 1, leftOut: {} } } });
   expect(importSummary(done)).toBe("3 changelog entries, 1 image in the changelog brought across.");
+  // The start's check, then each of the list's three pages once, not again for each page brought.
+  expect(fake.requests.filter((request) => request.includes("/entries?"))).toHaveLength(4);
   expect(await entries()).toEqual([
     // Shown on the day before it went live: that day.
     { title: "Exports", body: "Exports take half the time.", tags: ["IMPROVED", "FIXED"], publishedAt: new Date("2024-04-02T00:00:00.000Z"), subscribersEmailedAt: null },

@@ -1,6 +1,7 @@
 import type { FeaturebaseAuthor, FeaturebaseBoard, FeaturebaseComment, FeaturebaseContact, FeaturebasePost, FeaturebaseVoter, Page } from "../featurebase";
 import { textHtml } from "./canny";
 import type { ImportSourceDefinition } from "./index";
+import { keeper, StillReading } from "./keep";
 
 /**
  * Nolt's public API, read-only, for imports (docs/plan.md, Import from Nolt): GraphQL, every request a POST with the
@@ -178,6 +179,8 @@ function statusName(statusId: string | null | undefined, statuses: Map<string, N
 
 /** A comments page asks for at most `commentRequests` posts' further comments (past their first chunk), at one a second. */
 export const NOLT_PAGE = { commentRequests: 30 };
+/** What reading the posts' list leaves of a page's time (imports.ts PAGE_READ_MS), for what the page reads after it. */
+const AFTER_LIST_MS = 60_000;
 
 const present = <T>(nodes: (T | null)[]) => nodes.flatMap((node) => (node ? [node] : []));
 const urls = (comment: NoltComment) => comment.files?.flatMap((file) => (file.url ? [file.url] : []));
@@ -186,30 +189,36 @@ export const noltSource: ImportSourceDefinition = {
   name: "Nolt",
   credential: "key",
   status: (error) => (error instanceof NoltError ? error.status : null),
-  connect: (key, { deadline }) => {
+  connect: (key, { deadline, keep = keeper() }) => {
     const query = nolt(key, deadline);
     const board = () => query<{ board: { id: string; name: string } }>("NoltBoard", "query NoltBoard { board { id name } }");
-    // The key's one board, read once a page: its posts carry its id.
-    let theBoard: ReturnType<typeof board> | null = null;
-    const boardOnce = () => (theBoard ??= board());
-    // Its users, read once a page too: every unknown author or voter is looked up among them.
+    // The key's one board: its posts carry its id.
+    const boardOnce = () => keep("board", board);
+    // Its users, read once a page: every unknown author or voter is looked up among them.
     let theUsers: Promise<NoltUser[]> | null = null;
     const users = () => (theUsers ??= query<{ users: NoltUser[] | null }>("NoltUsers", `query NoltUsers { users { ${USER} } }`).then((body) => body.users ?? []));
 
     /**
-     * Every post, oldest first, with its first chunk of comments (the first of them its own text). ponytail: Nolt lists
-     * posts newest first, so every page reads them all, a request per 50; a cursor of Nolt's own once boards grow past
-     * a few thousand posts.
+     * Every post, oldest first, with its first chunk of comments (the first of them its own text). Nolt lists posts
+     * newest first, so they're all read before the first is brought, a request a second per 50, and kept for the run; a
+     * list that takes longer than a page may goes on in the run's next try. ponytail: a run reads some 25,000 posts at
+     * most; bring them newest first, by Nolt's own cursor, for a bigger board.
      */
     async function allPosts() {
-      const posts: NoltPost[] = [];
-      let cursor: string | null = null;
-      do {
-        const { posts: page }: { posts: Paged<NoltPost> } = await query("NoltPosts", POSTS, { cursor });
-        posts.push(...present(page.nodes));
-        cursor = page.hasMore && page.cursor !== cursor ? (page.cursor ?? null) : null;
-      } while (cursor);
-      return posts.sort((a, b) => a.dateCreated.localeCompare(b.dateCreated) || a.id.localeCompare(b.id));
+      const list = await keep("posts", async () => ({ posts: [] as NoltPost[], cursor: null as string | null, whole: false }));
+      while (!list.whole) {
+        if (list.posts.length > 0 && deadline - Date.now() < AFTER_LIST_MS) {
+          throw new StillReading();
+        }
+        const { posts: page } = await query<{ posts: Paged<NoltPost> }>("NoltPosts", POSTS, { cursor: list.cursor });
+        list.posts.push(...present(page.nodes));
+        list.whole = !page.hasMore || !page.cursor || page.cursor === list.cursor;
+        list.cursor = page.cursor ?? null;
+        if (list.whole) {
+          list.posts.sort((a, b) => a.dateCreated.localeCompare(b.dateCreated) || a.id.localeCompare(b.id));
+        }
+      }
+      return list.posts;
     }
 
     return {
@@ -231,7 +240,9 @@ export const noltSource: ImportSourceDefinition = {
           next: null,
         }),
         contact: async (id) => {
-          const user = (await users()).find((u) => idOf(u) === id);
+          const among = (list: NoltUser[]) => list.find((u) => idOf(u) === id);
+          // One who joined since the run read them is looked for among them read afresh, once a page.
+          const user = among(await keep("users", users)) ?? among(await users());
           return user ? contactOf(user, id) : null;
         },
         boards: async () => {
@@ -241,7 +252,7 @@ export const noltSource: ImportSourceDefinition = {
           return [{ id: one.id, name: one.name, off: true } satisfies FeaturebaseBoard];
         },
         posts: async () => {
-          const { listStatuses } = await query<{ listStatuses: NoltStatus[] }>("NoltStatuses", "query NoltStatuses { listStatuses { id name type } }");
+          const { listStatuses } = await keep("statuses", () => query<{ listStatuses: NoltStatus[] }>("NoltStatuses", "query NoltStatuses { listStatuses { id name type } }"));
           const statuses = new Map(listStatuses.map((status) => [status.id, status]));
           const boardId = (await boardOnce()).board.id;
           const items = (await allPosts()).map((post): FeaturebasePost => {
