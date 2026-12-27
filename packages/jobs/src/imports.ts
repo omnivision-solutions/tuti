@@ -134,6 +134,8 @@ const PAGE_READ_MS = 3 * 60_000;
  * Tests shorten it.
  */
 export const IMPORT_RUN = { ms: 10 * 60_000 };
+/** How much longer a run goes on while its source's list is still being read: what reading it with more than the list may cost (nolt.ts VOTES_SLOWER_MS). */
+const LIST_GRACE_MS = 60_000;
 const AGAIN = "Start it again to go on: what came across already is skipped.";
 /** Why records an earlier import (or an earlier try of this one) brought aren't brought again, as the summary says it. */
 export const ALREADY_HERE = "already brought across earlier";
@@ -319,7 +321,7 @@ export async function importStep({ importId, at }: JobInput<"importStep">, log: 
     if (!more) {
       return result;
     }
-    if (stop() || Date.now() >= until) {
+    if (stop() || Date.now() >= until + (reading ? LIST_GRACE_MS : 0)) {
       await continueImport(importId, log);
       return result;
     }

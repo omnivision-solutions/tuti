@@ -20,7 +20,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   fake.gone.clear();
-  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 50 });
+  Object.assign(fake, { fixtures: noltFixtures(), pageSize: 50, onRequest: undefined });
   vi.stubEnv("NOLT_API_URL", fake.env.NOLT_API_URL);
   vi.stubEnv("NOLT_REQUEST_INTERVAL_MS", "0");
   fake.requests.length = 0;
@@ -77,6 +77,24 @@ test("someone who joins Nolt after a run read its users is still found on a late
   expect(await page().contact!("sso:app-new")).toBeNull();
   fake.fixtures.users.push({ ssoId: "app-new", name: "New Here", email: "e2e-nolt-new@example.com", image: null });
   expect(await page().contact!("sso:app-new")).toMatchObject({ name: "New Here" });
+});
+
+test("a rate limit on the list asked for votes is waited out, never taken for Nolt refusing them there", async () => {
+  const keep = keeper();
+  const page = () => noltSource.connect(FAKE_NOLT_KEY, { deadline: Infinity, keep }).read;
+  // As many times as it's asked in a row, then once.
+  let limited = 5;
+  fake.onRequest = (query) => {
+    if (query.startsWith("query NoltPosts") && query.includes("votes(") && limited-- > 0) {
+      fake.failNext(429, 1, { "Retry-After": "0.001" });
+    }
+  };
+  await expect(page().posts!(null)).rejects.toMatchObject({ status: 429 });
+  limited = 1;
+  await page().posts!(null);
+  // CSV export's came with the list: only the most voted, Dark mode, is asked for by itself, to compare.
+  expect((await page().voters!("np2", null))?.items.map((voter) => voter.name)).toEqual(["Tobias Quill", "Olive Owner"]);
+  expect(fake.requests.filter((request) => request.startsWith("NoltVotes"))).toEqual(['NoltVotes {"id":"np1","cursor":null}']);
 });
 
 test("a post deleted in Nolt between comments pages moves nothing: the next starts where the last stopped", async () => {

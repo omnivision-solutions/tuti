@@ -95,6 +95,8 @@ export type NoltFake = {
    * every post; or, as if that were all, only each one's first, or all but its last. Which of them Nolt does isn't known.
    */
   listedVotes: "given" | "refused" | "too complex" | "left out" | "empty" | "cut off at one" | "without the last";
+  /** Called with each request's query, before it's answered: tests fail one, or move the clock on, there. */
+  onRequest?: (query: string) => void;
   /** Requests made, as `NoltPosts {"cursor":null}`. */
   requests: string[];
   /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), a GraphQL error. */
@@ -122,6 +124,7 @@ export async function startNoltFake(): Promise<NoltFake> {
     req.on("end", () => {
       const { operationName, query = "", variables = {} } = JSON.parse(text || "{}") as { operationName?: string; query?: string; variables?: Row };
       fake.requests.push(`${operationName} ${JSON.stringify(variables)}`);
+      fake.onRequest?.(query);
       if (failing) {
         const { status, headers } = failing;
         failing = --failing.times > 0 ? failing : undefined;

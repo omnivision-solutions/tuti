@@ -187,6 +187,12 @@ function statusName(statusId: string | null | undefined, statuses: Map<string, N
 
 /** A comments page asks for at most `commentRequests` posts' further comments (past their first chunk), at one a second. */
 export const NOLT_PAGE = { commentRequests: 30 };
+/**
+ * How much longer than a list without them one asked for votes may take in a run, before it's asked for without: with its
+ * last page (TIMEOUT_MS at most), no more than a run gives a list being read past its own time (imports.ts LIST_GRACE_MS),
+ * so a list a run can read without votes is read.
+ */
+const VOTES_SLOWER_MS = 30_000;
 /** What reading the posts' list leaves of a page's time (imports.ts PAGE_READ_MS), for what the page reads after it. */
 const AFTER_LIST_MS = 60_000;
 
@@ -220,8 +226,8 @@ export const noltSource: ImportSourceDefinition = {
       return list.posts;
     }
     const newList = () => ({ posts: [] as NoltPost[], cursor: null as string | null, whole: false });
-    /** `votes`: each post's first votes are asked for with the list, till Nolt refuses that or answers without them. */
-    const postsList = () => keep("posts", async () => ({ ...newList(), votes: true }));
+    /** `votes`: each post's first votes are asked for with the list, till Nolt refuses that, answers without them or has been too long about it (`slower`: ms past its pace). */
+    const postsList = () => keep("posts", async () => ({ ...newList(), votes: true, slower: 0 }));
     type PostsList = Awaited<ReturnType<typeof postsList>>;
 
     /** Reads the list's next page. */
@@ -232,6 +238,7 @@ export const noltSource: ImportSourceDefinition = {
       const ask = (votes: boolean) => query<{ posts: Paged<NoltPost> }>("NoltPosts", votes ? POSTS_AND_VOTES : POSTS, { cursor: list.cursor }, votes);
       // Whether Nolt gives votes in a list isn't known: whatever is wrong with asking for them here (a field it doesn't
       // have, a query too large or too slow), the list is asked for again without them.
+      const began = Date.now();
       const both =
         list.votes &&
         (await ask(true).catch((error: unknown) => {
@@ -240,9 +247,10 @@ export const noltSource: ImportSourceDefinition = {
           }
           throw error;
         }));
+      list.slower += Math.max(0, Date.now() - began - interval());
       const { posts: page } = both || (await ask(false));
       const posts = present(page.nodes);
-      list.votes = Boolean(both) && (posts.length === 0 || posts.some((post) => post.votes));
+      list.votes = Boolean(both) && list.slower < VOTES_SLOWER_MS && (posts.length === 0 || posts.some((post) => post.votes));
       list.posts.push(...posts);
       list.whole = !page.hasMore || !page.cursor || page.cursor === list.cursor;
       list.cursor = page.cursor ?? null;
