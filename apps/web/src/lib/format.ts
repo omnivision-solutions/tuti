@@ -159,14 +159,31 @@ export function askingTotal(total: number, property: string, formats: PropertyFo
   return format === "number" || format === "money" ? formatProperty(formats, property, total) : total.toLocaleString("en-US", digits);
 }
 
-/** Text as people see its characters: a flag, an emoji with a skin tone or a joined family is one. */
-const graphemes = (text: string) => Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text), (part) => part.segment);
+let splitter: Intl.Segmenter | undefined;
+/**
+ * Text as people see its characters: a flag, an emoji with a skin tone or a joined family is one. Split as they're asked
+ * for, by one splitter kept (making one costs more than a short line's splitting), made at first use: older browsers have none.
+ */
+const graphemes = (text: string) => (splitter ??= new Intl.Segmenter("en", { granularity: "grapheme" })).segment(text);
 
 /** A message's first line with something on it, cut short past `max` characters (as seen: an emoji stays whole). */
 export function firstLine(text: string, max = 140): string | undefined {
   const line = text.split("\n").find((part) => part.trim())?.trim();
-  const characters = line === undefined ? [] : graphemes(line);
-  return characters.length > max ? `${characters.slice(0, max - 1).join("")}…` : line;
+  // No more characters than code units: it fits.
+  if (line === undefined || line.length <= max) {
+    return line;
+  }
+  let count = 0;
+  let cut = 0;
+  for (const { index } of graphemes(line)) {
+    if (count === max - 1) {
+      cut = index;
+    } else if (count === max) {
+      return `${line.slice(0, cut)}…`;
+    }
+    count++;
+  }
+  return line;
 }
 
 /** A held comment's Approve and Reject name it by its words (two on one post apart), or as an image's. */
@@ -176,7 +193,7 @@ export const heldCommentName = (body: string) => {
 };
 
 /** A name's first character, as an avatar shows it (a whole emoji, not part of one). */
-export const initial = (name: string) => (graphemes(name.trim())[0] ?? "?").toUpperCase();
+export const initial = (name: string) => (graphemes(name.trim()).containing(0)?.segment ?? "?").toUpperCase();
 
 /** A subject from the first line of the first message, when none is given. */
 export const subjectFrom = (text: string) => {
