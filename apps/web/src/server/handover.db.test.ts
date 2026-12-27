@@ -19,7 +19,7 @@ import { handOver } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { addMessage, createConversation, replyToConversation, updateConversation } from "./operations/conversations";
-import { createWorkflow } from "./operations/workflows";
+import { createWorkflow, updateWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 
@@ -169,6 +169,29 @@ test("a workflow keeps its group with the AI and replies once; someone else's re
   expect((await told()).slice(-2)).toEqual(["conversation.created", "conversation.handed_over ai_off"]);
   expect(emailed(owner.email)).toBe(1);
 }, 20_000);
+
+test("a signed-out visitor is in the groups of the address they typed only for a workflow that includes signed-out visitors", async () => {
+  const { admin, project, projectId, workflow, activity } = await setup();
+  await upsertProjectUser(projectId, "vip-mail", { name: "Val", email: "e2e-val@example.com", properties: { plan: "vip" } });
+  const { id } = await workflow("VIPs self-serve", [{ kind: "reply_text", text: "Self support only." }, { kind: "dont_hand_over" }], "vip");
+  // "Ask a person" in the Help center, signed out, with an address typed in.
+  const asks = async (email: string) => {
+    const reader = randomUUID();
+    request.cookie = `tuti_reader=${reader}`;
+    const question = await prisma.docsQuestion.create({ data: { projectId, askerId: reader, question: "Where are my credits?", source: "PORTAL", status: "NO_ANSWER" } });
+    expect(await escalateDocs(project.slug, question.id, email, "")).not.toHaveProperty("error");
+  };
+
+  await asks("e2e-val@example.com");
+  expect(await activity(1)).toEqual(["ran (user_asked): VIPs self-serve no match", "handed over: user_asked"]);
+
+  await call(updateWorkflow, admin, { id, signedOut: true });
+  await asks("E2E-Val@example.com");
+  expect(await activity(2)).toEqual(["ran (user_asked): VIPs self-serve reply_text+dont_hand_over"]);
+  // An address that's no member's still reaches the team.
+  await asks("e2e-stranger@example.com");
+  expect(await activity(3)).toEqual(["ran (user_asked): VIPs self-serve no match", "handed over: user_asked"]);
+});
 
 test("the list ends at Don't hand over: a reply alone doesn't keep it", async () => {
   const { workflow, start, state, activity } = await setup();
