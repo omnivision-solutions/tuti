@@ -314,7 +314,7 @@ test("what someone did in another project isn't counted here, though they're a u
   expect(await seen()).toEqual([nothing, { posts: 1, votes: 1, conversations: 2, lastSeenAt: at(6) }]);
 });
 
-test("last seen is read from each person's own votes, never from all of the project's", async () => {
+test("last seen is read from each person's own votes and conversations, never from all of the project's", async () => {
   await sync(Array.from({ length: 40 }, (_, i) => ({ id: `user-${i}` })));
   const voters = (await prisma.ssoIdentity.findMany({ where: { projectId: project.id }, select: { userId: true } })).slice(0, 20);
   const posts = await prisma.post.createManyAndReturn({
@@ -322,6 +322,10 @@ test("last seen is read from each person's own votes, never from all of the proj
     select: { id: true },
   });
   await prisma.vote.createMany({ data: posts.flatMap((post) => voters.map(({ userId }) => ({ projectId: project.id, postId: post.id, userId }))) });
+  for (const [number, { userId }] of voters.entries()) {
+    const messages = { create: { projectId: project.id, author: "USER" as const, channel: "API" as const, body: "Hi" } };
+    await prisma.conversation.create({ data: { projectId: project.id, number, subject: "Hi", origin: "API", userId, messages } });
+  }
   // The sort's own query, as it's sent.
   const queryRaw = vi.spyOn(prisma, "$queryRaw");
   await list({ sort: "lastSeen" });
@@ -336,6 +340,8 @@ test("last seen is read from each person's own votes, never from all of the proj
   const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
   expect(plan).toContain("vote_userId_idx");
   expect(plan).not.toContain("vote_projectId_createdAt_idx");
+  // Each conversation's messages are looked up: joined, Postgres may read them all.
+  expect(plan).toMatch(/on conversation_message cm .*\n\s+Index Cond: \(+"conversationId" = c\.id\)/);
 });
 
 test("the team's names and formats for its users' properties: kept as given, without what says nothing; up to 100", async () => {
