@@ -89,9 +89,10 @@ export async function userAccounts(identity: { userId: string; email: string | n
 
 /**
  * A conversation (`c`) is theirs: with one of their accounts, or started by email in this project from their address, verified.
- * This project as `s`'s: given as a value, Postgres may read all of the project's conversations rather than the address's.
+ * Told so that only the account and the address find them: with the project as a value, or `IS NULL` for one without an account,
+ * Postgres may read all of the project's conversations, or everyone's without an account, for each person.
  */
-const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."projectId" = s."projectId" AND c.email = s.email AND c."userId" IS NULL AND c."emailVerified"))`;
+const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."projectId" = s."projectId" AND c.email = s.email AND num_nulls(c."userId") = 1 AND c."emailVerified"))`;
 
 /**
  * A user's activity, as SQL over their identity `s` and accounts `who` (accountsOf). Last seen is the latest of their
