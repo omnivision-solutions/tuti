@@ -2,6 +2,7 @@ import type { FeaturebaseAdmin, FeaturebaseArticle, FeaturebaseCollection, Featu
 import { intercom, type IntercomAdmin, type IntercomArticle, type IntercomCollection, type IntercomContact, IntercomError, type IntercomPages } from "../intercom";
 import { idLink } from "./featurebase";
 import type { ImportSourceDefinition } from "./index";
+import { keeper } from "./keep";
 
 /** Unix seconds as an ISO date. */
 const isoOf = (seconds: number | null | undefined) => (seconds ? new Date(seconds * 1000).toISOString() : null);
@@ -95,12 +96,12 @@ export const intercomSource: ImportSourceDefinition = {
   credential: "key",
   status: (error) => (error instanceof IntercomError ? error.status : null),
   docsLink: idLink,
-  connect: (token, { deadline }) => {
+  connect: (token, { deadline, keep = keeper() }) => {
     const api = intercom(token, { deadline });
-    /** Companies' names by id (null: deleted since), for a page of contacts: each read once, a few at a time. */
+    /** Companies' names by id (null: deleted since), for a page of contacts: each read once in a run, a few at a time. */
     const companyNames = async (ids: string[]) => {
-      const names = new Map<string, string | null>();
-      const unique = [...new Set(ids)];
+      const names = await keep("companies", async () => new Map<string, string | null>());
+      const unique = [...new Set(ids)].filter((id) => !names.has(id));
       for (let i = 0; i < unique.length; i += COMPANIES_AT_ONCE) {
         const batch = unique.slice(i, i + COMPANIES_AT_ONCE);
         const read = await Promise.all(

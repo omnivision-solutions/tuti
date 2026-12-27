@@ -3,6 +3,7 @@ import { marked } from "marked";
 import type { FeaturebaseAuthor, FeaturebaseChangelog, FeaturebaseComment, FeaturebaseContact, FeaturebasePost, FeaturebaseVoter, Page } from "../featurebase";
 import { textHtml } from "./canny";
 import type { ImportSourceDefinition } from "./index";
+import { keeper } from "./keep";
 
 /**
  * Frill's API (v1), read-only, for imports (docs/plan.md, Import from Frill): GETs with the key as a Bearer token,
@@ -228,17 +229,19 @@ export const frillSource: ImportSourceDefinition = {
   name: "Frill",
   credential: "key",
   status: (error) => (error instanceof FrillError ? error.status : null),
-  connect: (key, { deadline }) => {
+  connect: (key, { deadline, keep = keeper() }) => {
     const get = frill(key, deadline);
-    // Ideas oldest first, a page at a time; the last page read is kept, as the comments are read idea by idea.
-    let read: { cursor: string | null; page: Listed<FrillIdea> } | null = null;
-    const ideas = async (cursor: string | null) => {
-      if (read?.cursor !== cursor) {
-        read = { cursor, page: await get<Listed<FrillIdea>>("ideas", { sortBy: "created_at", sort: "ASC", limit: 100, after: cursor }) };
+    // Ideas oldest first, a page at a time.
+    const ideas = (cursor: string | null) => get<Listed<FrillIdea>>("ideas", { sortBy: "created_at", sort: "ASC", limit: 100, after: cursor });
+    // For the comments, read idea by idea, the last page is kept. Not for the ideas themselves: whether one is private or
+    // approved is read afresh.
+    const commented = async (cursor: string | null) => {
+      const last = await keep("ideas", async (): Promise<{ cursor?: string | null; page?: Listed<FrillIdea> }> => ({}));
+      if (!last.page || last.cursor !== cursor) {
+        Object.assign(last, { page: await ideas(cursor), cursor });
       }
-      return read.page;
+      return last.page!;
     };
-    let announcements: FrillAnnouncement[] | null = null;
     return {
       checkCredential: () => get("statuses", { limit: 1 }),
       checks: {
@@ -279,7 +282,7 @@ export const frillSource: ImportSourceDefinition = {
         comments: async (cursor) => {
           let [at, idx, made, after] = (cursor ? JSON.parse(cursor) : [null, null, null, null]) as [string | null, string | null, string | null, string | null];
           for (;;) {
-            const page = await ideas(at);
+            const page = await commented(at);
             const found = idx ? page.data.findIndex((idea) => idea.idx === idx) : 0;
             let i = found >= 0 ? found : page.data.findIndex((idea) => idea.created_at > made!);
             if (found < 0) {
@@ -307,9 +310,9 @@ export const frillSource: ImportSourceDefinition = {
           }
         },
         changelog: async (cursor, limit) => {
-          // ponytail: Frill's order isn't documented, so every announcement is read once per connection and sorted
+          // ponytail: Frill's order isn't documented, so every announcement is read once in a run and sorted
           // oldest first; read them by date range (published_after) if a changelog grows to thousands.
-          if (!announcements) {
+          const announcements = await keep("announcements", async () => {
             const all: FrillAnnouncement[] = [];
             for (let after: string | null = null; ; ) {
               const body: Listed<FrillAnnouncement> = await get<Listed<FrillAnnouncement>>("announcements", { limit: 100, after });
@@ -319,8 +322,8 @@ export const frillSource: ImportSourceDefinition = {
                 break;
               }
             }
-            announcements = all.sort((a, b) => Date.parse(announcementDate(a) ?? "") - Date.parse(announcementDate(b) ?? "") || a.idx.localeCompare(b.idx));
-          }
+            return all.sort((a, b) => Date.parse(announcementDate(a) ?? "") - Date.parse(announcementDate(b) ?? "") || a.idx.localeCompare(b.idx));
+          });
           const from = Number(cursor ?? 0);
           return { items: announcements.slice(from, from + limit).map(entryOf), next: from + limit < announcements.length ? String(from + limit) : null };
         },

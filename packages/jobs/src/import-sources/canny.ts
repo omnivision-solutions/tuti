@@ -2,6 +2,7 @@ import { marked } from "marked";
 
 import type { FeaturebaseAuthor, FeaturebaseBoard, FeaturebaseChangelog, FeaturebaseComment, FeaturebaseContact, FeaturebasePost, FeaturebaseVoter, Page } from "../featurebase";
 import type { ImportSourceDefinition } from "./index";
+import { keeper } from "./keep";
 
 /**
  * Canny's API, read-only, for imports (docs/plan.md, Import from Canny): every request a POST with the key in its body.
@@ -228,7 +229,7 @@ export const cannySource: ImportSourceDefinition = {
   name: "Canny",
   credential: "key",
   status: (error) => (error instanceof CannyError ? error.status : null),
-  connect: (key, { deadline }) => {
+  connect: (key, { deadline, keep = keeper() }) => {
     const post = canny(key, deadline);
     return {
       checkCredential: () => post("v1/boards/list"),
@@ -274,10 +275,13 @@ export const cannySource: ImportSourceDefinition = {
           return page(body, (body.items ?? []).map(commentOf).reverse(), cursor);
         },
         changelog: async (cursor, limit) => {
-          // ponytail: Canny lists entries newest first and skips at most 1,000, so every page reads all of them (up
-          // to 10,000) and takes its slice oldest first; read them once per import if a changelog grows that long.
-          const { entries } = await post<{ entries: CannyEntry[] }>("v1/entries/list", { limit: 10_000, sort: "created" });
-          const sorted = entries.sort((a, b) => Date.parse(entryDate(a) ?? "") - Date.parse(entryDate(b) ?? "") || a.id.localeCompare(b.id));
+          // ponytail: Canny lists entries newest first and skips at most 1,000, so a run reads all of them once
+          // (up to 10,000) and each page takes its slice oldest first; read them once per import if a changelog grows that long.
+          const sorted = await keep("entries", async () =>
+            (await post<{ entries: CannyEntry[] }>("v1/entries/list", { limit: 10_000, sort: "created" })).entries.sort(
+              (a, b) => Date.parse(entryDate(a) ?? "") - Date.parse(entryDate(b) ?? "") || a.id.localeCompare(b.id),
+            ),
+          );
           const from = Number(cursor ?? 0);
           return { items: sorted.slice(from, from + limit).map(entryOf), next: from + limit < sorted.length ? String(from + limit) : null };
         },
