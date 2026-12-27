@@ -208,10 +208,12 @@ test("a help center whose other section is its changelog is its own section's co
 test("a section a changelog shares with an article in no collection stays the help center's", async () => {
   fake.fixtures.changelogs[0]!.sectionId = "sect_api";
   fake.fixtures.sections = fake.fixtures.sections.filter((s) => s.id !== "sect_changelog");
-  await importParts(["docs"], { publishArticles: true });
+  await importParts(["changelog", "docs"], { publishArticles: true });
   expect((await collections()).filter((c) => !c.parent).map((c) => c.name)).toEqual(["Guides", "API"]);
   expect(await article("API keys")).toMatchObject({ collection: { name: "API" } });
   expect(await prisma.article.count({ where: { projectId: project.id } })).toBe(4);
+  // Both parts need the changelogs: each one's check, then once for the two.
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/changelogs?"))).toHaveLength(3);
 });
 
 test("a section a changelog shares with other collections stays the help center's, with them in it", async () => {
