@@ -8,6 +8,7 @@ import { canAssignRole, canManageTeamMember, isAdminRole } from "@/lib/roles";
 
 import { logEvents } from "../conversation-events";
 import { portalAddress } from "../custom-domains";
+import { withLockRetries } from "../lock-retries";
 import { teamRoleIn } from "../membership";
 import { type Actor, defineOperation, OperationError } from "./define";
 import { PRODUCTS } from "./products";
@@ -169,11 +170,13 @@ async function isLastOwner(tx: Prisma.TransactionClient, projectId: string, role
  * Runs a change to the team under the project's lock, deciding it on roles read under it: two changes at once (two
  * owners stepping each other down) can't both pass on what each read before the other, and inviting and sending, which
  * check the sender's role under it, can't slip in between. Waits up to a minute, as the lock's other holders do (an
- * import's page, an invite being accepted); still waiting then, nothing changes.
+ * import's page, an invite being accepted); still waiting then, nothing changes. `before`: long work of the same
+ * transaction that needn't hold the lock, done before taking it (every other save in the project waits for the lock).
  */
-export async function underLock<T>(projectId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export async function underLock<T>(projectId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>, before?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<T> {
   try {
     return await prisma.$transaction(async (tx) => {
+      await before?.(tx);
       await lockProject(tx, projectId);
       return fn(tx);
     }, { timeout: 60_000 });
@@ -253,7 +256,7 @@ async function removeFromTeam(
   refused: { gone: OperationError; permission: OperationError; lastOwner: string },
   memberId?: string,
 ) {
-  await underLock(projectId, async (tx) => {
+  const check = async (tx: Prisma.TransactionClient) => {
     const me = await teamRoleIn(tx, projectId, actorId);
     const them = await teamRoleIn(tx, projectId, userId);
     // The membership asked about, still there under the lock (`memberId`): not one made since, by them leaving and
@@ -268,17 +271,33 @@ async function removeFromTeam(
     if (await isLastOwner(tx, projectId, them)) {
       throw new OperationError(409, "last_owner", refused.lastOwner);
     }
-    await tx.teamMember.delete({ where: { projectId_userId: { projectId, userId } } });
-    // Each one unassigned, in its Activity (W16), credited to whoever removed them (them, leaving), with why.
-    // The ones this update changed: one reassigned meanwhile isn't, and gets no row.
+  };
+  // Each one unassigned, in its Activity (W16), credited to whoever removed them (them, leaving), with why.
+  // The ones this update changed: one reassigned meanwhile isn't, and gets no row.
+  const unassign = async (tx: Prisma.TransactionClient) => {
     const assigned = await tx.conversation.updateManyAndReturn({ where: { projectId, assigneeId: userId }, data: { assigneeId: null, heldById: null }, select: { id: true } });
-    for (const { id } of assigned) {
-      await logEvents(tx, id, [{ kind: "assignee", actor: "teammate", actorId, details: { assigneeId: null, left: userId } }]);
-    }
+    await logEvents(tx, assigned.map(({ id }) => id), [{ kind: "assignee", actor: "teammate", actorId, details: { assigneeId: null, left: userId } }]);
+  };
+  const remove = async (tx: Prisma.TransactionClient) => {
+    await check(tx);
+    await tx.teamMember.delete({ where: { projectId_userId: { projectId, userId } } });
+    // Those assigned to them since.
+    await unassign(tx);
     await tx.post.updateMany({ where: { projectId, ownerId: userId }, data: { ownerId: null } });
     await tx.apiKey.updateMany({ where: { projectId, createdById: userId, revokedAt: null }, data: { revokedAt: new Date() } });
     await tx.invitation.updateMany({ where: sentPending(projectId, userId), data: { revokedAt: new Date() } });
-  });
+  };
+  // Unassigned before the project is locked, not under it: thousands take seconds, while every other save in the project
+  // would wait. One transaction still, so a refusal or a crash leaves them assigned to someone on the team. What locks the
+  // project first and then conversations already there can deadlock with it. Postgres aborts either, and each runs again:
+  // deleting the project, removing its sample content, an import's page, and a placeholder's handover (joining by invite,
+  // verifying the address later).
+  await withLockRetries(() =>
+    underLock(projectId, remove, async (tx) => {
+      await check(tx);
+      await unassign(tx);
+    }),
+  );
 }
 
 /** Internal: Team' Remove on a teammate's row. */

@@ -1,10 +1,11 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { TRPCError } from "@trpc/server";
-import { expect, test } from "vitest";
+import pg from "pg";
+import { expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
-import { actAs as signIn, callerAs, createProject, failTransaction, signUp, type TestUser } from "@/test/helpers";
+import { actAs as signIn, addMember, callerAs, createProject, failTransaction, signUp, type TestUser } from "@/test/helpers";
 
 import { runWorkflows } from "./inbox-path";
 import { getConversationActivity } from "./operations/conversation-activity";
@@ -304,6 +305,70 @@ test("a teammate taken off the team: each conversation they had unassigned in it
     expect(await activity(number)).toEqual(["Olive Owner unassigned it · Mo Member left the team", "Olive Owner assigned it to Mo Member"]);
   }
   expect(await activity(other)).toEqual([]);
+});
+
+test("a teammate with many conversations is taken off in as many statements as one with a single one, each conversation left as that one is", async () => {
+  const { owner, project, projectId } = await setup();
+  const ahead = new Date(Date.now() + 60_000);
+  let number = 100;
+  /** Removes a teammate with `count` conversations, closed ones too, each with a row timed ahead of this server's clock: the statements it took, and what's left. */
+  const removed = async (count: number) => {
+    const { id: userId, memberId } = await addMember(projectId, "MEMBER");
+    const holder = await signUp("Holder");
+    const before = new Date(Date.now() - 60_000);
+    const conversations = await prisma.conversation.createManyAndReturn({
+      data: Array.from({ length: count }, (_, i) => ({ projectId, number: ++number, subject: "Hi", origin: "EMAIL" as const, status: i % 2 ? ("OPEN" as const) : ("CLOSED" as const), assigneeId: userId, heldById: holder.id, updatedAt: before })),
+      select: { id: true },
+    });
+    const ids = conversations.map(({ id }) => id);
+    await prisma.conversationEvent.createMany({ data: ids.map((conversationId) => ({ conversationId, kind: "priority", actor: "teammate", actorId: owner.id, details: { priority: true }, createdAt: ahead })) });
+    actAs(owner);
+    const query = vi.spyOn(pg.Client.prototype, "query");
+    let statements: number;
+    try {
+      expect(await removeMember(project.slug, memberId)).toEqual({});
+      statements = query.mock.calls.length;
+    } finally {
+      query.mockRestore();
+    }
+    const left = await prisma.conversation.findMany({ where: { id: { in: ids } }, select: { assigneeId: true, heldById: true, updatedAt: true, events: { orderBy: { createdAt: "asc" }, omit: { id: true, conversationId: true } } } });
+    return { statements, userId, left: left.map(({ updatedAt, ...conversation }) => ({ ...conversation, touched: updatedAt > before })) };
+  };
+  const row = { kind: "assignee", actor: "teammate", actorId: owner.id, actorName: null, createdAt: new Date(ahead.getTime() + 1) };
+  const freed = (userId: string) => ({ assigneeId: null, heldById: null, touched: true, events: [expect.objectContaining({ kind: "priority" }), { ...row, details: { assigneeId: null, left: userId } }] });
+
+  const one = await removed(1);
+  expect(one.left).toEqual([freed(one.userId)]);
+  const many = await removed(30);
+  expect(many.left).toEqual(Array.from({ length: 30 }, () => freed(many.userId)));
+  expect(many.statements).toBe(one.statements);
+});
+
+test("while a teammate's conversations are unassigned, the project's other saves don't wait; one assigned to them meanwhile is unassigned too", async () => {
+  const { owner, project, projectId, admin, activity } = await setup();
+  const member = await addMember(projectId, "MEMBER");
+  const start = async (body: string) => (await call(createConversation, admin, { email: "e2e-sam@example.com", body })).number;
+  const [busy, late] = [await start("One"), await start("Two")];
+  await call(updateConversation, admin, { number: busy, assignee: member.email });
+  actAs(owner);
+
+  let removal: Promise<unknown> | undefined;
+  // Someone writing in one of them holds it: the removal waits there.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM conversation WHERE "projectId" = ${projectId} AND number = ${busy} FOR NO KEY UPDATE`;
+    removal = removeMember(project.slug, member.memberId);
+    await expect
+      .poll(async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n, { timeout: 10_000 })
+      .toBe(1);
+    // Takes the project's lock, as an article's save and a visitor's post do.
+    await call(createWorkflow, admin, { name: "Meanwhile", trigger: "conversation_started", actions: [{ kind: "mark_priority" }] });
+    await call(updateConversation, admin, { number: late, assignee: member.email });
+  }, { timeout: 20_000 });
+  expect(await removal).toEqual({});
+  for (const number of [busy, late]) {
+    expect(await activity(number)).toEqual(["Olive Owner unassigned it · member user left the team", "Olive Owner assigned it to member user"]);
+  }
+  expect(await prisma.conversation.count({ where: { projectId, assigneeId: { not: null } } })).toBe(0);
 });
 
 test("a snooze a teammate ends by hand is a row of theirs; ending one that isn't set writes nothing", async () => {

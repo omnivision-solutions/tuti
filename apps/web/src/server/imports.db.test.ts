@@ -903,3 +903,47 @@ test("a held conversation assigned to someone who then leaves the team stays una
   // The others it held are theirs.
   expect(await prisma.conversation.count({ where: { projectId: project.id, assigneeId: joiner.id } })).toBe(conversations.length - 1);
 });
+
+test.each([
+  ["joining by invite", async () => (await invite()).accept],
+  [
+    "verifying the address later",
+    async () => {
+      const joiner = await signUp("Fern Former", formerEmail, { verified: false });
+      await prisma.teamMember.create({ data: { projectId: project.id, userId: joiner.id, role: "MEMBER" } });
+      return async () => (await auth.$context).internalAdapter.updateUser(joiner.id, { emailVerified: true });
+    },
+  ],
+])("a handover on %s that deadlocks with a teammate being taken off runs again: both land", async (_, handover) => {
+  const { placeholder, conversations } = await placeholderWithHistory();
+  const teammate = await addMember(project.id, "MEMBER");
+  // Two of the teammate's, the first still held by the placeholder (assigned by the release before heldById).
+  const [first, second] = await prisma.conversation.createManyAndReturn({
+    data: [placeholder, null].map((heldById, i) => ({ projectId: project.id, number: 5 + i, subject: "Hi", origin: "API" as const, assigneeId: teammate.id, heldById })),
+    select: { id: true },
+  });
+  const start = await handover();
+  const waiting = (count: number) =>
+    expect.poll(async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n, { timeout: 10_000 }).toBe(count);
+  let removal!: Promise<unknown>;
+  let handedOver!: Promise<unknown>;
+  // The removal has the first conversation and waits on the second; the handover has the project and waits on the first.
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM conversation WHERE id = ${second!.id} FOR NO KEY UPDATE`;
+      actAs(owner);
+      removal = removeMember(project.slug, teammate.memberId);
+      await waiting(1);
+      handedOver = start();
+      handedOver.catch(() => {});
+      await waiting(2);
+    },
+    { timeout: 30_000 },
+  );
+  expect(await removal).toEqual({});
+  await handedOver;
+  expect(await prisma.user.findUnique({ where: { id: placeholder } })).toBeNull();
+  const joiner = await prisma.user.findUniqueOrThrow({ where: { email: formerEmail } });
+  expect(await prisma.conversation.count({ where: { projectId: project.id, assigneeId: joiner.id } })).toBe(conversations.length);
+  expect(await prisma.conversation.findMany({ where: { id: { in: [first!.id, second!.id] } }, select: { assigneeId: true, heldById: true } })).toEqual(Array(2).fill({ assigneeId: null, heldById: null }));
+}, 20_000);
