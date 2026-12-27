@@ -74,18 +74,19 @@ function mail() {
 const refusal = (command: string, responseCode?: number) => Object.assign(new Error("refused"), { command, responseCode });
 const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 
-test("eight go at once, whichever lists they're of, lists taking turns; one ending lets the next begin", async () => {
+test("eight go at once, whichever lists they're of, and one ending lets the next begin, lists taking turns; a list with none going begins at once", async () => {
   const { asked, list, end } = mail();
   const voters = list(...numbers(1, 12));
   await later(0);
   expect(asked).toEqual(numbers(1, 8));
-  // A customer's replies: behind the one voter whose turn is next, not behind the rest.
+  // A customer's replies: the first isn't held, and the next is behind the one voter whose turn is next, not behind the rest.
   const replies = list("a", "b");
   await later(0);
+  expect(asked.slice(8)).toEqual(["a"]);
   for (const name of numbers(1, 4)) {
     await end(name);
   }
-  expect(asked).toEqual([...numbers(1, 8), "9", "a", "10", "b"]);
+  expect(asked.slice(8)).toEqual(["a", "9", "b", "10"]);
   for (const name of [...numbers(5, 10), "a", "b"]) {
     await end(name);
   }
@@ -108,14 +109,18 @@ test("beside others they begin at the server's rate, less the share left for oth
   await until(() => asked.length >= 4);
   await later(0);
   expect(asked).toEqual(["1", "2", "3", "4"]);
-  // None left going: the next needn't wait for the second to pass.
+  // Another list's first, and this one's next once it has none left going, needn't wait for the second to pass.
+  const other = list("a");
+  await later(0);
+  expect(asked.slice(4)).toEqual(["a"]);
   for (const name of numbers(1, 6)) {
     await end(name);
   }
-  expect(await done).toBe("sent");
+  await end("a");
+  expect(await Promise.all([done, other])).toEqual(["sent", "sent"]);
 });
 
-test("while a changelog's emails go out, which have the server's rate, they go one at a time; then together again", async () => {
+test("while a changelog's emails go out, which have the server's rate, each list has one going, as it always had; then more again", async () => {
   const project = await prisma.project.create({ data: { slug: `together-${randomUUID()}`, name: "Together" } });
   const { id: entryId } = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "News" } });
   const { id: subscriberId } = await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: `e2e-${randomUUID()}@example.com` } });
@@ -124,16 +129,16 @@ test("while a changelog's emails go out, which have the server's rate, they go o
   await later(2000);
   await readAnnouncing();
   const { asked, list, end } = mail();
-  const done = [list("1", "2", "3"), list("a")];
+  const done = [list("1", "2", "3", "4"), list("a", "b")];
   await later(0);
-  expect(asked).toEqual(["1"]);
-  await end("1");
   expect(asked).toEqual(["1", "a"]);
+  await end("1");
+  expect(asked).toEqual(["1", "a", "2"]);
   await prisma.changelogEmail.deleteMany({ where: { entryId } });
   await later(10_000);
-  await until(() => asked.length === 4);
-  expect(asked).toEqual(["1", "a", "2", "3"]);
-  for (const name of ["a", "2", "3"]) {
+  await until(() => asked.length === 6);
+  expect(asked.slice(3).sort()).toEqual(["3", "4", "b"]);
+  for (const name of ["a", "b", "2", "3", "4"]) {
     await end(name);
   }
   expect(await Promise.all(done)).toEqual(["sent", "sent"]);
