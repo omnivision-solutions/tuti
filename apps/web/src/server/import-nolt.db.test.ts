@@ -273,7 +273,7 @@ test("votes that come with the list of posts aren't asked for post by post: only
   expect(fake.requests.filter((request) => request.startsWith("NoltVotes")).map((request) => (JSON.parse(request.slice("NoltVotes ".length)) as { id: string }).id)).toEqual(["np2", "np1", "np1", "np1"]);
 });
 
-test.each(["refused", "too complex", "rate limited", "broken", "left out", "empty", "cut off at one", "without the last", "without voters"] as const)("where a list of posts asked for their votes answers with them %s, none is missed", async (listedVotes) => {
+test.each(["refused", "too complex", "rate limited", "broken", "null", "left out", "empty", "cut off at one", "without the last", "without voters"] as const)("where a list of posts asked for their votes answers with them %s, none is missed", async (listedVotes) => {
   fake.listedVotes = listedVotes;
   // Dark mode's only vote but its author's: cut off at one, the list is right of it, and not of CSV export's two.
   fake.fixtures.posts[0]!.votes = fake.fixtures.posts[0]!.votes.slice(1, 2);
@@ -282,26 +282,16 @@ test.each(["refused", "too complex", "rate limited", "broken", "left out", "empt
   expect(done).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
   expect(await votesOf()).toEqual(VOTES);
   // One request for the votes too, refused (a rate limit is tried again, once), and never again in the run.
-  const failed = { refused: 1, "too complex": 1, "rate limited": 2, broken: 1 } as Partial<Record<typeof listedVotes, number>>;
+  const failed = { refused: 1, "too complex": 1, "rate limited": 2, broken: 1, null: 1 } as Partial<Record<typeof listedVotes, number>>;
   expect(lists()).toBe(4 + (failed[listedVotes] ?? 0));
-});
-
-test("a page that failed is read without votes in the list, whatever was wrong with them", async () => {
-  // No list where there should be one: nothing Nolt says is wrong, so the page fails.
-  fake.listedVotes = "null";
-  IMPORT_WAITS.ms = [0];
-  expect(await importParts(["contacts", "feedback"])).toMatchObject({ state: "running" });
-  // Looking at it goes on with it, its wait over.
-  await importsSettled();
-  expect((await call(getImport, asOwner(), {})).import).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 }, votes: { imported: 6 }, comments: { imported: 3 } } });
-  expect(await votesOf()).toEqual(VOTES);
 });
 
 test.each([
   // The start's check, then the list's three pages for the posts, for the votes and for the comments.
   ["given", 10],
-  // Each of those runs asks once more; the votes' reads one page.
-  ["refused", 11],
+  // The posts' and the votes' ask once more, the comments' never for votes; the votes' reads one page.
+  ["refused", 10],
+  ["null", 10],
   ["empty", 8],
 ] as const)("a run that begins among the votes brings the rest of them; the list, asked for votes, answers with them %s: it's read whole for them only when they come with it", async (listedVotes, requests) => {
   fake.listedVotes = listedVotes;

@@ -222,8 +222,8 @@ export const noltSource: ImportSourceDefinition = {
      * list that takes longer than a page may goes on in the run's next try. ponytail: a run reads some 25,000 posts at
      * most; bring them newest first, by Nolt's own cursor, for a bigger board.
      */
-    async function allPosts() {
-      const list = await postsList();
+    async function allPosts(votes = true) {
+      const list = await postsList(votes);
       while (!list.whole) {
         await readOn(list);
       }
@@ -233,9 +233,9 @@ export const noltSource: ImportSourceDefinition = {
     /**
      * `votes`: each post's first votes are asked for with the list, till that fails in any way, comes without them or has
      * taken too long (`slower`: ms past the pace). Never for a page begun before: whatever went wrong, it's then read as if
-     * Nolt had no votes there.
+     * Nolt had no votes there. Nor for a run that begins among the comments, past the votes (`votes` false).
      */
-    const postsList = () => keep("posts", async () => ({ ...newList(), votes: !again, slower: 0 }));
+    const postsList = (votes = true) => keep("posts", async () => ({ ...newList(), votes: votes && !again, slower: 0 }));
     type PostsList = Awaited<ReturnType<typeof postsList>>;
 
     /** Reads the list's next page. */
@@ -247,7 +247,7 @@ export const noltSource: ImportSourceDefinition = {
       // Whether Nolt gives votes in a list isn't known: whatever is wrong with asking for them here (a field it doesn't
       // have, a query too large or too slow), the list is asked for again without them.
       const extra = { took: 0, left: VOTES_SLOWER_MS - list.slower };
-      const both = list.votes && (await ask(extra).catch(() => null));
+      const both = list.votes && (await ask(extra).then((body) => (Array.isArray(body.posts?.nodes) ? body : null), () => null));
       list.slower += Math.max(0, extra.took - interval());
       const { posts: page } = both || (await ask());
       const posts = present(page.nodes);
@@ -267,7 +267,7 @@ export const noltSource: ImportSourceDefinition = {
      * saying so, only those with fewer would be whole. And none at all unless the most voted has the same asked for by itself.
      */
     async function wholeVotes(list: PostsList): Promise<Map<string, NoltVotes>> {
-      const given = list.posts.flatMap((post) => (post.votes?.nodes && !post.votes.hasMore ? [[post.id, post.votes] as const] : []));
+      const given = list.posts.flatMap((post) => (Array.isArray(post.votes?.nodes) && !post.votes.hasMore ? [[post.id, post.votes] as const] : []));
       const same = (a: NoltVotes, b: NoltVotes) => {
         const [one, other] = [a, b].map(({ nodes }) => JSON.stringify(nodes.map((vote) => `${vote?.type} ${vote?.user && idOf(vote.user)}`).sort()));
         return one === other;
@@ -368,7 +368,7 @@ export const noltSource: ImportSourceDefinition = {
          * before it moves nothing: one deleted itself, from the next after it.
          */
         comments: async (cursor): Promise<Page<FeaturebaseComment>> => {
-          const posts = await allPosts();
+          const posts = await allPosts(false);
           const after = cursor ? { date: cursor.slice(0, cursor.indexOf("|")), id: cursor.slice(cursor.indexOf("|") + 1) } : null;
           const from = after ? posts.findIndex((post) => post.id === after.id || post.dateCreated.localeCompare(after.date) > 0 || (post.dateCreated === after.date && post.id.localeCompare(after.id) > 0)) : 0;
           if (from < 0) {
