@@ -99,9 +99,20 @@ it("listens for the page being left only while it's asking, as a page that liste
   const listening = () => add.mock.calls.length > 0 && remove.mock.calls.length === 0;
   let during = false;
   failing = 1;
-  await Promise.all([answer(() => (during = listening())), answer()]);
+  await answer(() => (during = listening()));
   expect(during).toBe(true);
   expect(listening()).toBe(false);
+});
+
+it("still listens for one when another has been answered", async () => {
+  const ask = () => window.fetch("/", { headers: { rsc: "1" } });
+  failing = 1;
+  const waiting = expect(ask()).resolves.toBeInstanceOf(Response);
+  await ask();
+  leave();
+  failing = 3;
+  await vi.advanceTimersByTimeAsync(5_000);
+  await waiting;
 });
 
 it("loads the page as Next does once a request really fails", async () => {
