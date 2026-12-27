@@ -95,6 +95,7 @@ export { type MergedPull, mergedPullRequests, mergedPullRequestsByRef } from "./
 export { continueVerifyAll, noAi, RUN_STALE_MS, settleStale, STOPPED, stopped, stopsAt, verifyAllRunSelect, verifyAllsSettled, verifyAllStuck, WAITING_FIX, NO_REPOSITORY, type Statement, type Verdict, VERIFY_OFF } from "./verify";
 export { verifyAfterEdit } from "./verify-decision";
 export { claimChangelogSlug, deleteChangelogEntries, fillChangelogSlugs } from "./changelog-slug";
+export { gatherMissingStatistics } from "./statistics";
 export { addToRunningDraft, autopilotLines, changelogLineOf, closeRunningDraft, knownUrl, lockProject, onlyPullRequestTitles, removePullRequest, RUNNING_DRAFT_TITLE, setChangelogLine, undoChangelogLine } from "./running-draft";
 import { autopilotDue } from "./autopilot";
 import { inboxDue } from "./inbox-due";

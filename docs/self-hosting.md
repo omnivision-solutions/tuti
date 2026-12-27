@@ -121,6 +121,8 @@ docker build --build-arg SOURCE_COMMIT="$revision" -f apps/worker/Dockerfile -t 
 
 See [Release records and recovery](operations.md) for image inventories, backup checks and a restore drill.
 Review [credential rotation](secrets.md#credential-rotation) before deploying.
+After moving PostgreSQL to a newer version with `pg_upgrade`, restart the web app, or run `ANALYZE;` in the database:
+before version 18 the move drops the statistics PostgreSQL plans with, and pages can take seconds without them.
 
 Run them with the variables below (the web container listens on port 3000), for example from a `.env` file
 in the repo root (one `NAME=value` per line, no quotes; Docker builds never read it):
