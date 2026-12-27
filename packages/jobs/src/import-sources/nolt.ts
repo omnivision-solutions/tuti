@@ -230,8 +230,8 @@ export const noltSource: ImportSourceDefinition = {
         throw new StillReading();
       }
       const ask = (votes: boolean) => query<{ posts: Paged<NoltPost> }>("NoltPosts", votes ? POSTS_AND_VOTES : POSTS, { cursor: list.cursor }, votes);
-      // Nolt documents votes on a post asked for by itself, not in a list: whatever is wrong with asking for them here (a
-      // field it doesn't have, a query too large or too slow) isn't with the list, which is asked for again without them.
+      // Whether Nolt gives votes in a list isn't known: whatever is wrong with asking for them here (a field it doesn't
+      // have, a query too large or too slow), the list is asked for again without them.
       const both =
         list.votes &&
         (await ask(true).catch((error: unknown) => {
