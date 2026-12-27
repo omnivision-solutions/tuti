@@ -60,15 +60,16 @@ export function LiveRefresh({ projectSlug, heard }: { projectSlug: string; heard
     const { since, urgent } = missed.current;
     const { over, rest } = last.current;
     const at = Math.max(since + 200, over + (document.visibilityState === "hidden" ? REST_MAX_MS : urgent ? 0 : rest));
-    soon.current = setTimeout(() => {
+    function ask() {
       missed.current = null;
       arrived.current = null;
       const began = performance.now();
       last.current = { began, over: began + LOST_MS, rest: 0 };
       startRefresh(() => router.refresh());
-      // Never answered, with no change since to plan the next: asked again. (Its answer clears this: refreshed.)
-      soon.current = setTimeout(() => refresh(), LOST_MS);
-    }, at - performance.now());
+      // Again if it's never answered, and no change since planned the next. (Its answer clears this: refreshed.)
+      soon.current = setTimeout(ask, LOST_MS);
+    }
+    soon.current = setTimeout(ask, at - performance.now());
   });
   const refresh = useEffectEvent((urgent = false) => {
     missed.current = { since: missed.current?.since ?? performance.now(), urgent: urgent || !!missed.current?.urgent };

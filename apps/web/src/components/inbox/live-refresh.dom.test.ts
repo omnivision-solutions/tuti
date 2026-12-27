@@ -206,7 +206,7 @@ test("however slow the server, one refresh at a time, and a rest of 10 seconds a
   // Nor is it forgotten with no change since: what it was to show was never seen.
   await after(59_999);
   expect(reads()).toBe(4);
-  await after(201);
+  await after(1);
   expect(reads()).toBe(5);
 });
 
