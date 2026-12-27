@@ -1,8 +1,9 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { type S3Fake, startS3Fake } from "@tuti/testkit";
+import { startSmtpFake } from "@tuti/testkit/smtp";
 import { TRPCError } from "@trpc/server";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
@@ -97,6 +98,29 @@ test("a teammate's files go with their reply: listed with links, in the widget, 
   await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
   const email = mailbox.emails.filter((e) => e.to.includes(kim)).at(-1)!;
   expect(email.attachments).toEqual([{ filename: "Invoice Oct.pdf", contentType: "application/pdf", content: pdf }]);
+});
+
+test("replies with files are emailed one at a time, as each email holds its files in memory", async () => {
+  for (const name of ["a.pdf", "b.pdf"]) {
+    const { project } = await setup();
+    await replyInConversation(project.slug, 1, "Here it is.", false, [await upload(project.slug, name, Buffer.from(name))]);
+  }
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes'`;
+  let now = 0;
+  let peak = 0;
+  const server = await startSmtpFake({
+    onEmail: async () => {
+      peak = Math.max(peak, ++now);
+      // Long enough for the other to come, were it on its way.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      now--;
+    },
+  });
+  onTestFinished(() => server.close());
+  vi.stubEnv("SMTP_PORT", String(server.port));
+  await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
+  expect(server.emails.flatMap((email) => email.attachments.map(({ filename }) => filename)).sort()).toEqual(["a.pdf", "b.pdf"]);
+  expect(peak).toBe(1);
 });
 
 test("someone in the widget sees the team's files with the reply", async () => {

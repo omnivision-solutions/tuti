@@ -3,6 +3,7 @@ import { type ProgressStatus, sendEmail, shippedEmail, statusEmail } from "@tuti
 import { type JobInput, plansEnabled } from "@tuti/shared";
 import { statusMoveEmails } from "@tuti/shared/status-emails";
 
+import { emailsTogether } from "./emails-together";
 import { portalPostUrl, postGeneration, whileUnmoved } from "./events";
 import { EMAILED_AS_SQL, emailedAs, postAudience, readerEmailLanguage, visibilityChanged } from "./post-audience";
 import { portalAddress, type PortalAddress } from "./portal-address";
@@ -249,14 +250,14 @@ export async function postShipped({ postId }: JobInput<"postShipped">, log: JobL
   let emailed = 0;
   let failed = 0;
   let held = false;
-  for (const { id, address, unsubscribeToken, language: chosen } of people) {
+  await emailsTogether(people, async ({ id, address, unsubscribeToken, language: chosen }, send) => {
     const { language, prefix } = emailLanguage(chosen);
     const base = `${origin}${prefix}` as PortalAddress;
     const postUrl = portalPostUrl(base, post);
     // Claimed before sending, so a retry, a second run or the post moved there again doesn't email them twice.
     const claimedAt = await claim(postId, id, status, emailedAs(post));
     if (!claimedAt) {
-      continue;
+      return;
     }
     // A new project's daily cap and the month's limit, taken once they're ours to email (and a pause since the run began):
     // past it, they're let go and wait.
@@ -265,32 +266,34 @@ export async function postShipped({ postId }: JobInput<"postShipped">, log: JobL
     if (!claimed) {
       await table.deleteMany({ where: { postId, userId: id, ...key, claimedAt } });
       held = true;
-      break;
+      return "stop";
     }
     const token = encodeURIComponent(unsubscribeToken);
     const unsubscribeUrl = `${base}/unsubscribe?token=${token}`;
-    const error = await whileClaimed({ postId, userId: id, status, claimedAt }, () =>
-      sendEmail({
-        to: address,
-        ...(status === "COMPLETED"
-          ? shippedEmail({ ...brand, postTitle: post.title, votes: post.voteCount, board: boardName, status: "COMPLETED", postUrl, unsubscribeUrl, note: gotNote.has(id) ? undefined : note, language, teamLanguage })
-          : statusEmail({ ...brand, status: status as ProgressStatus, postTitle: post.title, board: boardName, votes: post.voteCount, postUrl, unsubscribeUrl, note: gotNote.has(id) ? undefined : note, language, teamLanguage })),
-        ...sender,
-        // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
-        headers: {
-          "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
-      }),
-    );
-    if (error) {
-      failed++;
-      await releaseProjectEmail(projectId, claimed);
-      log.warn(`couldn't email that post ${postId} shipped: ${error.message}`);
-      continue;
-    }
-    emailed++;
-  }
+    void send(async (gently) => {
+      const error = await whileClaimed({ postId, userId: id, status, claimedAt }, () =>
+        gently(() => sendEmail({
+          to: address,
+          ...(status === "COMPLETED"
+            ? shippedEmail({ ...brand, postTitle: post.title, votes: post.voteCount, board: boardName, status: "COMPLETED", postUrl, unsubscribeUrl, note: gotNote.has(id) ? undefined : note, language, teamLanguage })
+            : statusEmail({ ...brand, status: status as ProgressStatus, postTitle: post.title, board: boardName, votes: post.voteCount, postUrl, unsubscribeUrl, note: gotNote.has(id) ? undefined : note, language, teamLanguage })),
+          ...sender,
+          // One-click unsubscribe (RFC 8058): mail apps POST to this URL.
+          headers: {
+            "List-Unsubscribe": `<${origin}/unsubscribe/confirm?token=${token}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
+        })),
+      );
+      if (error) {
+        failed++;
+        await releaseProjectEmail(projectId, claimed);
+        log.warn(`couldn't email that post ${postId} shipped: ${error.message}`);
+        return;
+      }
+      emailed++;
+    });
+  });
   if (failed > 0) {
     // Held for a month (dueAgain), the safety nets would take it every run, for good: due from now instead, so it's retried
     // like any other failure, within their look-back.
