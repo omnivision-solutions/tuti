@@ -46,6 +46,12 @@ The launcher is a round button with an icon. In the Tuti app, your project's
   the widget, without its launcher, and opens it only when a reader asks the AI or contacts the team
   (Contact us at an article's end opens its Messages).
 
+A browser that has shown the button before draws it at once as it last looked (kept in your site's `localStorage` as
+`tuti:look:<project>`: the button's settings, your portal's languages and default theme, and the languages they were asked
+in; nothing about who's visiting) and puts right anything you've changed since a moment later. The script itself is read
+again an hour after a browser last did: for a day after that hour, a page view runs the copy the browser has and the next
+one the new one.
+
 And the **Panel**, what its Home shows:
 
 - **Greeting** and **Heading** (up to 60 characters each): the lines at its top. Left empty,

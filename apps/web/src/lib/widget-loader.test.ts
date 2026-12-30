@@ -448,6 +448,164 @@ test("if the app doesn't answer, the button shows up after 3 seconds anyway", ()
   }
 });
 
+/** What /api/widget/latest says of the look, with what isn't the look's (never kept). */
+const LOOK = {
+  launcher: { label: "Hilfe", lang: "de", color: "#5b21b6", textColor: "#ffffff", position: "bottom-left", icon: "image", iconUrl: "https://app.tuti.example/api/media/m1/w480.webp?s=x" },
+  colorScheme: "dark",
+  languages: ["en", "de"],
+};
+const SAID = { ...LOOK, latest: "2026-10-18T10:00:00.000Z", now: "2026-10-18T12:00:00.000Z", inbox: true, hidden: ["docs"] };
+/** The next page view in a browser that has had one (its localStorage), as `with` has it. */
+const nextView = (first: FakePage, options: Parameters<typeof loadWidget>[0] = {}) =>
+  loadWidget({ browserLanguages: ["de"], ...options, before: (page) => (first.stored.forEach((value, key) => page.stored.set(key, value)), options.before?.(page)) });
+const buttons = (page: FakePage) => page.body.children.filter((child) => (child as FakeElement).tagName === "button");
+
+test("a browser that has shown the button draws it at once as it last looked; the dot waits for the answer, which leaves the same look as it is", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  expect(first.button).toBeUndefined();
+  await settled();
+  // The look and what it was the answer to, nothing else.
+  expect(JSON.parse(first.stored.get("tuti:look:acme")!)).toEqual({ ...LOOK, url: "https://app.tuti.example/api/widget/latest?project=acme&language=de" });
+  const page = nextView(first, { latest: SAID });
+  const button = page.button!;
+  expect(button.accessibleName).toEqual({ label: "Hilfe", title: "Hilfe" });
+  expect(button.icon).toEqual({ src: LOOK.launcher.iconUrl });
+  expect(button.style).toMatchObject({ background: "#5b21b6", color: "#ffffff", left: "20px", right: "auto" });
+  expect(page.panel.style.left).toBe("20px");
+  const dot = button.children[1] as FakeElement;
+  const image = button.children[0];
+  expect([dot.style.display, page.Tuti.unseen()]).toEqual(["none", false]);
+  await settled();
+  expect([dot.style.display, page.Tuti.unseen()]).toEqual(["block", true]);
+  expect(buttons(page)).toEqual([button]);
+  // Not a new image, which would blink.
+  expect(button.children[0]).toBe(image);
+});
+
+test("a look that changed since is put right on the same button; with the project gone, it's the default one, as on a first visit", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  await settled();
+  const plain = { name: "Feedback", icon: WIDGET_ICONS.chat, background: "oklch(0.529 0.125 155)" };
+  for (const { now, look, kept } of [
+    { now: { latest: null, launcher: { label: "Help", color: "#0f766e", textColor: "#ffffff", position: "bottom-right", icon: "megaphone", iconUrl: null } }, look: { name: "Help", icon: WIDGET_ICONS.megaphone, background: "#0f766e" }, kept: true },
+    // Gone, or renamed.
+    { now: { latest: null, launcher: null }, look: plain, kept: false },
+  ]) {
+    const page = nextView(first, { latest: now });
+    const button = page.button!;
+    page.Tuti.open();
+    expect(page.frame!.getAttribute("lang")).toBe("de");
+    await settled();
+    expect(buttons(page)).toEqual([button]);
+    expect({ name: button.accessibleName.label, icon: button.icon, background: button.style.background }).toEqual(look);
+    expect(button.style).toMatchObject({ right: "20px", left: "auto" });
+    expect(page.panel.style).toMatchObject({ right: "20px", left: "auto" });
+    expect(page.frame!.title).toBe(look.name);
+    expect(page.frame!.getAttribute("lang")).toBeNull();
+    expect(page.stored.has("tuti:look:acme")).toBe(kept);
+  }
+});
+
+test("with no real answer (an outage, a rate limit, a firewall's refusal, no network, a body that isn't JSON) the button drawn from the last look stays, as does what's kept; the dot and the popup go by nothing said", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  await settled();
+  const answers = {
+    outage: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    limit: async () => ({ ok: false, status: 429, json: async () => ({ error: "Too many requests" }) }),
+    firewall: async () => ({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) }),
+    network: async () => Promise.reject(new TypeError("Failed to fetch")),
+    html: async () => ({ ok: true, status: 200, json: async () => JSON.parse("<!doctype html>") }),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    const before = (page: FakePage) => void (page.window.fetch = vi.fn(answer));
+    const page = nextView(first, { before });
+    const button = page.button!;
+    const drawn = { ...button.style };
+    const image = button.children[0];
+    await settled();
+    expect(buttons(page), name).toEqual([button]);
+    expect(button.accessibleName, name).toEqual({ label: "Hilfe", title: "Hilfe" });
+    expect([button.style, button.children[0]], name).toEqual([drawn, image]);
+    expect([page.Tuti.unseen(), page.popup], name).toEqual([false, undefined]);
+    expect(page.stored.get("tuti:look:acme"), name).toBe(first.stored.get("tuti:look:acme"));
+    // Nothing kept: the default one, as before.
+    const fresh = loadWidget({ before });
+    await settled();
+    expect(fresh.button!.accessibleName.label, name).toBe("Feedback");
+    expect(fresh.stored.has("tuti:look:acme"), name).toBe(false);
+  }
+});
+
+test("the last look is only for the same project, server and language, and what the site picks itself wins over it", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  await settled();
+  const hang = { latest: "hang" } as const;
+  const elsewhere: NonNullable<Parameters<typeof loadWidget>[0]>[] = [
+    { browserLanguages: ["en"] },
+    { attributes: { "data-locale": "fr" } },
+    { attributes: { "data-project": "other" } },
+    { before: (page) => void (page.document.currentScript.src = "https://self-hosted.example/api/widget.js") },
+    { attributes: { "data-hide-launcher": "" } },
+    { settings: { hideLauncher: true } },
+    { attributes: { "data-display": "inline" } },
+  ];
+  for (const options of elsewhere) {
+    expect(nextView(first, { ...hang, ...options }).button).toBeUndefined();
+  }
+  // Without the team's own colour, in the site's light or dark over the project's.
+  const green = { ...SAID, launcher: { ...LOOK.launcher, color: null, textColor: null } };
+  const plain = loadWidget({ latest: green, browserLanguages: ["de"] });
+  await settled();
+  expect(nextView(plain, hang).button!.style.background).toBe("oklch(0.759 0.168 154.6)");
+  expect(nextView(plain, { ...hang, attributes: { "data-theme": "light" } }).button!.style.background).toBe("oklch(0.529 0.125 155)");
+});
+
+test("a localStorage that's blocked, full or holding something else never stops the page: the button comes with the answer, and nothing kept is taken but a look", async () => {
+  const url = "https://app.tuti.example/api/widget/latest?project=acme";
+  const { launcher } = LOOK;
+  for (const kept of [
+    "{",
+    "null",
+    "1",
+    '"a string"',
+    "[]",
+    JSON.stringify({ url }),
+    JSON.stringify({ url, launcher: "<img>" }),
+    JSON.stringify({ url, launcher: { ...launcher, color: "url(https://evil.example/x)" } }),
+    JSON.stringify({ url, launcher: { ...launcher, textColor: "url(https://evil.example/x)" } }),
+    JSON.stringify({ url, launcher: { ...launcher, color: { toString: 1 } } }),
+    JSON.stringify({ url, launcher: { ...launcher, iconUrl: "https://evil.example/x.png" } }),
+    JSON.stringify({ url, launcher: { ...launcher, iconUrl: "https://app.tuti.example.evil.example/x.png" } }),
+    JSON.stringify({ url, launcher: { ...launcher, iconUrl: null } }),
+  ]) {
+    const page = loadWidget({ before: (page) => void page.stored.set("tuti:look:acme", kept) });
+    expect(page.button, kept).toBeUndefined();
+    await settled();
+    expect(page.button!.accessibleName.label).toBe("Feedback");
+  }
+  const refuse = () => {
+    throw new Error("denied");
+  };
+  for (const localStorage of [{ getItem: () => null, setItem: refuse, removeItem: refuse }, { getItem: refuse, setItem: refuse, removeItem: refuse }]) {
+    const page = loadWidget({ latest: SAID, before: (page) => void (page.window.localStorage = localStorage) });
+    await settled();
+    expect(page.button!.accessibleName.label).toBe("Hilfe, new updates");
+  }
+});
+
+test("clicked before the answer, the button drawn from the last look opens the panel in the visitor's language, which the answer leaves alone", async () => {
+  const first = loadWidget({ latest: SAID, browserLanguages: ["de"] });
+  await settled();
+  const page = nextView(first, { latest: SAID });
+  page.button!.click();
+  const { frame } = page;
+  expect(frame!.src).toBe("https://acme.tuti.example/de/widget");
+  loaded(page);
+  await settled();
+  expect(page.frame).toBe(frame);
+  expect([frame!.src, frame!.__tutiVisit, page.button!.getAttribute("aria-expanded")]).toEqual(["https://acme.tuti.example/de/widget", 1, "true"]);
+});
+
 test("the portal's own tag doesn't take the page's TutiSettings (the team's Custom code's): its launcher shows", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },

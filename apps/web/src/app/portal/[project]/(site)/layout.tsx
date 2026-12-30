@@ -170,7 +170,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
         <PortalFooter />
         {/* The project's own widget (Customize → Widget), as any site installs it: its Messages, Feedback and What's new, and Ask
             AI. For readers who may read the portal; a full load once that or who's reading changes. The loader at an address of its
-            own (PORTAL_LOADER): a browser's copy of an older one (kept an hour) would miss what the portal needs of it (the
+            own (PORTAL_LOADER): a browser's copy of an older one (kept an hour, run for a day more) would miss what the portal needs of it (the
             path it's under, Ask AI's question). */}
         {widgetHere && (
           <PortalWidget
