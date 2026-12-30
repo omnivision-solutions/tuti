@@ -2,7 +2,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { prisma } from "@tuti/db";
-import { linkCheck, linkChecksSettled } from "@tuti/jobs";
+import { handlers, linkCheck, linkChecksSettled } from "@tuti/jobs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -25,7 +25,7 @@ vi.mock("node:dns", async (importOriginal) => {
       host === "internal.acme.test"
         ? callback(null, [{ address: "10.0.0.5", family: 4 }])
         : /^host[a-z0-9]+\.test$/.test(host)
-          ? callback(null, [{ address: "127.0.0.1", family: 4 }])
+          ? void lookupAnswered(host).then(() => callback(null, [{ address: "127.0.0.1", family: 4 }]))
           : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
   };
 });
@@ -50,6 +50,17 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
   };
 });
 
+/** What a host name's lookup waits for; the lookups under way now, and the most at once. */
+let lookupHeld: (host: string) => boolean = () => false;
+let lookups = 0;
+let mostLookups = 0;
+const lookupAnswered = async (host: string) => {
+  mostLookups = Math.max(mostLookups, ++lookups);
+  do {
+    await new Promise((resolve) => setImmediate(resolve));
+  } while (lookupHeld(host));
+  lookups--;
+};
 /** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
 type Answer = { status: number; location?: string } | "hold";
 let routes: Record<string, Answer | { HEAD: Answer; GET: Answer }> = {};
@@ -104,6 +115,7 @@ beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
   [routes, events, held, mostHeld, releaseAt, released, onHeld] = [{}, [], [], 0, Infinity, false, () => {}];
+  [lookupHeld, lookups, mostLookups] = [() => false, 0, 0];
   owner = await signUp("Owner");
   project = await createProject(owner);
 });
@@ -111,6 +123,7 @@ afterEach(async () => {
   release();
   await linkChecksSettled();
   Object.assign(linkCheck, kept);
+  vi.restoreAllMocks();
   server.closeAllConnections();
 });
 
@@ -137,22 +150,130 @@ test("a host's pages are asked for one after another, a pace apart; another host
   expect(events).toContain("HEAD hostb.test/c");
 });
 
-test("at most 4 hosts are asked at once", async () => {
-  // Held till four are: then answered, and the fifth host's turn comes.
+test("at most 20 hosts are asked at once", async () => {
+  // Held till twenty are: then answered, and the last host's turn comes.
   routes = { "/held": "hold" };
-  releaseAt = 4;
-  // Each page's start reads the clock (its time limit) before it's asked, and the run once before them: when four are held,
-  // how many the check has started (a fifth host started at once would have read it too).
+  releaseAt = 20;
+  // Each page's start reads the clock (its time limit) before it's asked, and the run twice before them: when twenty are held,
+  // how many the check has started (one more host started at once would have read it too).
   let reads = 0;
-  let startedWhenFourHeld = 0;
+  let startedWhenHeld = 0;
   linkCheck.now = () => (reads++, Date.now());
-  onHeld = () => void (held.length === 4 && (startedWhenFourHeld = reads - 1));
-  await article("guide", [1, 2, 3, 4, 5].map((n) => at("/held", `host${n}.test`)));
+  onHeld = () => void (held.length === 20 && (startedWhenHeld = reads - 2));
+  const hosts = Array.from({ length: 21 }, (_, i) => `host${String(i + 1).padStart(2, "0")}.test`);
+  await article("guide", hosts.map((host) => at("/held", host)));
   await check();
-  expect(startedWhenFourHeld).toBe(4);
-  expect(mostHeld).toBe(4);
-  expect(events.slice(0, 4).sort()).toEqual([1, 2, 3, 4].map((n) => `HEAD host${n}.test/held`));
-  expect(events[4]).toBe("HEAD host5.test/held");
+  expect(startedWhenHeld).toBe(20);
+  expect(mostHeld).toBe(20);
+  expect(events.slice(0, 20).sort()).toEqual(hosts.slice(0, 20).map((host) => `HEAD ${host}/held`));
+  expect(events[20]).toBe("HEAD host21.test/held");
+});
+
+test("a host other sites' pages redirect to is asked one request at a time too", async () => {
+  const moved = { status: 301, location: at("/held", "hostz.test") };
+  routes = { "/moved": moved, "/held": "hold" };
+  // Requests started (each sets its time limit as it's sent), and redirects read (a location, against its page's address).
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const parse = URL.parse.bind(URL);
+  let started = 0;
+  let read = 0;
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.timeoutMs && started++, timeout(ms)));
+  vi.spyOn(URL, "parse").mockImplementation((url, base) => (base && read++, parse(url, base)));
+  // hostz's name is found by the time a request to it is held: once every redirect is read, its page needs no I/O to be sent,
+  // so a turn of the event loop later all those let through have started.
+  const startedByEach: number[] = [];
+  onHeld = () => {
+    const response = held.pop()!;
+    const answer = () => {
+      startedByEach.push(started);
+      response.writeHead(200).end();
+    };
+    const wait = () => void setImmediate(read < 3 ? wait : answer);
+    wait();
+  };
+  await article("guide", [at("/moved"), at("/moved", "hostb.test"), at("/moved", "hostc.test"), at("/held", "hostz.test")]);
+  await check();
+  // The three redirects' own, and hostz's one more each time the one before is answered.
+  expect(startedByEach).toEqual([4, 5, 6, 7]);
+});
+
+test("a page's time to answer starts once its site's name is looked up, so a slow name doesn't use it up", async () => {
+  routes = { "/a": { status: 200 } };
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    if (ms === linkCheck.timeoutMs) {
+      events.push(`time starts, ${lookups} lookups under way, ${mostLookups} done`);
+    }
+    return timeout(ms);
+  });
+  await article("guide", [at("/a")]);
+  await check();
+  expect(events).toEqual(["time starts, 0 lookups under way, 1 done", "HEAD hosta.test/a"]);
+});
+
+/** The run's time to ask ends when `over` is aborted, not by the clock. */
+function endedByHand() {
+  const over = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  linkCheck.now = () => 0;
+  return { over, limits: vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === linkCheck.budgetMs ? over.signal : timeout(ms))) };
+}
+
+test("a page waiting for its turn at a site once the run's time is up waits for the next run and isn't broken", async () => {
+  const { over } = endedByHand();
+  routes = { "/moved": { status: 302, location: at("/gone", "hostz.test") }, "/held": "hold" };
+  // The redirect read, its page waits for hostz's own, still held: the time ends then, and only after it is hostz free.
+  const parse = URL.parse.bind(URL);
+  vi.spyOn(URL, "parse").mockImplementation((url, base) => {
+    if (String(url).endsWith("/gone")) {
+      setImmediate(() => (over.abort(), setImmediate(release)));
+    }
+    return parse(url, base);
+  });
+  // hosta's name is found once hostz's page is held.
+  lookupHeld = (host) => host === "hosta.test" && held.length === 0;
+  await article("guide", [at("/moved"), at("/held", "hostz.test")]);
+  await check();
+  expect(events).toEqual(["HEAD hostz.test/held", "HEAD hosta.test/moved"]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("a page still waiting for its site's name once the run's time is up, or redirected to another by then, waits for the next run and isn't broken", async () => {
+  const { over, limits } = endedByHand();
+  routes = { "/late": "hold", "/slow": { status: 200 } };
+  lookupHeld = (host) => host === "hostb.test" && !over.signal.aborted;
+  // The time's up while the first page is asked: it's answered with a redirect to a site not looked up yet.
+  onHeld = () => {
+    over.abort();
+    held.pop()!.writeHead(302, { location: at("/there", "hostc.test") }).end();
+  };
+  await article("guide", [at("/late"), at("/slow", "hostb.test")]);
+  await check();
+  expect(events).toEqual(["HEAD hosta.test/late"]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+
+  limits.mockRestore();
+  [events, routes] = [[], { "/late": { status: 200 }, "/slow": { status: 200 } }];
+  await check();
+  expect(events.sort()).toEqual(["HEAD hosta.test/late", "HEAD hostb.test/slow"]);
+});
+
+test("names are looked up two at a time, whichever projects' checks ask, so a webhook's isn't kept waiting behind twenty", async () => {
+  const other = await createProject(owner);
+  const hosts = (prefix: string) => [1, 2, 3, 4].map((n) => at("/a", `host${prefix}${n}.test`));
+  await article("guide", hosts("a"));
+  await prisma.article.updateMany({ where: { id: (await article("other", hosts("b"))).id }, data: { projectId: other.id } });
+  // No name is found till both runs have got to all their hosts: each reads the clock twice, then once for each.
+  let reads = 0;
+  linkCheck.now = () => (reads++, Date.now());
+  lookupHeld = () => reads < 12;
+  const claimedAt = new Date();
+  await prisma.linkCheck.createMany({ data: [project, other].map(({ id }) => ({ projectId: id, runningSince: claimedAt })) });
+  const quiet = { info: () => {}, warn: () => {} };
+  await Promise.all([project, other].map(({ id }) => handlers.checkLinks({ projectId: id, claimedAt: claimedAt.toISOString() }, quiet)));
+  // Each asked with HEAD, then GET (a 404).
+  expect(events).toHaveLength(16);
+  expect(mostLookups).toBe(2);
 });
 
 test("“Check now” returns while the check goes on (inline), saying a check is running", async () => {
