@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { handlers, projectSender, replyRecipient } from "@tuti/jobs";
 import { log as serverLog } from "@tuti/shared";
 import { startSesFake } from "@tuti/testkit/ses";
@@ -187,6 +187,18 @@ test("one project's backlog doesn't hold up another's replies: each project gets
   await run();
   expect(emailsTo(a.kim)).toHaveLength(101);
 }, 60_000);
+
+test("the minute's search for replies to email can be answered by the index of unsent ones, not by reading every message", async () => {
+  const sent = vi.spyOn(prisma, "$queryRaw");
+  await run();
+  const search = sent.mock.calls.find(([sql]) => (sql as TemplateStringsArray).join("").includes('"conversation_message"')) as [TemplateStringsArray, ...unknown[]];
+  // With so few messages Postgres reads the table whatever its indexes: told not to.
+  const [, plan] = await prisma.$transaction([
+    prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+    prisma.$queryRaw`EXPLAIN ${Prisma.sql(...search)}`,
+  ]);
+  expect(JSON.stringify(plan)).toContain("conversation_message_unsent_idx");
+});
 
 test("their reply naming our Message-ID joins the conversation, even to the plain address", async () => {
   const { project, address, team, kim } = await setup();

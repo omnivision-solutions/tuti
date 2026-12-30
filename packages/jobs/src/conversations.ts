@@ -259,6 +259,8 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
   }
   // Fair across projects: each project's longest-waiting conversation first, then each one's second, and so on, so one
   // project's backlog can't hold up everyone else's replies. Mirrors `unsent` (sendReplies' claim checks it again).
+  // Read through conversation_message_unsent_idx, which has the same conditions. num_nonnulls, not three IS NULLs: Postgres
+  // takes those for independent, expects a large part of all messages to match and, on a large table, reads all of it.
   const due = await prisma.$queryRaw<{ conversationId: string; projectId: string }[]>`
     SELECT "conversationId", "projectId" FROM (
       SELECT m."conversationId", m."projectId", min(m."createdAt") AS "first",
@@ -268,9 +270,7 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
       JOIN "project" p ON p."id" = m."projectId"
       WHERE (m."author" = 'TEAM' OR ${AUTOMATED_SQL})
         AND NOT m."note"
-        AND m."seenAt" IS NULL
-        AND m."importId" IS NULL
-        AND m."emailStatus" IS NULL
+        AND num_nonnulls(m."seenAt", m."importId", m."emailStatus") = 0
         AND m."emailAttempts" < ${MAX_TRIES}
         AND m."createdAt" <= ${new Date(now.getTime() - EMAIL_UNSEEN_AFTER_MS)}
         AND (m."emailClaimedAt" IS NULL OR m."emailClaimedAt" < ${new Date(now.getTime() - CLAIM_FOR_MS)})
