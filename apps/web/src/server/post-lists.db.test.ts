@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { billingFile } from "@tuti/testkit";
 import pg from "pg";
 import { createElement, Fragment } from "react";
@@ -50,6 +50,25 @@ test("lists of 120 posts are read in full, a page of 50 at a time", async () => 
       expect(new Set(pages[2]!.posts.map((post) => post.number)).size).toBe(120);
     }
   }
+});
+
+test("a portal board's list is planned for the posts it has, not for one, where a server's posts are on few boards", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const board = project.boards[0]!;
+  await prisma.post.createMany({
+    data: Array.from({ length: 300 }, (_, i) => ({ projectId: project.id, boardId: board.id, authorId: owner.id, number: i + 1, title: `Idea ${i + 1}` })),
+  });
+  // The list's own query, as it's sent.
+  const queryRaw = vi.spyOn(prisma, "$queryRaw");
+  await boardPosts(board, parsePostFilters({}, TEAM_SORTS, "trending"), SIGNED_OUT_VIEWER);
+  const [strings, ...values] = queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+  queryRaw.mockRestore();
+  await prisma.$executeRaw`ANALYZE`;
+  const rows = await prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN ${Prisma.sql(strings, ...values)}`;
+  const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+  // Expecting next to none, Postgres would read this week's votes again for each post.
+  expect(Number(plan.match(/Sort .*rows=(\d+)/)![1]), plan).toBeGreaterThan(100);
 });
 
 test("however far a list is loaded, one request lists at most 1,000 posts, the last of those pages", async () => {
