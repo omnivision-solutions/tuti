@@ -1,5 +1,4 @@
 import { Prisma, prisma } from "@tuti/db";
-import { optedOutSql } from "@tuti/jobs";
 import { z } from "zod";
 
 import { addSubscribers, removeSubscribers } from "@/server/changelog-subscription";
@@ -165,6 +164,22 @@ export const removeChangelogSubscribers = defineOperation({
  */
 export const SUBSCRIBER_STATUSES = ["subscribed", "pending", "unsubscribed", "opted_out", "removed"] as const;
 
+/**
+ * SQL: whether a listed subscriber (`s`) turned all of the project's emails off, for the status shown here only: the same
+ * people as @tuti/jobs' optedOutSql, which what's sent keeps asking. That one compares each subscriber with everyone opted
+ * out; this reads their addresses once, as one set each subscriber is looked up in, so a filter or a late page of a big
+ * list takes about as long as its first page. No NULL in the set (someone with no SSO address): not in it is then false, not NULL.
+ * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 opted out of one project, at its
+ * defaults); past that they're compared one by one again. A LEFT JOIN on the set, distinct, then.
+ */
+const listedOptedOutSql = (projectId: string) => Prisma.sql`lower(s."email") IN (
+  SELECT a."address" FROM "email_opt_out" o
+  JOIN "user" u ON u."id" = o."userId"
+  LEFT JOIN "sso_identity" si ON si."userId" = u."id" AND si."projectId" = o."projectId"
+  CROSS JOIN LATERAL (VALUES (lower(u."email")), (lower(si."email"))) AS a("address")
+  WHERE o."projectId" = ${projectId} AND a."address" IS NOT NULL
+)`;
+
 export const listChangelogSubscribers = defineOperation({
   name: "changelogSubscribers.list",
   title: "List changelog subscribers",
@@ -215,7 +230,7 @@ export const listChangelogSubscribers = defineOperation({
         CASE
           -- Unsubscribed and asking again: their new link is out (pending, below).
           WHEN s."unsubscribedAt" IS NOT NULL AND s."confirmTokenHash" IS NULL THEN 'unsubscribed'
-          WHEN ${optedOutSql(projectId, Prisma.raw(`s."email"`))} THEN 'opted_out'
+          WHEN ${listedOptedOutSql(projectId)} THEN 'opted_out'
           WHEN s."confirmedAt" IS NOT NULL THEN 'subscribed'
           WHEN s."confirmTokenHash" IS NOT NULL THEN 'pending'
           ELSE 'removed'
