@@ -159,16 +159,22 @@ test("an export is built in the background, emailed to who asked as a link to th
   expect(Object.keys(settings.project)).not.toContain("ssoSecret");
 });
 
-test("every vote is in the zip, however many one person cast (past a batch of rows)", async () => {
+test("every vote is in the zip once, however many one person cast or one post has (past a batch of rows)", async () => {
   const { owner, project } = await teamProject();
   const voter = await signUp("Val Voter");
   const numbers = Array.from({ length: 201 }, (_, i) => i + 1);
   await prisma.post.createMany({ data: numbers.map((number) => ({ projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Post ${number}`, body: "" })) });
-  const posts = await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true } });
+  const posts = await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true, number: true }, orderBy: { id: "asc" } });
   await prisma.vote.createMany({ data: posts.map((post) => ({ projectId: project.id, postId: post.id, userId: voter.id })) });
+  // The first post read has more voters than a batch, so one ends among them.
+  const first = posts[0]!;
+  const others = numbers.map((n) => ({ id: `${project.id}-${n}`, name: `Voter ${n}`, email: `e2e-${project.id}-${n}@example.com` }));
+  await prisma.user.createMany({ data: others });
+  await prisma.vote.createMany({ data: others.map((user) => ({ projectId: project.id, postId: first.id, userId: user.id })) });
   const { id } = await exported(owner, project.id);
   const rows = unzipped(await keyOf(id))["feedback/votes.csv"]!.trim().split("\r\n").slice(1);
-  expect(rows.map((row) => Number(row.split(",")[0])).sort((a, b) => a - b)).toEqual(numbers);
+  const votes = [...numbers.map((number) => `${number},${voter.email}`), ...others.map((user) => `${first.number},${user.email}`)];
+  expect(rows.map((row) => row.split(",")).map(([number, , email]) => `${number},${email}`).sort()).toEqual(votes.sort());
 });
 
 test("asking again while an export runs gives that export; one stuck past its hours reads as failed and a new one starts; a build storage refuses ends failed, nothing stored", async () => {

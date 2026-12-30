@@ -516,7 +516,8 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
 async function* votes(projectId: string) {
   for (let after: { postId: string; userId: string } | null = null; ; ) {
     const rows: { postId: string; userId: string; createdAt: Date; post: { number: number }; user: Person }[] = await prisma.vote.findMany({
-      where: { projectId, ...(after && { OR: [{ postId: { gt: after.postId } }, { postId: after.postId, userId: { gt: after.userId } }] }) },
+      // `gte` repeats what the OR says, as a bound Postgres can start reading the key at: the OR alone reads from the first vote.
+      where: { projectId, ...(after && { postId: { gte: after.postId }, OR: [{ postId: { gt: after.postId } }, { postId: after.postId, userId: { gt: after.userId } }] }) },
       orderBy: [{ postId: "asc" }, { userId: "asc" }],
       take: BATCH,
       select: { postId: true, userId: true, createdAt: true, post: { select: { number: true } }, user: { select: personSelect } },
