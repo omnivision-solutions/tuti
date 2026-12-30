@@ -148,6 +148,7 @@ in the image: it applies migrations, then serves the app) and `pnpm --filter @tu
 | `BROWSER_USE_API_KEY` | Optional, web and worker: Settings → Screenshots, where an agent in [Browser Use](https://browser-use.com)'s cloud browser signs in to a team's own app and takes screenshots of it (uploads must be set up too). Each run is charged in credits, what its browser session cost: the model and the browser's time, and the proxy's traffic for a project that turned on Use a residential proxy (off by default: runs use none). The agent's files are deleted from Browser Use once downloaded. Each project keeps one Browser Use browser profile, holding the agent's signed-in session of the team's app so runs start signed in; it's deleted when the sign-in settings change. Its model and cost cap are the config file's `screenshots` keys. Without it, the page says it's not set up on this server (and its API calls that screenshots aren't available) |
 | `FIRECRAWL_API_KEY` | Optional, worker (or web, with `JOBS_DRIVER=inline`): AI knowledge's websites are read through [Firecrawl](https://firecrawl.dev) (a real browser, so pages built with JavaScript read in full; each page's main content), up to 50 pages a site. Without it, or when Firecrawl fails (no answer, an error such as out of credits, a failed crawl), Tuti's own crawler reads them. With credits on, each page Firecrawl returns spends `credits.perWebsitePage`, and a project out of credits is read with Tuti's crawler |
 | `FIRECRAWL_URL` | Optional: a self-hosted Firecrawl's address, `https://api.firecrawl.dev` by default |
+| `DEBOUNCE_URL` | Optional: where `disposableEmails.debounce` asks, `https://disposable.debounce.io` by default |
 | `TUTI_CONFIG` | Optional: the path of the config file, a JSON file of what you tune by feature (see below), on the web app and the worker alike (the marketing site reads one only when it's built: "Production routing") |
 
 Every app's `.env.example` lists its variables; the web app refuses to start without the
@@ -293,6 +294,8 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `spam.decisions.model` | `"google/gemini-decision-2"` | Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
 | `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam filter get a tenth more (at least one). 0 turns the model checks off |
+| `disposableEmails.blockProjects` | `false` | Refuses Create project for an account whose address is at a disposable domain. The account still signs in, reads portals and joins teams it's invited to |
+| `disposableEmails.debounce` | `false` | Also asks DeBounce's free check (disposable.debounce.io) about a domain the list doesn't have, once a month per domain in each running process (a restart asks again); only the domain is sent. Its answer is ignored when it fails or is slow |
 
 ### Code changes' settings
 

@@ -1,6 +1,7 @@
 import { Prisma, prisma } from "@tuti/db";
 import { applyPlanLicense, giveFreeCreditsIn, grantLicenseCredits } from "@tuti/jobs";
 import { log } from "@tuti/shared";
+import { DISPOSABLE_REFUSED, refusesProjects } from "@tuti/shared/disposable-emails";
 import { z } from "zod";
 
 import { appPortalMount, isAppPortalOwner } from "@/lib/app-portal";
@@ -44,6 +45,10 @@ export const createProject = defineOperation({
     const ownPortal = appPortalMount()?.slug === slug;
     if ((isReservedSlug(slug) || ownPortal) && !(ownPortal && isAppPortalOwner(user))) {
       throw new OperationError(409, "reserved", "That URL is reserved", "slug");
+    }
+    // Here, not at sign-up: one account is a portal reader's, a teammate's and a project owner's alike, however it was made.
+    if (await refusesProjects(user.email)) {
+      throw new OperationError(409, "disposable_address", DISPOSABLE_REFUSED);
     }
     let licensed: string | undefined;
     try {

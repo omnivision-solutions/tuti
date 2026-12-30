@@ -13,6 +13,7 @@ import { spam } from "./spam";
 import { media, MEDIA_REPLACED } from "./media";
 import { analytics, ANALYTICS_REPLACED } from "./analytics";
 import { customDomains, CUSTOM_DOMAINS_REPLACED } from "./custom-domains";
+import { disposableEmails } from "./disposable-emails";
 import { ownPortal, OWN_PORTAL_REPLACED } from "./own-portal";
 
 /**
@@ -42,6 +43,7 @@ export const configSchema = z.object({
   email,
   screenshots,
   spam,
+  disposableEmails,
 });
 
 export type Config = z.output<typeof configSchema>;

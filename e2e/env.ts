@@ -51,6 +51,8 @@ const e2eConfig = {
   // The spam filter's decision model on, which the model fake answers "not spam" for every new conversation (global
   // setup), so Settings → Spam filter shows its guidance; it checks only a project that wrote it. The chat model off.
   spam: { chat: { model: "off" } },
+  // Like Tuti's cloud: no projects for disposable addresses (journeys' own are e2e-…@example.com).
+  disposableEmails: { blockProjects: true },
 };
 
 export const serverEnv = {

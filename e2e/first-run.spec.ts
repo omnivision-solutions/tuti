@@ -296,3 +296,30 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   await viewSteps.click();
   await expect(logoStep).toHaveText("Add your logo(to do)");
 });
+
+test("Create project says a taken URL under the URL, and a disposable address's refusal under the form", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const taken = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", taken);
+  await owner.goto("/app/new");
+  await owner.getByLabel("Name").fill("Acme again");
+  // Refused by the input's own check, before Create project runs.
+  await owner.getByLabel("URL").fill("my project");
+  await owner.getByRole("button", { name: "Create project" }).click();
+  await expect(owner.getByText("Use lowercase letters, numbers and single dashes")).toBeVisible();
+  await expect(owner.getByLabel("URL")).toHaveAttribute("aria-invalid", "true");
+  await owner.getByLabel("URL").fill(taken);
+  await owner.getByRole("button", { name: "Create project" }).click();
+  await expect(owner.getByText("That URL is already taken")).toBeVisible();
+  await expect(owner.getByLabel("URL")).toHaveAttribute("aria-invalid", "true");
+
+  const throwaway = await signUp(browser, APP_URL, "Tess Throwaway", `e2e-${randomUUID()}@mailinator.com`);
+  await throwaway.goto("/app/new");
+  await throwaway.getByLabel("Name").fill("Throwaway");
+  await throwaway.getByLabel("URL").fill(`e2e-${randomUUID().slice(0, 8)}`);
+  await throwaway.getByRole("button", { name: "Create project" }).click();
+  await expect(throwaway.getByRole("alert").filter({ hasText: "Projects need your own email address, not a disposable one. Sign out and sign up with it." })).toBeVisible();
+  await expect(throwaway.getByLabel("URL")).not.toHaveAttribute("aria-invalid");
+  await checkpoint(throwaway, "create-project-disposable");
+});
