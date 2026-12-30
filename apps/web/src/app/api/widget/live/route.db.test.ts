@@ -72,6 +72,8 @@ test("the widget's person, a visitor and the portal's own reader each hear only 
   // Each change reaches only whose conversation it is; another project's reaches nobody.
   const elsewhere = await createProject(owner);
   await change(9, { userId: ada.id }, elsewhere.id);
+  // Nor that they came online, which only the team sees.
+  await notifyInboxNow({ projectId: project.id, conversationId: "", userId: ada.id, visitorHash: null, online: [1] });
   await change(1, { userId: ada.id });
   await change(2, { visitorHash: visitor.hash });
   await change(3, { userId: bo.id });

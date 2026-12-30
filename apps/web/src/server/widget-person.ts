@@ -83,9 +83,9 @@ export async function listener(projectId: string, who: { userId: string } | { vi
   return { projectId, userId: who.userId, visitorHash: null, email: sso?.email ?? null };
 }
 
-/** Whether a live change (server/live.ts) is to one of their conversations, as `where` has them (an unverified one by their address only refetches). */
+/** Whether a live change (server/live.ts) is to one of their conversations, as `where` has them (an unverified one by their address only refetches). Not that they came online: only the team sees it. */
 export function hears(who: Listener, change: InboxChange): boolean {
-  if (change.projectId !== who.projectId) {
+  if (change.projectId !== who.projectId || change.online) {
     return false;
   }
   if (!who.userId) {

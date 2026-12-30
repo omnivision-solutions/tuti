@@ -59,9 +59,9 @@ import { hashSecret, randomSecret } from "./portal-handoff";
  * the team or with no `project`, 429 rate_limited; the stream's opening counts as one request). Its events:
  * - `ready`, once open and again after each reconnect: fetch everything shown, since changes until then were missed.
  * - `change` with `{ "conversation": <number> }`: that conversation changed (new, a message, its status or assignee, an
- *   email's delivery). Fetch it, its row and the views' counts; a number the list hasn't got is a new conversation.
- * - `change` with `{}`: anything may have changed (someone came online, the server's listener reconnected): fetch
- *   everything shown.
+ *   email's delivery, or whose it is came online). Fetch it, its row and the views' counts; a number the list hasn't got is a new conversation.
+ * - `change` with `{}`: anything may have changed (someone with many conversations came online, the server's listener
+ *   reconnected): fetch everything shown.
  * - comments (`: ping`) every 25 seconds. The stream ends (closes, no event) once the session ends or the teammate
  *   leaves the team; reopening it then is refused. On errors, reconnect after the `retry:` it sends (3 seconds) and,
  *   while it keeps failing, fetch every 10 seconds instead, as the web app does.

@@ -12,8 +12,10 @@ import { log } from "@tuti/shared";
 export type InboxChange = {
   projectId: string;
   conversationId: string;
-  /** Its number, which the team's and the widget's streams pass on (inboxStream). Left out where no conversation changed (someone came online). */
+  /** Its number, which the team's and the widget's streams pass on (inboxStream). */
   number?: number;
+  /** No conversation changed: whose it is came online, which shows on these conversations of theirs alone (none, when they've never written). */
+  online?: number[];
   /** Whose conversation: someone Tuti knows, or a signed-out visitor (their token's hash). */
   userId: string | null;
   visitorHash: string | null;
@@ -105,7 +107,7 @@ export function endStreams() {
 
 /**
  * A Server-Sent Events response: `ready` once open (fetch the current state), `change` when there's
- * something new (`{ "conversation": <number> }` for one conversation, `{}` when it could be anything), and a comment every KEEPALIVE_MS, when `stillAllowed` is checked again (the stream
+ * something new (`{ "conversation": <number> }` for one conversation, `{}` when it could be anything, `arrival`'s for someone who came online), and a comment every KEEPALIVE_MS, when `stillAllowed` is checked again (the stream
  * ends once it's false: signed out, token expired, taken off the team). Ends when the client goes.
  */
 export function inboxStream(
@@ -113,8 +115,9 @@ export function inboxStream(
   {
     wants,
     stillAllowed,
+    arrival = () => [{}],
     headers = {},
-  }: { wants: Subscriber["wants"]; stillAllowed: () => Promise<boolean>; headers?: Record<string, string> },
+  }: { wants: Subscriber["wants"]; stillAllowed: () => Promise<boolean>; arrival?: (online: number[]) => object[]; headers?: Record<string, string> },
 ): Response {
   const encoder = new TextEncoder();
   let cleanup = () => {};
@@ -126,9 +129,10 @@ export function inboxStream(
           controller.enqueue(encoder.encode(text));
         }
       };
-      const unsubscribe = subscribeInbox(wants, (change) =>
-        send(`event: change\ndata: ${JSON.stringify(change?.number ? { conversation: change.number } : {})}\n\n`),
-      );
+      const unsubscribe = subscribeInbox(wants, (change) => {
+        const events = change?.online ? arrival(change.online) : [change?.number ? { conversation: change.number } : {}];
+        events.forEach((data) => send(`event: change\ndata: ${JSON.stringify(data)}\n\n`));
+      });
       const timer = setInterval(() => {
         void stillAllowed().then(
           (allowed) => (allowed ? send(": ping\n\n") : cleanup()),

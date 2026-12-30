@@ -14,7 +14,7 @@ import { type Context, OperationError } from "./operations/define";
 import { inboxPath } from "./inbox-path";
 import { addMessage, latestMessages, startConversation } from "./operations/conversations";
 import { notifyInboxNow } from "./live";
-import { presenceKey, touchPresence } from "./presence";
+import { onlineOn, presenceKey, touchPresence } from "./presence";
 import { arrivalOf, spamVerdict } from "./spam";
 import { backAt, usualReplyMs } from "./widget-home";
 import { newWidgetVisitor, unseenReplies, type WidgetPerson } from "./widget-person";
@@ -41,7 +41,7 @@ type Person = WidgetPerson;
  */
 export async function widgetHere(who: Person): Promise<object> {
   if (await touchPresence(who.projectId, presenceKey(who))) {
-    await notifyInboxNow({ projectId: who.projectId, conversationId: "", userId: who.userId, visitorHash: who.visitorHash });
+    await notifyInboxNow({ projectId: who.projectId, conversationId: "", userId: who.userId, visitorHash: who.visitorHash, online: await onlineOn(who) });
   }
   return {};
 }
