@@ -42,7 +42,7 @@ jobs:
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
       HEAD: ${{ github.event.pull_request.head.sha }}
-      CONTEXT: Review risk #${{ github.event.pull_request.number }}
+      CONTEXT: "Review risk #${{ github.event.pull_request.number }}"
       # In the description, so the digest takes a low only for the base it was judged against.
       BASE_REF: ${{ github.event.pull_request.base.ref }}
     steps:
