@@ -1,3 +1,5 @@
+import { domainToASCII } from "node:url";
+
 import { config } from "./config";
 import { log } from "./log";
 import listed from "./disposable-domains.json";
@@ -13,8 +15,11 @@ const KEPT_DOMAINS = 10_000;
 // ponytail: kept per process (web and worker each ask once); a table shared by all once checks run often enough to matter.
 const asked = new Map<string, { until: number; disposable: Promise<boolean> }>();
 
-/** The domain of an address, lowercase; the address itself when it has no @. */
-const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase().replace(/\.$/, "");
+/** The domain of an address, lowercase and in its ASCII form (灵.cc is xn--5nx.cc, as the list has it); the address itself when it has no @. */
+function domainOf(address: string) {
+  const domain = address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase().replace(/\.$/, "");
+  return domainToASCII(domain) || domain;
+}
 
 /** Whether the list has the address's domain, or a domain above it (x.mailinator.com is mailinator.com's). */
 export function listedDisposable(address: string): boolean {

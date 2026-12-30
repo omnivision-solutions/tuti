@@ -9,6 +9,8 @@ test.each([
   ["sam@mailinator.com", true],
   ["Sam@MAILINATOR.com.", true],
   ["sam@inbox.mailinator.com", true],
+  // Listed as xn--5nx.cc.
+  ["sam@灵.cc", true],
   ["mailinator.com", true],
   ["sam@mailinator.com.acme.example", false],
   ["sam@gmail.com", false],
