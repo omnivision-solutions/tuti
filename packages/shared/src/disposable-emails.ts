@@ -17,8 +17,9 @@ const asked = new Map<string, { until: number; disposable: Promise<boolean> }>()
 
 /** The domain of an address, lowercase and in its ASCII form (灵.cc is xn--5nx.cc, as the list has it); the address itself when it has no @. */
 function domainOf(address: string) {
-  const domain = address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase().replace(/\.$/, "");
-  return domainToASCII(domain) || domain;
+  const domain = address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase();
+  // The trailing dot after: the conversion turns other full stops (。) into ".".
+  return (domainToASCII(domain) || domain).replace(/\.+$/, "");
 }
 
 /** Whether the list has the address's domain, or a domain above it (x.mailinator.com is mailinator.com's). */

@@ -8,6 +8,7 @@ import { isDisposableEmail, listedDisposable } from "./disposable-emails";
 test.each([
   ["sam@mailinator.com", true],
   ["Sam@MAILINATOR.com.", true],
+  ["sam@mailinator.com\u3002", true],
   ["sam@inbox.mailinator.com", true],
   // Listed as xn--5nx.cc.
   ["sam@灵.cc", true],
