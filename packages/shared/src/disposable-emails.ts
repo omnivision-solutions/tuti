@@ -61,8 +61,8 @@ export async function isDisposableEmail(address: string): Promise<boolean> {
   return disposable;
 }
 
-/** Whether this server refuses the address a new Tuti account or project is for (`disposableEmails.blockSignUp`). */
-export const refusedAtSignUp = async (address: string) => config().disposableEmails.blockSignUp && (await isDisposableEmail(address));
+/** Whether this server refuses to create projects for an account with this address (`disposableEmails.blockProjects`). */
+export const refusesProjects = async (address: string) => config().disposableEmails.blockProjects && (await isDisposableEmail(address));
 
-/** What the sign-up form and Create project say when they refuse one. */
+/** What Create project says when it refuses one. */
 export const DISPOSABLE_REFUSED = "Use your own email address, not a disposable one.";

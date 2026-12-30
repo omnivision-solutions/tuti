@@ -1039,10 +1039,10 @@
       "default": {},
       "type": "object",
       "properties": {
-        "blockSignUp": {
+        "blockProjects": {
           "default": false,
           "type": "boolean",
-          "description": "Refuses new Tuti accounts, and new projects, for an address at a disposable domain. Portal readers and widget visitors are each project's to judge"
+          "description": "Refuses Create project for an account whose address is at a disposable domain. The account still signs in, reads portals and joins teams it's invited to"
         },
         "debounce": {
           "default": false,

@@ -6,9 +6,9 @@ import { z } from "zod";
  */
 export const disposableEmails = z
   .strictObject({
-    blockSignUp: z
+    blockProjects: z
       .boolean()
-      .describe("Refuses new Tuti accounts, and new projects, for an address at a disposable domain. Portal readers and widget visitors are each project's to judge")
+      .describe("Refuses Create project for an account whose address is at a disposable domain. The account still signs in, reads portals and joins teams it's invited to")
       .default(false),
     debounce: z
       .boolean()

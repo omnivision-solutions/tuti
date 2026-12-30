@@ -294,7 +294,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `spam.decisions.model` | `"google/gemini-decision-2"` | Check 6: the decision model saying whether a new conversation is spam; OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
 | `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam filter get a tenth more (at least one). 0 turns the model checks off |
-| `disposableEmails.blockSignUp` | `false` | Refuses new Tuti accounts, and new projects, for an address at a disposable domain. Portal readers and widget visitors are each project's to judge |
+| `disposableEmails.blockProjects` | `false` | Refuses Create project for an account whose address is at a disposable domain. The account still signs in, reads portals and joins teams it's invited to |
 | `disposableEmails.debounce` | `false` | Also asks DeBounce's free check (disposable.debounce.io) about a domain the list doesn't have, once a month per domain; only the domain is sent. Its answer is ignored when it fails or is slow |
 
 ### Code changes' settings

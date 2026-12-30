@@ -47,3 +47,20 @@ test("DeBounce failing lets the address through, and is asked again next time", 
   expect(await isDisposableEmail("sam@down-throwaway.example")).toBe(true);
   expect(debounce.asked).toEqual(["down-throwaway.example", "down-throwaway.example"]);
 });
+
+test("DeBounce's answer is kept for a month, then asked again", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ disposableEmails: { debounce: true } }));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    debounce.asked.length = 0;
+    expect(await isDisposableEmail("sam@monthly.example")).toBe(false);
+    vi.setSystemTime(Date.now() + 29 * 24 * 60 * 60_000);
+    expect(await isDisposableEmail("sam@monthly.example")).toBe(false);
+    debounce.disposable.add("monthly.example");
+    vi.setSystemTime(Date.now() + 2 * 24 * 60 * 60_000);
+    expect(await isDisposableEmail("sam@monthly.example")).toBe(true);
+    expect(debounce.asked).toEqual(["monthly.example", "monthly.example"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
