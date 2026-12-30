@@ -1,13 +1,14 @@
 import { prisma } from "@tuti/db";
 import { NextRequest } from "next/server";
-import { beforeEach, expect, test } from "vitest";
+import pg from "pg";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { proxy } from "@/proxy";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createApiReference, updateApiReference } from "./operations/api-references";
-import { createArticle, createCollection, publishArticle } from "./operations/docs";
+import { createArticle, createCollection, createTab, publishArticle, setArticleLanguageSlug, updateArticle, updateCollection } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
 
@@ -104,6 +105,65 @@ test("an API reference's pages hide a rule only once it's published, and a live 
     ["/help/drafts", false],
     ["/help/api/create-a-post", true],
   ]);
+});
+
+test("every kind of help center page hides its own rule and no other, in one list, as the proxy serves them", async () => {
+  // Published in a collection in a tab, the article and collection renamed, the article's German slug changed too; beside them, an empty collection and a draft.
+  await call(createTab, as(), { name: "Guides" });
+  await call(createCollection, as(), { name: "Money" });
+  await call(createCollection, as(), { name: "Empty" });
+  await call(createArticle, as(), { title: "Billing", collection: "money" });
+  await call(publishArticle, as(), { slug: "billing" });
+  await call(updateArticle, as(), { slug: "billing", newSlug: "invoices" });
+  await call(updateCollection, as(), { slug: "money", name: "Payments" });
+  await call(createArticle, as(), { title: "Draft" });
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true }] });
+  await call(setArticleLanguageSlug, as(), { slug: "invoices", language: "de", newSlug: "abrechnung" });
+  await call(setArticleLanguageSlug, as(), { slug: "invoices", language: "de", newSlug: "rechnungen" });
+  const rules = {
+    "/help/invoices": true,
+    "/help/invoices.md": true,
+    "/de/help/invoices": true,
+    "/help/billing": true,
+    "/help/%69nvoices": true,
+    "/de/help/rechnungen": true,
+    "/de/help/abrechnung": true,
+    "/help/payments": true,
+    "/help/money": true,
+    "/help/guides": true,
+    "/help/empty": false,
+    "/help/draft": false,
+    "/help/refunds": false,
+    // An article has no operations, and a stray % is no page's.
+    "/help/invoices/refunds": false,
+    "/help/50%off": false,
+    "/hc/invoices": false,
+  };
+  for (const from of Object.keys(rules)) {
+    await call(createRedirect, as(), { from, to: "/changelog" });
+  }
+  const { redirects } = await call(listRedirects, as(), {});
+  expect(Object.fromEntries(redirects.map((r) => [r.from, "hidden" in r]))).toEqual(rules);
+  const served = await Promise.all(Object.keys(rules).map(async (from) => [from, (await where(from)) === "served"]));
+  expect(Object.fromEntries(served)).toEqual(rules);
+});
+
+test("the list's queries don't grow with its rules: as many for 20 as for 2", async () => {
+  const add = (names: string[]) => prisma.portalRedirect.createMany({ data: names.map((name) => ({ projectId: project.id, from: `/help/${name}`, to: "/feedback" })) });
+  const queries = async () => {
+    const sent = vi.spyOn(pg.Client.prototype, "query");
+    try {
+      await call(listRedirects, as(), {});
+      return sent.mock.calls.length;
+    } finally {
+      sent.mockRestore();
+    }
+  };
+  await add(["old-0", "old-1"]);
+  const few = await queries();
+  expect(few).toBeGreaterThan(0);
+  await add(Array.from({ length: 18 }, (_, i) => `older-${i}`));
+  expect(await queries()).toBe(few);
 });
 
 test("deleting one gives the old address back at once", async () => {
