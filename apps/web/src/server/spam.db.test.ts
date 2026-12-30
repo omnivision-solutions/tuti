@@ -6,12 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { NEW_BY_EMAIL_PER_HOUR } from "@/lib/spam-reasons";
 import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
-import { actAs, addMember, createProject, signUp } from "@/test/helpers";
+import { actAs, addMember, createProject, signUp, untilWaitingOnLock } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
-import { createConversation, getConversation, replyToConversation, updateConversation } from "./operations/conversations";
+import { createConversation, getConversation, replyToConversation, startConversation, updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { getInboxList } from "./operations/inbox";
 import { deleteUser } from "./operations/users";
@@ -60,6 +60,7 @@ async function setup({ hook = false } = {}) {
   return {
     project,
     projectId,
+    to,
     owner,
     member,
     admin: as(owner),
@@ -627,6 +628,46 @@ test("the flood limit files what's past it from one address in an hour, allowed 
   expect((await filed()).at(-1)).toBe("inbox");
   await mail("e2e-sam@example.com");
   expect((await filed()).at(-1)).toBe("flood");
+});
+
+test("emails from one address arriving at once don't get past the flood limit together", { timeout: 60_000 }, async () => {
+  const { mail, filed } = await setup();
+  for (let i = 1; i < NEW_BY_EMAIL_PER_HOUR; i++) {
+    await mail("e2e-kim@example.com");
+  }
+  await Promise.all(Array.from({ length: 4 }, () => mail("e2e-kim@example.com")));
+  expect((await filed()).slice(NEW_BY_EMAIL_PER_HOUR - 1).sort()).toEqual(["flood", "flood", "flood", "inbox"]);
+});
+
+test("an email starting a conversation as the Inbox is turned off, and another from its sender then: both are taken, neither waiting on the other", async () => {
+  const { projectId, to, filed } = await setup();
+  const sender = "e2e-kim@example.com";
+  // The first is past the spam filter, its conversation not written yet.
+  let checked!: () => void;
+  let write!: () => void;
+  const filtered = new Promise<void>((resolve) => (checked = resolve));
+  const writing = new Promise<void>((resolve) => (write = resolve));
+  const first = startConversation(projectId, {
+    userId: null,
+    email: sender,
+    body: "Hello",
+    origin: "EMAIL",
+    channel: "EMAIL",
+    filter: async (tx) => {
+      const verdict = await spamVerdict(tx, { projectId, address: sender, userId: null, proven: true, email: { sender, dmarc: "pass" } });
+      checked();
+      await writing;
+      return verdict;
+    },
+  });
+  await filtered;
+  await prisma.project.update({ where: { id: projectId }, data: { productsOff: ["INBOX"] } });
+  const second = postEmail(rawEmail({ from: sender, to }), { recipient: to });
+  await untilWaitingOnLock();
+  write();
+  expect((await first).conversation.number).toBe(1);
+  expect(await second).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await filed()).toEqual(["inbox"]);
 });
 
 test("the flood limit is by the hour: conversations started longer ago don't count", { timeout: 60_000 }, async () => {

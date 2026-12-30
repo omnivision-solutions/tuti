@@ -1144,10 +1144,10 @@ export async function startConversation(
     pageLanguage?: string;
     /** Messages after the user's first, oldest first: an AI answer and the AI's summary as a note, for an escalated question. */
     then?: { author: "AI"; body: string; note?: boolean }[];
-    /** Refused (429) when the conversations `where` matches started this many in the last day: checked under the lock, so starts at once can't all pass. */
+    /** Refused (429) when the conversations `where` (theirs) matches started this many in the last day: checked under a lock of their own, so starts at once can't all pass. */
     perDay?: { where: Prisma.ConversationWhereInput; max: number };
     /**
-     * The spam filter (server/spam.ts), run under the project's lock for a conversation a user starts: one it files goes to
+     * The spam filter (server/spam.ts), run in the transaction for a conversation a user starts: one it files goes to
      * Spam with the reason, and the caller tells nobody (`conversation.spam`). Without it (the team's own, over the API): never spam.
      */
     filter?: (tx: Prisma.TransactionClient, first: { subject: string | null; text: string }) => Promise<{ spam: boolean; reason: SpamReason | null; check?: string | null; phrase?: string; askModels?: boolean }>;
@@ -1160,14 +1160,17 @@ export async function startConversation(
   },
 ) {
   const now = new Date();
+  // Its number, in a statement of its own: the project's row is held for that alone. Held for the whole transaction, many
+  // starting at once (a launch, an outage) waited in line for each other till some failed. One refused below leaves its number unused.
+  const { conversationCount: number } = await prisma.project.update({
+    where: { id: projectId },
+    data: { conversationCount: { increment: 1 } },
+    select: { conversationCount: true },
+  });
   return prisma.$transaction(async (tx) => {
-    // Locks the project row, so concurrent conversations get distinct numbers (and limits hold).
-    const { conversationCount: number } = await tx.project.update({
-      where: { id: projectId },
-      data: { conversationCount: { increment: 1 } },
-      select: { conversationCount: true },
-    });
     if (start.perDay) {
+      // One at a time per person, until the transaction ends: each counts those before it.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`starts:${projectId}:${start.userId ?? start.visitorHash}`}, 0))`;
       const started = await tx.conversation.count({
         where: { ...start.perDay.where, projectId, createdAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000) } },
       });
@@ -1243,7 +1246,8 @@ export async function startConversation(
     });
     await notifyInbox(tx, { projectId, conversationId: conversation.id, number: conversation.number, userId: start.userId, visitorHash: start.visitorHash ?? null, email: conversation.email });
     return { conversation, message: first };
-  });
+    // Many at once wait for a connection longer than Prisma's 2 s allows, rather than lose what someone wrote.
+  }, { maxWait: 10_000 });
 }
 
 /**

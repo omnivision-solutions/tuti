@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
 import { call } from "@/test/call";
-import { addMember, actAs, createProject, signUp } from "@/test/helpers";
+import { addMember, actAs, createProject, signUp, untilWaitingOnLock } from "@/test/helpers";
 
 import { homeOverview } from "../home";
 import { inboxStats } from "../inbox-stats";
@@ -21,6 +21,7 @@ import {
   listConversations,
   markConversationRead,
   replyToConversation,
+  startConversation,
   unlinkConversationPost,
   updateConversation,
 } from "./conversations";
@@ -62,6 +63,76 @@ test("conversations started at the same time get distinct numbers, counted per p
     (await prisma.conversation.findMany({ where: { projectId }, orderBy: { number: "asc" } })).map((c) => c.number);
   expect(await numbers(context.projectId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(await numbers(other.context.projectId)).toEqual([1]);
+});
+
+test("a conversation still being started holds up no other in the project, which gets the next number", async () => {
+  const { context } = await setup();
+  const { projectId } = context;
+  // Its attachments, say, being written with it: its transaction stays open until the second has started.
+  let writing!: () => void;
+  let finish!: () => void;
+  const written = new Promise<void>((resolve) => (writing = resolve));
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const first = startConversation(projectId, {
+    userId: null,
+    email: "e2e-first@example.com",
+    body: "First",
+    origin: "EMAIL",
+    channel: "EMAIL",
+    alongside: () => {
+      writing();
+      return finished;
+    },
+  });
+  await written;
+  const second = call(createConversation, context, { email: "e2e-second@example.com", body: "Second" }).finally(finish);
+  expect((await second).number).toBe(2);
+  expect((await first).conversation.number).toBe(1);
+});
+
+test("a conversation started while every database connection is busy for some seconds waits for one, rather than fail", async () => {
+  const { context } = await setup();
+  const { projectId } = context;
+  const connections = 10; // pg's own, which packages/db leaves as it is
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const busy = { maxWait: 60_000, timeout: 60_000 };
+  // One holds the project's row, so the start's first statement (its number) waits with a connection of its own.
+  let holds!: () => void;
+  let freeRow!: () => void;
+  const rowHeld = new Promise<void>((resolve) => (holds = resolve));
+  const rowFreed = new Promise<void>((resolve) => (freeRow = resolve));
+  const row = prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR UPDATE`;
+    holds();
+    await rowFreed;
+  }, busy);
+  await rowHeld;
+  const started = startConversation(projectId, { userId: null, email: "e2e-kim@example.com", body: "Help", origin: "API", channel: "API" });
+  await untilWaitingOnLock();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    // The rest of the connections taken, and two more waiting for the two that come free next.
+    let running = 0;
+    const others = Array.from({ length: connections }, () => prisma.$transaction(() => (running++, released), busy));
+    const until = async (done: () => boolean) => {
+      while (!done()) await new Promise((resolve) => setImmediate(resolve));
+    };
+    await until(() => running === connections - 2);
+    const timers = vi.getTimerCount();
+    freeRow();
+    await row;
+    await until(() => running === connections);
+    // The start has its number and asks for a connection: its wait is the timer more.
+    await until(() => vi.getTimerCount() > timers);
+    await vi.advanceTimersByTimeAsync(5_000);
+    release();
+    await Promise.all(others);
+    expect((await started).conversation.number).toBe(1);
+  } finally {
+    release();
+    vi.useRealTimers();
+  }
 });
 
 test("a new conversation is open and waiting on the team, with the user's first message", async () => {
