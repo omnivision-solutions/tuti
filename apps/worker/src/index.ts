@@ -3,7 +3,7 @@ import { getHatchet, withRunLogs } from "@tuti/shared/hatchet";
 
 import { waitForMigration } from "./migrations";
 import { receiverFromEnv, startSmtpReceiver } from "./smtp-receiver";
-import { stopSignal, taskFn, taskOptions } from "./tasks";
+import { stopSignal, taskFn, taskOptions, WORKER_SLOTS } from "./tasks";
 
 // HATCHET_CLIENT_TOKEN is checked by the Hatchet client itself when tasks are declared.
 assertEnv(["DATABASE_URL", "PORTAL_URL_TEMPLATE"]);
@@ -32,7 +32,7 @@ const tasks = (Object.keys(jobs) as JobKey[]).map((key) => {
   });
 });
 
-const worker = await hatchet.worker("tuti-worker", { workflows: tasks, slots: 20 });
+const worker = await hatchet.worker("tuti-worker", { workflows: tasks, slots: WORKER_SLOTS });
 stopping = stopSignal();
 
 // A self-hosted server's own receiver for the support domain's mail (off without INBOUND_SMTP_PORT).

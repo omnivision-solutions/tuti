@@ -1,15 +1,39 @@
 import { ConcurrencyLimitStrategy } from "@hatchet-dev/typescript-sdk";
-import { changelogEmailed, codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage } from "@tuti/jobs";
+import { changelogEmailed, codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage, webhookDelivery } from "@tuti/jobs";
 import { codeChangesSettings, type JobInput, type JobKey, jobs, log } from "@tuti/shared";
 
 /** A job's definition, as `jobs` (in @tuti/shared) declares them. */
 type Job = { name: string; cron?: string; retries?: number; backoff?: { factor: number; maxSeconds: number }; concurrencyKey?: string };
 
 /**
+ * Jobs the worker runs at once. Most of a job is waiting (for a model, a mail server, a site), so many fit in one process;
+ * what bounds the work is each heavy job's own cap below. Together those caps stay under this, so long jobs can never hold
+ * every slot while a customer's message, a webhook or a published article waits. The jobs share the database's 10
+ * connections: a transaction waits its turn for one (tsup.config.ts).
+ */
+export const WORKER_SLOTS = 100;
+
+/**
+ * How long a job may wait for its turn before Hatchet drops it, without a word (its default is 5 minutes): a day, since
+ * nothing brings most jobs back (an article's search sections, a post's duplicate check, a webhook's next try). An hour for
+ * the emails whose safety net queues them again every 10 minutes, so copies don't pile up. A job on a schedule keeps
+ * Hatchet's 5 minutes: its next run comes anyway. Jobs with a reason to wait less or more say so below.
+ */
+const QUEUE = "24h" as const;
+const RESUBMITTED_QUEUE = "1h" as const;
+const RESUBMITTED: JobKey[] = ["postShipped", "replyEmailed", "commentsEmailed"];
+
+/**
+ * Uploaded images processed at once on the whole server: each is held in memory decoded (up to 17 MB, and its file):
+ * a hundred at once took over 2 GB, and were done no sooner than eight.
+ */
+const IMAGE_RUNS = 8;
+
+/**
  * Translations at once on the whole server: each is a few model requests, and the worker's other jobs need slots. Split
  * between articles, changelog entries, docs labels and API references' words, as a task's concurrency group is its own
  * (Hatchet's SDK: entries are workflow-scoped unless tenant-scoped, which not every Hatchet server has): together never more
- * than 6 of the worker's 20. Labels get one (a project's are a request or two). API references' words get one of their own (a large spec's run
+ * than 6. Labels get one (a project's are a request or two). API references' words get one of their own (a large spec's run
  * takes minutes: in the labels' slot it would hold every project's labels up). Entries get two: an announcement waits for
  * its languages (ANNOUNCEMENT_WAITS_MS), and an entry in many of them shouldn't use the wait up one at a time. Articles get
  * two: a whole language's pages queue at once, and every project's wait behind them is halved.
@@ -86,6 +110,12 @@ const CHANGELOG_EMAIL_TIMEOUT = "10m" as const;
 const CHANGELOG_EMAIL_RUNS = 4;
 const CHANGELOG_EMAIL_QUEUE = "1h" as const;
 
+/**
+ * Posts whose followers are emailed at once on the whole server (a status change, a reply; each its own): a run holds a
+ * worker slot while its list goes, as a changelog's does, and a team may move a hundred posts at once.
+ */
+const POST_EMAIL_RUNS = 10;
+
 /** A job's Hatchet task options, but its input and function. */
 export function taskOptions(key: JobKey) {
   const job: Job = jobs[key];
@@ -96,7 +126,7 @@ export function taskOptions(key: JobKey) {
     name: job.name,
     retries: job.retries ?? 3,
     ...(job.backoff && { backoff: job.backoff }),
-    ...(job.cron && { on: { cron: job.cron } }),
+    ...(job.cron ? { on: { cron: job.cron } } : { scheduleTimeout: RESUBMITTED.includes(key) ? RESUBMITTED_QUEUE : QUEUE }),
     ...(key === "codeChange"
       ? {
           // Hatchet ends a task after 60 seconds by default: an analysis (the docs agent) has its own time limit, and a
@@ -111,6 +141,13 @@ export function taskOptions(key: JobKey) {
           ],
         }
       : own && { concurrency: own }),
+    // Everyone who follows a post, one email after another: as long as a changelog's run may take, not Hatchet's 60 seconds,
+    // past which its retries ran beside it.
+    ...((key === "postShipped" || key === "replyEmailed") && {
+      executionTimeout: CHANGELOG_EMAIL_TIMEOUT,
+      concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: POST_EMAIL_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
+    ...(key === "imageUploaded" && { concurrency: [{ expression: "'image-uploaded'", maxRuns: IMAGE_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }] }),
     ...(key === "changelogEmailed" && {
       executionTimeout: CHANGELOG_EMAIL_TIMEOUT,
       scheduleTimeout: CHANGELOG_EMAIL_QUEUE,
@@ -194,7 +231,8 @@ type Run = { retryCount: () => number; cancelled: boolean };
 /**
  * A job's function, as its Hatchet task runs it. A code change's run is told whether it's the last try: until then a
  * failure leaves it analysing (it's retried). An import's run stops going from page to page (it queues the next run)
- * once the worker is stopping, or Hatchet has given up on the run; a changelog entry's emails stop the same way.
+ * once the worker is stopping, or Hatchet has given up on the run; a changelog entry's emails stop the same way. A
+ * webhook delivery's run is told whether it's the first try (a copy's retries go on, where a copy itself may stop).
  */
 export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
   return (input: unknown, ctx: Run) =>
@@ -206,6 +244,8 @@ export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
           ? translateArticle(input as JobInput<"translateArticle">, log, { lastTry: ctx.retryCount() >= retries })
           : key === "translateChangelogEntry"
             ? translateChangelogEntry(input as JobInput<"translateChangelogEntry">, log, { lastTry: ctx.retryCount() >= retries })
+        : key === "webhookDelivery"
+        ? webhookDelivery(input as JobInput<"webhookDelivery">, log, { firstTry: ctx.retryCount() === 0 })
         : key === "importStep"
         ? importStep(input as JobInput<"importStep">, log, () => stopping() || ctx.cancelled)
         : key === "changelogEmailed"

@@ -100,3 +100,24 @@ test("a long window is counted once a batch, then by the slots taken since: anot
   expect(subscribers).toHaveLength(4);
 });
 
+
+test("sends waiting their turn at the limits hold one database connection together, not one each: other jobs keep theirs", async () => {
+  const { claim } = await claims(12);
+  let letGo = () => {};
+  const gone = new Promise<void>((resolve) => (letGo = resolve));
+  let held = () => {};
+  const locked = new Promise<void>((resolve) => (held = resolve));
+  // Another worker has the limits' lock.
+  const other = prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
+    held();
+    await gone;
+  });
+  await locked;
+  // More than the ten connections there are.
+  const sends = Array.from({ length: 12 }, (_, n) => takeSendSlot(claim(n), [], clock));
+  expect(await prisma.$queryRaw`SELECT 1 AS one`).toEqual([{ one: 1 }]);
+  letGo();
+  await other;
+  expect(await Promise.all(sends)).toEqual(sends.map(() => "ok"));
+});

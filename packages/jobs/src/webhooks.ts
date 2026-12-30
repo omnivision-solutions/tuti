@@ -22,14 +22,16 @@ export function signWebhook(secret: string, body: string, timestamp: number): st
 
 /**
  * Sends one delivery. Anything but a 2xx answer throws, so the job is retried
- * with backoff; every attempt sends the same event id (at-least-once delivery).
+ * with backoff; every attempt sends the same event id (at-least-once delivery). A
+ * copy (`resubmitted`) that finds the delivery tried leaves it to that job's retries,
+ * rather than start a day of its own; its own retries (not `firstTry`) go on.
  */
-export async function webhookDelivery(input: JobInput<"webhookDelivery">, log: JobLogger): Promise<JobResult> {
+export async function webhookDelivery(input: JobInput<"webhookDelivery">, log: JobLogger, { firstTry } = { firstTry: true }): Promise<JobResult> {
   const delivery = await prisma.webhookDelivery.findUnique({
     where: { id: input.deliveryId },
     include: { webhook: { select: { url: true, secret: true } } },
   });
-  if (!delivery || delivery.deliveredAt) {
+  if (!delivery || delivery.deliveredAt || (input.resubmitted && firstTry && delivery.attempts > 0)) {
     return { skipped: true };
   }
   const body = JSON.stringify(delivery.payload);
@@ -104,7 +106,7 @@ export async function resubmitWebhookDeliveries(
   let queued = 0;
   for (const delivery of unsent) {
     try {
-      await enqueue("webhookDelivery", { deliveryId: delivery.id });
+      await enqueue("webhookDelivery", { deliveryId: delivery.id, resubmitted: true });
       queued++;
     } catch (error) {
       log.warn(`couldn't queue delivery ${delivery.id} again: ${(error as Error).message}`);

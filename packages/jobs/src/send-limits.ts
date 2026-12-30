@@ -345,6 +345,12 @@ export async function takeSendSlot(
 }
 
 /**
+ * This process's latest takeSendSlots, which the next waits for before it takes a database connection: they go one at a time
+ * anyway (the lock), and a run's thirty senders each waiting for it with a connection left few of the ten for other jobs.
+ */
+let lastTaking: Promise<unknown> = Promise.resolve();
+
+/**
  * Room now (`now` in milliseconds) in every window for as many of these claims (a run's, in order) as the smallest room
  * any window has left: those it took slots for (`taken`: `slotAt` written on each claim, which every worker's count then
  * holds, sent or not), of the first `fit` (never one that isn't this run's any more, so maybe fewer); `{ wait }`, the milliseconds until a
@@ -366,7 +372,7 @@ export async function takeSendSlots<Claim extends { entryId: string; subscriberI
   // after a switch.
   const withAccount = windows.find((window) => window.account);
   const account = withAccount ? (withAccount.account?.key ?? null) : (projectEmailSender() ?? "smtp");
-  return prisma.$transaction(async (tx) => {
+  const taking = lastTaking.then(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(14, 0)`;
     const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
       SELECT max("slotAt") AS "latest" FROM "changelog_email" WHERE "slotAt" <= ${new Date(now + AHEAD_MS)}`;
@@ -413,5 +419,7 @@ export async function takeSendSlots<Claim extends { entryId: string; subscriberI
       RETURNING e."subscriberId"`;
     const mine = new Set(taken.map((row) => row.subscriberId));
     return { taken: fit.filter((claim) => mine.has(claim.subscriberId)), fit: fit.length };
-  });
+  }));
+  lastTaking = taking.catch(() => {});
+  return taking;
 }
