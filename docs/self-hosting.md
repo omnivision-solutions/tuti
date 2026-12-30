@@ -45,6 +45,10 @@ Requirements:
   the database once before the first migration (`pg_trgm` and `btree_gin`, also used, ship with
   PostgreSQL and the migrations enable them themselves). The `pgvector/pgvector` Docker image has
   all three.
+  A migration turns PostgreSQL's `jit` off for `DATABASE_URL`'s role in this database (compiling a large
+  project's statements took longer than running them), unless you've set `jit` yourself. A dump
+  leaves that out: after restoring one, run `ALTER ROLE <role> IN DATABASE <database> SET jit = off;`
+  as that role.
 - Background jobs: a [Hatchet](https://hatchet.run) server (Hatchet Cloud or self-hosted,
   configured only through `HATCHET_CLIENT_*` env vars), or none with `JOBS_DRIVER=inline`
   (jobs run inside the web app; fine for small installs). Inline jobs run once, with no
