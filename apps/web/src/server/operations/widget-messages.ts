@@ -138,7 +138,7 @@ export const getWidgetMessages = defineOperation({
           })
           .nullable(),
         card: z.object({ kind: z.enum(["vote", "post"]), title: z.string(), board: z.string(), done: z.boolean(), gone: z.boolean(), path: z.string().nullable() }).nullable(),
-        attachments: z.array(z.object({ id: z.string(), filename: z.string(), contentType: z.string(), size: z.number().int(), image: z.boolean(), url: z.string().nullable() })),
+        attachments: z.array(z.object({ id: z.string(), filename: z.string(), contentType: z.string(), size: z.number().int(), image: z.boolean(), url: z.string().nullable(), previewUrl: z.string().nullable(), width: z.number().int().nullable(), height: z.number().int().nullable() })),
         dropped: z.number().int(),
         createdAt: date,
       }),

@@ -133,6 +133,14 @@ export const jobs = {
     name: "image-uploaded",
     input: z.object({ mediaId: z.string() }),
   },
+  /** Makes the small copies conversations show of the pictures sent in them: new ones each minute, then older ones, a few a run. */
+  previewAttachments: {
+    name: "preview-attachments",
+    input: z.object({}),
+    cron: "* * * * *",
+    // The next minute's run is the retry.
+    retries: 0,
+  },
   /** Sends one webhook delivery; retried with backoff for about a day (at-least-once). */
   webhookDelivery: {
     name: "webhook-delivery",

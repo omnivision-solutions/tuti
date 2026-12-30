@@ -1,3 +1,4 @@
+import { attachmentKeys } from "@tuti/content/media";
 import { Prisma, prisma } from "@tuti/db";
 import { historyDays, historyKeptDays, type JobInput, longestHistoryDays, plansEnabled } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
@@ -88,7 +89,7 @@ export async function deleteOldHistory(_input: JobInput<"deleteOldHistory">, log
     // Kept nowhere without media storage: nothing to delete.
     for (const key of storage ? batch.keys : []) {
       try {
-        await storage!.delete(key);
+        await Promise.all(attachmentKeys(key).map((file) => storage!.delete(file)));
         files++;
       } catch (error) {
         failed++;

@@ -1,3 +1,4 @@
+import { attachmentPreviewKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { type S3Fake, startS3Fake } from "@tuti/testkit";
@@ -192,10 +193,14 @@ test("uploads never sent are removed after a day, files and all; sent ones stay"
   const sent = await upload(project.slug, "sent.pdf", Buffer.from("sent"));
   await replyInConversation(project.slug, 1, "Here", false, [sent]);
   const keys = Object.fromEntries((await prisma.conversationAttachment.findMany({ where: { projectId: project.id } })).map((a) => [a.id, a.key]));
+  // A picture's small copy goes with it, should it have one.
+  const copy = attachmentPreviewKey(keys[unsent]!);
+  s3.objects.set(copy, s3.objects.get(keys[unsent]!)!);
   await prisma.conversationAttachment.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
 
   await handlers.cleanupMedia({}, { info: () => {}, warn: () => {} });
   expect(await prisma.conversationAttachment.findMany({ where: { projectId: project.id }, select: { id: true } })).toEqual([{ id: sent }]);
   expect(s3.objects.has(keys[unsent]!)).toBe(false);
+  expect(s3.objects.has(copy)).toBe(false);
   expect(s3.objects.has(keys[sent]!)).toBe(true);
 });

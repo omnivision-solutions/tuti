@@ -8,7 +8,7 @@ import { rowLine } from "@/lib/format";
 
 import { type AiAnswer, askPerson } from "./ai-turn";
 import { confirmCard, type ShownCard, shownCards } from "./chat-votes";
-import { attachmentLinks, checkUploads, claimUploads, startUpload, type Uploader } from "./attachments";
+import { attachmentLinks, attachmentSelect, checkUploads, claimUploads, startUpload, type Uploader } from "./attachments";
 import { countEmailedLink } from "./email-link-limits";
 import { type Context, OperationError } from "./operations/define";
 import { inboxPath } from "./inbox-path";
@@ -187,7 +187,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
         conversationId: true,
         createdAt: true,
         authorUser: { select: { name: true } },
-        attachments: { orderBy: { createdAt: "asc" }, select: { id: true, key: true, filename: true, contentType: true, size: true } },
+        attachments: { orderBy: { createdAt: "asc" }, select: attachmentSelect },
         attachmentsDropped: true,
         importId: true,
         aiAnswer: true,
