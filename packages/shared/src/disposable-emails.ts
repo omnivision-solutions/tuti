@@ -83,4 +83,4 @@ export async function isDisposableEmail(address: string): Promise<boolean> {
 export const refusesProjects = async (address: string) => config().disposableEmails.blockProjects && (await isDisposableEmail(address));
 
 /** What Create project says when it refuses one. */
-export const DISPOSABLE_REFUSED = "Use your own email address, not a disposable one.";
+export const DISPOSABLE_REFUSED = "Projects need your own email address, not a disposable one. Sign out and sign up with it.";

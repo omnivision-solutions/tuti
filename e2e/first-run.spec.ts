@@ -319,7 +319,7 @@ test("Create project says a taken URL under the URL, and a disposable address's 
   await throwaway.getByLabel("Name").fill("Throwaway");
   await throwaway.getByLabel("URL").fill(`e2e-${randomUUID().slice(0, 8)}`);
   await throwaway.getByRole("button", { name: "Create project" }).click();
-  await expect(throwaway.getByRole("alert").filter({ hasText: "Use your own email address, not a disposable one." })).toBeVisible();
+  await expect(throwaway.getByRole("alert").filter({ hasText: "Projects need your own email address, not a disposable one. Sign out and sign up with it." })).toBeVisible();
   await expect(throwaway.getByLabel("URL")).not.toHaveAttribute("aria-invalid");
   await checkpoint(throwaway, "create-project-disposable");
 });
