@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { UNUSED_UPLOAD_HOURS } from "@tuti/jobs";
 import { cn } from "cn";
-import { ListIcon, LockKeyholeIcon, MailIcon, MessageSquareIcon, SparklesIcon } from "lucide-react";
+import { ListIcon, SparklesIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,25 +26,22 @@ import {
   SummarizeButton,
   TakeOver,
 } from "@/components/inbox/conversation-controls";
-import { MessageAttachments } from "@/components/inbox/message-attachments";
-import { MessageDay } from "@/components/inbox/message-day";
-import { MessageText } from "@/components/inbox/message-text";
-import { MessageTranslation, TranslationRetries } from "@/components/inbox/message-translation";
+import { MessageItem, runsOn } from "@/components/inbox/message-item";
+import { TranslationRetries } from "@/components/inbox/message-translation";
 import { DetailSection, DetailSections } from "@/components/inbox/detail-section";
 import { ConversationActivity } from "@/components/inbox/conversation-activity";
 import { ConversationMore } from "@/components/inbox/more-actions";
 import { PersonPanel, PersonSections } from "@/components/inbox/person-panel";
 import { RefreshAt } from "@/components/inbox/refresh-at";
 import { ReplyForm } from "@/components/inbox/reply-form";
-import { ScrollToEnd } from "@/components/scroll-to-end";
+import { SendingMessages, SendingReplies, SendingScroll } from "@/components/inbox/sending-messages";
 import { Pane, PaneBody, PaneHeader } from "@/components/pane";
 import { SampleBadge } from "@/components/sample-badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { CONVERSATION_STATUS_LABELS, CONVERSATION_STATUS_STYLES, type ConversationStatusName } from "@/lib/conversation-statuses";
-import { initial, timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/format";
 import { DETAILS_HIDDEN_COOKIE } from "@/lib/inbox-details";
 import { pageTitle } from "@/lib/page-title";
 import { retriedByTryAgain } from "@/lib/translation-retries";
@@ -56,9 +53,6 @@ const ORIGINS = { WIDGET: "the widget", EMAIL: "email", ESCALATION: "a Tuti AI a
 const INBOX_BACK = "@min-[52.5rem]/inbox:hidden";
 /** The title there, with nothing before it: a pane title again (20px, heading font), as PaneHeader styles one without a way back. */
 const INBOX_TITLE = "@min-[52.5rem]/inbox:font-heading @min-[52.5rem]/inbox:text-xl @min-[52.5rem]/inbox:tracking-[-0.015em]";
-
-/** Messages from one sender this close together read as a run: one avatar, and their name and time once, under the last. */
-const RUN_MS = 5 * 60_000;
 
 /**
  * The conversation as inbox.conversation reads it, once per request for the tab's title and the page. The team's only:
@@ -187,6 +181,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
             />
           )}
           <div id="conversation" className="inbox-conversation-body relative min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+            <SendingReplies saved={conversation.messages.flatMap((message) => message.requestId ?? [])}>
             <div className="inbox-messages-and-composer flex min-h-full flex-col gap-2.5 px-6 pt-3 @max-[52.5rem]/inbox:px-3 @min-[77rem]/app:group-data-[details=hidden]/thread:px-9">
               <EarlierMessages
                 href={inboxHref(slug, view, conversation.number, pages, messagePages + 1, q)}
@@ -196,126 +191,26 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
               {/* Try again re-queues each of these: each says "Translating…". */}
               <TranslationRetries failed={retriedByTryAgain(conversation.messages)}>
               <ol className="inbox-messages flex flex-col gap-1 pb-2" aria-label="Messages">
-                {conversation.messages.map((message, index) => {
-                  const fromTeam = message.author !== "USER";
-                  const { name, status } = message;
-                  // How it came or reached them, in words for screen readers (the icon is hidden from them).
-                  const via = message.via === "widget" ? " in the widget" : message.via === "email" ? " by email" : "";
-                  // A run from one sender, as in a messaging app: the next message from them within minutes, by the same name with the
-                  // same email status, carries the avatar and that line for both (this one's line folded to no height, said to screen readers from a copy). A run ends where the
-                  // next message starts a new day in the viewer's time zone: its divider, shown in the browser, brings them back.
-                  const next = conversation.messages[index + 1];
-                  const runs =
-                    !!next &&
-                    !message.note &&
-                    !next.note &&
-                    next.author === message.author &&
-                    // Two teammates of one name are two senders (a customer's id differs by channel: their name decides).
-                    (message.author !== "TEAM" || next.authorId === message.authorId) &&
-                    next.name === name &&
-                    next.createdAt.getTime() - message.createdAt.getTime() < RUN_MS &&
-                    next.status === status &&
-                    // The line's icon is how it came: one from the widget and one by email are two lines.
-                    next.via === message.via;
-                  return (
-                    <li key={message.id} data-message={message.id}>
-                      <MessageDay at={message.createdAt.toISOString()} previous={conversation.messages[index - 1]?.createdAt.toISOString()} />
-                      <div className={cn("inbox-message flex items-end gap-2", fromTeam && "team flex-row-reverse justify-start", message.note && "note mx-5 flex-row justify-center @max-[57rem]/app:mx-3.75 @min-[77rem]/app:group-data-[details=hidden]/thread:mx-17.5")}>
-                        <Avatar className={cn("inbox-chat-avatar mb-7.75 size-6.5 flex-none text-xs max-md:size-6", message.note && "hidden", runs && "invisible mb-0 in-[li:has(+li_.inbox-day)]:visible in-[li:has(+li_.inbox-day)]:mb-7.75")}>
-                          {/* The name's no longer under the message: the AI's sparkles tell it from a teammate (Alex and the AI) on any
-                              screen, and the name is the tooltip where a pointer can show one. */}
-                          <AvatarFallback title={message.note ? undefined : name}>
-                            {message.author === "AI" ? <SparklesIcon aria-hidden className="size-3.5" /> : initial(name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className={cn("inbox-message-body min-w-0 max-w-[min(30rem,72%)] max-md:max-w-[82%]", message.note && "max-w-full max-md:max-w-full")}>
-                          <div className={cn("inbox-bubble rounded-2xl bg-inbox-customer px-3.25 py-2.25 wrap-anywhere max-md:px-2.75 [&_p]:text-sm [&>p:not(.inbox-message-by)]:leading-normal", fromTeam ? (runs ? "in-[li:has(+li_.inbox-day)]:rounded-br-sm" : "rounded-br-sm") : runs ? "in-[li:has(+li_.inbox-day)]:rounded-bl-sm" : "rounded-bl-sm", message.attachments.length === 0 && "w-fit max-w-full", fromTeam && !message.note && "ml-auto bg-primary text-primary-foreground [&_:focus-visible]:outline-primary-foreground [&_[aria-label=Attachments]_:focus-visible]:outline-ring [&_details]:text-primary-foreground [&>div>p.text-muted-foreground]:text-primary-foreground [&_[aria-label=Attachments]>li]:text-card-foreground", message.note && "mx-auto rounded-lg border border-dashed border-highlight-foreground/40 bg-inbox-note px-3 py-2 max-md:px-3 max-md:py-2 [&_.inbox-note-by]:text-xs [&_.inbox-note-by]:leading-4.5")}>
-                            {message.note && (
-                              <p className="inbox-note-by mb-0.5 flex items-center gap-1.25 text-xs leading-4.5 font-semibold text-highlight-foreground [&>svg]:size-3.25 [&>svg]:flex-none">
-                                <LockKeyholeIcon aria-hidden />
-                                Internal note · {name}
-                              </p>
-                            )}
-                            {message.note ? (
-                              <div className="text-sm leading-normal break-words whitespace-pre-wrap">
-                                <MessageText text={message.body} ugc={false} />
-                              </div>
-                            ) : (
-                              <MessageTranslation
-                                id={message.id}
-                                body={message.body}
-                                teamText={message.teamText}
-                                language={message.language}
-                                error={message.translationError}
-                                fromTeam={fromTeam}
-                                ai={message.author === "AI"}
-                                // Try again runs only where it can: translation on, and AI on the server.
-                                canRetry={conversation.canRetryTranslation}
-                                projectSlug={slug}
-                                number={conversation.number}
-                              />
-                            )}
-                            <MessageAttachments
-                              cards
-                              attachments={message.attachments}
-                              dropped={message.attachmentsDropped}
-                              imported={message.imported ?? false}
-                            />
-                            {message.original && (
-                              <details className="text-xs text-muted-foreground">
-                                <summary className="cursor-pointer">Show the whole email</summary>
-                                <div className="mt-1 text-sm break-words whitespace-pre-wrap">
-                                  <MessageText text={message.original} ugc={message.author === "USER"} />
-                                </div>
-                              </details>
-                            )}
-                          </div>
-                          <p className={cn("inbox-message-by m-0 mb-2 flex flex-wrap items-center gap-x-1.25 px-0.5 pt-0.75 text-xs leading-4.5 text-muted-foreground [&>svg]:size-3.25 [&>svg]:flex-none", fromTeam && "justify-end text-right", message.note && "justify-center text-center", runs && "h-0 overflow-hidden pt-0 mb-0 in-[li:has(+li_.inbox-day)]:h-auto in-[li:has(+li_.inbox-day)]:pt-0.75 in-[li:has(+li_.inbox-day)]:mb-2")}
-                            // Folded, it's said from the copy below instead (a line of no height can be skipped).
-                            aria-hidden={runs || undefined}
-                          >
-                            {/* The icon and when as one, the status after it, wrapping as a whole onto a line of its own where they don't fit. */}
-                            <span className="inline-flex min-w-0 items-center gap-x-1.25">
-                              {/* A note's lock; else how it came or reached them: the widget's bubble (Activity's), email's envelope, or nothing yet. */}
-                              {message.note ? (
-                                <LockKeyholeIcon aria-hidden className="size-3.25 flex-none" />
-                              ) : message.via === "widget" ? (
-                                <MessageSquareIcon aria-hidden className="size-3.25 flex-none" />
-                              ) : message.via === "email" ? (
-                                <MailIcon aria-hidden className="size-3.25 flex-none" />
-                              ) : null}
-                              <span className="min-w-0">
-                                {/* Who is the avatar's and the icon's to tell; the name is for screen readers. */}
-                                {!message.note && <span className="sr-only">{name}{via} · </span>}
-                                {timeAgo(message.createdAt)}
-                              </span>
-                            </span>
-                            {/* Held: the short status shows whole, and the full reason is its tooltip and what screen readers hear. */}
-                            {status && (status === wait?.status ? (
-                              <span className="whitespace-nowrap" title={wait.why}>
-                                <span aria-hidden>{status}</span>
-                                <span className="sr-only">{wait.why}</span>
-                              </span>
-                            ) : (
-                              // Others (a bounce's error, a complaint) can be long: they wrap, inside the column.
-                              <span className="min-w-0 wrap-anywhere">{status}</span>
-                            ))}
-                          </p>
-                          {runs && (
-                            <p className="sr-only">
-                              {name}{via} · {timeAgo(message.createdAt)} {wait && status === wait.status ? wait.why : status}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
+                {conversation.messages.map((message, index) => (
+                  <MessageItem
+                    key={message.id}
+                    message={message}
+                    previous={conversation.messages[index - 1]?.createdAt}
+                    runs={runsOn(message, conversation.messages[index + 1])}
+                    last={index === conversation.messages.length - 1}
+                    wait={wait}
+                    // Try again runs only where it can: translation on, and AI on the server.
+                    canRetry={conversation.canRetryTranslation}
+                    projectSlug={slug}
+                    number={conversation.number}
+                  />
+                ))}
+                <SendingMessages me={{ id: me, name: conversation.team.find((member) => member.userId === me)?.name ?? "" }} last={conversation.messages.at(-1)} wait={wait} projectSlug={slug} number={conversation.number} />
               </ol>
               </TranslationRetries>
 
               {/* Opens at the newest message, and follows new ones. */}
-              <ScrollToEnd count={conversation.messageCount} within="conversation" />
+              <SendingScroll count={conversation.messageCount} />
               {/* Stays at the bottom of the screen as the messages scroll under it (-mb-6 and pb-6: over the pane's own padding).
                     Tuti's chat launcher isn't in the Inbox (AppWidget), so nothing sits over its buttons. */}
               <div className="inbox-composer-wrap sticky bottom-0 mt-auto -mx-1.5 bg-card pt-1.25 pb-2.5 @max-[57rem]/app:-mx-0.5 @min-[77rem]/app:group-data-[details=hidden]/thread:-mx-2">
@@ -342,6 +237,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                 </TakeOver>
               </div>
             </div>
+            </SendingReplies>
           </div>
         </Pane>
         <DetailsPanel key={conversation.number}>

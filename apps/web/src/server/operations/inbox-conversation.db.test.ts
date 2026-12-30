@@ -32,6 +32,23 @@ test("inbox.conversation, with credits on, doesn't give a project its free credi
   expect(conversation?.aiPaused).toBe(false);
 });
 
+// The reply box takes a reply whose answer was lost out of its box again by it.
+test("inbox.conversation gives the viewer the ids their own replies were sent with, and nobody else's", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const tara = await signUp("Tara Teammate");
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: tara.id } });
+  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Exporting reports", email: "e2e-sam@example.com", origin: "API" } });
+  for (const [user, requestId] of [[owner, "from-olive"], [tara, "from-tara"]] as const) {
+    await (await callerAs(user)).conversations.reply({ project: project.slug, number: 1, body: `Hi, ${requestId}`, requestId });
+  }
+  const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
+  expect(conversation!.messages.map((m) => [m.body, m.requestId])).toEqual([
+    ["Hi, from-olive", "from-olive"],
+    ["Hi, from-tara", null],
+  ]);
+});
+
 // The AI's card on a feature request (chat-votes.ts) is never emailed: no email status under it, while the AI's answer
 // beside it says why it isn't emailed (a signed-out visitor's address, never verified).
 test("inbox.conversation gives the AI's card on a feature request no email status", async () => {

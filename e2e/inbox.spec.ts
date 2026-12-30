@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishCname, publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectMoreView, holdActions, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -1396,6 +1396,9 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await sending;
   await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
+  // It shows in the conversation at once, out of the box.
+  await expect(messages.last()).toContainText("On its way.");
+  await expect(reply).toHaveValue("");
   await other.click();
   // Still sending: the other conversation opens only once the reply has gone (the router's navigation waits for it).
   await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
@@ -1411,6 +1414,57 @@ test("a reply sent as another conversation opens isn't kept as unsent", async ({
   await expect(owner).toHaveURL(/\/inbox\/1\?view=waiting$/);
   await expect(messages.last()).toContainText("On its way.");
   await expect(reply).toHaveValue("");
+});
+
+test("a reply shows in the conversation as it's sent; one that couldn't be is back in the box, and they hear of it wherever they've gone on to", async ({ browser }) => {
+  const { owner, other, reply, messages } = await twoConversations(browser);
+  // Replies are held on their way till the connection drops.
+  const holdReplies = async () => {
+    let drop!: () => void;
+    const held = new Promise<void>((resolve) => (drop = resolve));
+    await owner.route("**/*", async (route) => {
+      if (!callsTrpc(route.request(), "conversations.reply")) {
+        return route.fallback();
+      }
+      await held;
+      await route.abort();
+    });
+    return drop;
+  };
+  let drop = await holdReplies();
+  await reply.fill("On its way.");
+  // ⌘Enter twice sends it once.
+  await reply.press("ControlOrMeta+Enter");
+  await reply.press("ControlOrMeta+Enter");
+  await expect(messages).toHaveCount(2);
+  await expect(messages.last()).toContainText("On its way.");
+  await expect(reply).toHaveValue("");
+  await expect(owner.getByRole("button", { name: "Sending…" })).toBeVisible();
+  await expect(owner.getByText("Sent", { exact: true })).toHaveCount(0);
+  await expect(reply).toBeFocused();
+  await reply.pressSequentially("As a PDF too.");
+  // They go to the note's tab, and the connection drops: what they're writing stays a note, and says where the reply is.
+  await owner.getByRole("tab", { name: "Internal note" }).click();
+  await owner.getByRole("textbox", { name: "Internal note" }).fill("Ask billing.");
+  drop();
+  await expect(owner.getByText("Not sent: it's back in the Reply tab")).toBeVisible();
+  await expect(messages).toHaveCount(1);
+  await expect(owner.getByRole("textbox", { name: "Internal note" })).toHaveValue("Ask billing.");
+  await owner.getByRole("tab", { name: "Reply" }).click();
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
+
+  // Sent again, they go on to another conversation, and it drops again: said there, the reply back in its box.
+  drop = await holdReplies();
+  await reply.press("ControlOrMeta+Enter");
+  // As the two messages they were.
+  await expect(messages).toHaveCount(3);
+  await other.click();
+  drop();
+  await expect(owner.getByText("Not sent: it's back in #1's Reply tab")).toBeVisible();
+  await expect(owner).toHaveURL(/\/inbox\/2$/);
+  await owner.goBack();
+  await expect(owner).toHaveURL(/\/inbox\/1$/);
+  await expect(reply).toHaveValue("On its way.\n\nAs a PDF too.");
 });
 
 test("a reply kept in the tab is its writer's: a teammate signing in after them there doesn't get it", async ({ browser }) => {
