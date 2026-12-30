@@ -770,6 +770,8 @@ test("the views, the list and the open conversation side by side, each scrolling
   for (let i = 2; i <= 20; i++) {
     await api("/conversations", { email: `e2e-asker-${i}@example.com`, body: `Question number ${i}` });
   }
+  // One in the middle, out of the pictures below, with a badge: a line taller than the others.
+  await api("/conversations/10", { priority: true }, "PATCH");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.goto(`/app/${slug}/inbox`);
   const views = owner.getByRole("navigation", { name: "Inbox", exact: true });
@@ -820,6 +822,21 @@ test("the views, the list and the open conversation side by side, each scrolling
   await expect(messages.last()).toBeInViewport();
   const at = await scrollTop(thread);
   expect(at).toBeGreaterThan(0);
+  // Rows out of sight are skipped (skip-out-of-sight), each held as tall as it is drawn, the one with a badge too: the list
+  // doesn't move as they come into sight. Each is drawn, then skipped, here: the browser draws all of a list this short.
+  const heights = await list.getByRole("listitem").evaluateAll((rows: HTMLElement[]) =>
+    rows.map((row) => {
+      const rule = getComputedStyle(row).contentVisibility;
+      const height = (as: string) => {
+        row.style.contentVisibility = as;
+        return row.offsetHeight;
+      };
+      const [drawn, held] = [height("visible"), height("hidden")];
+      row.style.removeProperty("content-visibility");
+      return { rule, drawn, held };
+    }),
+  );
+  expect(heights).toEqual(heights.map(({ drawn }) => ({ rule: "auto", drawn, held: drawn })));
   await list.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect.poll(() => scrollTop(list)).toBeGreaterThan(0);
   expect(await scrollTop(thread)).toBe(at);
