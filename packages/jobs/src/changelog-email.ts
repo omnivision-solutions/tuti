@@ -157,16 +157,39 @@ const inGroupsSql = (projectId: string, groups: GroupRule[]) => Prisma.sql`EXIST
  * the project's block list (it complained, or bounced for good: email-blocks.ts; changelogReach's "blocked") (paused still counts here:
  * the job waits while the project's email is paused, and the editor's counts are 0 then). `unsentOf`: of those, the ones with no email of that
  * entry sent yet. `groups`: the entry's (entryGroups), whose subscribers only it goes to. The sender reads its rows and
- * the editor counts them, both from this.
+ * the editor counts them, both from this. `count`: the editor's alone (countChecks), its own SQL for two of the checks.
  */
-const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsentOf?: string, groups: EntryGroups = null) => Prisma.sql`
+const audienceSql = (projectId: string, emailedAt: Date, readers: boolean, unsentOf?: string, groups: EntryGroups = null, count?: { reads: Prisma.Sql; notOptedOut: Prisma.Sql }) => Prisma.sql`
   FROM "changelog_subscriber" s
   WHERE s."projectId" = ${projectId} AND s."confirmedAt" IS NOT NULL AND s."confirmedAt" <= ${emailedAt}
-    AND ${readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
-    AND NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}
+    AND ${count?.reads ?? readsPortalSql(projectId, Prisma.raw(`s."email"`), readers)}
+    AND ${count?.notOptedOut ?? Prisma.sql`NOT ${optedOutSql(projectId, Prisma.raw(`s."email"`))}`}
     AND NOT EXISTS (SELECT 1 FROM "email_block" b WHERE b."projectId" = ${projectId} AND b."email" = lower(s."email"))
     ${unsentOf ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM "changelog_email" e WHERE e."entryId" = ${unsentOf} AND e."subscriberId" = s."id" AND e."sentAt" IS NOT NULL)` : Prisma.empty}
     ${groups ? Prisma.sql`AND ${inGroupsSql(projectId, groups)}` : Prisma.empty}`;
+
+/**
+ * readsPortalSql and optedOutSql as the editor's counts ask them, for the same people but fast over a big list, which
+ * someone waits for. Never for sending: what's sent, and each subscriber's check before it, keep the rules above, so a
+ * mistake here is a wrong number on the editor, not an email.
+ * - A public portal's leaves a private one's checks out: planned for every subscriber, they cost so much on paper that
+ *   Postgres compiles the query first (JIT), which takes longer than running it.
+ * - The opted out are one set of addresses, read once, which each subscriber is looked up in; optedOutSql's OR compares
+ *   every subscriber with everyone opted out. No NULL in it (someone with no SSO address): NOT IN would be true of nobody.
+ * ponytail: one set only while it fits Postgres's memory for a hash (some 75,000 opted out of one project, at its
+ * defaults); past that they're compared one by one again. NOT EXISTS over the same set (a hash join) then.
+ */
+const countChecks = (projectId: string, isPublic: boolean, readers: boolean) => ({
+  reads: isPublic
+    ? Prisma.sql`TRUE`
+    : readsPortalSql(projectId, Prisma.raw(`s."email"`), readers),
+  notOptedOut: Prisma.sql`lower(s."email") NOT IN (
+    SELECT a."address" FROM "email_opt_out" o
+    JOIN "user" u ON u."id" = o."userId"
+    LEFT JOIN "sso_identity" si ON si."userId" = u."id" AND si."projectId" = o."projectId"
+    CROSS JOIN LATERAL (VALUES (lower(u."email")), (lower(si."email"))) AS a("address")
+    WHERE o."projectId" = ${projectId} AND a."address" IS NOT NULL)`,
+});
 
 /**
  * audienceSql's people, oldest first. `only`: just this one (as they are now, in a claim's transaction). `limit`: that
@@ -211,13 +234,22 @@ async function audienceSize(projectId: string, emailedAt: Date, unsentOf?: strin
   return row!.count;
 }
 
+/** audienceSize for the editor's counts (countChecks). */
+async function editorCount(projectId: string, emailedAt: Date, unsentOf?: string, groups: EntryGroups = null) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, portalAccess: true } });
+  const readers = planIncludes(project.plan, "privatePortal");
+  const sql = audienceSql(projectId, emailedAt, readers, unsentOf, groups, countChecks(projectId, project.portalAccess === "PUBLIC", readers));
+  const [row] = await prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS "count" ${sql}`;
+  return row!.count;
+}
+
 /**
  * How many people publishing an entry with Email subscribers would email now: the editor's count (audienceSql, so
  * changelogReach), of `entryId`'s groups' subscribers when it's for some; on a private portal, those who may read it.
  */
 export async function subscriberCount(projectId: string, entryId?: string): Promise<number> {
   // While the project's email is paused nothing is: the resume lets what it held go.
-  return (await projectEmailWaits(projectId)) ? 0 : audienceSize(projectId, new Date(), undefined, entryId ? await entryGroups(entryId) : null);
+  return (await projectEmailWaits(projectId)) ? 0 : editorCount(projectId, new Date(), undefined, entryId ? await entryGroups(entryId) : null);
 }
 
 /**
@@ -230,7 +262,7 @@ export async function subscribersLeft(entryId: string): Promise<number> {
   });
   // Not while it waits (changelogEmailed): the project's email paused, or no own domain to send from (EP5).
   return entry.subscribersEmailedAt && entry.subscribersEmailDueAt && !(await projectEmailWaits(entry.projectId)) && !(await changelogEmailNeeds(entry.projectId))
-    ? audienceSize(entry.projectId, entry.subscribersEmailedAt, entryId, await entryGroups(entryId))
+    ? editorCount(entry.projectId, entry.subscribersEmailedAt, entryId, await entryGroups(entryId))
     : 0;
 }
 
