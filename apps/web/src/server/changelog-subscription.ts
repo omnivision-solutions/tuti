@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { type Prisma, prisma } from "@tuti/db";
+import { type Prisma, prisma, sameAddress } from "@tuti/db";
 import { changelogConfirmEmail, sendEmail } from "@tuti/email";
 import {
   changelogReach,
@@ -39,8 +39,8 @@ export const optOutsAt = (projectId: string, email: string) => ({
   projectId,
   user: {
     OR: [
-      { email: { equals: email, mode: "insensitive" as const } },
-      { ssoIdentity: { projectId, email: { equals: email, mode: "insensitive" as const } } },
+      { email: sameAddress(email) },
+      { ssoIdentity: { projectId, email: sameAddress(email) } },
     ],
   },
 });
@@ -87,7 +87,7 @@ async function recordUnsubscribe(
   { source, allEmails, by }: { source: UnsubscribeSource; allEmails: boolean; by?: string },
 ) {
   const known = await tx.ssoIdentity.findMany({
-    where: { projectId, ...(by ? { userId: by } : { email: { equals: email, mode: "insensitive" } }) },
+    where: { projectId, ...(by ? { userId: by } : { email: sameAddress(email) }) },
     select: { externalId: true },
     take: 2,
   });

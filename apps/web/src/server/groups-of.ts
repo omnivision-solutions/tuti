@@ -1,4 +1,4 @@
-import type { Prisma } from "@tuti/db";
+import { type Prisma, sameAddress } from "@tuti/db";
 import { inGroup, storedRule } from "@tuti/shared/group-conditions";
 import { storedProperties } from "@tuti/shared/user-properties";
 
@@ -16,10 +16,9 @@ export async function groupsOf(tx: Prisma.TransactionClient, projectId: string, 
     const account = await tx.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true, deletedAt: true } });
     address = account?.emailVerified && !account.deletedAt ? account.email : null;
   }
-  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts), but not by Prisma's
-  // insensitive equals alone, which is ILIKE, where an address's "_" or "%" matches anything.
+  // Whatever the capitals (an older instance overlapping a deploy may write some, portal-access.ts).
   const lower = address?.toLowerCase();
-  const or = [...(userId ? [{ userId }] : []), ...(lower ? [{ email: { equals: lower, mode: "insensitive" as const } }] : [])];
+  const or = [...(userId ? [{ userId }] : []), ...(lower ? [{ email: sameAddress(lower) }] : [])];
   const identities = or.length
     ? (await tx.ssoIdentity.findMany({ where: { projectId, OR: or }, select: { userId: true, email: true, properties: true } })).filter(
         (identity) => identity.userId === userId || identity.email?.toLowerCase() === lower,

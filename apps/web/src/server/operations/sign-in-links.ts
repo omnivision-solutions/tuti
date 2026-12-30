@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { prisma, sameAddress } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { isLanguage, log } from "@tuti/shared";
 import { APIError } from "better-auth/api";
@@ -111,7 +111,7 @@ export const confirmSignInLink = defineOperation({
         await auth.api.magicLinkVerify({ query: { token }, headers: await headers() });
         signedIn = true;
         // The link opens at the language address it was asked at: their emails' language, where they have none.
-        const account = await prisma.user.findFirst({ where: { email: { equals: pending.email, mode: "insensitive" } }, select: { id: true } });
+        const account = await prisma.user.findFirst({ where: { email: sameAddress(pending.email) }, select: { id: true } });
         if (account) {
           await rememberPageLanguage({ kind: "user", userId: account.id }, account.id, project.id, pageLanguage ?? "");
         }

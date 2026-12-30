@@ -1,4 +1,4 @@
-import { type Prisma, prisma, type TeamRole } from "@tuti/db";
+import { type Prisma, prisma, sameAddress, type TeamRole } from "@tuti/db";
 import { emailConfigured, inviteEmail, sendEmail } from "@tuti/email";
 import { DAILY_INVITE_LIMIT, generateInvitationToken, hashInvitationToken, invitationExpiry, lockProject, pendingInvitation, teamPlacesTaken, UNSENT_EXPIRY } from "@tuti/jobs";
 import { effectivePlan, log, planDisplay, type PlanKey, teamLimit, upgradeFor } from "@tuti/shared";
@@ -77,7 +77,7 @@ export const createInvitation = defineOperation({
     if (!myRole || !canAssignRole(myRole, role)) {
       throw new OperationError(403, "forbidden", "You can't invite people with that role");
     }
-    const onTeam = await prisma.teamMember.findFirst({ where: { projectId, user: { email: { equals: email, mode: "insensitive" } } }, select: { id: true } });
+    const onTeam = await prisma.teamMember.findFirst({ where: { projectId, user: { email: sameAddress(email) } }, select: { id: true } });
     if (onTeam) {
       throw new OperationError(409, "on_team", `${email} is already on the team`);
     }

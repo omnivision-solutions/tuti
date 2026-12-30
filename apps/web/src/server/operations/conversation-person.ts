@@ -1,4 +1,4 @@
-import { PostStatus, prisma } from "@tuti/db";
+import { PostStatus, prisma, sameAddress } from "@tuti/db";
 import { emailBlocks, historySince, visibleConversations } from "@tuti/jobs";
 import { z } from "zod";
 
@@ -38,7 +38,7 @@ const INBOX_SHOWN = 20;
 async function maybeUser(projectId: string, email: string) {
   const sso = await prisma.ssoIdentity.findFirst({
     // Case-insensitive: emails older instances saved kept their capitals.
-    where: { projectId, email: { equals: email, mode: "insensitive" } },
+    where: { projectId, email: sameAddress(email) },
     orderBy: { updatedAt: "desc" },
     select: { externalId: true, email: true, properties: true, createdAt: true, updatedAt: true, user: { select: { name: true, image: true } } },
   });
@@ -47,7 +47,7 @@ async function maybeUser(projectId: string, email: string) {
   }
   const account = await prisma.user.findFirst({
     where: {
-      email: { equals: email, mode: "insensitive" },
+      email: sameAddress(email),
       emailVerified: true,
       ssoIdentity: null,
       OR: [{ posts: { some: { projectId } } }, { votes: { some: { projectId } } }, { comments: { some: { projectId } } }],
