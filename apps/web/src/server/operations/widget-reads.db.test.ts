@@ -126,6 +126,20 @@ test("an open widget's Home leaves out what an off product would show: the lates
   expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
 });
 
+test("an open widget has a Help center tab while an article is listed, whichever of the project's it is", async () => {
+  const { project } = await widget();
+  const docs = async () => (await (await caller()).widget.frame({ project: project.slug })).docs;
+  expect(await docs()).toBe(true);
+  // Read by its link alone.
+  const listing = (slug: string, to: "EVERYWHERE" | "UNLISTED") => prisma.article.updateMany({ where: { projectId: project.id, slug }, data: { listing: to } });
+  await listing("getting-started", "UNLISTED");
+  expect(await docs()).toBe(true);
+  await listing("single-sign-on", "UNLISTED");
+  expect(await docs()).toBe(false);
+  await listing("getting-started", "EVERYWHERE");
+  expect(await docs()).toBe(true);
+});
+
 test("an article in the panel says when changes to it last went live (unless the team hides that) and whose face wrote it, while they're on the team and the panel has Messages", async () => {
   const { owner, project } = await widget();
   const article = (slug: string) => caller().then((reader) => reader.widget.docs({ project: project.slug, article: slug })).then(({ view }) => view);

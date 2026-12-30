@@ -169,7 +169,8 @@ export const getWidgetFrame = defineOperation({
         name: true,
         // The first board on the portal (a Team only board isn't).
         boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, take: 1, select: { slug: true, postButton: true, titlePlaceholder: true, detailsPlaceholder: true } },
-        articles: { where: listedArticle, take: 1, select: { id: true } },
+        // In an index's order: with none given Prisma asks for them by id, and Postgres may read every project's.
+        articles: { where: listedArticle, orderBy: { slug: "asc" }, take: 1, select: { id: true } },
         supportInbox: true,
         widgetHidden: true,
         widgetAiFirst: true,
