@@ -17,6 +17,7 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
 const { useArticleSaves } = await import("./article-saves");
+const { DocsPublishQueue } = await import("./docs-publish-queue");
 
 let saves!: ReturnType<typeof useArticleSaves>;
 function Page() {
@@ -78,4 +79,28 @@ test("Delete opens the docs' home, then refreshes it: the docs' tree, kept by th
   remove.mockResolvedValueOnce({});
   expect(await saves.delete("billing")).toEqual({});
   expect(navigated).toEqual(["/app/acme/help-center", "refresh"]);
+});
+
+test("Publish all publishes one article after the other and refreshes the page once, after the last; not when none went live", async () => {
+  const articles = ["first", "second", "third"].map((slug) => ({ slug, title: slug, collection: "Start", saved: "now", published: false, savedAt: "2026-12-26T09:00:00.000Z", reviewRequired: false, revision: `${slug}-r1` }));
+  await act(async () => createRoot(document.body.appendChild(document.createElement("div"))).render(h(DocsPublishQueue, { projectSlug: "acme", articles })));
+  const publishAll = async () => {
+    const button = (within: string) => [...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find((each) => each.textContent === "Publish all")!;
+    await act(async () => button("section").click());
+    await act(async () => button('[role="alertdialog"]').click());
+  };
+  const answers: ((error?: Error) => void)[] = [];
+  publish.mockImplementation(() => new Promise((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve({})))));
+  await publishAll();
+  for (const [i, { slug, revision }] of articles.entries()) {
+    expect(publish).toHaveBeenCalledTimes(i + 1);
+    expect(publish).toHaveBeenLastCalledWith({ project: "acme", slug, edits: undefined, revision });
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => answers[i]!());
+  }
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await publishAll();
+  await act(async () => answers[3]!(refused("Your plan publishes up to 50 articles.", "article_limit", 402)));
+  expect(publish).toHaveBeenCalledTimes(4);
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
