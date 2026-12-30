@@ -1,7 +1,8 @@
-import { prisma } from "@tuti/db";
+import { type MessageChannel, prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { aiFor, DEFAULT_TEAM_LANGUAGE, emailBlocks, languageName, projectAddress } from "@tuti/jobs";
 import { aiEnabled, complete, log } from "@tuti/shared";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { supportDomain } from "../inbound";
@@ -10,27 +11,28 @@ import { messagesOn } from "@/lib/portal-look";
 
 import { countEmailedLink } from "../email-link-limits";
 import { inboxPath } from "../inbox-path";
+import { notifyInbox } from "../live";
 import { sessionIn } from "../session";
 import { arrivalOf, spamVerdict } from "../spam";
 import { newWidgetVisitor, type WidgetPerson } from "../widget-person";
 import { emailAddress, limitHeaders } from "./assistant";
 import { actingUserId, defineOperation, OperationError } from "./define";
 import { earlierTurns } from "./docs-ask";
-import { startConversation } from "./conversations";
+import { addMessage, startConversation } from "./conversations";
 import { projectPortal } from "./read";
 
 /**
  * "Ask a person" (Phase 11, then the Support inbox): a question the AI couldn't help with becomes a
  * conversation in the support inbox, with the AI's answer and a note for the team with a short AI
- * summary of what the person needs. Only while the inbox is on (and Messages is in the widget, where
- * the reply shows), only for the person who asked, within an hour, once per question. Counted
- * against the emailed-link limits, like sign-in links.
+ * summary of what the person needs, written once the conversation has started. Only while the inbox
+ * is on (and Messages is in the widget, where the reply shows), only for the person who asked, within
+ * an hour, once per question. Counted against the emailed-link limits, like sign-in links.
  */
 
 export const MAX_ESCALATION_NOTE = 1000;
 /** How long after asking the asker may still pass a question to the team. */
 const ESCALATE_WITHIN_MS = 60 * 60 * 1000;
-/** The summary is a nice-to-have: past this, the conversation starts without it. */
+/** The summary is a nice-to-have: past this, the team does without it. */
 export const SUMMARY_TIMEOUT_MS = 8000;
 const MAX_SUMMARY = 500;
 
@@ -148,11 +150,11 @@ You get JSON with the user's question, the questions they asked before it in the
 
 Say what they need, not how to solve it. Plain text only, in ${language} (the team's language, whatever the user wrote in), no greeting.`;
 
+/** What a summary is written from. */
+type Asked = { question: string; askedBefore: string[]; answer: string | null; notHelpful: boolean; note: string | null };
+
 /** A short summary of what the person needs, in the team's language, or null if the model isn't set up, fails or takes too long. */
-export async function summarize(
-  projectId: string,
-  data: { question: string; askedBefore: string[]; answer: string | null; notHelpful: boolean; note: string | null },
-) {
+export async function summarize(projectId: string, data: Asked) {
   if (!aiEnabled()) {
     return null;
   }
@@ -170,8 +172,47 @@ export async function summarize(
     });
     return clipped(reply.replace(/\s+/g, " ").trim(), MAX_SUMMARY) || null;
   } catch (error) {
-    log.warn("Escalation summary failed; sending without it", { projectId, error });
+    log.warn("Escalation summary failed; the team does without it", { projectId, error });
     return null;
+  }
+}
+
+/**
+ * The AI's summary as a note for the team, in a conversation they already have: nobody waits for it, and it moves nothing
+ * else (as any note: not its status, nor the user's list), whatever the team did meanwhile. `below`: the lines of the note
+ * the conversation started with, which it goes on top of. Never throws.
+ */
+export async function addSummary(projectId: string, conversationId: string, channel: MessageChannel, asked: Asked, below = "") {
+  const summary = await summarize(projectId, asked);
+  if (!summary) {
+    return;
+  }
+  const body = `Summary: ${summary}`;
+  try {
+    if (!below) {
+      await addMessage(conversationId, projectId, { author: "AI", authorId: null, channel, body, note: true });
+      return;
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.conversationMessage.updateMany({ where: { conversationId, author: "AI", note: true, body: below }, data: { body: `${body}\n${below}` } });
+      const whose = await tx.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { number: true, userId: true, visitorHash: true, email: true } });
+      await notifyInbox(tx, { projectId, conversationId, ...whose });
+    });
+  } catch (error) {
+    log.warn("Adding the AI's summary to a conversation failed; the team does without it", { projectId, conversationId, error });
+  }
+}
+
+/**
+ * addSummary once the request has answered. A server stopped before it's written leaves the conversation without one: the
+ * team can ask for a summary there (conversations.summarize).
+ */
+export async function summaryAfter(...args: Parameters<typeof addSummary>) {
+  try {
+    after(() => addSummary(...args));
+  } catch {
+    // Not in a request: nobody to answer first.
+    await addSummary(...args);
   }
 }
 
@@ -244,14 +285,15 @@ type Escalated = {
 
 /**
  * What the team needs, as for the email: the earlier questions, the articles and API reference operations the answer
- * cited (with links; an operation while it's still on the help center, its reference published) and the AI's summary.
+ * cited (with links; an operation while it's still on the help center, its reference published). `forTeam`: the note it
+ * starts with; `asked`: what the AI's summary, added to that note, is written from.
  */
 async function escalationContext(projectId: string, askerId: string, question: Escalated, note: string | null) {
   const notHelpful = question.helpful === false;
   const earlier = question.followsId
     ? (await earlierTurns(projectId, askerId, question.followsId).catch(() => [])).map((turn) => turn.question)
     : [];
-  const [portal, articles, operations, summary] = await Promise.all([
+  const [portal, articles, operations] = await Promise.all([
     projectPortal(projectId),
     prisma.article.findMany({
       where: { id: { in: question.articleIds }, projectId, publishedAt: { not: null }, deletedAt: null, listing: { not: "HIDDEN" } },
@@ -264,19 +306,19 @@ async function escalationContext(projectId: string, askerId: string, question: E
       select: { slug: true, title: true, kind: true, path: true, reference: { select: { slug: true } } },
       orderBy: { title: "asc" },
     }),
-    summarize(projectId, { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note }),
   ]);
   const sources = [
     ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/help/${article.slug})`)),
     ...operations.map((operation) => `${operation.title} (${operation.kind} ${operation.path}) (${portal}/help/${operation.reference.slug}/${operation.slug})`),
   ];
-  return { earlier, notHelpful, sources, summary };
+  const forTeam = [earlier.length > 0 && `Asked before: ${earlier.join(" / ")}`, notHelpful && "They marked the AI's answer not helpful."].filter(Boolean).join("\n");
+  return { sources, forTeam, asked: { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note } };
 }
 
 /**
  * "Ask a person": a conversation, with the question (and their note) from them, the AI's answer, and for
- * the team only, a note with the AI's summary. On the portal and in the widget, with the person they say
- * is here (`who.person`), or, signed out, the address they typed (a new visitor, whose token comes back to
+ * the team only, a note with the AI's summary (added once they have it). On the portal and in the widget, with the person
+ * they say is here (`who.person`), or, signed out, the address they typed (a new visitor, whose token comes back to
  * keep, as when they write in Messages). Over the API, with the user acting, or for a key, the address given.
  */
 async function toConversation(
@@ -295,14 +337,12 @@ async function toConversation(
     throw new OperationError(409, "already_escalated", "You've already passed this question to the team");
   }
   const note = input.note || null;
+  const channel = "person" in from ? "WIDGET" : "API";
+  let context;
   let started;
   try {
-    const { earlier, notHelpful, sources, summary } = await escalationContext(projectId, askerId, question, note);
-    const forTeam = [
-      summary && `Summary: ${summary}`,
-      earlier.length > 0 && `Asked before: ${earlier.join(" / ")}`,
-      notHelpful && "They marked the AI's answer not helpful.",
-    ].filter(Boolean);
+    context = await escalationContext(projectId, askerId, question, note);
+    const { sources, forTeam } = context;
     started = await startConversation(projectId, {
       userId: who.userId,
       email: who.userId ? null : input.email,
@@ -311,13 +351,13 @@ async function toConversation(
       body: note ? `${question.question}\n\n${note}` : question.question,
       origin: "ESCALATION",
       // The portal's Messages are the widget's.
-      channel: "person" in from ? "WIDGET" : "API",
+      channel,
       ...("person" in from && { pageLanguage: from.pageLanguage }),
       // The spam filter, as in Messages: by who's signed in, never by an address typed or given.
       filter: async (tx, first) => spamVerdict(tx, { ...(await arrivalOf(tx, projectId, who.userId)), ...first }),
       then: [
         ...(question.answer ? [{ author: "AI" as const, body: sources.length > 0 ? `${question.answer}\n\nSources: ${sources.join(", ")}` : question.answer }] : []),
-        ...(forTeam.length > 0 ? [{ author: "AI" as const, body: forTeam.join("\n"), note: true }] : []),
+        ...(forTeam ? [{ author: "AI" as const, body: forTeam, note: true }] : []),
       ],
       // Where it went (Reporting's link to it), in the conversation's own transaction: both are written or neither.
       alongside: (tx, conversationId) => tx.docsQuestion.update({ where: { id: question.id }, data: { conversationId } }).then(() => undefined),
@@ -333,6 +373,7 @@ async function toConversation(
   await inboxPath(projectId, { started: conversation, message }).catch((error: unknown) =>
     log.error("Announcing an escalated question's conversation failed", { projectId, error }),
   );
+  await summaryAfter(projectId, conversation.id, channel, context.asked, context.forTeam);
   return { id: question.id, escalated: true, conversation: conversation.number, ...(fresh && { visitor: fresh.token }) };
 }
 
