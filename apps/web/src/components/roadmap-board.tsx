@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { STATUS_LABELS, StatusIcon } from "@/components/post-status-badge";
-import { PostStatusMenu, useSavePostStatus } from "@/components/post-status-select";
+import { type MoveEmails, PostStatusMenu, useMoveEmails, useSavePostStatus } from "@/components/post-status-select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { errorMessage } from "@/components/trpc";
 import { initial } from "@/lib/format";
 import { statusPrompt } from "@/lib/status-prompt";
 import { cn } from "@/lib/utils";
@@ -36,8 +37,6 @@ type Card = {
   /** Who sees it besides the team (a badge when it isn't everyone). */
   visibility: PostVisibility;
   asking: string | null;
-  /** How many people moving it to each status emails (emailedOnMove). */
-  emails: Partial<Record<PostStatus, number>>;
   eta: string | null;
   owner: { name: string; image: string | null } | null;
   /** The start of what was asked, under the title. */
@@ -63,16 +62,13 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   const [asking, setAsking] = useState<Asked | null>(null);
   // The last move asked about, kept while its question fades out.
   const [question, setQuestion] = useState<Asked | null>(null);
-  // Asks before moving `card` to `status` when the move emails its people (statusPrompt, as a post's menu asks); false
-  // when it goes without asking.
-  const ask = (card: Card, status: PostStatus) => {
-    const prompt = statusPrompt(card.status, status, card.emails);
-    if (prompt) {
-      setAsking({ card, status, prompt });
-      setQuestion({ card, status, prompt });
-    }
-    return prompt !== null;
+  // Asks before moving `card` to `status`, which emails its people (statusPrompt's words, as a post's menu asks).
+  const ask = (card: Card, status: PostStatus, prompt: string) => {
+    setAsking({ card, status, prompt });
+    setQuestion({ card, status, prompt });
   };
+  // Who the card being dragged emails, read as the drag starts.
+  const moveEmails = useMoveEmails(projectSlug);
   // The column a phone shows (the others are beside it from tablet width up).
   const [shown, setShown] = useState<PostStatus>(columns[0]?.status ?? "PLANNED");
   // A card moved, and the pointer presses so far as it was moved if the move began with a key on one of its controls
@@ -136,6 +132,12 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
   // The status asked about, as the question says it: "completed", "in progress".
   const label = STATUS_LABELS[question?.status ?? "COMPLETED"].toLowerCase();
 
+  // Whether the board is still on the page.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const drop = (status: PostStatus) => {
     const card = dragging;
     setDragging(null);
@@ -143,9 +145,24 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
     if (!card || card.status === status) {
       return;
     }
-    if (!ask(card, status)) {
-      move(card, status);
+    const decide = (emails: MoveEmails) => {
+      const post = emails.get(card.number);
+      const prompt = post && statusPrompt(post.status, status, post.emails);
+      if (prompt) ask(card, status, prompt);
+      else move(card, status);
+    };
+    const emails = moveEmails.get([card]);
+    if (emails instanceof Map) {
+      return decide(emails);
     }
+    // Dropped before it's there: the board busy till it is. When it can't be read, the card stays where it was; nor
+    // is it moved once the board has gone (Back).
+    startTransition(async () => {
+      await emails.then(
+        (came) => here.current && decide(came),
+        (error: unknown) => here.current && toast.error(errorMessage(error)),
+      );
+    });
   };
 
   return (
@@ -207,6 +224,7 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", card.id);
                     setDragging(card);
+                    moveEmails.read([card]);
                   }}
                   onDragEnd={() => {
                     setDragging(null);
@@ -232,11 +250,12 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
                       <PostStatusMenu
                         projectSlug={projectSlug}
                         number={card.number}
+                        title={card.title}
                         status={card.status}
                         // The column says the status.
                         badge={false}
                         // From the menu (the keyboard's and a phone's way) a move that emails asks first too.
-                        onAsk={(status) => ask(card, status)}
+                        onAsk={(status, prompt) => ask(card, status, prompt)}
                         onChanged={(status) => {
                           setMoved({ id: card.id, status, presses: pickedAt.current.get(card.id) ?? -1 });
                           // Off the roadmap (Open, Closed…): the column shown stays.

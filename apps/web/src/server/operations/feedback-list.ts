@@ -8,7 +8,6 @@ import { type PostFilters, TEAM_SORTS } from "@/lib/post-filters";
 import { storedPropertyFormats } from "@/lib/property-formats";
 
 import { teamPostCounts, teamPosts, voterTotals } from "../post-lists";
-import { emailedOnMove } from "./code-changes";
 import { defineOperation } from "./define";
 
 const STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
@@ -17,9 +16,9 @@ const person = z.object({ name: z.string(), image: z.string().nullable() });
 /**
  * Feedback's list (the team's): a status's posts (none: every status), or the possible duplicates, or the posts held
  * for approval, on a board and voted
- * for by a reader group when they're the project's, matching a search; up to `page` pages. Each row with who's asking and
- * how many each move emails (asked first); the tabs' counts over the same board, group and search; the filters' boards
- * and groups.
+ * for by a reader group when they're the project's, matching a search; up to `page` pages. Each row with who's asking (how
+ * many each move emails is posts.moveEmails, read when a status menu opens); the tabs' counts over the same board, group
+ * and search; the filters' boards and groups.
  */
 export const getFeedbackList = defineOperation({
   name: "feedback.list",
@@ -71,7 +70,6 @@ export const getFeedbackList = defineOperation({
         tags: z.array(z.object({ id: z.string(), name: z.string() })),
         createdAt: z.iso.datetime(),
         asking: z.string().nullable(),
-        emails: z.partialRecord(z.enum(STATUSES), z.number()),
       }),
     ),
     more: z.boolean(),
@@ -93,9 +91,7 @@ export const getFeedbackList = defineOperation({
     const scope = { board, q: input.q?.trim() || undefined, group: group && storedRule(group), tags: input.tags };
     const filters: PostFilters = { statusParam: "all", status: input.status, sort: input.sort ?? "top", board, page: input.page ?? 1 };
     const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates, held: input.held }), teamPostCounts(projectId, scope)]);
-    // Who's asking, and how many moving each one to each status emails (asked first, from its row or picked with others:
-    // none for a move that emails nobody, to Completed when it's completed already, say).
-    const [totals, moves] = await Promise.all([voterTotals(projectId, project.askingProperty, posts.map((post) => post.id)), emailedOnMove(projectId, posts)]);
+    const totals = await voterTotals(projectId, project.askingProperty, posts.map((post) => post.id));
     const formats = storedPropertyFormats(project.propertyFormats);
     return {
       projectId,
@@ -126,7 +122,6 @@ export const getFeedbackList = defineOperation({
         tags: post.taggings.map(({ tag }) => tag),
         createdAt: post.createdAt.toISOString(),
         asking: totals.has(post.id) ? asking(totals.get(post.id)!, project.askingProperty!, formats) : null,
-        emails: moves.get(post.id) ?? {},
       })),
       more,
       counts: { all: counts.all, duplicates: counts.duplicates, held: counts.held, statuses: Object.fromEntries(STATUSES.map((status) => [status, counts.of(status)])) as Record<PostStatus, number> },

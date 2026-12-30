@@ -7,7 +7,6 @@ import { storedPropertyFormats } from "@/lib/property-formats";
 
 import { voterTotals } from "../post-lists";
 import { TEAM_VIEWER } from "../post-visibility";
-import { emailedOnMove } from "./code-changes";
 import { defineOperation } from "./define";
 import { ROADMAP, roadmapColumns } from "./read";
 
@@ -18,13 +17,13 @@ const STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED",
 
 /**
  * The team's roadmap (Feedback → Roadmap): Planned, In progress and what was completed in the last COMPLETED_DAYS, a board
- * at a time (`board`, its slug; none: every board), each card with who's asking, how many each move emails (asked before
- * such a move), and the team's plan for it.
+ * at a time (`board`, its slug; none: every board), each card with who's asking and the team's plan for it (how many a move
+ * emails is posts.moveEmails, read as it's made).
  */
 export const getTeamRoadmap = defineOperation({
   name: "roadmap.team",
   title: "Read the team's roadmap",
-  summary: "The team's roadmap columns, a board at a time, with each card's voters, plan and how many each move emails.",
+  summary: "The team's roadmap columns, a board at a time, with each card's voters and plan.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -47,7 +46,6 @@ export const getTeamRoadmap = defineOperation({
             board: z.string(),
             visibility: z.enum(["PUBLIC", "PRIVATE", "TEAM"]),
             asking: z.string().nullable(),
-            emails: z.partialRecord(z.enum(STATUSES), z.number()),
             eta: z.string().nullable(),
             owner: z.object({ name: z.string(), image: z.string().nullable() }).nullable(),
             excerpt: z.string().nullable(),
@@ -65,9 +63,8 @@ export const getTeamRoadmap = defineOperation({
     const board = boards.find((b) => b.slug === input.board)?.slug ?? null;
     const columns = await roadmapColumns(projectId, TEAM_VIEWER, { board: board ?? undefined, completedDays: COMPLETED_DAYS });
     const ids = columns.flat().map((post) => post.id);
-    const [totals, moves, plans] = await Promise.all([
+    const [totals, plans] = await Promise.all([
       voterTotals(projectId, project.askingProperty, ids),
-      emailedOnMove(projectId, columns.flat()),
       prisma.post.findMany({ where: { id: { in: ids } }, select: { id: true, eta: true, body: true, owner: { select: { name: true, image: true } } } }),
     ]);
     const plan = new Map(plans.map(({ id, ...rest }) => [id, rest]));
@@ -88,7 +85,6 @@ export const getTeamRoadmap = defineOperation({
           // Who sees it: Team only on a board turned off (seenAs).
           visibility: seenAs(post),
           asking: totals.has(post.id) ? asking(totals.get(post.id)!, project.askingProperty!, formats) : null,
-          emails: moves.get(post.id) ?? {},
           // "Dec 2026", in UTC as months are kept.
           eta: plan.get(post.id)?.eta?.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) ?? null,
           owner: plan.get(post.id)?.owner ?? null,

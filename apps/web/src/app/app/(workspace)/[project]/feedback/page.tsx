@@ -173,7 +173,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       {/* A post open beside the list has the phone's screen to itself: no tab bar. */}
       {open !== null && <HidesTabBar />}
       {/* Rows picked for Set status, Move to board and Merge, the bar over the header's row once some are. */}
-      <FeedbackSelection listKey={listKey.toString()} listed={listed.map((post) => ({ id: post.id, number: post.number, title: post.title, voteCount: post.voteCount, emails: post.emails, sample: post.sample, visibility: post.visibility, authorId: post.authorId }))}>
+      <FeedbackSelection listKey={listKey.toString()} listed={listed.map((post) => ({ id: post.id, number: post.number, title: post.title, status: post.status, voteCount: post.voteCount, sample: post.sample, visibility: post.visibility, authorId: post.authorId }))}>
         {/* The list and, beside it, the post a row opened. Under the shell's 48rem (where the window scrolls, not the
             panes: FeedbackKeys keeps the list's place) one or the other; from there up both, so the list's pane is never
             hidden while it holds its own scroll. */}
@@ -302,7 +302,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                           key={post.id}
                           postId={post.id}
                           selected={post.number === open}
-                          select={<SelectPost post={{ id: post.id, number: post.number, title: post.title, voteCount: post.voteCount, emails: post.emails, sample: post.sample, visibility: post.visibility, authorId: post.authorId }} />}
+                          select={<SelectPost post={{ id: post.id, number: post.number, title: post.title, status: post.status, voteCount: post.voteCount, sample: post.sample, visibility: post.visibility, authorId: post.authorId }} />}
                           votes={<VoteBox count={post.voteCount} />}
                           // One board listed: not said on each row.
                           board={board ? undefined : post.board}
@@ -381,8 +381,8 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                             <PostStatusMenu
                               projectSlug={slug}
                               number={post.number}
+                              title={post.title}
                               status={post.status}
-                              completing={{ title: post.title, emails: post.emails }}
                               badge={mixedUngrouped}
                             />
                             )

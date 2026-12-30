@@ -72,8 +72,9 @@ export async function FeedbackPane({ projectSlug, number, close }: { projectSlug
               <PostStatusSelect
                 projectSlug={projectSlug}
                 number={post.number}
+                title={post.title}
                 status={post.status}
-                completing={{ title: post.title, emails }}
+                emails={emails}
                 className="w-full"
               />
             </Property>
