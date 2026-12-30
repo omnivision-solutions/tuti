@@ -1,7 +1,7 @@
 import { startModelFake } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { decideDocs, oneHome, outlineMarkdown, readDecision } from "./docs-agent";
+import { decideDocs, oneHome, outlineMarkdown, readDecision, runAgent } from "./docs-agent";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -138,6 +138,34 @@ test("the agent's first request: its rules (a new product area's collection, fac
     const state = JSON.parse(user.slice(0, user.indexOf("\n\nThe help center"))) as { pull_request: { files: string[] } };
     expect(state.pull_request.files).toEqual(["pnpm-lock.yaml (modified, +900 -850, not shown: lockfile)", "src/theme.ts (added, +2 -0)"]);
   } finally {
+    await model.close();
+  }
+});
+
+test("every request of one run carries the same session, so the provider that holds its cached prompt answers them all; the next run has its own", async () => {
+  const model = await startModelFake();
+  // (Watched, not replaced: the requests still go to the fake.)
+  const fetch = vi.spyOn(globalThis, "fetch");
+  try {
+    for (const [name, value] of Object.entries(model.env)) {
+      vi.stubEnv(name, value);
+    }
+    const sessions = async () => {
+      fetch.mockClear();
+      model.toolCalls([{ name: "search_articles", arguments: '{"query":"members"}' }]);
+      // Its rounds are over, and it says nothing usable: asked once more, in words.
+      model.reply("Let me look further.");
+      model.reply("{}");
+      await runAgent({ system: "s", user: "u", model: "acme/tiny", rounds: 1, maxTokens: 100, context: { projectId: "p1", repository: { unavailable: "test" } }, meter: async () => {}, run: async () => "Nothing found." });
+      model.done();
+      return fetch.mock.calls.map(([, init]) => (JSON.parse(String(init?.body)) as { session_id?: unknown }).session_id);
+    };
+    const [first, second] = [await sessions(), await sessions()];
+    expect(first).toEqual([expect.any(String), first[0], first[0]]);
+    expect(second).toEqual([expect.any(String), second[0], second[0]]);
+    expect(second[0]).not.toBe(first[0]);
+  } finally {
+    fetch.mockRestore();
     await model.close();
   }
 });

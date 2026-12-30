@@ -29,6 +29,7 @@ export async function chat({
   maxTokens,
   temperature,
   reasoning = "off",
+  sessionId,
   timeoutMs,
   signal,
   meter,
@@ -41,6 +42,8 @@ export async function chat({
   maxTokens: number;
   temperature?: number;
   reasoning?: Reasoning;
+  /** The conversation's own id, the same on its every request: OpenRouter keeps them at one provider, whose prompt cache holds the turns before. */
+  sessionId?: string;
   timeoutMs: number;
   signal?: AbortSignal;
   meter: Meter;
@@ -64,11 +67,15 @@ export async function chat({
       max_tokens: maxTokens,
       ...(temperature !== undefined && { temperature }),
       // OpenRouter's own fields only through it, as complete() sends them (other providers refuse unknown ones): its
-      // reasoning effort, providers that neither train on prompts nor keep them, and what the request cost.
+      // reasoning effort, providers that neither train on prompts nor keep them, what the request cost, and caching.
       ...(throughOpenRouter(endpoint) && {
         ...(reasoning !== "off" && { reasoning: { effort: reasoning } }),
         provider: { data_collection: "deny" },
         usage: { include: true },
+        ...(sessionId && { session_id: sessionId }),
+        // Claude caches a prompt only when asked: each turn then reads the ones before at a fraction of the price. Not
+        // when the answer is forced: a changed tool choice starts the cache over, so it would only pay to write it.
+        ...(/^~?anthropic\//.test(model) && toolChoice !== "none" && { cache_control: { type: "ephemeral" } }),
       }),
     }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
