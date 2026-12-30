@@ -15,7 +15,16 @@ function createPrismaClient(): PrismaClient {
   // at query time. Apps validate DATABASE_URL on startup instead (builds don't
   // need it).
   const client = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: new PrismaPg({
+      connectionString: process.env.DATABASE_URL,
+      // Longer than the minute between jobs: pg's own 10 seconds had quiet pages and every job connect again.
+      // A script that never disconnects waits this long to exit.
+      idleTimeoutMillis: 300_000,
+      // Drops an idle connection that was cut silently within a minute, so a later query doesn't hang on it. Without
+      // the delay, Linux first checks after 2 hours.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 30_000,
+    }),
   });
   const relations = relationsOf(client);
   const pictures = withPictures(relations);
