@@ -1832,7 +1832,8 @@ export const reorderArticle = defineOperation({
   },
 });
 
-const collectionSelect = {
+/** The project said again in the count: without it, Prisma counts every project's articles first (as tabSelect its collections). */
+const collectionSelect = (projectId: string) => ({
   id: true,
   slug: true,
   name: true,
@@ -1843,9 +1844,9 @@ const collectionSelect = {
   tab: { select: { slug: true } },
   ...levelSelect,
   icon: true,
-  _count: { select: { articles: { where: { deletedAt: null } } } },
-} as const;
-type CollectionRow = Prisma.CollectionGetPayload<{ select: typeof collectionSelect }>;
+  _count: { select: { articles: { where: { projectId, deletedAt: null } } } },
+}) as const;
+type CollectionRow = Prisma.CollectionGetPayload<{ select: ReturnType<typeof collectionSelect> }>;
 /** Collection `row` for the API; `tree` is every collection in its project (for its tab, its top-level one's). */
 const collectionView = (row: CollectionRow, tree: CollectionRow[]) => ({
   slug: row.slug,
@@ -1868,7 +1869,7 @@ const collectionView = (row: CollectionRow, tree: CollectionRow[]) => ({
 
 /** Collection `id` for the API. */
 async function collectionIn(tx: Prisma.TransactionClient, projectId: string, id: string) {
-  const tree = await tx.collection.findMany({ where: { projectId }, select: collectionSelect });
+  const tree = await tx.collection.findMany({ where: { projectId }, select: collectionSelect(projectId) });
   return collectionView(tree.find((c) => c.id === id)!, tree);
 }
 
@@ -2004,7 +2005,7 @@ export const listCollections = defineOperation({
   input: z.object({}),
   output: z.object({ collections: z.array(collectionOutput).describe("Every collection, in order") }).describe("The docs' collections"),
   run: async ({ projectId }) => {
-    const collections = await prisma.collection.findMany({ where: { projectId }, orderBy: readingOrder, select: collectionSelect });
+    const collections = await prisma.collection.findMany({ where: { projectId }, orderBy: readingOrder, select: collectionSelect(projectId) });
     return { collections: inTreeOrder(collections).map((c) => collectionView(c, collections)) };
   },
 });
@@ -2227,7 +2228,7 @@ export const deleteCollection = defineOperation({
   },
 });
 
-export const tabSelect = {
+export const tabSelect = (projectId: string) => ({
   id: true,
   slug: true,
   name: true,
@@ -2236,9 +2237,9 @@ export const tabSelect = {
   landing: true,
   landingArticle: { select: { slug: true, deletedAt: true } },
   landingCollection: { select: { slug: true } },
-  _count: { select: { collections: true } },
-} as const;
-type TabRow = Prisma.DocsTabGetPayload<{ select: typeof tabSelect }>;
+  _count: { select: { collections: { where: { projectId } } } },
+}) as const;
+type TabRow = Prisma.DocsTabGetPayload<{ select: ReturnType<typeof tabSelect> }>;
 export const tabView = ({ slug, name, order, landing, landingArticle, landingCollection, _count, ...level }: TabRow) => ({
   slug,
   name,
@@ -2315,7 +2316,7 @@ export const listTabs = defineOperation({
   input: z.object({}),
   output: z.object({ tabs: z.array(tabOutput).describe("The tabs, in order; empty when the docs have none") }).describe("The docs' tabs"),
   run: async ({ projectId }) => ({
-    tabs: (await prisma.docsTab.findMany({ where: { projectId }, orderBy: tabOrder, select: tabSelect })).map(tabView),
+    tabs: (await prisma.docsTab.findMany({ where: { projectId }, orderBy: tabOrder, select: tabSelect(projectId) })).map(tabView),
   }),
 });
 
@@ -2353,7 +2354,7 @@ export const createTab = defineOperation({
           await tx.collection.updateMany({ where: { projectId, parentId: null }, data: { tabId: tab.id } });
           await tx.apiReference.updateMany({ where: { projectId }, data: { tabId: tab.id } });
         }
-        return tx.docsTab.findUniqueOrThrow({ where: { id: tab.id }, select: tabSelect });
+        return tx.docsTab.findUniqueOrThrow({ where: { id: tab.id }, select: tabSelect(projectId) });
       }),
     );
     await queueLabels(projectId);
@@ -2412,7 +2413,7 @@ export const updateTab = defineOperation({
             ...(input.landing && { landing: input.landing.toUpperCase() as Uppercase<DocsLanding>, ...page }),
             ...(access && { access: access.access, noAccess: access.noAccess, ...(access.groups && { groups: { deleteMany: {}, create: access.groups } }) }),
           },
-          select: tabSelect,
+          select: tabSelect(projectId),
         });
       }),
     );
@@ -2480,7 +2481,7 @@ export const reorderTab = defineOperation({
           await keepTabAccess(tx, projectId, tabs[0].id, "uncollected", order[0] ?? null);
         }
         await renumber(tx, "docs_tab", order);
-        return tx.docsTab.findUniqueOrThrow({ where: { id }, select: tabSelect });
+        return tx.docsTab.findUniqueOrThrow({ where: { id }, select: tabSelect(projectId) });
       }),
     ),
 });

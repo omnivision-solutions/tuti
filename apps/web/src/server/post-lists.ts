@@ -27,7 +27,8 @@ async function upToPage<T>(filters: PostFilters, find: (page: { skip: number; ta
   return { posts: posts.slice(0, end - skip), more: posts.length > end - skip };
 }
 
-const teamPostSelect = {
+/** Of the posts `ids`, said again in the count: without them, Prisma counts every project's suggestions first. */
+const teamPostSelect = (ids: string[]) => ({
   id: true,
   number: true,
   title: true,
@@ -46,8 +47,8 @@ const teamPostSelect = {
   owner: { select: { name: true, image: true } },
   // Its tags, by name (the team's own words: never in a reader's read).
   taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { id: true, name: true } } } },
-  _count: { select: { duplicateSuggestions: { where: possibleDuplicateOf } } },
-} satisfies Prisma.PostSelect;
+  _count: { select: { duplicateSuggestions: { where: { ...possibleDuplicateOf, postId: { in: ids } } } } },
+}) satisfies Prisma.PostSelect;
 
 /**
  * What Feedback's list narrows to besides the status: a board, words in the title or description,
@@ -131,7 +132,7 @@ export async function teamPosts(projectId: string, filters: PostFilters, scope: 
     const where = Prisma.sql`${teamPostFilter(projectId, scope)} AND p."heldAt" IS ${scope.held ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
       ${filters.status ? Prisma.sql`AND p.status = ${filters.status}::"PostStatus"` : Prisma.empty}`;
     const ids = await pageIds(projectId, filters.sort, where, page);
-    return inOrder(ids, await prisma.post.findMany({ where: { id: { in: ids } }, select: teamPostSelect }));
+    return inOrder(ids, await prisma.post.findMany({ where: { id: { in: ids } }, select: teamPostSelect(ids) }));
   });
 }
 
@@ -340,7 +341,8 @@ export async function boardsWithCounts(projectId: string, viewer: PostViewer, la
         postButton: true,
         titlePlaceholder: true,
         detailsPlaceholder: true,
-        _count: { select: { posts: { where: { duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
+        // The project said again: without it, Prisma counts every project's posts first.
+        _count: { select: { posts: { where: { projectId, duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
       },
     }),
     boardNames(languages),

@@ -171,9 +171,11 @@ export const getPortalChangelogEntry = defineOperation({
     const at = entryAt(slug ?? String(asNumber));
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
+    const addressed = { projectId: project.id, AND: [at ?? { id: "" }, visibleEntry(reader)], publishedAt: { not: null } };
     const listed = await prisma.changelogEntry.findFirst({
-      where: { projectId: project.id, AND: [at ?? { id: "" }, visibleEntry(reader)], publishedAt: { not: null } },
-      select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: true } } },
+      where: addressed,
+      // The entry said again in the count: without it, Prisma counts every project's groups first.
+      select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: { where: { entry: addressed } } } } },
     });
     const [entry] = listed ? await publishedEntries(project.slug, reader, { number: listed.number, take: 1, userId, language: asked }) : [];
     if (!entry || !listed) {

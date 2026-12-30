@@ -109,7 +109,8 @@ export const listBoards = defineOperation({
     const boards = await prisma.board.findMany({
       where: { projectId, ...shownBoards(viewer) },
       orderBy: { createdAt: "asc" },
-      select: { slug: true, name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
+      // The project said again: without it, Prisma counts every project's posts first.
+      select: { slug: true, name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { projectId, duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
     });
     // `off`: turned off, the team's alone (only the team and its keys see one).
     return { boards: boards.map((b) => ({ slug: b.slug, name: b.name, posts: b._count.posts, postVisibility: toApiVisibility(b.postVisibility), off: b.off })) };
@@ -361,7 +362,8 @@ export const listComments = defineOperation({
       prisma.comment.findMany({
         where: { postId: post.id, ...visibleComments(viewer) },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { ...select, asReader: true, parentId: true, heldAt: true, _count: { select: { likes: true } }, likes: { where: { userId: caller }, select: { userId: true } } },
+        // The post said again: without it, Prisma counts every project's likes first.
+        select: { ...select, asReader: true, parentId: true, heldAt: true, _count: { select: { likes: { where: { comment: { postId: post.id } } } } }, likes: { where: { userId: caller }, select: { userId: true } } },
       }),
       ofTeam ? prisma.postNote.findMany({ where: { postId: post.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select }) : [],
       prisma.teamMember.findMany({ where: { projectId }, select: { userId: true } }),

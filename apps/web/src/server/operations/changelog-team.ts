@@ -67,7 +67,8 @@ export const getTeamChangelog = defineOperation({
           updatedAt: true,
           cover: { select: { id: true, status: true, width: true, height: true } },
           // Its posts as its editor lists them (not merged ones: their votes moved to the post they were merged into).
-          _count: { select: { posts: { where: { post: { duplicateOfId: null } } }, pullRequests: true, comments: true } },
+          // The project said again in each count: without it, Prisma counts every project's rows first.
+          _count: { select: { posts: { where: { post: { projectId, duplicateOfId: null } } }, pullRequests: { where: { entry: { projectId } } }, comments: { where: { entry: { projectId } } } } },
         },
       }),
       q ? prisma.changelogEntry.count({ where: { projectId } }) : null,

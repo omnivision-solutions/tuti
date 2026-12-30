@@ -197,7 +197,8 @@ export const getInboxConversation = defineOperation({
           createdAt: true,
           user: { select: { name: true, email: true, deletedAt: true, ssoIdentity: { select: { externalId: true, email: true } } } },
           posts: { orderBy: { createdAt: "asc" }, select: { post: { select: { id: true, number: true, title: true, status: true } } } },
-          _count: { select: { messages: true, events: true } },
+          // This conversation said again in each count: without it, Prisma counts every project's rows first, then takes these.
+          _count: { select: { messages: { where: { conversation: { projectId, number } } }, events: { where: { conversation: { projectId, number } } } } },
           // The latest ones, newest first (put in order below).
           messages: {
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],

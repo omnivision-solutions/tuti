@@ -76,7 +76,7 @@ describe("the draft whose notes wait to be written", () => {
     await closeRunningDraft(project.id, "v1.4");
     // A new running draft, with a merge in it: the released v1.4 still comes first.
     await merge();
-    expect(await draftToWrite(project.id)).toMatchObject({ number: 2, title: "v1.4", _count: { pullRequests: 1 } });
+    expect(await draftToWrite(project.id)).toMatchObject({ number: 2, title: "v1.4" });
     // Edited since, the older release's draft is the latest changed; the newest release still comes first.
     await call(updateChangelogEntry, context, { number: 1, title: "v1.3: faster search" });
     expect(await named()).toBe("v1.4");

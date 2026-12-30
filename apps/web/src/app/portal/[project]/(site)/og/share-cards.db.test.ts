@@ -211,10 +211,12 @@ test("the portal's own card, its sections' and a title in any script: made here,
   expect((await image(project.slug, ["nothing-here"])).status).toBe(404);
 });
 
-test("a public post on a Team only board: its card doesn't name the board", async () => {
-  const { project, board } = await portalWithPost();
+test("a public post on a Team only board: its card doesn't name the board, and counts its published comments", async () => {
+  const { owner, project, board } = await portalWithPost();
   await prisma.board.update({ where: { id: board.id }, data: { postVisibility: "TEAM", name: "Secret plans" } });
-  expect(await drawn(project.slug, ["feedback", board.slug, "dark-mode-7"])).toEqual({ eyebrow: "Feedback", title: "Dark mode", facts: ["Open", "12 votes"], picture: { votes: 12 } });
+  const { id: postId } = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 7 } } });
+  await prisma.comment.createMany({ data: [null, null, new Date()].map((heldAt) => ({ projectId: project.id, postId, authorId: owner.id, body: "Please!", heldAt })) });
+  expect(await drawn(project.slug, ["feedback", board.slug, "dark-mode-7"])).toEqual({ eyebrow: "Feedback", title: "Dark mode", facts: ["Open", "12 votes", "2 comments"], picture: { votes: 12 } });
 });
 
 test("the page the portal opens on has the team's own description and share image; every other page has its card", async () => {

@@ -21,7 +21,7 @@ const articleSelect = { slug: true, title: true, publishedAt: true, order: true,
  */
 export const teamDocs = cache(async (projectId: string) => {
   const [tabs, rows, uncollected, references] = await Promise.all([
-    prisma.docsTab.findMany({ where: { projectId }, orderBy: tabOrder, select: tabSelect }).then((list) => list.map(tabView)),
+    prisma.docsTab.findMany({ where: { projectId }, orderBy: tabOrder, select: tabSelect(projectId) }).then((list) => list.map(tabView)),
     prisma.collection.findMany({
       where: { projectId },
       orderBy: readingOrder,
