@@ -41,6 +41,9 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await owner.reload();
   // The account, with its password, is the app's.
   await owner.getByRole("button", { name: "Account" }).click();
+  // The menu has the portal's lines as the page does, though it opens at the end of the body, outside the page's element.
+  const line = await owner.locator(".portal-header").evaluate((header) => getComputedStyle(header).borderBottomColor);
+  await expect(owner.getByRole("menu")).toHaveCSS("border-top-color", line);
   await owner.getByRole("menuitem", { name: "Account settings" }).click();
   await owner.waitForURL(`${APP_URL}/app/account`);
 

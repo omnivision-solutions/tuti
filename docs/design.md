@@ -966,7 +966,7 @@ Use these instead of hand-rolling layout:
   the bar steps aside while text is being typed (the keyboard is up then).
   Where Tuti's own chat launcher shows in the app (its cloud), what's held at the
   bottom of the screen keeps its buttons clear of the launcher's corner
-  (`launcher:`): a bar (that one, Code changes' Approve) stops them left of it, a
+  (`launcher:`, or `clear-of-launcher` where the bar shows on laptops too): a bar (that one, Code changes' Approve) stops them left of it, a
   row more if they need it. The launcher isn't in the Inbox or on Settings' pages with a preview (`AppWidget`), so
   the Inbox's reply box needs no room for it.
   It assumes the launcher at the bottom right, where Tuti's help project keeps it:

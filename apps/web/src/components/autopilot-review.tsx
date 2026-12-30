@@ -213,7 +213,7 @@ export function PostReview({
       {notice}
       {/* One bar: while a part waits for someone, none goes out by itself (Approve takes them all). */}
       {update.status === "scheduled" && (
-        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between clear-of-launcher">
           <p className="text-sm font-medium">{update.dueAt && <GoesOut at={update.dueAt} />}</p>
           <ScheduledButtons
             projectSlug={projectSlug}
@@ -228,7 +228,7 @@ export function PostReview({
       )}
       {waiting && (
         // Stays at the bottom of the screen.
-        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end clear-of-launcher">
           <DismissButton disabled={pending} onDismiss={dismiss} />
           <Button className="w-full sm:w-auto" disabled={pending || says.blocked} focusableWhenDisabled onClick={approve}>
             {pending ? "Approving…" : "Approve"}
