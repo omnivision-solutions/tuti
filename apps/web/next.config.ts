@@ -26,8 +26,8 @@ const nextConfig = (phase: string): NextConfig => ({
   redirects: async () => [
     { source: "/app/:project/autopilot/:path*", destination: "/app/:project/code-changes/:path*", permanent: true },
   ],
-  // CI's journeys build the app on ten runners, and `pnpm typecheck` checks its types beside them on one: not ten times
-  // more, a third of each build. Every other build (the production one, the Docker image's) checks them.
+  // CI's build of the app leaves its types to `pnpm typecheck`, which runs beside it: a third of the build. Every other
+  // build (the Docker image's) checks them.
   typescript: { ignoreBuildErrors: process.env.TYPES_CHECKED_ELSEWHERE === "true" },
   experimental: {
     // Workers that collect page data and prerender: one per core by default, each holding the server's code. On a
