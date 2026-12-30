@@ -76,7 +76,11 @@ test("a message's first line with something on it, cut short past 140 characters
   const long = "🦜".repeat(150);
   expect(firstLine(long)).toBe(`${"🦜".repeat(139)}…`);
   expect(firstLine("x".repeat(140))).toBe("x".repeat(140));
+  // An accent typed as its own mark goes with its letter: past the cut or fitting, by letters.
+  expect(firstLine(`${"x".repeat(138)}e\u0301yz`)).toBe(`${"x".repeat(138)}e\u0301…`);
+  expect(firstLine("e\u0301".repeat(140))).toBe("e\u0301".repeat(140));
   expect(initial("🦜 Polly")).toBe("🦜");
+  expect(initial(" ")).toBe("?");
   // Flags and joined emoji are one character each, as seen.
   expect(firstLine("🇳🇿".repeat(150))).toBe(`${"🇳🇿".repeat(139)}…`);
   expect(initial("👩🏽‍💻 Ada")).toBe("👩🏽‍💻");
