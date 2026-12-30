@@ -59,6 +59,8 @@ export async function register() {
     setInterval(() => void handlers.knowledgeReadsDue({}, log).catch((error) => log.error("Starting knowledge sources' reads failed", { error })), 60 * 60_000).unref();
     // Exports' files deleted once their days are over (expire-exports): hourly.
     setInterval(() => void handlers.expireExports({}, log).catch((error) => log.error("Expiring exports failed", { error })), 60 * 60_000).unref();
+    // New and changed articles' search words stored (store-search-words): every 5 minutes, as its cron runs on Hatchet.
+    setInterval(() => void handlers.storeSearchWords({}, log).catch((error) => log.error("Storing articles' search words failed", { error })), 5 * 60_000).unref();
     const { fillSourceHashes } = await import("@tuti/jobs");
     setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
   }

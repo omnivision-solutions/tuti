@@ -32,6 +32,18 @@ test("websites the AI answers from are read again weekly, and exports' files exp
   expect(handlers.expireExports).toHaveBeenCalledTimes(1);
 });
 
+test("with jobs inline, articles' search words are stored every 5 minutes on the server's timer", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("JOBS_DRIVER", "inline");
+  vi.stubEnv("AUTOPILOT_TIMER", "");
+  await register();
+
+  expect(handlers.storeSearchWords).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(handlers.storeSearchWords).toHaveBeenCalledTimes(1);
+});
+
 test("with jobs inline, the steps giving teams' email domains a key are worked each minute on the server's timer", async () => {
   vi.useFakeTimers();
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
