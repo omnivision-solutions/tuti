@@ -87,29 +87,39 @@ export async function userAccounts(identity: { userId: string; email: string | n
   return [identity.userId, ...others.map((user) => user.id)];
 }
 
-/** A conversation (`c`) is theirs: with one of their accounts, or started by email from their address, verified. */
-const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" IS NULL AND c."emailVerified" AND c.email = s.email))`;
+/**
+ * A conversation (`c`) is theirs: with one of their accounts, or started by email in this project from their address, verified.
+ * Told so that only the account and the address find them: with the project as a value, or `IS NULL` for one without an account,
+ * Postgres may read all of the project's conversations, or everyone's without an account, for each person.
+ */
+const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."projectId" = s."projectId" AND c.email = s.email AND num_nulls(c."userId") = 1 AND c."emailVerified"))`;
 
 /**
  * A user's activity, as SQL over their identity `s` and accounts `who` (accountsOf). Last seen is the latest of their
  * time in the widget, their posts, votes and comments, and their messages in conversations: what Tuti sees of them.
+ * Each count reads the person's own rows, in every project, and only then keeps this project's: in a FILTER, or past an
+ * `OFFSET 0`, which Postgres plans apart. In one WHERE with the person, Postgres may read by the project instead: all of its
+ * votes for each person, where it expects few of them (a project newer than its statistics) or looks for the newest.
  * ponytail: worked out per user, for every user an activity sort matches; keep a summary per user if projects outgrow it.
  */
-const activitySql = (shown: Prisma.Sql) => ({
+const activitySql = (projectId: string, shown: Prisma.Sql) => ({
   // Held posts (heldAt) aren't counted.
-  posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
+  posts: Prisma.sql`(SELECT count(*) FILTER (WHERE p."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)
+    FROM post p WHERE p."authorId" = ANY(who.ids))::int`,
   // On others' posts: everyone votes for their own (as a user's page lists them). Each post once, whichever of their accounts voted.
-  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM vote v JOIN post p ON p.id = v."postId"
-    WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
-  conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = s."projectId" AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
+  votes: Prisma.sql`(SELECT count(DISTINCT v."postId") FROM (SELECT "postId", "projectId" FROM vote WHERE "userId" = ANY(who.ids) OFFSET 0) v
+    CROSS JOIN LATERAL (SELECT 1 FROM post p WHERE p.id = v."postId" AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL OFFSET 0) others
+    WHERE v."projectId" = ${projectId})::int`,
+  conversations: Prisma.sql`(SELECT count(*) FILTER (WHERE c."projectId" = ${projectId} AND NOT c.spam AND ${shown}) FROM conversation c WHERE ${theirConversation})::int`,
   lastSeen: Prisma.sql`GREATEST(
-    (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = s."projectId" AND w.who = ANY(who.ids)),
-    (SELECT max(p."createdAt") FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids)),
-    (SELECT max(v."createdAt") FROM vote v WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids)),
-    (SELECT max(m."createdAt") FROM comment m WHERE m."projectId" = s."projectId" AND m."authorId" = ANY(who.ids)),
-    (SELECT max(cm."createdAt") FROM conversation_message cm JOIN conversation c ON c.id = cm."conversationId"
-      -- Their own messages: not someone else's on the email (in Cc), who has an address of their own.
-      WHERE c."projectId" = s."projectId" AND ${theirConversation} AND cm.author = 'USER' AND cm."fromAddress" IS NULL))`,
+    (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = ${projectId} AND w.who = ANY(who.ids)),
+    (SELECT max(p."createdAt") FILTER (WHERE p."projectId" = ${projectId}) FROM post p WHERE p."authorId" = ANY(who.ids)),
+    (SELECT max(v."createdAt") FILTER (WHERE v."projectId" = ${projectId}) FROM vote v WHERE v."userId" = ANY(who.ids)),
+    (SELECT max(m."createdAt") FILTER (WHERE m."projectId" = ${projectId}) FROM comment m WHERE m."authorId" = ANY(who.ids)),
+    -- Each of their conversations' newest message, looked up. Their own messages: not someone else's on the email (in Cc), who has
+    -- an address of their own.
+    (SELECT max((SELECT max(cm."createdAt") FROM conversation_message cm WHERE cm."conversationId" = c.id AND cm.author = 'USER' AND cm."fromAddress" IS NULL))
+      FROM (SELECT c.id, c."projectId" FROM conversation c WHERE ${theirConversation} OFFSET 0) c WHERE c."projectId" = ${projectId}))`,
 });
 
 const userSelect = {
@@ -206,7 +216,7 @@ export const listUsers = defineOperation({
   example: { q: "acme.com", group: "enterprise", limit: 20 },
   run: async ({ projectId }, input) => {
     // Their conversations as the inbox shows them: not those past the plan's history.
-    const activity = activitySql(visibleConversationsSql(await historySince(projectId)));
+    const activity = activitySql(projectId, visibleConversationsSql(await historySince(projectId)));
     const filters = [Prisma.sql`s."projectId" = ${projectId}`];
     if (input.q) {
       const like = `%${input.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
