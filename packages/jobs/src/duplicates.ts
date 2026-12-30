@@ -38,20 +38,21 @@ export async function embedPosts(posts: PostText[]): Promise<number> {
     .map((item) => ({ ...item, hash: contentHash(item.text) }))
     .filter((item) => hashes.get(item.post.id) !== item.hash);
 
+  let embedded = 0;
   for (let i = 0; i < pending.length; i += 100) {
     const batch = pending.slice(i, i + 100);
     const vectors = await embed(batch.map((item) => item.text));
-    for (const [j, item] of batch.entries()) {
-      const vector = toVectorLiteral(vectors[j]!);
-      await prisma.$executeRaw`
-        INSERT INTO post_embedding ("postId", "projectId", model, "contentHash", embedding, "updatedAt")
-        VALUES (${item.post.id}, ${item.post.projectId}, ${EMBEDDING_MODEL}, ${item.hash}, ${vector}::vector, now())
-        ON CONFLICT ("postId") DO UPDATE SET
-          model = EXCLUDED.model, "contentHash" = EXCLUDED."contentHash",
-          embedding = EXCLUDED.embedding, "updatedAt" = now()`;
-    }
+    // In one order, so two runs over the same posts can't deadlock; a post deleted meanwhile is left out, not the rest with it.
+    embedded += await prisma.$executeRaw`
+      INSERT INTO post_embedding ("postId", "projectId", model, "contentHash", embedding, "updatedAt")
+      SELECT p.id, p."projectId", ${EMBEDDING_MODEL}, w.hash, w.vector::vector, now()
+      FROM unnest(${batch.map((item) => item.post.id)}::text[], ${batch.map((item) => item.hash)}::text[], ${vectors.map(toVectorLiteral)}::text[]) AS w(id, hash, vector)
+      JOIN post p ON p.id = w.id ORDER BY p.id
+      ON CONFLICT ("postId") DO UPDATE SET
+        model = EXCLUDED.model, "contentHash" = EXCLUDED."contentHash",
+        embedding = EXCLUDED.embedding, "updatedAt" = now()`;
   }
-  return pending.length;
+  return embedded;
 }
 
 /**
