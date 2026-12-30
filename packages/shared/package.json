@@ -19,6 +19,7 @@
     "./media-links": "./src/media-links.ts",
     "./user-properties": "./src/user-properties.ts",
     "./group-conditions": "./src/group-conditions.ts",
+    "./disposable-emails": "./src/disposable-emails.ts",
     "./portal-redirects": "./src/portal-redirects.ts",
     "./languages": "./src/languages.ts",
     "./log": "./src/log.ts",

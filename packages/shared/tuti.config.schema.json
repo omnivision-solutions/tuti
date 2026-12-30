@@ -1034,6 +1034,23 @@
         }
       },
       "additionalProperties": false
+    },
+    "disposableEmails": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "blockSignUp": {
+          "default": false,
+          "type": "boolean",
+          "description": "Refuses new Tuti accounts, and new projects, for an address at a disposable domain. Portal readers and widget visitors are each project's to judge"
+        },
+        "debounce": {
+          "default": false,
+          "type": "boolean",
+          "description": "Also asks DeBounce's free check (disposable.debounce.io) about a domain the list doesn't have, once a month per domain; only the domain is sent. Its answer is ignored when it fails or is slow"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

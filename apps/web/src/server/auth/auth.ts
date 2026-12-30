@@ -4,6 +4,7 @@ import { prisma } from "@tuti/db";
 import { emailBrand, handOverOnVerified, projectSender, readerEmailLanguage } from "@tuti/jobs";
 import { emailConfigured, passwordResetEmail, sendEmail, signInLinkEmail, verifyEmail } from "@tuti/email";
 import { log } from "@tuti/shared";
+import { DISPOSABLE_REFUSED, refusedAtSignUp } from "@tuti/shared/disposable-emails";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -358,6 +359,9 @@ export const auth = betterAuth({
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       await passwordOnAppOnly(ctx);
+      if (ctx.path === "/sign-up/email" && typeof ctx.body?.email === "string" && (await refusedAtSignUp(ctx.body.email))) {
+        throw new APIError("BAD_REQUEST", { code: "disposable_address", message: DISPOSABLE_REFUSED });
+      }
       const headers = (await withoutSessionBoundElsewhere(ctx))?.context.headers ?? ctx.headers;
       // auth.api calls too (a session's IP address): the visitor's IP address as the auth route gives it.
       return headers && { context: { headers: withClientIp(headers) } };

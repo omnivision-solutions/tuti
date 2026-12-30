@@ -24,3 +24,4 @@ export * from "./expo-push-fake";
 export * from "./browser-use-fake";
 export * from "./slack-fake";
 export * from "./firecrawl-fake";
+export * from "./debounce-fake";

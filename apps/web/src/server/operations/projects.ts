@@ -1,6 +1,7 @@
 import { Prisma, prisma } from "@tuti/db";
 import { applyPlanLicense, giveFreeCreditsIn, grantLicenseCredits } from "@tuti/jobs";
 import { log } from "@tuti/shared";
+import { DISPOSABLE_REFUSED, refusedAtSignUp } from "@tuti/shared/disposable-emails";
 import { z } from "zod";
 
 import { appPortalMount, isAppPortalOwner } from "@/lib/app-portal";
@@ -44,6 +45,10 @@ export const createProject = defineOperation({
     const ownPortal = appPortalMount()?.slug === slug;
     if ((isReservedSlug(slug) || ownPortal) && !(ownPortal && isAppPortalOwner(user))) {
       throw new OperationError(409, "reserved", "That URL is reserved", "slug");
+    }
+    // Also an account a portal sign-in made, its password set later: the sign-up form refuses the rest.
+    if (await refusedAtSignUp(user.email)) {
+      throw new OperationError(409, "disposable_address", DISPOSABLE_REFUSED);
     }
     let licensed: string | undefined;
     try {
