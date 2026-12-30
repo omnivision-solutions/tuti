@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedTests, flakes, hasTitle, ours, record, table, toRead } from "./flaky-tests.mjs";
+import { completed, failedTests, flakes, hasTitle, ours, record, table, toRead } from "./flaky-tests.mjs";
 
 const TEST = ["e2e/inbox.spec.ts", "a reply is sent"];
 const job = (id: number, conclusion: string, attempt = 1, tests = [TEST]) => ({ id, name: "E2E tests (3/10)", attempt, at: `2026-12-09T10:00:${id % 60}Z`, conclusion, ...(conclusion === "failure" && { tests }) });
@@ -36,6 +36,17 @@ describe("flaky tests", () => {
     expect(flakes([run(1, "success"), failure(2), failure(3), run(4, "success")])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2)])).toEqual([]);
     expect(flakes([run(1, "success"), failure(2, { branch: "" }), run(3, "success")])).toEqual([]);
+  });
+
+  it("takes a main run that skipped a suite as no pass of its tests, yet reads the unit tests it ran", () => {
+    // A skipped matrix is one job, its name not filled in.
+    const skipping = (id: number, unit: ReturnType<typeof job>) => run(id, unit.conclusion, [{ ...job(id * 10, "skipped"), name: "E2E tests (${{ matrix.shard }}/10)" }, { ...unit, name: "Unit tests" }]);
+    const failure = run(2, "failure", [job(20, "failure")]);
+    expect(flakes([run(1, "success"), failure, skipping(3, job(31, "success"))])).toEqual([]);
+    expect(flakes([run(1, "success"), failure, skipping(3, job(31, "success")), run(4, "success")]).map((flake) => flake.job)).toEqual([20]);
+    const unit = skipping(2, job(21, "failure", 1, [["a.test.ts", "adds"]]));
+    expect(flakes([run(1, "success"), unit, skipping(3, job(31, "success"))]).map((flake) => flake.job)).toEqual([21]);
+    expect([completed([failure], "2026-12-02"), completed([unit], "2026-12-02"), completed([run(2, "cancelled")], "2026-12-02")]).toEqual([1, 0, 0]);
   });
 
   it("looks past a main run that may not have run the test: its shard died before any, was cancelled, or failed another", () => {
@@ -81,10 +92,10 @@ describe("flaky tests", () => {
     expect([flakes(once, "2026-12-02T09:00:00Z").length, flakes(once, "2026-12-02T11:00:00Z").length]).toEqual([0, 1]);
   });
 
-  it("reads the logs of main's failures, of reruns, and of a commit that passed later; no other pull request's", () => {
+  it("reads the jobs of every push to main, of reruns, and of a commit that passed later; no other pull request's", () => {
     const listed = (id: number, conclusion: string | null, more = {}) => ({ id, event: "pull_request", head_branch: "a", head_sha: `sha${id}`, run_attempt: 1, conclusion, created_at: `2026-12-0${id}T10:00:00Z`, ...more });
-    const all = [listed(1, "failure"), listed(2, "failure", { event: "push", head_branch: "main" }), listed(3, "success", { run_attempt: 2 }), listed(4, "cancelled"), listed(5, "success", { head_sha: "sha4" }), listed(6, null, { run_attempt: 2 }), listed(7, "failure", { head_sha: "sha5" }), listed(8, "failure", { head_branch: "main" })];
-    expect(all.filter((one) => toRead(one, all)).map((one) => one.id)).toEqual([2, 3, 4]);
+    const all = [listed(1, "failure"), listed(2, "failure", { event: "push", head_branch: "main" }), listed(3, "success", { run_attempt: 2 }), listed(4, "cancelled"), listed(5, "success", { head_sha: "sha4" }), listed(6, null, { run_attempt: 2 }), listed(7, "failure", { head_sha: "sha5" }), listed(8, "failure", { head_branch: "main" }), listed(9, "success", { event: "push", head_branch: "main" })];
+    expect(all.filter((one) => toRead(one, all)).map((one) => one.id)).toEqual([2, 3, 4, 9]);
   });
 
   it("leaves out a job where more than ten tests failed together", () => {

@@ -36,16 +36,19 @@ export function failedTests(log) {
 /** The runs of this repository's own branches: a fork's, or a deleted fork's (null), never count. */
 export const ours = (listed, repo) => listed.filter((run) => run.head_repository?.full_name === repo);
 
-/** Whether a run's logs can hold a flake. Most failures are a pull request's own, and GitHub's hourly limit wouldn't cover them all. */
+/** Whether a run's jobs are read: its logs can hold a flake, or it's a push, whose jobs say which suites it skipped. Most failures are a pull request's own, and GitHub's hourly limit wouldn't cover them all. */
 export const toRead = (run, listed) =>
   Boolean(run.conclusion) &&
-  (run.run_attempt > 1 ||
+  (run.event === "push" ||
+    run.run_attempt > 1 ||
     (run.conclusion !== "success" && ((run.event !== "pull_request" && run.head_branch === "main") || listed.some((other) => other.head_sha === run.head_sha && other.conclusion === "success" && other.created_at > run.created_at))));
 
 /** Whether a run passed a file's tests: every shard that could hold them succeeded. A failed one may have stopped before them. */
 function passes(run, file) {
-  if (run.conclusion === "success") return true;
   const suite = file.startsWith("e2e/") ? "E2E tests" : file.includes(".db.test.") ? "Database tests" : "Unit tests";
+  // main skips suites a pull request's run passed on the same files: its success says nothing about them.
+  if (run.jobs.some((job) => job.name.startsWith(suite) && job.conclusion === "skipped")) return false;
+  if (run.conclusion === "success") return true;
   const last = new Map();
   for (const job of run.jobs) if (job.name.startsWith(suite) && job.attempt >= (last.get(job.name)?.attempt ?? 0)) last.set(job.name, job);
   return last.size > 0 && [...last.values()].every((job) => job.conclusion === "success");
@@ -84,6 +87,9 @@ export function flakes(runs, settled = "9") {
   }
   return found;
 }
+
+/** How many of a day's runs finished with every suite run. */
+export const completed = (runs, day) => runs.filter((run) => run.at.startsWith(day) && ["success", "failure"].includes(run.conclusion) && !run.jobs.some((job) => job.conclusion === "skipped")).length;
 
 /** Adds flakes to the ledger, each job's once. */
 export function record(ledger, found) {
@@ -158,12 +164,12 @@ async function update(directory, now = Date.now()) {
   const path = `${directory}/flaky.json`;
   const ledger = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { runs: {}, tests: [] };
   const read = new Set(ledger.tests.flatMap((test) => test.events.map((event) => `${event.job} ${test.file} ${test.title}`)));
+  const days = [];
   const listed = [];
   for (let back = DAYS; back >= 0; back--) {
     const day = new Date(now - back * DAY).toISOString().slice(0, 10);
-    const days = ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO);
-    ledger.runs[day] = days.filter((run) => ["success", "failure"].includes(run.conclusion)).length;
-    listed.push(...days);
+    days.push(day);
+    listed.push(...ours(await pages(`actions/workflows/ci.yml/runs?created=${day}`, "workflow_runs"), process.env.REPO));
   }
   const runs = [];
   for (const run of listed) {
@@ -177,6 +183,7 @@ async function update(directory, now = Date.now()) {
     }
     runs.push(one);
   }
+  for (const day of days) ledger.runs[day] = completed(runs, day);
   record(ledger, flakes(runs, new Date(now - 2 * DAY).toISOString()));
   const added = ledger.tests.flatMap((test) => test.events.filter((event) => !read.has(`${event.job} ${test.file} ${test.title}`)).map((event) => `${event.at.slice(0, 10)} ${test.file} › ${test.title}`));
   save(ledger, directory, now);
