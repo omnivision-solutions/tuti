@@ -15,13 +15,15 @@ export async function register() {
     void checkAiProvider();
     // Articles' hashes missing (from before they were stored, or a previous release's writes during the deploy), stored
     // without waiting for the hourly job, which never runs with jobs inline (docs/plan.md L10). Not awaited either.
-    const { fillChangelogSlugs, fillSourceHashes, logOldFormProjects } = await import("@tuti/jobs");
+    const { fillChangelogSlugs, fillSourceHashes, gatherMissingStatistics, logOldFormProjects } = await import("@tuti/jobs");
     void fillSourceHashes(log).catch((error: unknown) => log.error("Storing articles' hashes failed", { error }));
     // Published changelog entries' slugs missing (from before entries had them, or a previous release's publishes during
     // the deploy): their addresses are their numbers until then. Not awaited.
     void fillChangelogSlugs(log).catch((error: unknown) => log.error("Setting changelog entries' slugs failed", { error }));
     // Projects whose mail names keep the old address once the new one is on (Email providers, EP7): named each start.
     void logOldFormProjects().catch((error: unknown) => log.error("Listing projects on the old email address failed", { error }));
+    // Statistics Postgres lacks (it was moved to a newer version): not awaited, the start never waits on it.
+    void gatherMissingStatistics(log).catch((error: unknown) => log.error("Gathering Postgres's missing statistics failed", { error }));
   }
   // Without Hatchet (jobs inline), nothing runs on a schedule: the server applies Autopilot's due updates itself, every minute,
   // emails posts' authors the comments due to them (comment-emails-due), and every 10 minutes analyses again what the AI
