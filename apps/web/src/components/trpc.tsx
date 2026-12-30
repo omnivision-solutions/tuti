@@ -29,15 +29,29 @@ export function useTRPCClient(): TRPCClient<AppRouter> {
   return useContext(ClientContext) ?? missing;
 }
 
-/** An input refused before the operation ran: tRPC's message is the schema's issues as JSON, so its first one's words. */
-function said(message: string) {
+/** An input refused before the operation ran: tRPC's message is the schema's issues as JSON, so its first one. */
+function firstIssue(message: string): { message?: unknown; path?: unknown } | null {
   try {
     const issues: unknown = JSON.parse(message);
     const first: unknown = Array.isArray(issues) ? issues[0] : null;
-    return first && typeof first === "object" && "message" in first && typeof first.message === "string" ? first.message : message;
+    return first && typeof first === "object" ? first : null;
   } catch {
-    return message;
+    return null;
   }
+}
+
+function said(message: string) {
+  const issue = firstIssue(message);
+  return typeof issue?.message === "string" ? issue.message : message;
+}
+
+/** The input field a failed call is about, for a form to show it there: an OperationError's `field`, or an input's first issue's. */
+export function errorField(error: unknown): string | undefined {
+  if (!(error instanceof TRPCClientError)) return undefined;
+  const field: unknown = (error.data as { field?: unknown } | undefined)?.field;
+  const path = firstIssue(error.message)?.path;
+  const key: unknown = typeof field === "string" ? field : Array.isArray(path) ? path[0] : undefined;
+  return typeof key === "string" ? key : undefined;
 }
 
 /** A failed call's message, as the server said it (an OperationError's, or an input's first issue), for the form's error line; else (offline, a proxy's page) `otherwise`. */

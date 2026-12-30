@@ -304,6 +304,11 @@ test("Create project says a taken URL under the URL, and a disposable address's 
   await createProject(owner, "Acme", taken);
   await owner.goto("/app/new");
   await owner.getByLabel("Name").fill("Acme again");
+  // Refused by the input's own check, before Create project runs.
+  await owner.getByLabel("URL").fill("my project");
+  await owner.getByRole("button", { name: "Create project" }).click();
+  await expect(owner.getByText("Use lowercase letters, numbers and single dashes")).toBeVisible();
+  await expect(owner.getByLabel("URL")).toHaveAttribute("aria-invalid", "true");
   await owner.getByLabel("URL").fill(taken);
   await owner.getByRole("button", { name: "Create project" }).click();
   await expect(owner.getByText("That URL is already taken")).toBeVisible();

@@ -7,9 +7,7 @@ import { keepingFields } from "@/lib/forms";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { TRPCClientError } from "@trpc/client";
-
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { errorField, errorMessage, useTRPCClient } from "@/components/trpc";
 
 /** `portalTemplate`: PORTAL_URL_TEMPLATE (e.g. https://{project}.tuti.so), to show the address being typed. */
 export function CreateProjectForm({ portalTemplate }: { portalTemplate: string }) {
@@ -21,8 +19,7 @@ export function CreateProjectForm({ portalTemplate }: { portalTemplate: string }
       ({ project } = await trpc.projects.create.mutate({ name: String(form.get("name") ?? ""), slug: String(form.get("slug") ?? "") }));
     } catch (error) {
       // Under the URL when it's about it (taken, reserved); else the form's own, like a disposable address.
-      const field = error instanceof TRPCClientError ? (error.data as { field?: string } | undefined)?.field : undefined;
-      return { error: errorMessage(error), onSlug: field === "slug" };
+      return { error: errorMessage(error), onSlug: errorField(error) === "slug" };
     }
     // Its first run's setup, every step skippable, with the /app layout's list of your projects refreshed: the new one too.
     router.push(`/app/${project}/setup`);
