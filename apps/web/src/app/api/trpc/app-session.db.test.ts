@@ -80,6 +80,30 @@ test("a teammate's session reads and answers their project's inbox, as themselve
   expect(await prisma.conversationMessage.findFirstOrThrow({ where: { body: "Fixed in the next release" } })).toMatchObject({ authorId: member.id, author: "TEAM" });
 });
 
+test("the app's row for a changed conversation, its number searched within a view, is that conversation alone; every other search finds the number's text too", async () => {
+  const { number } = await conversation();
+  const other = await call(createConversation, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { email: "e2e-other@example.com", body: `The same as #${number}` });
+  const token = tokenOf(owner);
+  const found = async (input: object, sent: Sent = { token }) => {
+    const { conversations, total } = (await app("conversations.list", { project: project.slug, ...input }, sent)).data as { conversations: { number: number }[]; total: number };
+    expect(total).toBe(conversations.length);
+    return conversations.map((c) => c.number);
+  };
+  const row = { q: `#${number}`, limit: 100 };
+
+  expect(await found({ ...row, view: "open" })).toEqual([number]);
+  // Its search box, which asks for no view, and the web app's session.
+  expect(await found(row)).toEqual([other.number, number]);
+  expect(await found({ ...row, view: "open" }, { cookie: owner.cookie, client: false })).toEqual([other.number, number]);
+
+  // Gone from the view, so the app takes its row away; in the one it went to.
+  await prisma.conversation.update({ where: { projectId_number: { projectId: project.id, number } }, data: { status: "CLOSED" } });
+  expect(await found({ ...row, view: "open" })).toEqual([]);
+  expect(await found({ ...row, view: "closed" })).toEqual([number]);
+  // A number no conversation can have (past 32 bits) is still a search for text.
+  expect(await found({ q: "#9999999999", view: "open" })).toEqual([]);
+});
+
 test("a session works only in the projects its teammate is on, checked on every call", async () => {
   await conversation();
   const outsider = await signUp("Otto Outsider");

@@ -24,9 +24,10 @@ export function listInput(project: string | undefined, { view, q, cursor = 0, li
 
 /**
  * Where to look for one conversation as the view lists it: its number as a search within the view (a number finds that
- * conversation). Not in the answer: no longer in the view.
+ * conversation). Not in the answer: no longer in the view. The server answers this one search from the app (a number,
+ * within a view) with that conversation alone (its conversations.list), so a search within a view needs another way.
  */
-// ponytail: a number also finds conversations with "#12" in their text; 100 covers it unless that many do.
+// ponytail: a server from before that also finds conversations with "#12" in their text; 100 covers it unless that many do.
 export const rowInput = (project: string | undefined, view: ViewName, number: number): ListInput => ({ project, view, q: `#${number}`, limit: 100 });
 
 /** Who it's with, as the web's row says. */
