@@ -9,7 +9,8 @@ import { startTransition, useActionState, useEffect, useEffectEvent, useRef, use
 import { toast } from "sonner";
 
 import { keepingFields } from "@/lib/forms";
-import { BARE_TITLE, RichEditor } from "@/components/rich-editor";
+import { BARE_TITLE } from "@/components/article-editor-layout";
+import { RichEditorOnDemand } from "@/components/rich-editor-on-demand";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -389,13 +390,13 @@ export function NewPostForm({
                     ? (event) => {
                         if (event.target === event.currentTarget) {
                           event.preventDefault();
-                          event.currentTarget.querySelector<HTMLElement>("[contenteditable]")?.focus();
+                          event.currentTarget.querySelector<HTMLElement>("[contenteditable], textarea")?.focus();
                         }
                       }
                     : undefined
                 }
               >
-                <RichEditor
+                <RichEditorOnDemand
                   key={submitted}
                   bare
                   profile="post"

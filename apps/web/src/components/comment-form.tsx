@@ -1,6 +1,6 @@
 "use client";
 
-import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
+import type { Doc } from "@tuti/content";
 import { ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { GuestFields, guestDetailsOf, guestEmailTaken } from "@/components/guest-details";
 import { emailVotersLabel } from "@/lib/format";
 import { keepingFields } from "@/lib/forms";
-import { type EditorUploads, RichEditor } from "@/components/rich-editor";
+import type { EditorUploads } from "@/components/rich-editor";
+import { RichEditorOnDemand } from "@/components/rich-editor-on-demand";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -149,6 +150,9 @@ export function CommentForm({
   const [draftKept, setDraftKept] = useState(false);
   // Nothing written in it (so before its editor is made too): a docked box's guest fields wait while it's also not in use.
   const [empty, setEmpty] = useState(true);
+  // The box can be written in: till then a press of Comment sends nothing. The button itself stays as it is, not off for a
+  // moment on every page load; a box that takes long says so (RichEditorOnDemand).
+  const made = useRef(false);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
   const [emailVoters, setEmailVoters] = useState(false);
@@ -199,6 +203,10 @@ export function CommentForm({
     <form
       {...kept}
       onSubmit={(event) => {
+        if (!made.current) {
+          event.preventDefault();
+          return;
+        }
         // A guest's email by the server's own check first, on the field: refused there, it would only say so under the box.
         if (guest === "ask" && !guestEmailTaken(guestDetailsOf(new FormData(event.currentTarget)))) {
           event.preventDefault();
@@ -242,11 +250,12 @@ export function CommentForm({
             "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-[0.4375rem] [&_[role=textbox]]:pr-10 [&_[role=toolbar]]:pr-10 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
       >
-        <RichEditor
+        <RichEditorOnDemand
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
-          onCreate={(editor) => {
+          onCreate={(editor, { readable }) => {
             setSent(false);
+            made.current = true;
             // Its own draft, else the one it takes over (`draftFrom`), moved to its own key.
             const fromKey = draftFrom && `tuti:comment-draft:${draftFrom}`;
             const own = portal && drafts.take(draftKey);
@@ -259,7 +268,7 @@ export function CommentForm({
             // A draft written by a newer release (a deploy running both) that this one can't read: left in storage, as it
             // is, rather than restored without what it can't show and saved over.
             // (Set on every editor made: the form makes a new one after each comment.)
-            draftUnreadable.current = !!draft && !readableBy(editor.schema, draft);
+            draftUnreadable.current = !!draft && !readable(draft);
             setDraftKept(draftUnreadable.current);
             if (draft && !draftUnreadable.current) {
               editor.commands.setContent(draft, { emitUpdate: true });
@@ -269,7 +278,7 @@ export function CommentForm({
               editor.commands.focus("end");
             }
           }}
-          onChange={(editor) => {
+          onChange={(editor, { isEmptyDoc }) => {
             setEmpty(editor.isEmpty);
             if (!portal) {
               return;

@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { type EditorUploads, RichEditor } from "@/components/rich-editor";
+import type { EditorUploads } from "@/components/rich-editor";
+import { RichEditorOnDemand } from "@/components/rich-editor-on-demand";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import {
   AlertDialog,
@@ -211,7 +212,7 @@ function EditForm({
   return (
     <form action={save} className="flex flex-col gap-2">
       <Field data-invalid={state.error ? true : undefined}>
-        <RichEditor
+        <RichEditorOnDemand
           profile="comment"
           name="content"
           label={t("editYours")}

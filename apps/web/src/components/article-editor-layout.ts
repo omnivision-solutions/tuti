@@ -63,3 +63,7 @@ export const editorColumn = (wide: boolean) =>
 
 /** The title, written as it's published (add BARE_TITLE). */
 export const EDITOR_TITLE = "resize-none text-3xl leading-tight font-semibold [field-sizing:content] placeholder:text-muted-foreground/70 sm:text-[2.25rem]";
+
+/** A title written above a bare editor, as it's published: no box, set like a heading (add its size). */
+export const BARE_TITLE =
+  "w-full min-w-0 bg-transparent font-heading font-bold tracking-tight outline-none placeholder:text-muted-foreground/60";

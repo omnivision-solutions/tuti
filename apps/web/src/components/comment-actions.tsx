@@ -69,9 +69,9 @@ export function ReplyBox({ ability, replyTo }: { ability: CommentAbility; replyT
   const { openedBy, openedFor, asked, close } = useContext(Thread);
   const t = useTranslations("feedback");
   const box = useRef<HTMLDivElement>(null);
-  // Reply again while it's open: back into the box (as it's made, the editor focuses itself).
+  // Reply again while it's open: back into the box, the editor's or the plain one (as it's made, it focuses itself).
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>("[contenteditable=true]")?.focus();
+    box.current?.querySelector<HTMLElement>("[role=textbox]")?.focus();
   }, [asked]);
   if (openedBy === null || ability.can !== "act") {
     return null;
