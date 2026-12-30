@@ -274,6 +274,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             slug={slug}
             team={frame.team}
             portalSignedIn={frame.signedIn}
+            portalReader={frame.reader}
             composing={composing}
             conversation={conversationOpen}
           />
@@ -673,6 +674,7 @@ async function Messages({
   slug,
   team: { faces, replyMs, backAt },
   portalSignedIn,
+  portalReader,
   composing,
   conversation,
 }: {
@@ -680,6 +682,7 @@ async function Messages({
   slug: string;
   team: Team;
   portalSignedIn: boolean;
+  portalReader: string | null;
   /** A new message's own screen: the team's faces, what they're asked and when they usually reply, over the box. */
   composing: boolean;
   /** The conversation to open (an article opened from its AI answer going back to it). */
@@ -703,6 +706,7 @@ async function Messages({
       projectSlug={slug}
       projectName={projectName}
       portalSignedIn={portalSignedIn}
+      portalReader={portalReader}
       conversation={conversation}
       newMessage={intro || undefined}
     />
