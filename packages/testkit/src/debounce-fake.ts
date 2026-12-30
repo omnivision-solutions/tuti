@@ -8,8 +8,8 @@ export type DeBounceFake = {
   disposable: Set<string>;
   /** Answers this status instead, until set back to null. */
   fail: number | null;
-  /** Never answers (DeBounce accepting the connection and hanging), until set back to false. */
-  hang: boolean;
+  /** Stops answering (DeBounce accepting the connection and hanging): before its headers, or after them, within the body; until set back to null. */
+  hang: "headers" | "body" | null;
   /** Every `email` asked about, in order. */
   asked: string[];
   close(): Promise<void>;
@@ -20,7 +20,12 @@ export async function startDeBounceFake(): Promise<DeBounceFake> {
   const server = createServer((req, res) => {
     const email = new URL(req.url ?? "/", "http://fake").searchParams.get("email") ?? "";
     fake.asked.push(email);
-    if (fake.hang) {
+    if (fake.hang === "headers") {
+      return;
+    }
+    if (fake.hang === "body") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write('{"disposable":');
       return;
     }
     if (fake.fail) {
@@ -35,7 +40,7 @@ export async function startDeBounceFake(): Promise<DeBounceFake> {
     env: { DEBOUNCE_URL: `http://127.0.0.1:${port}` },
     disposable: new Set(),
     fail: null,
-    hang: false,
+    hang: null,
     asked: [],
     close: () =>
       new Promise((resolve) => {

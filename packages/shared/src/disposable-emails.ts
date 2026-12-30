@@ -37,11 +37,15 @@ async function askDeBounce(domain: string): Promise<boolean> {
     // A timer of its own, not AbortSignal.timeout: the same clock as the rest of the process.
     const slow = new AbortController();
     const timer = setTimeout(() => slow.abort(new Error(`no answer in ${TIMEOUT_MS} ms`)), TIMEOUT_MS);
-    const response = await fetch(`${base}/?email=${encodeURIComponent(domain)}`, { signal: slow.signal }).finally(() => clearTimeout(timer));
-    if (!response.ok) throw new Error(`status ${response.status}`);
-    // A string, "true" or "false".
-    const { disposable } = (await response.json()) as { disposable?: unknown };
-    return disposable === "true" || disposable === true;
+    try {
+      const response = await fetch(`${base}/?email=${encodeURIComponent(domain)}`, { signal: slow.signal });
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      // A string, "true" or "false". Read within the limit too: a body can stall after its headers.
+      const { disposable } = (await response.json()) as { disposable?: unknown };
+      return disposable === "true" || disposable === true;
+    } finally {
+      clearTimeout(timer);
+    }
   } catch (error) {
     log.warn("DeBounce's disposable check didn't answer", { error, domain });
     throw error;

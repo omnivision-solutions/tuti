@@ -78,9 +78,9 @@ test("DeBounce's answer is kept for a month, then asked again", async () => {
   }
 });
 
-test("DeBounce not answering in 2 seconds lets the address through, and is asked again next time", async () => {
+test.each(["headers", "body"] as const)("DeBounce stalling (its %s) for 2 seconds lets the address through, and is asked again next time", async (stalls) => {
   const domain = fresh();
-  debounce.hang = true;
+  debounce.hang = stalls;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     const answer = isDisposableEmail(`sam@${domain}`);
@@ -95,7 +95,7 @@ test("DeBounce not answering in 2 seconds lets the address through, and is asked
     expect(await answer).toBe(false);
   } finally {
     vi.useRealTimers();
-    debounce.hang = false;
+    debounce.hang = null;
   }
   expect(await isDisposableEmail(`sam@${domain}`)).toBe(false);
   expect(debounce.asked).toEqual([domain, domain]);
