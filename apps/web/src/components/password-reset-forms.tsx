@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { keepingFields } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { PASSWORD_RESET_MINUTES } from "@/lib/sign-in-link";
-import { useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { usePortalHref } from "@/components/portal-base";
 
 /** A refusal's message (a typo in the address, too many links, a password too short), or null for a failure (offline, the server). */
@@ -138,7 +138,7 @@ export function NewPasswordForm({ token, email }: { token: string; email: string
           confirm: String(form.get("confirm") ?? ""),
         }));
       } catch (failed) {
-        setError(refusal(failed) ?? "Couldn't set the password. Try again.");
+        setError(refusalOr(failed, "Couldn't set the password. Try again."));
         return;
       }
       // Sign in with the new password, maybe on the way back to a portal (or, for a dead link, ask for a new one).

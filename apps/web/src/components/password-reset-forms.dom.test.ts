@@ -62,6 +62,10 @@ test("Set new password: a refusal says the server's why; the server failing, or 
   complete.mockRejectedValueOnce(answered(400, "Password is too long"));
   await set();
   expect(said(box)).toBe("Password is too long");
+  // Too many passwords at once (server/auth/passwords.ts): the link still works, and it says to wait.
+  complete.mockRejectedValueOnce(answered(503, "Tuti is busy right now. Try again in a minute."));
+  await set();
+  expect(said(box)).toBe("Tuti is busy right now. Try again in a minute.");
   complete.mockRejectedValueOnce(answered(500, "Something went wrong"));
   await set();
   expect(said(box)).toBe("Couldn't set the password. Try again.");
