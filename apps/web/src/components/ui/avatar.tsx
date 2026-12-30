@@ -24,12 +24,25 @@ function Avatar({
   )
 }
 
+const noStore = () => () => {}
+
+/**
+ * Loads only once it's near the screen. Without `keepMounted`, Base UI loads the picture in script before it draws the `<img>`, so `loading="lazy"` does nothing.
+ * Drawn over the initials, and see-through until it has loaded: Base UI marks it `aria-hidden` until then (and when it fails).
+ * Not in the server's HTML: on a slow connection pictures would load before the page's scripts, which would then work seconds later.
+ */
 function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
+  const hydrated = React.useSyncExternalStore(noStore, () => true, () => false)
+  if (!hydrated) {
+    return null
+  }
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
+      keepMounted
+      loading="lazy"
       className={cn(
-        "aspect-square size-full rounded-full object-cover",
+        "absolute inset-0 aspect-square size-full rounded-full object-cover aria-hidden:opacity-0",
         className
       )}
       {...props}
