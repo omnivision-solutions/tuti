@@ -914,6 +914,18 @@
   }
 }
 
+/* Heights that scripts write on <html> for its own scroll padding (above), which nothing else reads. Not inherited, or a new
+   one restyles every element on the page: twice on each change of page in the app (AppHeader). With no initial value, the
+   padding's fallbacks still apply. */
+@property --app-toolbar-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --portal-settings-header {
+  syntax: "*";
+  inherits: false;
+}
+
 /* The fades of a code tab row (see .rich-code-tab-row) and a portal article's code (`--scroll-fade` wide): none until it scrolls. */
 @property --scroll-fade-start {
   syntax: "<length>";
