@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRightIcon, FileTextIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useTranslations } from "next-intl";
 
 import { usePortalLook, useTeamLanguage } from "@/components/portal-look";

@@ -1,7 +1,7 @@
 import { TrpcProvider } from "@/components/trpc";
 import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
 
 import { ChangelogEntryView } from "@/components/changelog-entry";

@@ -1,7 +1,7 @@
 import { codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { AutopilotOptions, AutopilotPanes, ChangeLink } from "@/components/autopilot-list";
 import { CollectionIcon } from "@/components/collection-icon";

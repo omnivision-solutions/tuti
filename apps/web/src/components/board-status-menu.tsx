@@ -2,7 +2,7 @@
 
 import type { PostStatus } from "@tuti/db";
 import { CheckIcon, ChevronDownIcon, ListFilterIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
 

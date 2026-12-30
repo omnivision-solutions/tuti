@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { aiEnabled, aiProvider, chatEndpoint, codeChangesEnabled, throughOpenRouter } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";

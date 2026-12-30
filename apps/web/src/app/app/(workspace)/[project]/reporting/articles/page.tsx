@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { count, countTrend, helpfulTrend, percent, plural, ReportPane, Stat, Stats } from "@/components/reports";
 import { Badge } from "@/components/ui/badge";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { CheckLinksButton } from "@/components/check-links";
 import { ItemList, ItemRow } from "@/components/item-list";

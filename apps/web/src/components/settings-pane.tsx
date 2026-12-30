@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useContext, useState } from "react";
 

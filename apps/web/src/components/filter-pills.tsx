@@ -2,7 +2,7 @@
 
 import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { cn } from "cn";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 

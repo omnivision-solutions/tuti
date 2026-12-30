@@ -2,7 +2,7 @@
 
 import type { Language } from "@tuti/shared/languages";
 import { MenuIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLocale, useTranslations } from "next-intl";
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
 

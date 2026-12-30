@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRightIcon, ChevronLeftIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";

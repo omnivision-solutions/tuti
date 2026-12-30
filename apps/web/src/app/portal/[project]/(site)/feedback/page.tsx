@@ -1,7 +1,7 @@
 import { MESSAGES } from "@tuti/shared/messages";
 import type { Metadata } from "next";
 import { ArrowRightIcon, CircleCheckIcon, SearchIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, redirect } from "next/navigation";
 
 import { boardGetUpdates } from "@/components/board-get-updates";

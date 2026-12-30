@@ -52,6 +52,7 @@ export function PaneSearch({
     <Form
       action={action}
       scroll={false}
+      prefetch={false}
       role="search"
       onSubmit={() => { submitted.current = input.current?.value.trim().slice(0, maxLength) ?? null; }}
       className={cn("relative flex min-w-0", className)}

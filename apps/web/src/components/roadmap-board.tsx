@@ -2,7 +2,7 @@
 
 import type { PostStatus, PostVisibility } from "@tuti/db";
 import { CalendarIcon, ChevronUpIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";

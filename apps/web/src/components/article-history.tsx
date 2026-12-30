@@ -4,7 +4,7 @@ import type { MediaUrls } from "@tuti/content/media";
 import { displayDoc } from "@/lib/display-doc";
 import { plural } from "@/lib/autopilot-words";
 import { HistoryIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { ArticleDiff } from "@/components/article-diff";
 import { RestoreVersionButton } from "@/components/docs";

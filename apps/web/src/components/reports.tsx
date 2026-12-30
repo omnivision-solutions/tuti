@@ -1,7 +1,7 @@
 import { planNeeded } from "@tuti/shared";
 import { cn } from "cn";
 import { ArrowDownRightIcon, ArrowUpRightIcon, LockIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { type ReactNode } from "react";
 
 import { Pane, PaneBody, PaneHeader } from "@/components/pane";

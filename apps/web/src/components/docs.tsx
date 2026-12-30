@@ -5,7 +5,7 @@ import { editedSections } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, DiffIcon, EyeOffIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { createPortal } from "react-dom";
 import { useEditorSlot } from "@/components/use-editor-slot";
 import { useDocsMoreFocus } from "@/components/docs-page-header";

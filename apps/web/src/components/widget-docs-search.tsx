@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircleIcon, SearchIcon, SparklesIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 

@@ -1,6 +1,6 @@
 import type { ConversationStatus, PostStatus } from "@tuti/db";
 import type { LucideIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { PostStatusBadge } from "@/components/post-status-badge";

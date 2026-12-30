@@ -2,7 +2,7 @@
 
 import type { PostStatus } from "@tuti/db";
 import { BellIcon, BellOffIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useOptimistic, useTransition } from "react";

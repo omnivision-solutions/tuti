@@ -1,5 +1,5 @@
 import { planNeeded, type PlanFeature } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";

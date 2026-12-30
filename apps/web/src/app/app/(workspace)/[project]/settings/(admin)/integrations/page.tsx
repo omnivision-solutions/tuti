@@ -3,7 +3,7 @@ import { codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
 import { ChevronRightIcon, HashIcon } from "lucide-react";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { GithubAccountChoice } from "@/components/github-connection";
 import { GithubMark } from "@tuti/ui/github-mark";

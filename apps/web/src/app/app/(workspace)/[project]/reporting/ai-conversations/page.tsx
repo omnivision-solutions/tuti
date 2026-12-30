@@ -1,5 +1,5 @@
 import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { FilterPills } from "@/components/filter-pills";
 import { HashHeading } from "@/components/hash-heading";

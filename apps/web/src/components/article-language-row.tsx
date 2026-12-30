@@ -3,7 +3,7 @@
 import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, DiffIcon, SettingsIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { type ReactNode, type RefObject, useState } from "react";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";

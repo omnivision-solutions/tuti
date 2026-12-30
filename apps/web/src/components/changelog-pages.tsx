@@ -2,7 +2,7 @@ import type { ChangelogTag } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import { ArrowLeftIcon, ArrowRightIcon, BellIcon, RssIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 
 import { ChangelogEntryView } from "@/components/changelog-entry";

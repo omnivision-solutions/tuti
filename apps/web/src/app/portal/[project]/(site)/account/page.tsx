@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { emailConfigured } from "@tuti/email";
 import { ChevronUpIcon, LightbulbIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 

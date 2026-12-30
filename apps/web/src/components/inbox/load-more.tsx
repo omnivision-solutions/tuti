@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { type MouseEvent, useEffect, useLayoutEffect, useRef } from "react";
 
 import { buttonVariants } from "@/components/ui/button";

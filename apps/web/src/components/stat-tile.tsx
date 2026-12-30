@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ReactNode } from "react";
 
 // One card from the width its numbers need side by side: 40rem for four (Home's), 26rem for up to three (the Inbox

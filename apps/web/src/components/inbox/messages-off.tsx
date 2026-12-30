@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { ArrowRightIcon, MessageSquareIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PlusIcon, SparklesIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { changelogTag } from "@/components/changelog-pages";
 import { TAG_LABELS, TAG_VARIANTS } from "@/components/changelog-tag";

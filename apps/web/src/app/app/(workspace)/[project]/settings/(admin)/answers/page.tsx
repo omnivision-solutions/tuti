@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { UPLOAD_FILE_TYPES } from "@tuti/content";
 import { KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_SOURCES } from "@tuti/jobs";
 import { aiEnabled, answersEnabled, decisionsAvailable } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { AssistantSettings, ChatVotesSettings } from "@/components/assistant-settings";
 import { AiFirstSettings } from "@/components/inbox/ai-first-settings";

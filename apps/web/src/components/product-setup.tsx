@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { buttonVariants } from "@/components/ui/button";

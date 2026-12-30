@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { codeChangesEnabled } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 
 import { AdvancedTuningLink, AutopilotChecksSwitch, AutopilotRecipientsForm, AutopilotSettingsForm, AutopilotSwitches } from "@/components/autopilot-settings";

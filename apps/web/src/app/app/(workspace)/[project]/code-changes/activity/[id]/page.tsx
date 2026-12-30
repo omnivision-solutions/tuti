@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { TUNING } from "@tuti/shared";
 import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 
 import { AnalyseCodeChangeButton } from "@/components/code-changes";

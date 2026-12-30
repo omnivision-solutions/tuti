@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { PostStatus } from "@tuti/db";
 import { ExternalLinkIcon, MessageSquareIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { HidesTabBar } from "@/components/app-sidebar";
 import { CopyButton } from "@/components/copy-button";

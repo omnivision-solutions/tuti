@@ -2,7 +2,7 @@
 
 import { UPLOAD_IMAGE_TYPES } from "@tuti/content/media";
 import { ImageIcon, MonitorIcon, MoonIcon, PlusIcon, SunIcon, UploadIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 

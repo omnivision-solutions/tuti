@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleDotIcon, GitPullRequestIcon, type LucideIcon, TagIcon, XIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
 

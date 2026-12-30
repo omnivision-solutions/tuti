@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { useBrandingForm } from "@/components/branding-settings";
 import { SettingBlock, SettingsCard } from "@/components/settings-card";

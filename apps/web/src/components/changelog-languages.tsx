@@ -5,7 +5,7 @@ import type { Editor } from "@tiptap/react";
 import { TRPCClientError } from "@trpc/client";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { type FormEvent, type RefObject, useLayoutEffect, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";

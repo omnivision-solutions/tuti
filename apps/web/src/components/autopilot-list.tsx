@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { ChevronRightIcon, FileTextIcon, FolderIcon, LayersIcon, LightbulbIcon, type LucideIcon, MessageSquareIcon, SquareKanbanIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 

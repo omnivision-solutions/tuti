@@ -1,5 +1,5 @@
 import { CompassIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { PortalNotFoundMark } from "@/components/portal-menu";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";

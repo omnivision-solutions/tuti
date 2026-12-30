@@ -1,5 +1,5 @@
 import { historyDays, longestHistoryDays, type PlanKey } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 

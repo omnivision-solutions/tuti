@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { hasOutline, type Doc } from "@tuti/content";
 import { aiProvider } from "@tuti/shared";
 import { ExternalLinkIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { ArticleSettings } from "@/components/article-settings";
 import {

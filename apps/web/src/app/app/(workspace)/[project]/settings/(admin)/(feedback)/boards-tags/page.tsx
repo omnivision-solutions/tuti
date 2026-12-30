@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { boardLimit, planDisplay, roomierPlan } from "@tuti/shared";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { BoardMenu, BoardOnButton, EditBoardDialog, NewBoardDialog } from "@/components/boards";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";

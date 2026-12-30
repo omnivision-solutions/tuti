@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 
 import { CompaniesTable } from "@/components/companies-table";
 import { EmptyState } from "@/components/empty-state";

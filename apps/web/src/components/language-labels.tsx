@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { type ReactNode, useState } from "react";
 
 import { LabelTranslationDialog, type LabelTranslationRow, shownWord } from "@/components/label-translations";
