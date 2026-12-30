@@ -13,7 +13,7 @@
     "release:media": "tsx --env-file-if-exists=.env src/scripts/release-media.ts"
   },
   "dependencies": {
-    "@hatchet-dev/typescript-sdk": "^1.33.2",
+    "@hatchet-dev/typescript-sdk": "^1.50.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@react-email/components": "^1.0.12",
