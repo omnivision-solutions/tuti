@@ -19,6 +19,9 @@ test.each([
   ["sam@duck.com", false],
   ["sam@simplelogin.com", false],
   ["sam@com", false],
+  ["sam@mailinator.com...", true],
+  // Longer than any domain name can be: not one.
+  [`sam@${"a.".repeat(120)}mailinator.com`, false],
 ])("the list: %s is %s", (address, disposable) => {
   expect(listedDisposable(address)).toBe(disposable);
 });
