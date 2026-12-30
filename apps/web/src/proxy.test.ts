@@ -1,3 +1,6 @@
+import { channel } from "node:diagnostics_channel";
+
+import { prisma } from "@tuti/db";
 import { configFile } from "@tuti/testkit";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
@@ -107,6 +110,16 @@ test("a post's .md URL, or its page asked for as Markdown, is served by its Mark
   expect(await served(browser, "/feedback/ideas/dark-mode-1")).toEqual(["/feedback/ideas/dark-mode-1", "Accept"]);
   // A board's page has no Markdown.
   expect(await served("text/markdown", "/feedback/ideas")).toEqual(["/feedback/ideas", null]);
+});
+
+test("keeping articles' pages is off without a config file: made each time, with nothing asked of the database for it, nor any request listened to", async () => {
+  const asked = vi.spyOn(prisma, "$queryRawUnsafe");
+  for (let i = 0; i < 3; i++) {
+    const response = await proxy(new NextRequest("http://acme.tuti.example/help/billing", { headers: { host: "acme.tuti.example", "sec-fetch-dest": "document" } }));
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://acme.tuti.example/portal/acme/help/billing");
+  }
+  expect(asked).not.toHaveBeenCalled();
+  expect(channel("http.server.request.start").hasSubscribers).toBe(false);
 });
 
 test("an article's page asked for as Markdown (an AI agent's Accept header) is served by its Markdown route; browsers get the page", async () => {
