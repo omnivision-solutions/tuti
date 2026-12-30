@@ -8,11 +8,12 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { sealSlackToken } from "@/lib/slack";
 import { call } from "@/test/call";
-import { createProject, signUp } from "@/test/helpers";
+import { addMember, createProject, signUp } from "@/test/helpers";
 
 import { createCustomHostname } from "./cloudflare";
 import { deleteProject } from "./operations/more";
 import { revokeDeletedProjectSlack } from "./operations/slack";
+import { removeTeamMember } from "./operations/team";
 
 let s3: S3Fake;
 let stripe: StripeFake;
@@ -177,6 +178,29 @@ test("a license moved to another project while the delete waits for it stays the
   );
   expect(deleted.status).toBe("fulfilled");
   expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id }, select: { projectId: true } })).toEqual({ projectId: other.id });
+});
+
+test("a delete that deadlocks with a teammate being taken off (their conversations held, waiting for the project) runs again", async () => {
+  const { project, as } = await ownedProject();
+  const member = await addMember(project.id, "MEMBER");
+  const [, second] = await prisma.conversation.createManyAndReturn({
+    data: [1, 2].map((number) => ({ projectId: project.id, number, subject: "Hi", origin: "EMAIL" as const, assigneeId: member.id })),
+    select: { id: true },
+  });
+  let deleting!: Promise<unknown>;
+  // The removal has the first conversation and waits on the second; the delete has the project and waits on the first.
+  await racing(
+    () => Prisma.sql`SELECT id FROM conversation WHERE id = ${second!.id} FOR NO KEY UPDATE`,
+    "UPDATE%conversation%",
+    () => call(removeTeamMember, as, { memberId: member.memberId }),
+    async () => {
+      deleting = call(deleteProject, as, { name: project.name });
+      deleting.catch(() => {});
+      await untilWaiting("DELETE%project%");
+    },
+  );
+  expect(await deleting).toEqual({});
+  expect(await prisma.project.count({ where: { id: project.id } })).toBe(0);
 });
 
 test("two deletes at once both answer, and a plan paid for while one asks Stripe stops it, deleting nothing", async () => {

@@ -46,6 +46,8 @@ const keepDecision = (tx: Prisma.TransactionClient, projectId: string, pr: Merge
  * Locks a project's row for the rest of the transaction. Everything that changes
  * which draft is running (adding a merged PR, a release closing it, publishing it)
  * takes this first, so they happen one after another. False if there's no such project.
+ * Changing conversations already there after taking it can deadlock with a teammate being taken off (team.remove, which
+ * takes theirs first): run such a transaction with withLockRetries.
  */
 export async function lockProject(tx: Prisma.TransactionClient, projectId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM project WHERE id = ${projectId} FOR UPDATE`;
