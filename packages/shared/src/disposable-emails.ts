@@ -29,7 +29,10 @@ export function listedDisposable(address: string): boolean {
 async function askDeBounce(domain: string): Promise<boolean> {
   const base = (process.env.DEBOUNCE_URL?.trim() || "https://disposable.debounce.io").replace(/\/+$/, "");
   try {
-    const response = await fetch(`${base}/?email=${encodeURIComponent(domain)}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // A timer of its own, not AbortSignal.timeout: the same clock as the rest of the process.
+    const slow = new AbortController();
+    const timer = setTimeout(() => slow.abort(new Error(`no answer in ${TIMEOUT_MS} ms`)), TIMEOUT_MS);
+    const response = await fetch(`${base}/?email=${encodeURIComponent(domain)}`, { signal: slow.signal }).finally(() => clearTimeout(timer));
     if (!response.ok) throw new Error(`status ${response.status}`);
     // A string, "true" or "false".
     const { disposable } = (await response.json()) as { disposable?: unknown };
@@ -42,7 +45,7 @@ async function askDeBounce(domain: string): Promise<boolean> {
 
 /**
  * Whether an address (or a bare domain) is at a disposable domain: the list's, then, where the config file's
- * `disposableEmails.debounce` is on, DeBounce's answer, asked once a month per domain. An unanswered ask is false and
+ * `disposableEmails.debounce` is on, DeBounce's answer, asked once a month per domain in this process. An unanswered ask is false and
  * not kept, so the next one asks again.
  */
 export async function isDisposableEmail(address: string): Promise<boolean> {

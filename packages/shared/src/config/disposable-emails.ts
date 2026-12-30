@@ -12,7 +12,7 @@ export const disposableEmails = z
       .default(false),
     debounce: z
       .boolean()
-      .describe("Also asks DeBounce's free check (disposable.debounce.io) about a domain the list doesn't have, once a month per domain; only the domain is sent. Its answer is ignored when it fails or is slow")
+      .describe("Also asks DeBounce's free check (disposable.debounce.io) about a domain the list doesn't have, once a month per domain in each running process (a restart asks again); only the domain is sent. Its answer is ignored when it fails or is slow")
       .default(false),
   })
   .prefault({});
