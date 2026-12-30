@@ -64,6 +64,18 @@ test("an email to the project's address starts a conversation with its sender, w
   expect(await inbound(project.id)).toHaveLength(1);
 });
 
+test("what's waiting to be read, the server's and the project's, is summed from an index of just that", async () => {
+  // As receiveEmail sends them; sequential scans off, so the plans show the index can serve them.
+  const sums = await prisma.$transaction([
+    prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+    prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN SELECT SUM("size") FROM (SELECT "size" FROM inbound_email WHERE "raw" IS NOT NULL OFFSET 0) s`,
+    prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN SELECT SUM("size") FROM (SELECT "size" FROM inbound_email WHERE "projectId" = ${"a-project"} AND "raw" IS NOT NULL OFFSET 0) s`,
+  ]);
+  for (const plan of [sums[1], sums[2]]) {
+    expect(plan.map((row) => row["QUERY PLAN"]).join("\n")).toContain("inbound_email_projectId_size_idx");
+  }
+});
+
 test("an email with only an HTML body (an image in it, no plain-text part) arrives as its text, links kept and the part it quotes cut", async () => {
   const { project, address } = await setup();
   const html = [

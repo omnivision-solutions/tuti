@@ -369,4 +369,13 @@ describe("with guests on", () => {
     await prisma.project.delete({ where: { id: project.id } });
     expect(await prisma.user.count({ where: { id: one!.id } })).toBe(0);
   });
+
+  test("a guest going finds their messages by an index: the lookup their foreign key makes, once for every guest of a project", async () => {
+    // Sequential scans off, so the plan shows the index can serve it (it leaves out messages by nobody known).
+    const [, plan] = await prisma.$transaction([
+      prisma.$executeRaw`SET LOCAL enable_seqscan = off`,
+      prisma.$queryRaw<{ "QUERY PLAN": string }[]>`EXPLAIN UPDATE ONLY conversation_message SET "authorId" = NULL WHERE ${"guest"} = "authorId"`,
+    ]);
+    expect(plan.map((row) => row["QUERY PLAN"]).join("\n")).toContain("conversation_message_authorId_idx");
+  });
 });
