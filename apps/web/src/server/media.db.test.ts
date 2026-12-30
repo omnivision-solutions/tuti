@@ -577,6 +577,9 @@ describe("avatar", () => {
     const elsewhere = `https://example.com/media/${uploads[1]!.id}/face.png`;
     await prisma.user.update({ where: { id: other.id }, data: { image: elsewhere } });
     await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: { in: people.map((person) => person.id) } } });
+    // On another project's team, or one of its users: only the project the photo was uploaded in keeps it.
+    const elsewhereProject = await createProject(member);
+    await prisma.ssoIdentity.create({ data: { projectId: elsewhereProject.id, externalId: "other-1", userId: other.id } });
 
     await release();
     const after = await prisma.user.findMany({ where: { id: { in: people.map((person) => person.id) } }, select: { id: true, image: true, imageId: true } });
